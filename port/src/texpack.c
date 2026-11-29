@@ -483,6 +483,9 @@ static uint32_t clut_hash(int x, int y, int n) {
     return h;
 }
 
+static unsigned freed_gen;                   /* bumped whenever an image's pixels go (see texpack_generation) */
+unsigned texpack_generation(void) { return freed_gen; }
+
 void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     p->hd = NULL;
     if (!g_hd_textures || !ntracked || !p->textured || p->twmx || p->twmy) return;
@@ -549,6 +552,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         rt_log("texpack: %s is %dx%d, not a multiple of the texture's %dx%d: not used", e->name, e->img.w, e->img.h, tw, th);
         free(e->img.px);
         e->img.px = NULL;
+        freed_gen++;
         e->state = E_BAD;
         return;
     }
@@ -588,6 +592,7 @@ void texpack_frame(void) {
         bytes_ready -= (size_t)old->img.w * old->img.h * 4;
         stbi_image_free(old->img.px);
         old->img.px = NULL;
+        freed_gen++;
         old->state = E_NONE;
         st.evicted++;
     }

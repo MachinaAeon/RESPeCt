@@ -46,6 +46,7 @@ typedef struct {
 
 static Buf b_hl, b_bare, b_z, b_zid, b_tmp;      /* the picture; scratch */
 static Buf b_ops, b_vram, b_pool, b_tiles, b_bins, b_hd;
+static int *vram_resend;                          /* set: send all of VRAM with the next batch (a new card buffer) */
 static Buf b_gamma, b_pic, b_pmask, b_pic2;      /* the picture shown */
 static ID3D11Buffer *staging, *pic_staging;
 static PFN_D3DCompile d3d_compile;               /* kept for the present shaders */
@@ -117,37 +118,33 @@ static void buf_put(Buf *b, const void *data, UINT n) {
     ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)b->buf, 0, &box, data, 0, 0);
 }
 
-/* Keep RGBA pixels independent of texpack cache ownership. The arena is
- * bounded by D3D11's guaranteed 128 MiB resource size. One image is copied
- * once per synchronized queue, even when hundreds of primitives use it. */
+/* HD texture pack images on the card: copied into one arena buffer once
+ * and kept there across batches (an image remembers its place, gpu_off,
+ * for the arena's round, gpu_gen), so a frame drawn in several batches
+ * doesn't send the same images again for each. The arena starts again
+ * when the pack frees an image (its pixels may be reused) or fills up.
+ * Bounded by D3D11's guaranteed 128 MiB resource size. */
 #define HD_MAX_WORDS (128u * 1024u * 1024u / 4u)
-typedef struct { const HdImg *image; const uint32_t *px; int w, h; uint32_t offset; } HdRef;
-static HdRef *hd_refs;
-static size_t hd_count, hd_refs_cap;
 static uint32_t *hd_arena;
 static UINT hd_used, hd_cap;
+static uint32_t hd_gen = 1;                       /* this arena round (never 0) */
+static unsigned hd_texgen;
 static int hd_warned;
 
-void rgpu_hd_reset(void) { hd_count = 0; hd_used = 0; }
+void rgpu_hd_reset(void) { hd_used = 0; if (++hd_gen == 0) hd_gen = 1; }
 
-int rgpu_hd_add(const HdImg *im, uint32_t *offset) {
+/* After a batch: keep the arena unless the pack freed something or it's 3/4 full. */
+void rgpu_hd_keep(unsigned texgen) {
+    if (texgen != hd_texgen || hd_used > HD_MAX_WORDS / 4 * 3) { hd_texgen = texgen; rgpu_hd_reset(); }
+}
+
+int rgpu_hd_add(const HdImg *cim, uint32_t *offset) {
+    HdImg *im = (HdImg *)cim;
     if (!dev || !im || !im->px || im->w <= 0 || im->h <= 0) return 0;
-    for (size_t i = 0; i < hd_count; i++) {
-        const HdRef *r = &hd_refs[i];
-        if (r->image == im && r->px == im->px && r->w == im->w && r->h == im->h) {
-            *offset = r->offset;
-            return 1;
-        }
-    }
+    if (im->gpu_gen == hd_gen) { *offset = im->gpu_off; return 1; }
     size_t pixels = (size_t)im->w * (size_t)im->h;
     if (pixels > HD_MAX_WORDS - hd_used) goto failed;
     UINT end = hd_used + (UINT)pixels;
-    if (hd_count == hd_refs_cap) {
-        size_t cap = hd_refs_cap ? hd_refs_cap * 2 : 64;
-        HdRef *refs = realloc(hd_refs, cap * sizeof *refs);
-        if (!refs) goto failed;
-        hd_refs = refs; hd_refs_cap = cap;
-    }
     if (end > hd_cap) {
         UINT cap = hd_cap ? hd_cap : 1024;
         while (cap < end) cap *= 2;
@@ -168,7 +165,8 @@ int rgpu_hd_add(const HdImg *im, uint32_t *offset) {
         ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)b_hd.buf, 0, &box, im->px, 0, 0);
     }
     *offset = hd_used;
-    hd_refs[hd_count++] = (HdRef){im, im->px, im->w, im->h, hd_used};
+    im->gpu_off = hd_used;
+    im->gpu_gen = hd_gen;
     hd_used = end;
     return 1;
 failed:
@@ -278,6 +276,8 @@ int rgpu_init(int scale) {
     if (FAILED(ID3D11Device_CreateBuffer(dev, &cd, NULL, &cb_scale))) return 0;
     if (!buf_make(&b_gamma, 256, 4, 0, NULL)) return 0;
     if (!buf_make(&b_vram, 1024 * 512 / 2, 4, 0, NULL)) return 0;
+    if (vram_resend) *vram_resend = 1;
+    rgpu_hd_reset();
     if (!buf_make(&b_hd, 1, 4, 0, NULL)) return 0;
     S = scale;
     W = 1024 * S;
@@ -391,7 +391,23 @@ void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, c
 
     buf_fit(&b_ops, (UINT)n * GOP_WORDS, 4, 0);
     buf_put(&b_ops, ops, (UINT)n * GOP_WORDS);
-    buf_put(&b_vram, vram, 1024 * 512 / 2);
+    {   /* the PS1's VRAM: only the rows that changed since the last batch */
+        static uint16_t *sent;
+        static int all = 1;
+        if (!sent) { sent = malloc(1024 * 512 * 2); all = 1; }
+        int y0 = 512, y1 = 0;
+        if (all || !sent) { y0 = 0; y1 = 512; }
+        else
+            for (int y = 0; y < 512; y++)
+                if (memcmp(sent + y * 1024, vram + y * 1024, 2048)) { if (y < y0) y0 = y; y1 = y + 1; }
+        if (y1 > y0) {
+            D3D11_BOX box = {(UINT)y0 * 2048, 0, 0, (UINT)y1 * 2048, 1, 1};
+            ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)b_vram.buf, 0, &box, vram + y0 * 1024, 0, 0);
+            if (sent) memcpy(sent + y0 * 1024, vram + y0 * 1024, (size_t)(y1 - y0) * 2048);
+        }
+        all = 0;
+        vram_resend = &all;
+    }
     if (npool) {
         uint32_t *p32 = malloc(npool * 4);
         for (size_t i = 0; i < npool; i++) p32[i] = pool[i];
@@ -753,6 +769,7 @@ void rgpu_write(const uint16_t *hires, const uint16_t *low, const uint8_t *bare,
 #include "render_gpu.h"
 int rgpu_hd_add(const struct HdImg *im, uint32_t *offset) { (void)im; (void)offset; return 0; }
 void rgpu_hd_reset(void) {}
+void rgpu_hd_keep(unsigned texgen) { (void)texgen; }
 int rgpu_init(int scale) { (void)scale; return 0; }
 void rgpu_set_scale(int scale) { (void)scale; }
 void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, const uint16_t *vram, const GpuParams *gp) {

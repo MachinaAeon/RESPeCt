@@ -1147,7 +1147,7 @@ void render_sync(void) {
     nq = 0;
     memset(tex_tiles, 0, sizeof tex_tiles);
     memset(drawn_tiles, 0, sizeof drawn_tiles);
-    rgpu_hd_reset();                             /* no queued references survive cache eviction */
+    rgpu_hd_keep(texpack_generation());          /* the card's HD images stay, unless the pack freed one */
     texpack_frame();
 }
 

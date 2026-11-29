@@ -5,7 +5,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct HdImg { int w, h; uint32_t *px; } HdImg;   /* RGBA, 8 bits each */
+typedef struct HdImg {
+    int w, h; uint32_t *px;                  /* RGBA, 8 bits each */
+    uint32_t gpu_off, gpu_gen;               /* where render_gpu.c keeps it on the card, and for which upload round */
+} HdImg;
+unsigned texpack_generation(void);           /* changes whenever an image is freed */
 
 struct RPrim;
 int texpack_open(const char *dir);                        /* a pack folder: 1 if it has images */

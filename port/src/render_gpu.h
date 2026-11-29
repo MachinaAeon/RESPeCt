@@ -68,6 +68,7 @@ struct HdImg;
  * then forget source identities at that synchronized lifetime boundary. */
 int rgpu_hd_add(const struct HdImg *image, uint32_t *offset);
 void rgpu_hd_reset(void);
+void rgpu_hd_keep(unsigned texgen);       /* after a batch: keep the HD images on the card unless the pack freed one */
 /* Run a batch: ops (n of them, GOP_WORDS each), the pixels uploads take
  * (pool), the PS1's VRAM as it is now (textures). */
 void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, const uint16_t *vram, const GpuParams *gp);

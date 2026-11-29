@@ -196,6 +196,8 @@ static int audio_queued(void) {
 }
 
 static double slow_frame_ms, slow_paint_ms;   /* worst this log period */
+static unsigned most_batches;                  /* most drawing batches in one frame, this log period */
+extern unsigned g_sync_count, g_sync_ops;
 static LARGE_INTEGER last_end;                 /* end of the last plat_frame */
 
 static uint32_t ff_frame = 0xFFFFFFFFu;        /* last fast-forwarded frame */
@@ -218,10 +220,11 @@ static void audio_pump_to(int limit) {
         rebuffer = 1;
     }
     if (underruns && g_frame - (uint32_t)logged_frame > 600) {
-        rt_log("audio: %d underruns in the last 10 s, %d right after fast-forwarding (slowest frame %.1f ms, picture %.1f ms)",
-               underruns, after_ff, slow_frame_ms, slow_paint_ms);
+        rt_log("audio: %d underruns in the last 10 s, %d right after fast-forwarding (slowest frame %.1f ms, picture %.1f ms, up to %u drawing batches a frame)",
+               underruns, after_ff, slow_frame_ms, slow_paint_ms, most_batches);
         underruns = after_ff = 0;
         slow_frame_ms = slow_paint_ms = 0;
+        most_batches = 0;
         logged_frame = (int)g_frame;
     }
     /* After running dry, wait until a few blocks are ready and queue them
@@ -1668,6 +1671,8 @@ void plat_frame(void) {
             double ms = (double)(t0.QuadPart - last_end.QuadPart) * 1000.0 / (double)qpf.QuadPart;
             if (ms > slow_frame_ms) slow_frame_ms = ms;
         }
+        if (g_sync_count > most_batches) most_batches = g_sync_count;
+        g_sync_count = g_sync_ops = 0;
     }
     /* fast-forwarding: still shown 60 times a second (wall clock), however
      * many game frames that is */
