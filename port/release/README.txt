@@ -60,6 +60,14 @@ itself (with a message). You can change it any time in F1 > Video >
 Resolution: 1x is the PlayStation's own, 2x is four times the work, 4x
 sixteen. HD texture packs work on both, and add a little more work.
 
+SMOOTH CAMERA
+-------------
+The game runs at 30 frames a second. With the graphics card, F1 > Video >
+Smooth camera draws turning and walking at your screen's refresh rate
+(60, or 120, 144, 240 on faster screens): the last picture is drawn again
+for every refresh from where the camera is by then. Enemies and animation
+still move at 30. It's experimental and off by default.
+
 MODS
 ----
 Files in a "mods" folder next to RESPeCt.exe take the place of the game's,
@@ -107,6 +115,8 @@ Controller (Xbox controllers; PlayStation and others through Steam Input):
   and doors.
   L3 + R3 opens the settings: LB / RB pages, d-pad choose and change,
   A change, B close. Buttons can be changed in resurv.ini [controller].
+  The controller vibrates as a DualShock would (firing, attacks, events):
+  F1 > Mouse & game > Controller vibration (%) sets how strongly.
 The game's own memory card save (offered after you die) goes on a memory
 card file next to the exe.
 
