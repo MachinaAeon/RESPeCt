@@ -16,6 +16,12 @@ int texpack_open(const char *dir);                        /* a pack folder: 1 if
 int texpack_open_listing(const char *list, const char *dir);
 int texpack_loaded(void);
 void texpack_add_image(uint32_t hash, uint32_t pal, int w, int h, uint32_t *px);   /* a mod's picture (modfs.c) */
+/* A mod's picture can be drawn through palettes it wasn't made for (ones the
+ * game sets as it plays). Each palette it was made through: the image it
+ * has (base_key), and whether that palette goes with the disc's original
+ * indices (orig) or the uploaded ones; both tw x th. */
+typedef struct { uint32_t base_key; int orig; uint16_t pal[256]; } RecolourPal;
+void texpack_add_recolour(uint32_t hash, int colors, int tw, int th, const uint8_t *ni, const uint8_t *ni_orig, int npal, const RecolourPal *pals);
 void texpack_upload(int x, int y, int w, int h);          /* VRAM written by the CPU */
 void texpack_fill(int x, int y, int w, int h);
 void texpack_copy(int sx, int sy, int dx, int dy, int w, int h);

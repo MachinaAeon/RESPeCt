@@ -86,7 +86,7 @@ static uint32_t ntracked, cap_tracked;
 #define MAX_TRACKED 4096
 
 static size_t bytes_ready;
-static struct { unsigned lookups, in_upload, found, drawn, loads, evicted; } st;
+static struct { unsigned lookups, in_upload, found, drawn, loads, evicted, recoloured; } st;
 
 /* ------------------------------------------------------------ index */
 
@@ -494,6 +494,133 @@ static uint32_t clut_hash(int x, int y, int n) {
 static unsigned freed_gen;                   /* bumped whenever an image's pixels go (see texpack_generation) */
 unsigned texpack_generation(void) { return freed_gen; }
 
+/* ------------------------------------------------------------ recolouring */
+
+/* A palette the game sets as it plays (a room's lights going off, a flash)
+ * has no image of its own: the mod's image is recoloured through it, each
+ * HD pixel by the change its native texel's colour went through. Made as
+ * drawn, a few each frame (a fade can't hold up a frame); kept while used. */
+typedef struct { uint32_t hash; int tw, th, colors, npal; uint8_t *ni, *ni_orig; RecolourPal *pals; } Recolour;
+static Recolour *recs;
+static int nrecs, recs_sorted = 1;
+typedef struct Made { uint32_t hash, pal; HdImg img; unsigned last_used; struct Made *next; } Made;
+#define MADE_BUCKETS 4096
+static Made *made[MADE_BUCKETS];
+static size_t made_bytes;
+static unsigned made_frame;
+static uint64_t made_px;                     /* pixels made this frame */
+
+static int cmp_rec(const void *a, const void *b) {
+    uint32_t x = ((const Recolour *)a)->hash, y = ((const Recolour *)b)->hash;
+    return x < y ? -1 : x > y;
+}
+
+static void rec_free(Recolour *r) { free(r->ni); free(r->ni_orig); free(r->pals); }
+
+void texpack_add_recolour(uint32_t hash, int colors, int tw, int th, const uint8_t *ni, const uint8_t *ni_orig, int npal, const RecolourPal *pals) {
+    if (tw <= 0 || th <= 0 || npal <= 0 || (colors != 16 && colors != 256)) return;
+    Recolour n = {hash, tw, th, colors, npal, malloc((size_t)tw * th), ni_orig ? malloc((size_t)tw * th) : NULL, malloc((size_t)npal * sizeof *pals)};
+    Recolour *r = realloc(recs, (size_t)(nrecs + 1) * sizeof *r);
+    if (!n.ni || !n.pals || (ni_orig && !n.ni_orig) || !r) { rec_free(&n); if (r) recs = r; return; }
+    recs = r;
+    memcpy(n.ni, ni, (size_t)tw * th);
+    if (ni_orig) memcpy(n.ni_orig, ni_orig, (size_t)tw * th);
+    memcpy(n.pals, pals, (size_t)npal * sizeof *pals);
+    for (int i = 0; i < nrecs; i++)
+        if (recs[i].hash == hash) { rec_free(&recs[i]); recs[i] = n; return; }   /* (a later mod's) */
+    recs[nrecs++] = n;
+    recs_sorted = 0;
+}
+
+static uint8_t chan(uint8_t a, uint32_t o, uint32_t l) {   /* authored a; native o -> live l (0-255 each) */
+    uint32_t v = o >= 16 ? (uint32_t)a * l / o : (uint32_t)a + l > o ? a + l - o : 0;
+    return (uint8_t)(v > 255 ? 255 : v);
+}
+static uint32_t c15(uint16_t v, int sh) { uint32_t c = ((v >> sh) & 31) << 3; return c | c >> 5; }
+
+static HdImg *recoloured(uint32_t hash, uint32_t pal, const RPrim *p) {
+    Made *m;
+    for (m = made[(hash ^ pal * 2654435761u) % MADE_BUCKETS]; m; m = m->next)
+        if (m->hash == hash && m->pal == pal) { m->last_used = g_frame; return &m->img; }
+    if (!nrecs) return NULL;
+    if (!recs_sorted) { qsort(recs, (size_t)nrecs, sizeof *recs, cmp_rec); recs_sorted = 1; }
+    Recolour key = {.hash = hash};
+    const Recolour *r = bsearch(&key, recs, (size_t)nrecs, sizeof *recs, cmp_rec);
+    if (!r || r->colors != (p->depth == 0 ? 16 : 256)) return NULL;
+    uint16_t live[256];
+    for (int i = 0; i < r->colors; i++) live[i] = g_vram[p->clut_y & 511][(p->clut_x + i) & 1023];
+    /* the palette the live one is most like a tint of (darker, lighter,
+     * coloured): per channel, the best scale and what it leaves over */
+    const RecolourPal *best = NULL;
+    double best_err = 0;
+    for (int c = 0; c < r->npal; c++) {
+        const RecolourPal *cp = &r->pals[c];
+        double err = 0, total = 1;
+        for (int sh = 0; sh <= 10; sh += 5) {
+            double ol = 0, oo = 0, ll = 0;
+            for (int i = 0; i < r->colors; i++) {
+                double o = (cp->pal[i] >> sh) & 31, l = (live[i] >> sh) & 31;
+                ol += o * l; oo += o * o; ll += l * l;
+            }
+            err += oo > 0 ? ll - ol * ol / oo : ll;
+            total += ll;
+        }
+        err /= total;
+        if (!best || err < best_err) { best = cp; best_err = err; }
+    }
+    Entry *base = best ? find_entry(hash, best->base_key) : NULL;
+    if (!base || !base->mod || !base->img.px || base->img.w % r->tw || base->img.h % r->th) return NULL;
+    const uint8_t *ni = best->orig && r->ni_orig ? r->ni_orig : r->ni;
+    const uint16_t *pal0 = best->pal;
+    int W = base->img.w, H = base->img.h, kx = W / r->tw, ky = H / r->th;
+    if (made_frame != g_frame) { made_frame = g_frame; made_px = 0; }
+    if (made_px && made_px + (uint64_t)W * H > 4u << 20) return NULL;   /* enough this frame: next frame's */
+    uint32_t *px = malloc((size_t)W * H * 4);
+    m = px ? malloc(sizeof *m) : NULL;
+    if (!m) { free(px); return NULL; }
+    made_px += (uint64_t)W * H;
+    for (int y = 0; y < H; y++) {
+        const uint8_t *row = ni + (size_t)(y / ky) * r->tw;
+        const uint32_t *src = base->img.px + (size_t)y * W;
+        for (int x = 0; x < W; x++) {
+            int i = row[x / kx];
+            uint16_t o = pal0[i], l = live[i];
+            uint32_t a = src[x];
+            if (!l) { px[(size_t)y * W + x] = 0; continue; }               /* see-through on the PS1 */
+            if (!(a >> 24)) {                                              /* see-through in the image: */
+                px[(size_t)y * W + x] = o ? 0 : c15(l, 0) | c15(l, 5) << 8 | c15(l, 10) << 16 | 0xFFu << 24;
+                continue;                                                  /* (shown if the game's colour now is) */
+            }
+            px[(size_t)y * W + x] = chan((uint8_t)a, c15(o, 0), c15(l, 0)) | (uint32_t)chan((uint8_t)(a >> 8), c15(o, 5), c15(l, 5)) << 8 |
+                                    (uint32_t)chan((uint8_t)(a >> 16), c15(o, 10), c15(l, 10)) << 16 | (a & 0xFF000000u);
+        }
+    }
+    m->hash = hash; m->pal = pal; m->img = (HdImg){W, H, px}; m->last_used = g_frame;
+    Made **b = &made[(hash ^ pal * 2654435761u) % MADE_BUCKETS];
+    m->next = *b;
+    *b = m;
+    made_bytes += (size_t)W * H * 4;
+    st.recoloured++;
+    return &m->img;
+}
+
+/* Recoloured images not drawn for a while (or any, over budget) go. */
+static void made_trim(void) {
+    if (!made_bytes) return;
+    int over = made_bytes > g_hd_budget / 2;
+    for (int i = 0; i < MADE_BUCKETS; i++)
+        for (Made **pm = &made[i]; *pm;) {
+            Made *m = *pm;
+            if (m->last_used + 2 < g_frame && (over || m->last_used + 600 < g_frame)) {
+                *pm = m->next;
+                made_bytes -= (size_t)m->img.w * m->img.h * 4;
+                free(m->img.px);
+                free(m);
+                freed_gen++;
+            } else pm = &m->next;
+        }
+}
+
 void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     p->hd = NULL;
     if (!g_hd_textures || !ntracked || !p->textured || p->twmx || p->twmy) return;
@@ -526,6 +653,18 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     uint32_t pal = p->depth == 2 ? 0 : clut_hash(p->clut_x, p->clut_y, p->depth == 0 ? 16 : 256);
     Entry *e = find_entry(t->hash, pal);
     if (!e) {
+        HdImg *im = p->depth != 2 ? recoloured(t->hash, pal, p) : NULL;
+        int ppp = p->depth == 0 ? 4 : 2, tw = t->ow * ppp, th = t->oh;
+        if (im && !(im->w % tw) && !(im->h % th)) {
+            float kx = (float)(im->w / tw), ky = (float)(im->h / th);
+            p->hd = im;
+            p->hd_kx = kx;
+            p->hd_ky = ky;
+            p->hd_ox = (float)((p->tx - t->ox) * ppp) * kx;
+            p->hd_oy = (float)(p->ty - t->oy) * ky;
+            st.drawn++;
+            return;
+        }
         static int miss = -1;
         if (miss < 0) miss = getenv("RT_TEXPACK_MISS") != NULL;
         if (miss) rt_log("texpack nopal: upload %08x at %d,%d %dx%d, palette %08x (clut %d,%d depth %d)", t->hash, t->x, t->y, t->w, t->h, pal, p->clut_x, p->clut_y, p->depth);
@@ -576,11 +715,14 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
 /* Main thread, nothing queued for drawing: take in loaded images, keep to
  * the memory budget (least recently drawn go first). */
 void texpack_frame(void) {
-    if (!loader_started) return;
-    LOCK();
-    Entry *d = done_list;
-    done_list = NULL;
-    UNLOCK();
+    made_trim();
+    Entry *d = NULL;
+    if (loader_started) {
+        LOCK();
+        d = done_list;
+        done_list = NULL;
+        UNLOCK();
+    }
     for (; d; d = d->next_done) {
         if (!d->img.px) {
             rt_log("texpack: couldn't read %s: %s", d->name, stbi_failure_reason());
@@ -609,8 +751,8 @@ void texpack_frame(void) {
     if (stats < 0) stats = getenv("RT_TEXPACK_STATS") != NULL;
     if (stats && g_frame >= last + 300) {
         last = g_frame;
-        rt_log("texpack: %u prims, %u in a known upload, %u with an image, %u drawn HD; %u tracked, %u loads, %u evicted, %zu MB",
-               st.lookups, st.in_upload, st.found, st.drawn, ntracked, st.loads, st.evicted, bytes_ready >> 20);
+        rt_log("texpack: %u prims, %u in a known upload, %u with an image, %u drawn HD; %u tracked, %u loads, %u evicted, %zu MB; %u recoloured (%zu MB)",
+               st.lookups, st.in_upload, st.found, st.drawn, ntracked, st.loads, st.evicted, bytes_ready >> 20, st.recoloured, made_bytes >> 20);
         memset(&st, 0, sizeof st);
     }
 }

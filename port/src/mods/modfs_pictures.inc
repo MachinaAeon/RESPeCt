@@ -315,6 +315,7 @@ static const uint8_t *tim_palette(const uint8_t *tim, uint32_t p, uint32_t *coun
     return clut + 12 + (size_t)(p / per_row) * cw * 2 + (size_t)(p % per_row) * colors * 2;
 }
 
+static const uint8_t *hd_original_tim;           /* (picture_apply: the TIM before the picture went in) */
 typedef struct { char *mod, *rel, *up, *path; } Variant;
 static Variant *variants;
 static int nvariants, variants_now;
@@ -437,8 +438,10 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
     const char *how = "", *why = tim_from_picture(tim, img, (uint32_t)w, (uint32_t)h, &how);
     tim_keep_palette = 0;
     if (!why && before) vram_fix_add(before, tim);
-    free(before);
+    hd_original_tim = before;
     int hd = !why && modfs_hd_add(tim, img, (uint32_t)w, (uint32_t)h);
+    hd_original_tim = NULL;
+    free(before);
     stbi_image_free(img);
     if (why) { note("mods: %s/%s: %s: not used", mod, rel, why); return 1; }
     if (pp) {                                    /* packed again at the end (packs_done) */
@@ -461,6 +464,7 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
  * CLUT rows, the authored picture represents row zero: retain its palette
  * indices at high resolution and map them through each original row.
  * A green/red UI font must not reuse the row-zero colour image. */
+static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t npal, uint32_t own_rows, const uint8_t *extra, uint32_t colors);
 static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w, uint32_t h, const uint8_t *extra, uint32_t extra_rows) {
     uint32_t flag = rd32(tim + 4), bpp = (uint32_t[]){4, 8, 16, 24}[flag & 3];
     const uint8_t *clut = flag & 8 ? tim + 8 : NULL;
@@ -516,9 +520,54 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
     }
     int ok = modfs_hd_register(tim, W, H, keys, images, npal);
     if (!ok) for (uint32_t row = 0; row < npal; row++) free(images[row]);
+    else if (bpp < 16) hd_recolour_add(tim, keys, npal, own_rows, extra, colors);
     free(images); free(keys);
     return ok;
 }
+
+/* For palettes the game sets as it plays: every palette the picture was
+ * made through, and the disc's own (with the disc's indices) when the
+ * picture's were made anew. */
+static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t npal, uint32_t own_rows, const uint8_t *extra, uint32_t colors) {
+    const uint8_t *pix = tim + 8 + rd32(tim + 8);
+    uint32_t bpp = colors == 16 ? 4 : 8, ww = rd16(pix + 8), tw = ww * 16 / bpp, th = rd16(pix + 10);
+    const uint8_t *opix = NULL;
+    uint32_t onp = 0;
+    if (hd_original_tim && rd32(hd_original_tim + 4) == rd32(tim + 4)) {
+        const uint8_t *o = hd_original_tim + 8 + rd32(hd_original_tim + 8);
+        if (rd16(o + 8) == ww && rd16(o + 10) == th) { opix = o; tim_palette(hd_original_tim, 0, &onp); }
+    }
+    RecolourPal *pals = calloc(npal + onp, sizeof *pals);
+    uint8_t *ni = malloc((size_t)tw * th), *oni = opix ? malloc((size_t)tw * th) : NULL;
+    if (!pals || !ni || (opix && !oni)) { free(pals); free(ni); free(oni); return; }
+    for (uint32_t i = 0; i < tw * th; i++) {
+        ni[i] = bpp == 8 ? pix[12 + i] : (pix[12 + i / 2] >> (i & 1) * 4) & 15;
+        if (oni) oni[i] = bpp == 8 ? opix[12 + i] : (opix[12 + i / 2] >> (i & 1) * 4) & 15;
+    }
+    int n = 0;
+    for (uint32_t row = 0; row < npal; row++) {
+        const uint8_t *pal = row < own_rows ? tim_palette(tim, row, NULL) : extra + (size_t)(row - own_rows) * colors * 2;
+        if (!pal) continue;
+        pals[n].base_key = keys[row];
+        for (uint32_t i = 0; i < colors; i++) pals[n].pal[i] = rd16(pal + i * 2);
+        n++;
+    }
+    int differs = oni && memcmp(oni, ni, (size_t)tw * th);
+    for (uint32_t q = 0; q < onp; q++) {         /* the disc's palettes, unless they're already there */
+        const uint8_t *pal = tim_palette(hd_original_tim, q, NULL);
+        if (!pal) continue;
+        RecolourPal *c = &pals[n];
+        c->base_key = keys[q < own_rows ? q : 0];
+        c->orig = differs;
+        for (uint32_t i = 0; i < colors; i++) c->pal[i] = rd16(pal + i * 2);
+        int known = 0;
+        for (int j = 0; j < n && !known; j++) known = !memcmp(pals[j].pal, c->pal, colors * 2);
+        if (!known) n++;
+    }
+    texpack_add_recolour((uint32_t)mz_crc32(0, pix + 12, (size_t)ww * th * 2), (int)colors, (int)tw, (int)th, ni, differs ? oni : NULL, n, pals);
+    free(pals); free(ni); free(oni);
+}
+
 
 /* Images (one per palette key) for a TIM's upload, kept by the texture pack. */
 static int modfs_hd_register(const uint8_t *tim, uint32_t W, uint32_t H, const uint32_t *keys, uint32_t **images, uint32_t npal) {

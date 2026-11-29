@@ -316,6 +316,16 @@ for that palette. It is HD only (the PS1 picture keeps its palettes and
 `<n>.png`'s indices), so it needs the HD textures setting and 2x or
 higher, and any palette you don't give still comes from `<n>.png`.
 
+Some palettes aren't in any picture: the game sets them as it plays (a
+room going dark, a flash, text drawn through another picture's colours).
+An HD picture drawn through one of those is recoloured on the spot: each
+HD pixel changes the way its PS1 texel's colour changed, from whichever
+of the picture's palettes the new one is closest to (the disc's own
+included, when your picture's palette was made anew). So a room whose
+lights go off goes dark in HD too, with your detail kept. These images
+are made a few a frame as they're first drawn and kept while they're in
+use; `RT_TEXPACK_STATS=1` counts them.
+
 The FONT186/FONT187/FONT188 sheets share palette VRAM. Their HD variants
 also include the other sheets' palette banks, because inventory text can
 use FONT187 colours with FONT188 pixels. Keep the extracted atlas layout,

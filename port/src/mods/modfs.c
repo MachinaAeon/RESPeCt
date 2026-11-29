@@ -32,6 +32,7 @@
 #endif
 #include "rt.h"
 #include "disc_ids.h"
+#include "../texpack.h"
 #include "modfs_pc.h"
 #include "modfs_bmp.h"
 #include "modfs_pack.h"
