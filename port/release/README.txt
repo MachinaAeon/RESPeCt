@@ -59,6 +59,7 @@ to suit your CPU, and if the game still can't keep up it lowers it by
 itself (with a message). You can change it any time in F1 > Video >
 Resolution: 1x is the PlayStation's own, 2x is four times the work, 4x
 sixteen. HD texture packs work on both, and add a little more work.
+On Linux, through Proton or Wine, the graphics card works too.
 
 SMOOTH CAMERA
 -------------
