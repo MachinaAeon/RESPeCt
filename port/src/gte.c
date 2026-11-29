@@ -332,6 +332,13 @@ static uint16_t projection_h(void) {
     return (uint16_t)(h < 16 ? 16 : h > 65535 ? 65535 : h);
 }
 
+/* The projection (smooth.c): distance (the field of view's), centre. */
+void gte_projection(double *h, double *ofx, double *ofy) {
+    *h = projection_h();
+    *ofx = G.ofx / 65536.0;
+    *ofy = G.ofy / 65536.0;
+}
+
 static void rtp(int i, int last) {
     V3 v = G.v[i];
     int64_t m[3];

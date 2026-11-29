@@ -4,6 +4,7 @@
  * VRAM, since they're uploaded rather than drawn). */
 #include "render.h"
 #include "render_gpu.h"
+#include "smooth.h"
 #include "rt.h"
 #include "modfs_pc_text.h"
 
@@ -16,6 +17,7 @@ int g_opt_widescreen;
  * whether to smooth it there: drawing on the graphics card, the picture is
  * made at that size (render_gpu.c). */
 int g_display_w, g_display_h, g_display_smooth = 1;
+double g_smooth_lead;
 
 /* Once per frame: decide whether widescreen applies (in game, not movies). */
 void display_frame_update(void) {
@@ -389,6 +391,20 @@ static void display_grab_bgrx_base(uint32_t *out, int *w, int *h) {
         if (ow > 0) {
             render_sync();
             int keep = g_display_keep_gpu && rgpu_present_active();
+            if (g_smooth_camera) {                 /* the camera as it is by the time this is seen */
+                const SmoothOp *ops;
+                int n, sx, sy, sw, sh;
+                double f = smooth_fraction(smooth_clock() + g_smooth_lead);
+                if (smooth_build(f, &ops, &n, &sx, &sy, &sw, &sh) && sx == d.x && sy == d.y && sw == d.w && sh == d.h &&
+                    render_smooth_draw(ops, n, sy) && rgpu_target(1)) {
+                    rgpu_picture(X, 0, W, H, g_gap_fill, gamma8, keep ? NULL : out, ow, oh, g_display_smooth);
+                    rgpu_target(0);
+                    g_display_kept = keep;
+                    *w = ow;
+                    *h = oh;
+                    return;
+                }
+            }
             rgpu_picture(X, Y, W, H, g_gap_fill, gamma8, keep ? NULL : out, ow, oh, g_display_smooth);
             g_display_kept = keep;
             *w = ow;

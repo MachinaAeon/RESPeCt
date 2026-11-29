@@ -12,6 +12,7 @@
 
 #include "render.h"
 #include "render_gpu.h"
+#include "smooth.h"
 #include "rt.h"
 
 #include <math.h>
@@ -1025,6 +1026,42 @@ static void gpu_run(void) {
     gpu_dirty = 1;
 }
 
+/* Smooth camera (smooth.c): the shown picture drawn again on the card, in
+ * a picture of its own (rgpu_target), the shown buffer at its top (y0 up).
+ * Its HD images are kept while it's shown (smooth_holds). */
+int render_smooth_draw(const SmoothOp *ops, int n, int y0) {
+    if (!gpu_on || S == 1) return 0;
+    render_sync();
+    static Op *sq;
+    static int scap;
+    if (n > scap) { scap = n * 2; sq = realloc(sq, (size_t)scap * sizeof *sq); }
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        const SmoothOp *s = &ops[i];
+        Op *o = &sq[k++];
+        memset(o, 0, sizeof *o);
+        if (s->kind == SO_PRIM) {
+            o->op = OP_PRIM;
+            o->prim = s->p;
+            for (int v = 0; v < 3; v++) o->prim.v[v].y -= (float)y0;
+            o->prim.dy1 -= y0;
+            o->prim.dy2 -= y0;
+        } else {
+            o->op = s->kind == SO_FILL ? OP_FILL : OP_ZCLEAR;
+            o->x = s->x; o->y = s->y - y0; o->w = s->w; o->h = s->h; o->color = s->color;
+        }
+    }
+    if (!rgpu_target(1)) return 0;
+    Op *mq = queue;
+    int mn = nq, mcap = capq, dirty = gpu_dirty;
+    queue = sq; nq = k; capq = scap;
+    gpu_run();
+    queue = mq; nq = mn; capq = mcap;
+    gpu_dirty = dirty;
+    rgpu_target(0);
+    return 1;
+}
+
 /* The arrays up to date with the card, where the picture shown needs them. */
 static void gpu_fetch(void) {
     if (!gpu_on || !gpu_dirty) return;
@@ -1213,6 +1250,7 @@ static void upscale_from_native(void) {
 
 /* After loading a save: the high-res VRAM starts again from the PS1's. */
 void render_reload(void) {
+    smooth_reset();
     render_sync();
     texpack_reload();
     if (S > 1) upscale_from_native();
@@ -1227,6 +1265,7 @@ void render_reload(void) {
 }
 
 void render_set_scale(int scale) {
+    smooth_reset();
     int top = gpu_on ? 8 : 4;
     scale = scale < 1 ? 1 : scale > top ? top : scale;
     if (scale == S) return;
@@ -1418,6 +1457,7 @@ void render_prim(const RPrim *p) {
             }
             texpack_attach(&o->prim, ax, ay, aw, ah);
         }
+        smooth_prim(&o->prim);
         static int sync_each = -1;
         if (sync_each < 0) sync_each = getenv("RT_SYNC_EACH") != NULL;
         if (sync_each) { render_sync(); return; }
@@ -1440,6 +1480,7 @@ void render_fill(int x, int y, int w, int h, uint16_t color) {
         Op *o = push_op();
         o->op = OP_FILL;
         o->x = x; o->y = y; o->w = w; o->h = h; o->color = color;
+        smooth_fill(x, y, w, h, color);
     }
 }
 
@@ -1448,6 +1489,7 @@ void render_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int
     { static int cl = -1; if (cl < 0) cl = getenv("RT_COPYLOG") != NULL; if (cl) rt_log("copy %d,%d -> %d,%d %dx%d", sx, sy, dx, dy, w, h); }
     render_sync();
     texpack_copy(sx, sy, dx, dy, w, h);
+    if (sx != dx || sy != dy) smooth_taint(dx, dy, w, h);   /* (the game copies a corner onto itself: nothing) */
     for (int j = 0; j < h; j++) {
         for (int i = 0; i < w; i++) tmp[i] = g_vram[(sy + j) & 511][(sx + i) & 1023];
         for (int i = 0; i < w; i++) {
@@ -1489,6 +1531,7 @@ void render_zclear(int x, int y, int w, int h) {
     Op *o = push_op();
     o->op = OP_ZCLEAR;
     o->x = x; o->y = y; o->w = w; o->h = h;
+    smooth_zclear(x, y, w, h);
 }
 
 void render_before_write(int x, int y, int w, int h) {
@@ -1498,6 +1541,7 @@ void render_before_write(int x, int y, int w, int h) {
 void render_uploaded(int x, int y, int w, int h) {
     texpack_upload(x, y, w, h);
     if (S == 1) return;
+    smooth_taint(x, y, w, h);
     drawn_mark(x & 1023, y & 511, w, h);
     Op *o = push_op();
     o->op = OP_UPLOAD;

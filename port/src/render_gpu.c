@@ -287,8 +287,36 @@ int rgpu_init(int scale) {
     return 1;
 }
 
+/* Smooth camera (smooth.c): pictures drawn again go into a picture of
+ * their own, half of VRAM's height (the shown buffer moved to its top),
+ * so the game's own stays as it is. */
+static Buf a_hl, a_bare, a_z, a_zid;
+static int alt_on;
+
+int rgpu_target(int alt) {
+    if (!dev || alt == alt_on) return 1;
+    if (alt && !a_hl.buf) {
+        UINT n = (UINT)W * (UINT)(256 * S);
+        uint32_t *zero = calloc(n, 4);
+        int ok = zero && buf_make(&a_hl, n, 4, 1, zero) && buf_make(&a_bare, n, 4, 1, zero) && buf_make(&a_z, n, 4, 1, zero) &&
+                 buf_make(&a_zid, n, 4, 1, zero);
+        free(zero);
+        if (!ok) { buf_free(&a_hl); buf_free(&a_bare); buf_free(&a_z); buf_free(&a_zid); return 0; }
+    }
+    Buf t;
+    t = b_hl; b_hl = a_hl; a_hl = t;
+    t = b_bare; b_bare = a_bare; a_bare = t;
+    t = b_z; b_z = a_z; a_z = t;
+    t = b_zid; b_zid = a_zid; a_zid = t;
+    H = alt ? 256 * S : 512 * S;
+    alt_on = alt;
+    return 1;
+}
+
 void rgpu_set_scale(int scale) {
     if (!dev || (scale == S && b_hl.buf)) return;
+    rgpu_target(0);
+    buf_free(&a_hl); buf_free(&a_bare); buf_free(&a_z); buf_free(&a_zid);
     S = scale;
     W = 1024 * S;
     H = 512 * S;
@@ -770,6 +798,7 @@ void rgpu_write(const uint16_t *hires, const uint16_t *low, const uint8_t *bare,
 int rgpu_hd_add(const struct HdImg *im, uint32_t *offset) { (void)im; (void)offset; return 0; }
 void rgpu_hd_reset(void) {}
 void rgpu_hd_keep(unsigned texgen) { (void)texgen; }
+int rgpu_target(int alt) { return !alt; }
 int rgpu_init(int scale) { (void)scale; return 0; }
 void rgpu_set_scale(int scale) { (void)scale; }
 void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, const uint16_t *vram, const GpuParams *gp) {

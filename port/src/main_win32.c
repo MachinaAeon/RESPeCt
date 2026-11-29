@@ -1087,6 +1087,8 @@ static void menu_build(void) {
              "Draw with the graphics card (Direct3D 11): much faster, and resolutions up to 8x. HD texture packs are supported.");
     add_item(1, IT_SCALE, "Resolution", &g_cfg.resolution_scale, 1, 8, 1,
              "Internal rendering resolution. Higher is sharper and needs a faster PC (above 4x: graphics card).");
+    add_item(1, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
+             "With the graphics card: turning and walking are drawn at your screen's refresh rate, not the game's 30 frames a second. Enemies still move at 30.");
     add_item(1, IT_BOOL, "Widescreen (experimental)", &g_cfg.widescreen, 0, 1, 1,
              "16:9: a wider view of the 3D scene; the HUD keeps its shape. Some full-screen menus are stretched.");
     add_item(1, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
@@ -1166,7 +1168,7 @@ static void apply_audio(void) {
 static void apply_settings(void) {
     apply_audio();
     g_opt_fov = g_cfg.field_of_view;
-    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
+    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
     rt_set_look_limit(g_cfg.look_limit);
     g_cheat_god = g_cfg.god_mode;
     g_cheat_infinite_ammo = g_cfg.infinite_ammo;
@@ -1629,6 +1631,51 @@ static void auto_resolution(int late) {
 
 /* Called by the runtime at every vblank: show the frame, read input, and
  * wait for the next 1/59.94 s tick. */
+/* Smooth camera on a screen faster than 60 Hz: between the game's own
+ * frames, a picture for every refresh of the screen (smooth.c draws the
+ * camera as it is by then). Each waits for the screen's refresh first
+ * (DwmFlush), so each refresh gets one. */
+static int smooth_extra(LONGLONG left) {
+    extern double g_smooth_lead;
+    if (!g_cfg.smooth_camera || menu_open || !gpu_shows()) return 0;
+    static DWORD checked;
+    static int hz;
+    if (!checked || GetTickCount() - checked > 2000) {
+        checked = GetTickCount();
+        MONITORINFOEXA mi;
+        mi.cbSize = sizeof mi;
+        DEVMODEA dm;
+        memset(&dm, 0, sizeof dm);
+        dm.dmSize = sizeof dm;
+        hz = 60;
+        if (GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&mi) &&
+            EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
+            hz = (int)dm.dmDisplayFrequency;
+    }
+    if (hz < 65) return 0;                       /* 60 Hz: the game's own refreshes are every one there is */
+    LONGLONG rp = qpf.QuadPart / hz;
+    if (left < rp) return 0;                     /* the game's next frame first */
+    static HRESULT(WINAPI * flush)(void);
+    static int loaded;
+    if (!loaded) {
+        loaded = 1;
+        HMODULE m = LoadLibraryA("dwmapi.dll");
+        if (m) flush = (HRESULT(WINAPI *)(void))(void *)GetProcAddress(m, "DwmFlush");
+    }
+    static LARGE_INTEGER last;
+    LARGE_INTEGER now;
+    if (!flush || FAILED(flush())) {             /* no compositor to wait for: by the clock */
+        QueryPerformanceCounter(&now);
+        if (now.QuadPart - last.QuadPart < rp) return 0;
+    }
+    QueryPerformanceCounter(&last);
+    g_smooth_lead = 1.0 / hz;                     /* seen at the next refresh */
+    grab_frame();
+    gpu_show(0);
+    g_smooth_lead = 0;
+    return 1;
+}
+
 void plat_frame(void) {
     if (g_frame == 1 || g_frame % 300 == 0)
         rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
@@ -1728,6 +1775,7 @@ void plat_frame(void) {
         QueryPerformanceCounter(&now);
         LONGLONG left = next_frame.QuadPart - now.QuadPart;
         if (left <= 0) break;
+        if (smooth_extra(left)) continue;
         if (left > qpf.QuadPart / 500) Sleep(1);
     }
     QueryPerformanceCounter(&last_end);
@@ -1801,7 +1849,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         g_cheat_infinite_ammo = g_cfg.infinite_ammo;
         g_cheat_no_reload = g_cfg.no_reload;
         g_opt_fov = g_cfg.field_of_view;
-    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
+    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
         apply_audio();
         pick_latest_slot();
         extern int g_opt_scale, g_opt_threads;

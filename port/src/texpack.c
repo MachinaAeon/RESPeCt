@@ -33,6 +33,7 @@
 #include "render.h"
 #include "savestate.h"
 #include "texpack.h"
+#include "smooth.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -299,6 +300,7 @@ static void request(Entry *e) { request_at(e, 0); }
 /* ------------------------------------------------------------ setup */
 
 int texpack_open(const char *dir) {
+    smooth_reset();                              /* (its images move) */
     nentries = 0;
 #ifdef _WIN32
     char pat[1100];
@@ -611,7 +613,7 @@ static void made_trim(void) {
     for (int i = 0; i < MADE_BUCKETS; i++)
         for (Made **pm = &made[i]; *pm;) {
             Made *m = *pm;
-            if (m->last_used + 2 < g_frame && (over || m->last_used + 600 < g_frame)) {
+            if (m->last_used + 2 < g_frame && (over || m->last_used + 600 < g_frame) && !smooth_holds(&m->img)) {
                 *pm = m->next;
                 made_bytes -= (size_t)m->img.w * m->img.h * 4;
                 free(m->img.px);
@@ -735,7 +737,7 @@ void texpack_frame(void) {
     while (bytes_ready > g_hd_budget) {
         Entry *old = NULL;
         for (int i = 0; i < nentries; i++)
-            if (entries[i].state == E_READY && !entries[i].mod && entries[i].last_used + 2 < g_frame &&
+            if (entries[i].state == E_READY && !entries[i].mod && entries[i].last_used + 2 < g_frame && !smooth_holds(&entries[i].img) &&
                 (!old || entries[i].last_used < old->last_used))
                 old = &entries[i];
         if (!old) break;

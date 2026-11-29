@@ -1,0 +1,446 @@
+/* Smooth camera (#10): Resident Evil Survivor's game runs at 30 frames a
+ * second (VSync(2)), and everything in it counts in those frames, so it
+ * can't simply run faster. Instead the last picture is drawn again for
+ * every screen refresh in between, from where the camera is by then:
+ *
+ * - each 3D corner goes back from the screen into the camera's space (its
+ *   depth is known, gte.c), through the world, into the camera as it is
+ *   now, and onto the screen again;
+ * - the camera now: the look the game hasn't drawn yet (the mouse or right
+ *   stick's turn, exactly as the game will apply it: yaw and pitch in its
+ *   own units), and the step it's taking (its last step, continued);
+ * - 2D (the HUD, menus, text) is drawn as it was.
+ *
+ * The world-to-screen matrix (GsWSMATRIX) is the camera; enemies and
+ * animation still move 30 times a second. */
+#ifdef _WIN32
+#include <windows.h>                              /* (before rt.h: its register names) */
+#else
+#include <time.h>
+#endif
+#include "smooth.h"
+#include "rt.h"
+
+#include <math.h>
+#include <stdio.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+int g_smooth_camera = 0;
+
+#define WS_MATRIX 0x80065BB0u                     /* GsWSMATRIX: short m[3][3], long t[3] at +20 */
+#define PLAYER_YAW_A (0x800A85C0u + 0x46)
+#define CAM_PITCH_A 0x800A865Cu
+
+static inline uint32_t ram32(uint32_t a) { uint32_t v; memcpy(&v, g_ram + (a & 0x1FFFFC), 4); return v; }
+static inline uint16_t ram16(uint32_t a) { uint16_t v; memcpy(&v, g_ram + (a & 0x1FFFFE), 2); return v; }
+
+typedef struct {
+    SmoothOp *ops;
+    int n, cap;
+    float *proj;                                  /* per op: centre x, y, projection distance, x squeeze */
+    double Rm[3][3], T[3], C[3];                   /* camera: view = Rm world + T; position C */
+    int cam, yaw, pitch;                          /* yaw and pitch then (game units) */
+    int threed, tainted;
+    unsigned serial;
+    double shown;                                 /* when it was shown */
+} Frame;
+
+static Frame rec, shown[2];                       /* being drawn; shown (0 newest) */
+static unsigned serial;
+static int disp_x, disp_y, disp_w, disp_h;
+
+static const HdImg **held;
+static int nheld, capheld;
+static int cmp_ptr(const void *a, const void *b) {
+    uintptr_t x = (uintptr_t)*(const HdImg *const *)a, y = (uintptr_t)*(const HdImg *const *)b;
+    return x < y ? -1 : x > y;
+}
+int smooth_holds(const HdImg *im) {
+    return nheld && bsearch(&im, held, (size_t)nheld, sizeof *held, cmp_ptr) != NULL;
+}
+
+void smooth_reset(void) {
+    nheld = 0;
+    rec.n = 0; rec.cam = 0; rec.threed = rec.tainted = 0;
+    shown[0].n = shown[1].n = 0;
+    shown[0].cam = shown[1].cam = 0;
+}
+
+static int replaying, why;                       /* RT_SMOOTH_WHY: say why a picture isn't redrawn */
+void smooth_replaying(int on) { replaying = on; }
+
+static int active(void) {
+    static int test = -1;
+    if (test < 0) {
+        test = getenv("RT_SMOOTH") != NULL || getenv("RT_SMOOTH_TEST") != NULL;
+        why = getenv("RT_SMOOTH_WHY") != NULL;
+    }
+    return (g_smooth_camera || test) && !replaying;
+}
+
+static SmoothOp *push(void) {
+    if (rec.n == rec.cap) {
+        rec.cap = rec.cap ? rec.cap * 2 : 4096;
+        rec.ops = realloc(rec.ops, (size_t)rec.cap * sizeof *rec.ops);
+        rec.proj = realloc(rec.proj, (size_t)rec.cap * 4 * sizeof *rec.proj);
+    }
+    return &rec.ops[rec.n++];
+}
+
+static void camera_now(Frame *f) {
+    double m[3][3], t[3];
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) m[r][c] = (int16_t)ram16(WS_MATRIX + (uint32_t)(r * 3 + c) * 2) / 4096.0;
+        t[r] = (int32_t)ram32(WS_MATRIX + 20 + (uint32_t)r * 4);
+    }
+    /* the camera's position: m C + t = 0 (m as it is: a touch off a pure turn) */
+    double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                 m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if (fabs(det) < 1e-6) return;
+    double inv[3][3] = {
+        {(m[1][1] * m[2][2] - m[1][2] * m[2][1]) / det, (m[0][2] * m[2][1] - m[0][1] * m[2][2]) / det, (m[0][1] * m[1][2] - m[0][2] * m[1][1]) / det},
+        {(m[1][2] * m[2][0] - m[1][0] * m[2][2]) / det, (m[0][0] * m[2][2] - m[0][2] * m[2][0]) / det, (m[0][2] * m[1][0] - m[0][0] * m[1][2]) / det},
+        {(m[1][0] * m[2][1] - m[1][1] * m[2][0]) / det, (m[0][1] * m[2][0] - m[0][0] * m[2][1]) / det, (m[0][0] * m[1][1] - m[0][1] * m[1][0]) / det}};
+    for (int i = 0; i < 3; i++) f->C[i] = -(inv[i][0] * t[0] + inv[i][1] * t[1] + inv[i][2] * t[2]);
+    /* the turn made exact (rows of unit length, at right angles), so turns
+     * between two cameras come out right however small */
+    double *r0 = m[0], *r1 = m[1], r2[3];
+    double n0 = sqrt(r0[0] * r0[0] + r0[1] * r0[1] + r0[2] * r0[2]);
+    for (int i = 0; i < 3; i++) r0[i] /= n0;
+    double d = r1[0] * r0[0] + r1[1] * r0[1] + r1[2] * r0[2];
+    for (int i = 0; i < 3; i++) r1[i] -= d * r0[i];
+    double n1 = sqrt(r1[0] * r1[0] + r1[1] * r1[1] + r1[2] * r1[2]);
+    for (int i = 0; i < 3; i++) r1[i] /= n1;
+    r2[0] = r0[1] * r1[2] - r0[2] * r1[1];
+    r2[1] = r0[2] * r1[0] - r0[0] * r1[2];
+    r2[2] = r0[0] * r1[1] - r0[1] * r1[0];
+    if (r2[0] * m[2][0] + r2[1] * m[2][1] + r2[2] * m[2][2] < 0) for (int i = 0; i < 3; i++) r2[i] = -r2[i];
+    for (int i = 0; i < 3; i++) { f->Rm[0][i] = r0[i]; f->Rm[1][i] = r1[i]; f->Rm[2][i] = r2[i]; }
+    for (int r = 0; r < 3; r++) f->T[r] = -(f->Rm[r][0] * f->C[0] + f->Rm[r][1] * f->C[1] + f->Rm[r][2] * f->C[2]);
+    f->yaw = (int16_t)ram16(PLAYER_YAW_A);
+    f->pitch = (int16_t)ram16(CAM_PITCH_A);
+    f->cam = 1;
+}
+
+void gte_projection(double *h, double *ofx, double *ofy);   /* gte.c */
+void gpu_draw_offset(int *x, int *y);                         /* gpu.c */
+extern int g_widescreen;
+
+void smooth_prim(const RPrim *p) {
+    if (!active()) return;
+    if (!rec.cam) camera_now(&rec);               /* the game's view for what it draws now */
+    SmoothOp *o = push();
+    o->kind = SO_PRIM;
+    o->p = *p;
+    float *pj = &rec.proj[(rec.n - 1) * 4];
+    double h, ofx, ofy;
+    int dx, dy;
+    gte_projection(&h, &ofx, &ofy);
+    gpu_draw_offset(&dx, &dy);
+    pj[0] = (float)(dx + ofx);
+    pj[1] = (float)(dy + ofy);
+    pj[2] = (float)h;
+    pj[3] = g_widescreen ? 0.75f : 1.0f;
+    if (p->kind == RP_TRI && p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0) {
+        rec.threed++;
+    }
+}
+
+void smooth_fill(int x, int y, int w, int h, uint16_t color) {
+    if (!active()) return;
+    SmoothOp *o = push();
+    o->kind = SO_FILL;
+    o->x = x; o->y = y; o->w = w; o->h = h; o->color = color;
+}
+
+void smooth_zclear(int x, int y, int w, int h) {
+    if (!active()) return;
+    SmoothOp *o = push();
+    o->kind = SO_ZCLEAR;
+    o->x = x; o->y = y; o->w = w; o->h = h;
+}
+
+static int over_display(int x, int y, int w, int h, int dx, int dy, int dw, int dh) {
+    return x < dx + dw && dx < x + w && y < dy + dh && dy < y + h;
+}
+
+void smooth_taint(int x, int y, int w, int h) {
+    if (!active()) return;
+    rec.tainted |= w > 0 && h > 0;               /* (which buffer it went into is checked at the flip) */
+    if (rec.tainted) {
+        SmoothOp *o = push();                     /* kept as a marker: an empty fill */
+        o->kind = SO_FILL;
+        o->x = x; o->y = y; o->w = w; o->h = h; o->color = 0xFFFF;
+    }
+}
+
+double smooth_clock(void) {
+#ifdef _WIN32
+    static LARGE_INTEGER f;
+    LARGE_INTEGER c;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec * 1e-9;
+#endif
+}
+
+void smooth_flip(int x, int y) {
+    if (!active()) return;
+    GpuDisplay d;
+    gpu_display(&d);
+    if (x == disp_x && y == disp_y && shown[0].n) return;   /* the same buffer again */
+    disp_x = x; disp_y = y; disp_w = d.w; disp_h = d.h;
+    /* what was drawn since the last flip, into the buffer now shown */
+    Frame f = shown[1];
+    shown[1] = shown[0];
+    shown[0] = rec;
+    rec = f;
+    Frame *s = &shown[0];
+    int k = 0, tainted = 0;
+    for (int i = 0; i < s->n; i++) {
+        SmoothOp *o = &s->ops[i];
+        int in;
+        if (o->kind == SO_PRIM) in = over_display(o->p.dx1, o->p.dy1, o->p.dx2 - o->p.dx1 + 1, o->p.dy2 - o->p.dy1 + 1, x, y, d.w, d.h);
+        else in = over_display(o->x, o->y, o->w, o->h, x, y, d.w, d.h);
+        if (!in) continue;
+        if (o->kind == SO_FILL && o->color == 0xFFFF) {
+            if (why && !tainted) rt_log("smooth: put into the picture: %d,%d %dx%d", o->x, o->y, o->w, o->h);
+            tainted = 1;
+            continue;
+        }
+        s->ops[k] = *o;
+        memcpy(&s->proj[k * 4], &s->proj[i * 4], 4 * sizeof *s->proj);
+        k++;
+    }
+    s->n = k;
+    s->tainted = tainted;
+    /* the HD images it draws from: kept while it's shown */
+    nheld = 0;
+    for (int i = 0; i < k; i++) {
+        const HdImg *im = s->ops[i].kind == SO_PRIM ? s->ops[i].p.hd : NULL;
+        if (!im || (nheld && held[nheld - 1] == im)) continue;
+        if (nheld == capheld) { capheld = capheld ? capheld * 2 : 256; held = realloc(held, (size_t)capheld * sizeof *held); }
+        held[nheld++] = im;
+    }
+    qsort(held, (size_t)nheld, sizeof *held, cmp_ptr);
+    s->serial = ++serial;
+    static int rotcheck = -1;
+    if (rotcheck < 0) rotcheck = getenv("RT_SMOOTH_ROTCHECK") != NULL;
+    if (rotcheck && shown[1].cam && s->cam) {
+        void smooth_rotcheck(const double a[3][3], const double b[3][3], int dyaw, int dpitch);
+        smooth_rotcheck(shown[1].Rm, s->Rm, s->yaw - shown[1].yaw, s->pitch - shown[1].pitch);
+    }
+    {
+        static int cl = -1;
+        if (cl < 0) cl = getenv("RT_SMOOTH_CAMLOG") != NULL;
+        if (cl && s->cam)
+            rt_log("smooth: shown #%u yaw %d pitch %d | matrix yaw %.1f pitch %.1f | C %.0f %.0f %.0f | now yaw %d pitch %d look %d,%d",
+                   s->serial, s->yaw, s->pitch, atan2(s->Rm[0][2], s->Rm[0][0]) * 4096 / (2 * M_PI),
+                   asin(-s->Rm[1][2]) * 4096 / (2 * M_PI), s->C[0], s->C[1], s->C[2],
+                   (int16_t)ram16(PLAYER_YAW_A), (int16_t)ram16(CAM_PITCH_A), g_input.look_dx, g_input.look_dy);
+    }
+    s->shown = smooth_clock();
+    rec.n = 0; rec.cam = 0; rec.threed = 0; rec.tainted = 0;
+}
+
+double smooth_fraction(double now) {
+    if (!shown[0].n || !shown[1].n) return 0;
+    double period = shown[0].shown - shown[1].shown;
+    if (period < 1 / 70.0) period = 1 / 70.0;
+    if (period > 1 / 14.0) period = 1 / 14.0;
+    double f = (now - shown[0].shown) / period;
+    return f < 0 ? 0 : f > 1 ? 1 : f;
+}
+
+/* ------------------------------------------------------------ the camera now */
+
+static void mul(double a[3][3], double b[3][3], double out[3][3]) {
+    double r[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) r[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+    memcpy(out, r, sizeof r);
+}
+
+static void rot_x(double a, double m[3][3]) {
+    double c = cos(a), s = sin(a);
+    double r[3][3] = {{1, 0, 0}, {0, c, -s}, {0, s, c}};
+    memcpy(m, r, sizeof r);
+}
+static void rot_y(double a, double m[3][3]) {
+    double c = cos(a), s = sin(a);
+    double r[3][3] = {{c, 0, s}, {0, 1, 0}, {-s, 0, c}};
+    memcpy(m, r, sizeof r);
+}
+
+static double g_extra_yaw, g_extra_pitch;        /* testing: game units more than the game's */
+
+/* The camera f of the way from the picture shown to the next one. The game
+ * has made the next one already (its logic runs a frame ahead of what's
+ * shown, and its drawing goes out right after the swap), so its camera is
+ * known: the way between is the camera's real path, at the moment the game
+ * itself would show it, with nothing guessed. */
+static int camera_at(double f, double Rm[3][3], double T[3]) {
+    const Frame *a = &shown[0], *b = &rec;
+    if (!a->cam) return 0;
+    if (why && !b->cam) rt_log("smooth: next camera not known yet");
+    double C[3];
+    memcpy(Rm, a->Rm, sizeof a->Rm);
+    memcpy(C, a->C, sizeof C);
+    if (b->cam && f > 0) {
+        /* the turn from one to the other, f of it (about its own axis) */
+        double At[3][3], dR[3][3];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) At[i][j] = a->Rm[j][i];
+        mul((double (*)[3])b->Rm, At, dR);
+        double cosang = (dR[0][0] + dR[1][1] + dR[2][2] - 1) / 2;
+        cosang = cosang > 1 ? 1 : cosang < -1 ? -1 : cosang;
+        double ang = acos(cosang), dist = 0;
+        for (int i = 0; i < 3; i++) dist += (b->C[i] - a->C[i]) * (b->C[i] - a->C[i]);
+        if (why) rt_log("smooth: camera %d->next: yaw %d->%d, turn %.2f deg, moved %.1f, f %.2f; a %.4f %.4f b %.4f %.4f", a->serial, a->yaw, b->yaw, ang * 180 / M_PI, sqrt(dist), f, a->Rm[0][0], a->Rm[0][2], b->Rm[0][0], b->Rm[0][2]);
+        if (ang < M_PI / 4 && dist < 600.0 * 600.0) {   /* (more: a cut, a door: the picture as it is) */
+            double ax[3] = {dR[2][1] - dR[1][2], dR[0][2] - dR[2][0], dR[1][0] - dR[0][1]};
+            double sn = sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+            if (sn > 1e-9 && ang > 1e-9) {
+                for (int i = 0; i < 3; i++) ax[i] /= sn;
+                double t = ang * f, c = cos(t), s = sin(t), k = 1 - c, x = ax[0], y = ax[1], z = ax[2];
+                double r[3][3] = {{c + x * x * k, x * y * k - z * s, x * z * k + y * s},
+                                  {y * x * k + z * s, c + y * y * k, y * z * k - x * s},
+                                  {z * x * k - y * s, z * y * k + x * s, c + z * z * k}};
+                mul(r, (double (*)[3])a->Rm, Rm);
+            }
+            for (int i = 0; i < 3; i++) C[i] = a->C[i] + f * (b->C[i] - a->C[i]);
+        }
+    }
+    if (g_extra_yaw || g_extra_pitch) {
+        double ry[3][3], rx[3][3], m[3][3];
+        rot_y(-g_extra_yaw * (2 * M_PI / 4096), ry);
+        rot_x(g_extra_pitch * (2 * M_PI / 4096), rx);
+        mul(rx, Rm, m);
+        mul(m, ry, Rm);
+    }
+    for (int r = 0; r < 3; r++) T[r] = -(Rm[r][0] * C[0] + Rm[r][1] * C[1] + Rm[r][2] * C[2]);
+    return 1;
+}
+
+/* ------------------------------------------------------------ redrawing */
+
+static SmoothOp *out;
+static int nout, capout;
+
+static SmoothOp *emit(void) {
+    if (nout == capout) {
+        capout = capout ? capout * 2 : 8192;
+        out = realloc(out, (size_t)capout * sizeof *out);
+    }
+    return &out[nout++];
+}
+
+#define NEAR 16.0
+
+typedef struct { double p[3]; RVtx v; } CV;     /* a corner: in the camera now, and as drawn */
+
+static CV cv_lerp(const CV *a, const CV *b, double t) {
+    CV c;
+    for (int i = 0; i < 3; i++) c.p[i] = a->p[i] + (b->p[i] - a->p[i]) * t;
+    c.v = a->v;
+    c.v.r = (int)lround(a->v.r + (b->v.r - a->v.r) * t);
+    c.v.g = (int)lround(a->v.g + (b->v.g - a->v.g) * t);
+    c.v.b = (int)lround(a->v.b + (b->v.b - a->v.b) * t);
+    c.v.u = (int)lround(a->v.u + (b->v.u - a->v.u) * t);
+    c.v.v = (int)lround(a->v.v + (b->v.v - a->v.v) * t);
+    return c;
+}
+
+static void put_tri(const RPrim *src, const CV *c, const float *pj) {
+    SmoothOp *o = emit();
+    o->kind = SO_PRIM;
+    o->p = *src;
+    for (int i = 0; i < 3; i++) {
+        double z = c[i].p[2];
+        o->p.v[i] = c[i].v;
+        o->p.v[i].x = (float)(pj[0] + pj[3] * pj[2] * c[i].p[0] / z);
+        o->p.v[i].y = (float)(pj[1] + pj[2] * c[i].p[1] / z);
+        o->p.v[i].z = (float)z;
+    }
+}
+
+int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w, int *h) {
+    const Frame *a = &shown[0];
+    if (!a->n || !a->threed || a->tainted) {
+        if (why) rt_log("smooth: not redrawn: %d ops, %d 3D, tainted %d", a->n, a->threed, a->tainted);
+        return 0;
+    }
+    double Rm[3][3], T[3];
+    if (!camera_at(f, Rm, T)) return 0;
+    /* view now = D view then + d */
+    double D[3][3], d[3], Rt[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) Rt[i][j] = a->Rm[j][i];
+    mul(Rm, Rt, D);
+    for (int i = 0; i < 3; i++) d[i] = T[i] - (D[i][0] * a->T[0] + D[i][1] * a->T[1] + D[i][2] * a->T[2]);
+    nout = 0;
+    for (int i = 0; i < a->n; i++) {
+        const SmoothOp *o = &a->ops[i];
+        const RPrim *p = &o->p;
+        if (o->kind != SO_PRIM || p->kind != RP_TRI || !(p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0)) {
+            *emit() = *o;
+            continue;
+        }
+        const float *pj = &a->proj[i * 4];
+        CV c[3];
+        int behind = 0;
+        for (int k = 0; k < 3; k++) {
+            double z = p->v[k].z, v[3];
+            v[0] = (p->v[k].x - pj[0]) / pj[3] * z / pj[2];
+            v[1] = (p->v[k].y - pj[1]) * z / pj[2];
+            v[2] = z;
+            for (int r = 0; r < 3; r++) c[k].p[r] = D[r][0] * v[0] + D[r][1] * v[1] + D[r][2] * v[2] + d[r];
+            c[k].v = p->v[k];
+            behind += c[k].p[2] < NEAR;
+        }
+        if (behind == 3) continue;
+        if (!behind) { put_tri(p, c, pj); continue; }
+        /* across the near plane: the part in front (one or two triangles) */
+        CV poly[4];
+        int np = 0;
+        for (int k = 0; k < 3; k++) {
+            const CV *s = &c[k], *e = &c[(k + 1) % 3];
+            int sin_ = s->p[2] >= NEAR, ein = e->p[2] >= NEAR;
+            if (sin_) poly[np++] = *s;
+            if (sin_ != ein) poly[np++] = cv_lerp(s, e, (NEAR - s->p[2]) / (e->p[2] - s->p[2]));
+        }
+        if (np >= 3) put_tri(p, poly, pj);
+        if (np == 4) { CV t[3] = {poly[0], poly[2], poly[3]}; put_tri(p, t, pj); }
+    }
+    *ops = out;
+    *n = nout;
+    *x = disp_x; *y = disp_y; *w = disp_w; *h = disp_h;
+    return 1;
+}
+
+/* testing (headless): the shown picture with the camera turned more */
+void smooth_test_extra(double yaw, double pitch) { g_extra_yaw = yaw; g_extra_pitch = pitch; }
+
+void smooth_rotcheck(const double a[3][3], const double b[3][3], int dyaw, int dpitch) {
+    char line[256];
+    int n = snprintf(line, sizeof line, "rotcheck dyaw %d dpitch %d:", dyaw, dpitch);
+    for (int sy = -1; sy <= 1; sy += 2)
+        for (int sp = -1; sp <= 1; sp += 2)
+            for (int order = 0; order < 2; order++) {
+                double ry[3][3], rx[3][3], m[3][3], r[3][3];
+                rot_y(sy * dyaw * (2 * M_PI / 4096), ry);
+                rot_x(sp * dpitch * (2 * M_PI / 4096), rx);
+                if (!order) { mul(rx, (double (*)[3])a, m); mul(m, ry, r); }
+                else { mul(ry, (double (*)[3])a, m); mul(m, rx, r); }
+                double e = 0;
+                for (int i = 0; i < 9; i++) e += fabs(r[i / 3][i % 3] - b[i / 3][i % 3]);
+                n += snprintf(line + n, sizeof line - (size_t)n, " %c%c%d %.4f", sy > 0 ? '+' : '-', sp > 0 ? '+' : '-', order, e);
+            }
+    rt_log("%s", line);
+}

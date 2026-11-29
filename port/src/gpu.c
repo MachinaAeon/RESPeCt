@@ -6,6 +6,7 @@
 #include "savestate.h"
 #include "render.h"
 #include "captions.h"
+#include "smooth.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -503,7 +504,7 @@ void gpu_write_gp1(uint32_t v) {
     case 0x02: g.irq = 0; break;
     case 0x03: g.disp_enabled = !(p & 1); break;
     case 0x04: g.dma_dir = p & 3; break;
-    case 0x05: g.disp_x = p & 0x3FE; g.disp_y = (p >> 10) & 0x1FF; caption_display(g.disp_x, g.disp_y);
+    case 0x05: g.disp_x = p & 0x3FE; g.disp_y = (p >> 10) & 0x1FF; caption_display(g.disp_x, g.disp_y); smooth_flip(g.disp_x, g.disp_y);
         { static int dl = -1; if (dl < 0) dl = getenv("RT_DISPLOG") != NULL; if (dl) rt_log("disp y %d", g.disp_y); }
         break;
     case 0x06: g.disp_x1 = p & 0xFFF; g.disp_x2 = (p >> 12) & 0xFFF; break;
@@ -549,6 +550,8 @@ void gpu_vblank(void) {
     if ((g.disp_mode >> 5) & 1) g.field ^= 1;
     else g.field = !g.field;
 }
+
+void gpu_draw_offset(int *x, int *y) { *x = g.off_x; *y = g.off_y; }
 
 void gpu_display(GpuDisplay *d) {
     uint32_t m = g.disp_mode;

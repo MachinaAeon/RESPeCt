@@ -6,6 +6,7 @@
  *                   [--press FRAME:BUTTONS:LEN ...]
  */
 #include "rt.h"
+#include "smooth.h"
 #include "render.h"
 #include "texpack.h"
 #include "savestate.h"
@@ -272,6 +273,59 @@ void plat_frame(void) {
             if (sscanf(e, "%u:%d", &f, &on) == 2 && f == g_frame) render_set_gpu(on);
             e = strchr(e, ',');
             if (e) e++;
+        }
+    }
+    {   /* RT_SMOOTH_TEST=frame[,f...]: the picture shown then, redrawn by the smooth
+         * camera at each f (0: as it is; 1: a game frame on), into OUT/smooth_<frame>_<f*100>.png */
+        const char *e = getenv("RT_SMOOTH_TEST");
+        if (e && (uint32_t)atoi(e) == g_frame) {
+            static uint32_t bgrx[2560 * 1920];
+            static uint8_t rgb[2560 * 1920 * 3];
+            const char *q = strchr(e, ',');
+            {   /* RT_SMOOTH_EXTRA=yaw,pitch: turned that much more (game units) */
+                double ey = 0, ep = 0;
+                const char *x = getenv("RT_SMOOTH_EXTRA");
+                if (x) sscanf(x, "%lf,%lf", &ey, &ep);
+                void smooth_test_extra(double yaw, double pitch);
+                smooth_test_extra(ey, ep);
+            }
+            {
+                int w, h;
+                render_sync();
+                display_grab_bgrx(bgrx, &w, &h);
+                for (int i = 0; i < w * h; i++) {
+                    rgb[i * 3] = (uint8_t)(bgrx[i] >> 16);
+                    rgb[i * 3 + 1] = (uint8_t)(bgrx[i] >> 8);
+                    rgb[i * 3 + 2] = (uint8_t)bgrx[i];
+                }
+                char p[256];
+                snprintf(p, sizeof p, "%s/smooth_%05u_real.png", outdir, g_frame);
+                write_png(p, rgb, w, h);
+            }
+            for (; q; q = strchr(q + 1, ',')) {
+                double fr = atof(q + 1);
+                const SmoothOp *ops; int n, dx, dy, dw, dh;
+                if (!smooth_build(fr, &ops, &n, &dx, &dy, &dw, &dh)) { rt_log("smooth test: nothing to redraw"); break; }
+                smooth_replaying(1);
+                for (int i = 0; i < n; i++) {
+                    if (ops[i].kind == SO_PRIM) render_prim(&ops[i].p);
+                    else if (ops[i].kind == SO_FILL) render_fill(ops[i].x, ops[i].y, ops[i].w, ops[i].h, ops[i].color);
+                    else render_zclear(ops[i].x, ops[i].y, ops[i].w, ops[i].h);
+                }
+                render_sync();
+                smooth_replaying(0);
+                int w, h;
+                display_grab_bgrx(bgrx, &w, &h);
+                for (int i = 0; i < w * h; i++) {
+                    rgb[i * 3] = (uint8_t)(bgrx[i] >> 16);
+                    rgb[i * 3 + 1] = (uint8_t)(bgrx[i] >> 8);
+                    rgb[i * 3 + 2] = (uint8_t)bgrx[i];
+                }
+                char p[256];
+                snprintf(p, sizeof p, "%s/smooth_%05u_%03d.png", outdir, g_frame, (int)lround(fr * 100));
+                write_png(p, rgb, w, h);
+                rt_log("smooth test: %d ops redrawn at f %.2f", n, fr);
+            }
         }
     }
     if (every && g_frame % every == 0) {

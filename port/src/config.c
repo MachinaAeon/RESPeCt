@@ -95,6 +95,9 @@ static const char *default_ini =
     "; Close the hair-thin gaps between models' parts and where walls meet, which\n"
     "; open and shut as things move at higher resolutions (outlines stay as they are).\n"
     "gap_fill = 1\n"
+    "; Smooth camera: with the graphics card, turning and walking are drawn at\n"
+    "; your screen's refresh rate (the game itself runs at 30 frames a second).\n"
+    "smooth_camera = 0\n"
     "; HD texture pack (Beetle PSX HW format: <hash>-<hash>.png images): use it if\n"
     "; there is one. Put the pack's folder, or the .rar/.zip/.7z it came in, next to\n"
     "; the exe (an archive is unpacked into a \"textures\" folder the first time).\n"
@@ -195,6 +198,7 @@ static void set_defaults(void) {
     g_cfg.movie_upscaling = 1;
     g_cfg.depth_buffer = 1;
     g_cfg.gap_fill = 1;
+    g_cfg.smooth_camera = 0;
     g_cfg.hd_textures = 1;
     g_cfg.hd_texture_memory = 1536;
     g_cfg.skip_intro = 0;
@@ -278,6 +282,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "movie_upscaling")) g_cfg.movie_upscaling = i;
     else if (!strcmp(key, "depth_buffer")) g_cfg.depth_buffer = i;
     else if (!strcmp(key, "gap_fill")) g_cfg.gap_fill = i;
+    else if (!strcmp(key, "smooth_camera")) g_cfg.smooth_camera = i;
     else if (!strcmp(key, "hd_textures")) g_cfg.hd_textures = i;
     else if (!strcmp(key, "hd_texture_memory")) g_cfg.hd_texture_memory = i < 256 ? 256 : i;
     else if (!strcmp(key, "dynamic_mod_buffers")) g_cfg.dynamic_mod_buffers = i == 1;
@@ -435,6 +440,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "movie_upscaling")) snprintf(out, n, "%d", g_cfg.movie_upscaling);
     else if (!strcmp(key, "depth_buffer")) snprintf(out, n, "%d", g_cfg.depth_buffer);
     else if (!strcmp(key, "gap_fill")) snprintf(out, n, "%d", g_cfg.gap_fill);
+    else if (!strcmp(key, "smooth_camera")) snprintf(out, n, "%d", g_cfg.smooth_camera);
     else if (!strcmp(key, "hd_textures")) snprintf(out, n, "%d", g_cfg.hd_textures);
     else if (!strcmp(key, "hd_texture_memory")) snprintf(out, n, "%d", g_cfg.hd_texture_memory);
     else if (!strcmp(key, "skip_intro")) snprintf(out, n, "%d", g_cfg.skip_intro);

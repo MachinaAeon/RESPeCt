@@ -32,6 +32,7 @@ typedef struct {
     int smooth_scaling;
     int movie_upscaling;
     int gap_fill;                  /* close gaps in distant models at high resolution */
+    int smooth_camera;             /* draw the camera's motion at the screen's rate (smooth.c) */
     int hd_textures;               /* use an HD texture pack if there is one */
     int hd_texture_memory;         /* MB of decoded HD textures kept */
     int depth_buffer;              /* depth-test 3D at high resolution */           /* bicubic, deblocked movies at the internal resolution */

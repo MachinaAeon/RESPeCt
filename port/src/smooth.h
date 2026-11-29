@@ -1,0 +1,40 @@
+/* Smooth camera (smooth.c): the game makes a picture 30 times a second;
+ * between them, the last one is drawn again as the camera is now. */
+#ifndef SMOOTH_H
+#define SMOOTH_H
+
+#include "render.h"
+
+extern int g_smooth_camera;                       /* setting */
+
+/* render.c: what's queued for the high-resolution picture */
+void smooth_prim(const RPrim *p);
+void smooth_fill(int x, int y, int w, int h, uint16_t color);
+void smooth_zclear(int x, int y, int w, int h);
+void smooth_taint(int x, int y, int w, int h);    /* uploaded or copied into: not redrawn */
+/* gpu.c: the display start set (a new picture shown) */
+void smooth_flip(int x, int y);
+/* sio.c: look motion the game took for a frame */
+void smooth_reset(void);                          /* a load, a mode change: nothing to go on */
+
+enum { SO_PRIM, SO_FILL, SO_ZCLEAR };
+typedef struct {
+    int kind;
+    RPrim p;                                      /* SO_PRIM */
+    int x, y, w, h;                               /* SO_FILL, SO_ZCLEAR */
+    uint16_t color;
+} SmoothOp;
+
+/* The picture shown, redrawn for the camera f of a game frame after it was
+ * shown (0: as it is), into ops (valid until the next call): 0 when it
+ * can't be (no 3D in it, something put into it whole, no camera). */
+int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w, int *h);
+/* f for now, from when the last pictures were shown (seconds, any clock) */
+double smooth_fraction(double now);
+double smooth_clock(void);                        /* seconds */
+extern double g_smooth_lead;                      /* the picture made now is seen this much later (display.c) */
+void smooth_replaying(int on);
+int render_smooth_draw(const SmoothOp *ops, int n, int y0);   /* render.c: on the card, into its own picture */
+int smooth_holds(const struct HdImg *im);         /* texpack.c: an image the picture shown uses (not to be freed) */                    /* redrawing: what's drawn isn't recorded */
+
+#endif
