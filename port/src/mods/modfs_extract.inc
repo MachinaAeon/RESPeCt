@@ -55,11 +55,25 @@ static uint8_t *disc_read(int fi) {               /* a disc file as it is on the
     return d;
 }
 
-/* A TIM as a PNG (its first palette), to path. */
-static int tim_png(const char *rel, const uint8_t *tim) {
+/* How many palettes a TIM's CLUT holds (16 or 256 colours each, a row
+ * holding several when it's wide enough): 1 for a 16-bit one. */
+static uint32_t tim_palettes(const uint8_t *tim) {
+    uint32_t flag = rd32(tim + 4), bpp = (uint32_t[]){4, 8, 16, 24}[flag & 3];
+    if (bpp >= 16 || !(flag & 8)) return 1;
+    uint32_t colors = bpp == 4 ? 16 : 256, cw = rd16(tim + 8 + 8), ch = rd16(tim + 8 + 10);
+    uint32_t n = cw >= colors ? cw / colors * ch : ch;
+    return n ? n : 1;
+}
+
+/* A TIM as a PNG through its palette pal (0: the first), to path. */
+static int tim_png_pal(const char *rel, const uint8_t *tim, uint32_t pal) {
     uint32_t flag = rd32(tim + 4), bpp = (uint32_t[]){4, 8, 16, 24}[flag & 3], w, h;
     if (bpp == 24) return 0;
     const uint8_t *clut = flag & 8 ? tim + 12 + 8 : NULL, *pix = flag & 8 ? tim + 8 + rd32(tim + 8) : tim + 8;
+    if (clut && pal) {
+        uint32_t colors = bpp == 4 ? 16 : 256, cw = rd16(tim + 8 + 8);
+        clut += cw >= colors ? (size_t)pal * colors * 2 : (size_t)pal * cw * 2;
+    }
     tim_size(tim, &w, &h);
     uint8_t *rgb = malloc((size_t)w * h * 3);
     for (uint32_t k = 0; k < w * h; k++) {
@@ -78,6 +92,21 @@ static int tim_png(const char *rel, const uint8_t *tim) {
     FILE *f = fopen(path, "rb");
     if (f) fclose(f);
     return f != NULL;
+}
+static int tim_png(const char *rel, const uint8_t *tim) { return tim_png_pal(rel, tim, 0); }
+
+/* A picture, and one more for each of its other palettes: <n>-<k>.png (as
+ * the game draws parts of it, or the whole, through palette k). */
+static int tim_pngs(const char *rel, const uint8_t *tim) {
+    int files = tim_png(rel, tim);
+    uint32_t np = tim_palettes(tim);
+    char r2[1400];
+    const char *dot = strrchr(rel, '.');
+    for (uint32_t k = 1; k < np && k < 64 && dot; k++) {
+        snprintf(r2, sizeof r2, "%.*s-%u.png", (int)(dot - rel), rel, k);
+        files += tim_png_pal(r2, tim, k);
+    }
+    return files;
 }
 
 /* XA ADPCM, one sector, appended to a channel's PCM (as spu.c plays it). */
@@ -312,7 +341,7 @@ int modfs_extract(void) {
         int count = d ? file_pictures(d, (disc_files[fi].size + 2047) / 2048 * 2048, off, 4096) : 0;
         for (int k = 0; k < count; k++) {
             snprintf(rel, sizeof rel, "PICTURES/%s/%03d.png", nm, k);
-            files += tim_png(rel, d + off[k]);
+            files += tim_pngs(rel, d + off[k]);
         }
         free(d);
     }
@@ -335,7 +364,7 @@ int modfs_extract(void) {
                 int count = u ? file_pictures(u, n, off, 4096) : 0;
                 for (int j = 0; j < count; j++) {
                     snprintf(rel, sizeof rel, "PICTURES/%s/%u-%d/%03d.png", packed_files[a], b, k, j);
-                    files += tim_png(rel, u + off[j]);
+                    files += tim_pngs(rel, u + off[j]);
                 }
             }
             if (p && p == &packs[keep]) {        /* (one of its own: let it go) */

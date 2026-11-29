@@ -346,6 +346,14 @@ int texpack_loaded(void) { return nentries > 0; }
 /* A mod's picture for a texture (its upload's hash, its palette's): kept
  * in memory, whatever pack is open (or none). */
 void texpack_add_image(uint32_t hash, uint32_t pal, int w, int h, uint32_t *px) {
+    uint64_t key = (uint64_t)hash << 32 | pal;
+    for (int i = 0; i < nmod_imgs; i++)          /* the same texture and palette again: the later one wins */
+        if (mod_imgs[i].key == key) {
+            free(mod_imgs[i].img.px);
+            mod_imgs[i].img = (HdImg){w, h, px};
+            for (int j = 0; j < nentries; j++) if (entries[j].mod && entries[j].key == key) entries[j].img = mod_imgs[i].img;
+            return;
+        }
     mod_imgs = realloc(mod_imgs, (size_t)(nmod_imgs + 1) * sizeof *mod_imgs);
     mod_imgs[nmod_imgs].key = (uint64_t)hash << 32 | pal;
     mod_imgs[nmod_imgs].img = (HdImg){w, h, px};

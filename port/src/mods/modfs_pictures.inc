@@ -299,15 +299,99 @@ static int file_pictures(const uint8_t *d, uint32_t n, uint32_t *off, int max) {
     return k;
 }
 static int packed_archive(int fi);
+
+/* Where palette p of a TIM's CLUT is (16 or 256 colours each; a row holds
+ * several when it's wide enough), and how many it has. NULL past the end. */
+static const uint8_t *tim_palette(const uint8_t *tim, uint32_t p, uint32_t *count) {
+    uint32_t flag = rd32(tim + 4), bpp = (uint32_t[]){4, 8, 16, 24}[flag & 3];
+    if (count) *count = 0;
+    if (bpp >= 16 || !(flag & 8)) return NULL;
+    const uint8_t *clut = tim + 8;
+    uint32_t colors = bpp == 4 ? 16 : 256, cw = rd16(clut + 8), rows = rd16(clut + 10);
+    if (cw < colors) return NULL;
+    uint32_t per_row = cw % colors ? 1 : cw / colors;
+    if (count) *count = per_row * rows;
+    if (p >= per_row * rows) return NULL;
+    return clut + 12 + (size_t)(p / per_row) * cw * 2 + (size_t)(p % per_row) * colors * 2;
+}
+
+typedef struct { char *mod, *rel, *up, *path; } Variant;
+static Variant *variants;
+static int nvariants, variants_now;
+static int picture_apply(const char *mod, const char *rel, const char *up, const char *path);
+static int modfs_hd_register(const uint8_t *tim, uint32_t W, uint32_t H, const uint32_t *keys, uint32_t **images, uint32_t n);
+
+/* PICTURES/<file>/<n>-<k>.png: picture n as the game shows it through its
+ * palette k, at 2x or more; the palette's colours are the game's. */
+static int variant_apply(const char *mod, const char *rel, const char *path, const char *file, unsigned idx, const uint8_t *tim, unsigned palk) {
+    uint32_t np = 0;
+    const uint8_t *pal = tim_palette(tim, palk, &np);
+    if (!pal) {
+        note("mods: %s/%s: %s's picture %u has %u palette%s, so no palette %u: not used", mod, rel, file, idx, np ? np : 1, np == 1 ? "" : "s", palk);
+        return 1;
+    }
+    uint32_t tw = 0, th = 0;
+    tim_size(tim, &tw, &th);
+    long n = 0;
+    uint8_t *d = load(path, &n);
+    int w, h, c;
+    uint8_t *img = d ? stbi_load_from_memory(d, (int)n, &w, &h, &c, 4) : NULL;
+    free(d);
+    if (!img) { note("mods: %s/%s: couldn't read it as a picture: not used", mod, rel); return 1; }
+    uint32_t k = tw && th ? ((uint32_t)w / tw < (uint32_t)h / th ? (uint32_t)w / tw : (uint32_t)h / th) : 0;
+    extern size_t g_hd_budget;
+    uint64_t pixels = (uint64_t)k * tw * k * th;
+    if (k < 2 || pixels > g_hd_budget / 4) {
+        stbi_image_free(img);
+        note("mods: %s/%s: a picture for palette %u is HD only: give it at 2x %s's picture %u (%ux%u) or more: not used", mod, rel, palk, file, idx, tw, th);
+        return 1;
+    }
+    uint32_t W = k * tw, H = k * th, *px = malloc((size_t)pixels * 4);
+    if (!px) { stbi_image_free(img); return 1; }
+    for (uint32_t yy = 0; yy < H; yy++) for (uint32_t xx = 0; xx < W; xx++) {
+        const uint8_t *p = img + ((size_t)((uint64_t)yy * h / H) * w + (size_t)((uint64_t)xx * w / W)) * 4;
+        px[(size_t)yy * W + xx] = p[3] < 128 ? 0 : p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    }
+    stbi_image_free(img);
+    uint32_t colors = (rd32(tim + 4) & 3) == 0 ? 16 : 256, key = (uint32_t)mz_crc32(0, pal, (size_t)colors * 2);
+    if (!modfs_hd_register(tim, W, H, &key, &px, 1)) { free(px); return 1; }
+    note("mods: %s/%s: HD for %s's picture %u through its palette %u (%ux%u)", mod, rel, file, idx, palk, W, H);
+    nused++;
+    return 1;
+}
+
+static void variants_done(void) {
+    variants_now = 1;
+    for (int i = 0; i < nvariants; i++) {
+        Variant *v = &variants[i];
+        if (v->mod && v->rel && v->up && v->path) picture_apply(v->mod, v->rel, v->up, v->path);
+        free(v->mod); free(v->rel); free(v->up); free(v->path);
+    }
+    free(variants);
+    variants = NULL;
+    nvariants = variants_now = 0;
+}
+
 static int picture_apply(const char *mod, const char *rel, const char *up, const char *path) {
     if (strncmp(up, "PICTURES/", 9)) return 0;
     const char *slash = strrchr(up, '/'), *dot = strrchr(up, '.');
     char file[256];
-    unsigned idx;
-    char rest[8] = "";
-    if (!dot || !is_picture(dot) || slash - (up + 9) <= 0 || slash - (up + 9) >= (int)sizeof file ||
-        sscanf(slash + 1, "%u%7s", &idx, rest) != 2 || strcasecmp(rest, dot)) {
-        note("mods: %s/%s: name it PICTURES/<disc file>/<number>.png, as extract does: not used", mod, rel);
+    unsigned idx, palk = 0;
+    char rest[16] = "", prest2[8] = "";
+    int ok = dot && is_picture(dot) && slash - (up + 9) > 0 && slash - (up + 9) < (int)sizeof file &&
+        sscanf(slash + 1, "%u%15s", &idx, rest) == 2;
+    if (ok && rest[0] == '-')                    /* <n>-<k>.png: its look through palette k (HD only) */
+        ok = sscanf(rest + 1, "%u%7s", &palk, prest2) == 2 && palk > 0 && !strcasecmp(prest2, dot);
+    else ok = ok && !strcasecmp(rest, dot);
+    if (!ok) {
+        note("mods: %s/%s: name it PICTURES/<disc file>/<number>.png (or <number>-<palette>.png), as extract does: not used", mod, rel);
+        return 1;
+    }
+    if (palk && !variants_now) {                 /* after every picture, so its pixels are the ones the game uploads */
+        Variant *v = realloc(variants, (size_t)(nvariants + 1) * sizeof *v);
+        if (!v) return 1;
+        variants = v;
+        variants[nvariants++] = (Variant){strdup(mod), strdup(rel), strdup(up), strdup(path)};
         return 1;
     }
     memcpy(file, up + 9, (size_t)(slash - (up + 9)));
@@ -335,6 +419,7 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
         return 1;
     }
     uint8_t *tim = data + off[idx];
+    if (palk) return variant_apply(mod, rel, path, file, idx, tim, palk);
     int shared = -1;                             /* another picture whose palette goes to the same place */
     if (rd32(tim + 4) & 8)
         for (int k = 0; k < count && shared < 0; k++)
@@ -382,7 +467,8 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
     if (bpp == 24 || (bpp < 16 && !clut)) return 0;
     const uint8_t *pix = clut ? clut + rd32(clut) : tim + 8;
     uint32_t tw = rd16(pix + 8) * 16 / bpp, th = rd16(pix + 10), ww = rd16(pix + 8);
-    uint32_t own_rows = bpp < 16 ? rd16(clut + 10) : 1, cw = clut ? rd16(clut + 8) : 0;
+    uint32_t own_rows = 1, cw = clut ? rd16(clut + 8) : 0;
+    if (bpp < 16) tim_palette(tim, 0, &own_rows);   /* every palette, several to a row too */
     if (bpp == 16) extra_rows = 0;
     uint32_t npal = own_rows + extra_rows;
     uint32_t colors = bpp == 4 ? 16 : 256;
@@ -398,7 +484,7 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
     uint16_t source_pal[256];
     if (bpp < 16) for (uint32_t i = 0; i < colors; i++) source_pal[i] = rd16(clut + 12 + i * 2);
     for (uint32_t row = 0; row < npal; row++) {
-        const uint8_t *pal = bpp < 16 ? (row < own_rows ? clut + 12 + (size_t)row * cw * 2 : extra + (size_t)(row - own_rows) * colors * 2) : NULL;
+        const uint8_t *pal = bpp < 16 ? (row < own_rows ? tim_palette(tim, row, NULL) : extra + (size_t)(row - own_rows) * colors * 2) : NULL;
         keys[row] = pal ? (uint32_t)mz_crc32(0, pal, (size_t)colors * 2) : 0;
         int duplicate = 0;
         for (uint32_t j = 0; j < row; j++) if (keys[j] == keys[row]) duplicate = 1;
@@ -428,6 +514,17 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
             px[(size_t)yy * W + xx] = rgba | (!v ? 0 : (uint32_t)p[3] << 24);
         }
     }
+    int ok = modfs_hd_register(tim, W, H, keys, images, npal);
+    if (!ok) for (uint32_t row = 0; row < npal; row++) free(images[row]);
+    free(images); free(keys);
+    return ok;
+}
+
+/* Images (one per palette key) for a TIM's upload, kept by the texture pack. */
+static int modfs_hd_register(const uint8_t *tim, uint32_t W, uint32_t H, const uint32_t *keys, uint32_t **images, uint32_t npal) {
+    const uint8_t *pix = rd32(tim + 4) & 8 ? tim + 8 + rd32(tim + 8) : tim + 8;
+    uint32_t th = rd16(pix + 10), ww = rd16(pix + 8), x = rd16(pix + 4), y = rd16(pix + 6);
+    if (x + ww > 1024 || y + th > 512) return 0;
     uint32_t hash = (uint32_t)mz_crc32(0, pix + 12, (size_t)ww * th * 2);
     int found = 0;
     for (int i = 0; i < nmod_hd_rects; i++) {
@@ -436,13 +533,12 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
     }
     if (!found) {
         ModHdRect *r = realloc(mod_hd_rects, (size_t)(nmod_hd_rects + 1) * sizeof *r);
-        if (!r) { for (uint32_t row = 0; row < npal; row++) free(images[row]); free(images); free(keys); return 0; }
+        if (!r) return 0;
         mod_hd_rects = r;
         mod_hd_rects[nmod_hd_rects++] = (ModHdRect){(uint16_t)x, (uint16_t)y, (uint16_t)ww, (uint16_t)th, hash};
     }
     void texpack_add_image(uint32_t hash, uint32_t pal, int w, int h, uint32_t *px);
     for (uint32_t row = 0; row < npal; row++) if (images[row]) texpack_add_image(hash, keys[row], (int)W, (int)H, images[row]);
-    free(images); free(keys);
     return 1;
 }
 

@@ -284,9 +284,11 @@ RT_TEXTLOG=1 (headless) logs each string address the menus draw.
 
 `BIGTIM/00.png` through the indices provided by `extract` replace the
 large item pictures. The already mapped PC picture paths (maps, title,
-results and menus) use the same HD registration as BIGTIM.
+results and menus) use the same HD registration as BIGTIM, and so does
+every `PICTURES/<file>/<n>.png`, packed blocks' pictures included (the
+items' and enemies' textures in `ITEMDAT.DAT`, `OBJ.DAT`, `EV_OBJ.DAT`).
 
-For these paths and diary pages, an image at least 2x the native width
+For all of these and diary pages, an image at least 2x the native width
 and height can also be drawn as an HD texture, at a whole scale factor.
 This uses the existing **F2 / HD textures** setting and resolution 2x or
 higher on either CPU or GPU. Native TIM data is still converted normally;
@@ -300,6 +302,19 @@ where possible, including equal colours that differ in another palette.
 Transparency follows the native converter; STP black is not transparent.
 This is palette-aware replacement, not unrestricted true-colour drawing
 for every original palette.
+
+A 16-colour picture can also hold several palettes in one CLUT row (a
+48-wide row holds three), and the game draws different parts of the
+picture through different ones: an item's texture whose label is only
+right through its second palette, or the RELOADING sign's frames. For
+such a picture `extract` writes `<n>.png` through the first palette and
+`<n>-1.png`, `<n>-2.png`… through the others, so you can see every part
+as the game shows it. To draw one yourself, give `<n>-<k>.png` at 2x or
+more: it is the HD texture wherever the game draws the picture through
+palette k, in your own colours, and wins over the recoloured `<n>.png`
+for that palette. It is HD only (the PS1 picture keeps its palettes and
+`<n>.png`'s indices), so it needs the HD textures setting and 2x or
+higher, and any palette you don't give still comes from `<n>.png`.
 
 The FONT186/FONT187/FONT188 sheets share palette VRAM. Their HD variants
 also include the other sheets' palette banks, because inventory text can

@@ -1187,6 +1187,7 @@ void modfs_open(void) {
         free(names[i]);
     }
     enemies_done();
+    variants_done();                             /* (before packs_done: inside packed blocks too) */
     packs_done();
     sfx_done();
     music_done();
