@@ -109,14 +109,15 @@ void n_pad_Init(void) {
  * up (0x40), that motor's byte to 0; otherwise the whole buffer to the
  * "off" bytes. */
 /* The port's own vibration (sio.c): port 1's pad answers as a digital pad,
- * so the game's DualShock vibrations go to the PC's controller instead. */
+ * so the game's DualShock vibrations go to the PC's controller instead.
+ * pad_MotorOff isn't the game stopping one (its callers are the library's
+ * own: a pad not a DualShock, every frame; a timed one's end, on a
+ * DualShock; a pad pulled out): the port times them itself. */
 void port_rumble_start(int motor, u32 frames, int level);
 void port_rumble_tick(void);
-void port_rumble_stop(int motor);
 
 void n_pad_MotorOff(void) {
     u32 port = A0 & 0xFF;
-    if (!port) port_rumble_stop((A1 & 0xFF) != 0);
     u32 act = port ? k_padAct2 : k_padAct1;
     u32 st = port ? K_PAD_STATE2 : K_PAD_STATE1;
     if (GV(u32, st) & 0x40) {
