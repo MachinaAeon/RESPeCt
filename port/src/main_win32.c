@@ -746,9 +746,53 @@ static int pad_poll(XINPUT_STATE *st) {
     return 0;
 }
 
+/* Vibration: the game's (sio.c, plat_rumble), on the controller while it's
+ * being played (not with the window in the background or the F1 panel
+ * open). Motor 0, the DualShock's small one, is the controller's
+ * high-frequency motor; motor 1, the large one, its low-frequency motor. */
+typedef DWORD (WINAPI *XInputSetStateFn)(DWORD, XINPUT_VIBRATION *);
+static XInputSetStateFn xinput_set;
+static int rumble_level[2];
+
+void plat_rumble(int motor, int level) { rumble_level[motor != 0] = level; }
+
+static void rumble_apply(void) {
+    static int sent_slot = -1;
+    static WORD sent_l, sent_r;
+    if (!xinput_set) {
+        static int tried;
+        if (tried) return;
+        tried = 1;
+        const char *dlls[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
+        for (int i = 0; i < 3 && !xinput_set; i++) {
+            HMODULE m = LoadLibraryA(dlls[i]);
+            if (m) xinput_set = (XInputSetStateFn)(void (*)(void))GetProcAddress(m, "XInputSetState");
+        }
+        if (!xinput_set) return;
+    }
+    WORD l = 0, r = 0;
+    if (pad_ok && !menu_open && !quit && g_cfg.pad_vibration > 0) {
+        r = rumble_level[0] ? (WORD)(65535 * g_cfg.pad_vibration / 100) : 0;
+        l = (WORD)(rumble_level[1] * 257 * g_cfg.pad_vibration / 100);
+    }
+    if (sent_slot >= 0 && sent_slot != pad_slot && (sent_l || sent_r)) {   /* a pad gone: stop the old slot */
+        XINPUT_VIBRATION z = {0, 0};
+        xinput_set((DWORD)sent_slot, &z);
+        sent_l = sent_r = 0;
+    }
+    if (pad_slot < 0) { sent_slot = -1; return; }
+    if (sent_slot == pad_slot && l == sent_l && r == sent_r) return;
+    XINPUT_VIBRATION v = {l, r};
+    xinput_set((DWORD)pad_slot, &v);
+    sent_slot = pad_slot;
+    sent_l = l;
+    sent_r = r;
+}
+
 static void pad_update(void) {
     pad_ok = GetForegroundWindow() == hwnd && pad_poll(&pad_st);
     if (!pad_ok) memset(&pad_st, 0, sizeof pad_st);
+    rumble_apply();
 }
 
 static int pad_down(WORD b) { return pad_ok && (pad_st.Gamepad.wButtons & b) != 0; }
@@ -1079,6 +1123,8 @@ static void menu_build(void) {
     add_item(0, IT_INT, "Controller turn speed", &g_cfg.pad_look_speed, 50, 1000, 25, "Degrees per second with the right stick all the way over.");
     add_item(0, IT_INT, "Controller look speed", &g_cfg.pad_look_speed_y, 50, 1000, 25, "Up and down, degrees per second at full tilt.");
     add_item(0, IT_BOOL, "Controller invert look", &g_cfg.pad_invert_y, 0, 1, 1, "On: pushing the right stick up looks down.");
+    add_item(0, IT_INT, "Controller vibration (%)", &g_cfg.pad_vibration, 0, 100, 10,
+             "How strongly the controller vibrates when the game shakes it (firing, attacks, events), as a DualShock would. 0 turns it off.");
     add_item(0, IT_INT, "Controller dead zone", &g_cfg.pad_deadzone, 0, 50, 1, "How much stick movement around the centre is ignored, in %.");
     add_item(0, IT_BOOL, "Skip intro", &g_cfg.skip_intro, 0, 1, 1, "Fast-forward the logos and warnings at startup.");
     add_item(0, IT_BOOL, "Fast-forward hint", &g_cfg.fast_forward_hint, 0, 1, 1, "Show \"Hold Space to fast-forward\" (Y on a controller) during cutscenes.");
@@ -1322,6 +1368,7 @@ static void menu_toggle(void) {
         was_captured = captured;
         set_capture(0);
         if (wave) waveOutPause(wave);
+        rumble_apply();                          /* (menu_open: still) */
     } else {
         menu_open = 0;
         menu_binding = -1;
@@ -1742,6 +1789,7 @@ void plat_frame(void) {
     if (menu_open) menu_run();
     if (quit) {
         set_capture(0);
+        rumble_apply();                          /* (quit: still) */
         ExitProcess(0);
     }
     read_input();

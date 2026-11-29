@@ -142,7 +142,8 @@ typedef struct {
     int look_dx, look_dy;    /* the same motion, since the game's last player frame (FPS turning) */
 } InputState;
 extern InputState g_input;
-void input_take_look(int *dx, int *dy);   /* sio.c: the motion for this game frame */
+void input_take_look(int *dx, int *dy);
+void plat_rumble(int motor, int level);   /* the PC's controller: motor 0 small (on/off), 1 large (level 0-255; 0 stops) */   /* sio.c: the motion for this game frame */
 
 /* platform hooks (headless or SDL) */
 int game_player_in_control(void);

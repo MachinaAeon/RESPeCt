@@ -74,7 +74,7 @@ void n_alligator_Update_A(void);
 #define FN_PART_DAMAGE   0x8008E0E8u   /* (e, hit): the hit's damage */
 #define FN_SEQ_REWIND    0x800925C4u
 #define FN_SOUND_AT      0x800805F4u
-#define FN_SCREEN_FLASH  0x800731BCu
+#define F_PAD_RUMBLE  0x800731BCu   /* (small level, large level, small frames, large frames): vibrate the DualShock (pad_Rumble) */
 #define FN_MUSIC_PLAY    0x8001209Cu
 #define FN_MESSAGE       0x8008D390u
 #define FN_MOVE_IMAGE    0x800356E0u
@@ -258,7 +258,7 @@ void n_alligator_EntranceA_A(void) {
             GCALL1(FN_SEQ_REWIND, 0x800A8FF0u);
             GCALL4(FN_SOUND_AT, 6, 3, 0x7F, 0x7F);
             GCALL4(FN_SOUND_AT, 6, 4, 0x7F, 0x7F);
-            GCALL4(FN_SCREEN_FLASH, 0xFF, 0xFF, 0x16, 9);
+            GCALL4(F_PAD_RUMBLE, 0xFF, 0xFF, 0x16, 9);
             g_musicTrack = 0;
             GCALL1(FN_MUSIC_PLAY, 0);
         }

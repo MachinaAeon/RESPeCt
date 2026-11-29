@@ -97,7 +97,7 @@ void n_dim_Frame(void);
 #define F_DIM_FRAME        0x80085C94u
 #define F_FLOW_TAIL        0x80082608u
 #define F_CAMERA_SHAKE     0x800825E4u
-#define F_SCREEN_FLASH     0x800731BCu   /* (r, g, b, ?) */
+#define F_PAD_RUMBLE     0x800731BCu   /* (small level, large level, small frames, large frames): vibrate the DualShock (pad_Rumble) */
 #define F_ENEMY_ATTACK     0x800829D8u   /* (enemy, attack): its flags / damage */
 #define F_ENEMY_REACT      0x80078D38u   /* (enemy, 0, distance, 2, 0) */
 #define F_MOVE_DIR         0x8008286Cu   /* (rot, out vector, speed) */
@@ -156,7 +156,7 @@ void n_flow_Grabbed(void) {
         g_flowStep++;
         GCALL4(F_SOUND_CUE, 0, 8, 0x7F, 0x7F);
         g_canAct = 0;
-        GCALL4(F_SCREEN_FLASH, 0xFF, 0, 0x20, 0);
+        GCALL4(F_PAD_RUMBLE, 0xFF, 0, 0x20, 0);
         /* fall through */
     case 1:
         g_camShake -= 0xFA;

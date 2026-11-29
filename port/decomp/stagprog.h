@@ -37,7 +37,7 @@
 #define F_MUSIC_STOP     0x8001215Cu   /* (track) */
 #define F_CLUT_ANIM      0x80092D44u   /* (x, y, n): copy VRAM row y+n (16 px) to row y */
 #define F_SOUND_AT       0x800805F4u   /* (sound, bank, left, right) */
-#define F_SCREEN_FLASH   0x800731BCu   /* (r, g, b, ?) */
+#define F_PAD_RUMBLE   0x800731BCu   /* (small level, large level, small frames, large frames): vibrate the DualShock (pad_Rumble) */
 #define F_EN_DRAW        0x80099068u   /* (obj, a, b, c, mode on the stack) */
 #define F_LOAD_SOUNDS    0x8009806Cu   /* (kind, buffer) */
 #define F_MOVE_IMAGE     0x800356E0u   /* (rect, x, y) */
@@ -48,7 +48,7 @@ static inline u32 flag_test(u32 bank, u32 bit) { return GCALL2(F_FLAG_TEST, bank
 static inline void flag_set(u32 bank, u32 bit) { GCALL2(F_FLAG_SET, bank, bit); }
 static inline void clut_anim(u32 x, u32 y, s32 n) { GCALL3(F_CLUT_ANIM, x, y, (u32)n); }
 static inline void sound_at(u32 sound, u32 bank) { GCALL4(F_SOUND_AT, sound, bank, 0x7F, 0x7F); }
-static inline void screen_flash(void) { GCALL4(F_SCREEN_FLASH, 0xFF, 0xFF, 0x16, 9); }
+static inline void screen_flash(void) { GCALL4(F_PAD_RUMBLE, 0xFF, 0xFF, 0x16, 9); }
 /* Has the player crossed the line (a, a + 0x10)? The line test's result. */
 static inline s32 player_line_side(u32 a, u32 b) {
     return (s32)GCALL4(F_LINE_SIDE, a, b, (u32)PLAYER_POS[0], (u32)PLAYER_POS[2]);

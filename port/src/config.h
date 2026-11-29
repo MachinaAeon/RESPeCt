@@ -53,6 +53,7 @@ typedef struct {
     int pad_look_speed, pad_look_speed_y;   /* degrees per second at full tilt */
     int pad_invert_y;
     int pad_deadzone;              /* % of the stick's travel ignored */
+    int pad_vibration;             /* % strength of the game's vibrations (0: off) */
     char texture_pack[512];        /* HD pack folder or archive; empty = look next to the exe */
     char pad_bind[PADB_COUNT][16]; /* action per button (config.c lists them) */
     int dynamic_mod_buffers;       /* experimental model and synchronous TIM buffers, default off */

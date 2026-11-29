@@ -120,7 +120,7 @@ void n_op_ActorWalk(void);
 #define F_FONT_LOAD     0x8007CC74u
 #define F_SPARKS_A      0x800A0158u   /* (x, y, z) */
 #define F_SPARKS_B      0x800A0268u
-#define F_STREAM_PLAY   0x800135A8u   /* (0, channel, a, b) */
+#define F_PAD_VIBRATE   0x800135A8u   /* (port, motor, frames, level): pad_Vibrate */
 #define F_FLAG_TEST_    0x8008F64Cu   /* flag_Test (flags, bit) */
 #define F_SEQ_REWIND    0x800925C4u   /* (sequence player) */
 #define F_SEQ_RESTART   0x80092654u   /* (sequence player): rewind, one step back */
@@ -890,17 +890,18 @@ void n_op_Sparks(void) {
     V0 = 0;
 }
 
-/* 8008BDA8 (thread): streamed audio on channels 0 (pc[1] >= 0: pc[3],
- * pc[1]'s low byte) and 1 (pc[2]: pc[4], pc[2]'s low byte). */
+/* 8008BDA8 (thread): vibrate the DualShock: motor 0 (pc[1] >= 0: pc[3]
+ * frames at pc[1]'s low byte) and motor 1 (pc[2]: pc[4] frames, level pc[4]'s
+ * byte). */
 void n_op_StreamPlay(void) {
     FRAME(0x18);
     u32 th = A0;
     u32 pc = PC(th);
     if (ARG(pc, 1) >= 0) {
-        GCALL4(F_STREAM_PLAY, 0, 0, ARG_U(pc, 3), GV(u8, pc + 2));
+        GCALL4(F_PAD_VIBRATE, 0, 0, ARG_U(pc, 3), GV(u8, pc + 2));
         pc = PC(th);
     }
-    if (ARG(pc, 2) >= 0) GCALL4(F_STREAM_PLAY, 0, 1, ARG_U(pc, 4), GV(u8, pc + 4));
+    if (ARG(pc, 2) >= 0) GCALL4(F_PAD_VIBRATE, 0, 1, ARG_U(pc, 4), GV(u8, pc + 4));
     PC(th) += 0xA;
     V0 = 2;
 }

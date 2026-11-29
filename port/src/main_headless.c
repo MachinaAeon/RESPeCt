@@ -20,6 +20,13 @@ int rt_boot(const char *disc_path);
 
 static uint32_t max_frames = 600, every = 60;
 static const char *outdir = "frames";
+
+/* RT_RUMBLE_LOG: the game's vibrations, logged */
+void plat_rumble(int motor, int level) {
+    static int on = -1;
+    if (on < 0) on = getenv("RT_RUMBLE_LOG") != NULL;
+    if (on) rt_log("rumble: motor %d level %d", motor, level);
+}
 static FILE *wav;
 static uint32_t wav_frames;
 static struct { uint32_t frame, len; uint16_t buttons; } presses[512];

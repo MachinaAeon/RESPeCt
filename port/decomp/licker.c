@@ -72,7 +72,7 @@ void n_licker_LeapStep(void);
 #define FN_EN_DIST       0x8007F4E8u   /* (e): +0x868 */
 #define FN_EN_ANIM_SOUND 0x8008127Cu   /* (e, bank, sound) */
 #define FN_EN_SET_SPEED  0x80080718u   /* (e, k) */
-#define FN_FLASH         0x800731BCu
+#define F_PAD_RUMBLE         0x800731BCu   /* (small level, large level, small frames, large frames): vibrate the DualShock (pad_Rumble) */
 #define FN_MUSIC_PLAY    0x8001209Cu
 #define FN_OBJ_NEW       0x80077044u   /* (): a new model object */
 #define FN_OBJ_ADD       0x8006D158u   /* (obj): to the draw list */
@@ -311,7 +311,7 @@ void n_licker_IntroStep(void) {
         EN_STEP(e) += 1;
         GCALL4(FN_SOUND_CUE2, 6, 2, 0x7F, 0x7F);
         GCALL4(FN_SOUND_CUE2, 6, 3, 0x7F, 0x7F);
-        GCALL4(FN_FLASH, 0xFF, 0xFF, 0x20, 9);
+        GCALL4(F_PAD_RUMBLE, 0xFF, 0xFF, 0x20, 9);
         GCALL2(FN_FLAG_SET, EVENT_FLAGS, 0x3E);
         GV(s16, 0x80062E78) = 0;
         GCALL1(FN_MUSIC_PLAY, 0);

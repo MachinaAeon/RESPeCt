@@ -118,7 +118,7 @@ void n_hunter_Update_A(void);
 #define FN_EN_SET_SPEED  0x80080718u   /* (e, k) */
 #define FN_DISTANCE      0x8007BDDCu   /* (from, to) */
 #define FN_BIOS_RAND     0x800398A8u
-#define FN_ALARM         0x800731BCu   /* (r, g, b, n): the screen flash */
+#define F_PAD_RUMBLE         0x800731BCu   /* (small level, large level, small frames, large frames): vibrate the DualShock (pad_Rumble) */
 #define F_ROT_MATRIX2    0x8002AA68u   /* (rotation, matrix) */
 #define F_SET_ROT_MATRIX 0x8002A778u
 #define F_SET_TRANS_MATRIX 0x8002A7A8u
@@ -589,7 +589,7 @@ void n_hunter_LeapFarStep_A(void) {
         if (!hu_fall(e, 0)) return;
         if (!GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x45) && g_hunterAlarm == 0 && g_stage == 0x10 && g_room == 9) {
             GCALL2(FN_FLAG_SET, ep_eventFlags, 0x45);
-            gcall(FN_ALARM, 0xFF, 0xFF, 0x16, 9);
+            gcall(F_PAD_RUMBLE, 0xFF, 0xFF, 0x16, 9);
         }
         g_hunterAlarm = 1;
         HW_MODE = 2;

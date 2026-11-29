@@ -113,7 +113,7 @@
 #define F_LOAD_FILE     0x800115C0u   /* (name, file, table, index, [dest]) */
 #define F_DECOMPRESS    0x80016F78u   /* (src, dst) */
 #define F_SPU_PLAY_NOTE 0x8001F348u
-#define F_STREAM_PLAY   0x800135A8u   /* (0, channel, a, b) */
+#define F_PAD_VIBRATE   0x800135A8u   /* (port, motor, frames, level): pad_Vibrate */
 #define F_STORE_IMAGE   0x80035680u
 #define F_LOAD_IMAGE    0x80035620u
 #define F_DRAW_SYNC     0x80035374u

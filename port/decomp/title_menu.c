@@ -351,8 +351,8 @@ void n_title_MainMenu(void) {
     } else if (item == 0x200) {                       /* NEW GAME */
         T_SCREEN = 0xF;
         T_SND_STEP = 0;
-        GCALL4(F_STREAM_PLAY, 0, 0, 8, 0xFF);
-        GCALL4(F_STREAM_PLAY, 0, 1, 8, 0xFF);
+        GCALL4(F_PAD_VIBRATE, 0, 0, 8, 0xFF);
+        GCALL4(F_PAD_VIBRATE, 0, 1, 8, 0xFF);
         GCALL0(F_T_MENU_SOUNDS);
         GV(u32, 0x80080ED0) = 0;
     } else {                                          /* OPTION */
@@ -426,8 +426,8 @@ void n_title_LoadMenu(void) {
         s32 item = T_STATE3;
         if (item == 0x100) goto back;
         GV(u32, 0x80062DF8) = item == 0x200 ? 0 : 1;   /* which card */
-        GCALL4(F_STREAM_PLAY, 0, 0, 8, 0xFF);
-        GCALL4(F_STREAM_PLAY, 0, 1, 8, 0xFF);
+        GCALL4(F_PAD_VIBRATE, 0, 0, 8, 0xFF);
+        GCALL4(F_PAD_VIBRATE, 0, 1, 8, 0xFF);
         T_SCREEN = 0xE;
         g_gameType = 0;
         GCALL0(F_T_MENU_SOUNDS);

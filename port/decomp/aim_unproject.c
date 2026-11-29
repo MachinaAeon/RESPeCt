@@ -9,7 +9,7 @@
 void n_fire_AtScreen(void);
 void n_fov_Unproject(void);
 
-#define F_FIRE_SHOT       0x800731BCu   /* (a, b, c, d): the weapon's shot */
+#define F_PAD_RUMBLE       0x800731BCu   /* (small level, large level, small frames, large frames): vibrate the DualShock (pad_Rumble) */
 #define F_ROT_TRANS_PERS  0x8002A928u   /* (v, sxy, p, flag) */
 #define F_ROT_TRANS_PERS3 0x8002A988u   /* (v0, v1, v2, sxy0, [sxy1, sxy2, p, flag]) */
 #define F_ROT_MATRIX_YXZ  0x8002AE98u   /* (rot, m) */
@@ -28,7 +28,7 @@ void n_fire_AtScreen(void) {
     if (D_800AFCB0 & 8) return;
     s32 w = GV(s16, g_currentWeaponAddr);
     u32 e = (u32)w * 4;
-    GCALL4(F_FIRE_SHOT, GV(u8, 0x800A3D20u + (e | 2)), GV(u8, 0x800A3D44u + (e | 2)),
+    GCALL4(F_PAD_RUMBLE, GV(u8, 0x800A3D20u + (e | 2)), GV(u8, 0x800A3D44u + (e | 2)),
            GV(u16, 0x800A3D20u + e), GV(u16, 0x800A3D44u + e));
 }
 

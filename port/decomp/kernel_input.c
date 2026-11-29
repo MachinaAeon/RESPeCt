@@ -108,8 +108,15 @@ void n_pad_Init(void) {
 /* 8001340C (port 0/0x10, motor): stop a motor: with the actuators set
  * up (0x40), that motor's byte to 0; otherwise the whole buffer to the
  * "off" bytes. */
+/* The port's own vibration (sio.c): port 1's pad answers as a digital pad,
+ * so the game's DualShock vibrations go to the PC's controller instead. */
+void port_rumble_start(int motor, u32 frames, int level);
+void port_rumble_tick(void);
+void port_rumble_stop(int motor);
+
 void n_pad_MotorOff(void) {
     u32 port = A0 & 0xFF;
+    if (!port) port_rumble_stop((A1 & 0xFF) != 0);
     u32 act = port ? k_padAct2 : k_padAct1;
     u32 st = port ? K_PAD_STATE2 : K_PAD_STATE1;
     if (GV(u32, st) & 0x40) {
@@ -135,6 +142,7 @@ void n_pad_VibrationTick(void) {
     GS(u32, sp + 0x10) = in_s0;
     GS(u32, sp + 0x14) = in_s1;
     GS(u32, sp + 0x24) = R[31];
+    port_rumble_tick();
     u32 vib = K_PAD_VIB, st = K_PAD_STATE1;
     R[20] = 0xFFFF; R[19] = 0xFFFF0000u;
     for (u32 port = 0;; port++, vib += 8, st += 4) {
@@ -182,6 +190,7 @@ void n_pad_Vibrate(void) {
     u32 p = (A0 & 0xFF) != 0, motor = A1, frames = A2, level = A3;
     u32 st = K_PAD_STATE1 + p * 4;
     if (!(GV(u32, st) & 0x3000) || GV(u8, K_PAD_VIB_ON + p) == 0) {
+        if (!p && GV(u8, K_PAD_VIB_ON)) port_rumble_start((s32)(motor & 0xFF), frames & 0xFFFF, (s32)(level & 0xFF));
         V0 = 0;
         return;
     }

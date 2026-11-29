@@ -129,6 +129,9 @@ static const char *default_ini =
     "pad_invert_y = 0\n"
     "; How much of the sticks' travel is ignored around the centre, in %.\n"
     "deadzone = 20\n"
+    "; Vibration strength, %: the game's DualShock vibrations (firing, attacks,\n"
+    "; events) on the controller. 0 turns it off.\n"
+    "vibration = 100\n"
     "; L3 + R3 opens the settings (LB/RB: pages, d-pad: choose and change,\n"
     "; A: change, B: close).\n"
     "; What each button does: cross (OK, run), square (cancel), circle, triangle,\n"
@@ -212,6 +215,7 @@ static void set_defaults(void) {
     g_cfg.pad_look_speed = 400;
     g_cfg.pad_look_speed_y = 280;
     g_cfg.pad_deadzone = 20;
+    g_cfg.pad_vibration = 100;
     static const char *def[PADB_COUNT] = {"cross", "square", "reload", "fast_forward", "prev_weapon", "next_weapon",
                                           "quick_search", "fire", "select", "start", "sprint", "circle"};
     for (int i = 0; i < PADB_COUNT; i++) snprintf(g_cfg.pad_bind[i], sizeof g_cfg.pad_bind[i], "%s", def[i]);
@@ -267,6 +271,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "look_speed_y")) g_cfg.pad_look_speed_y = i == 140 ? 280 : i;
     else if (!strcmp(key, "pad_invert_y")) g_cfg.pad_invert_y = i;
     else if (!strcmp(key, "deadzone")) g_cfg.pad_deadzone = i < 0 ? 0 : i > 90 ? 90 : i;
+    else if (!strcmp(key, "vibration")) g_cfg.pad_vibration = i < 0 ? 0 : i > 100 ? 100 : i;
     else if (!strcmp(key, "sensitivity_x")) g_cfg.sens_x = (float)d;
     else if (!strcmp(key, "sensitivity_y")) g_cfg.sens_y = (float)d;
     else if (!strcmp(key, "invert_y")) g_cfg.invert_y = i;
@@ -424,6 +429,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "look_speed_y")) snprintf(out, n, "%d", g_cfg.pad_look_speed_y);
     else if (!strcmp(key, "pad_invert_y")) snprintf(out, n, "%d", g_cfg.pad_invert_y);
     else if (!strcmp(key, "deadzone")) snprintf(out, n, "%d", g_cfg.pad_deadzone);
+    else if (!strcmp(key, "vibration")) snprintf(out, n, "%d", g_cfg.pad_vibration);
     else if (!strcmp(key, "sensitivity_x")) snprintf(out, n, "%.2f", g_cfg.sens_x);
     else if (!strcmp(key, "sensitivity_y")) snprintf(out, n, "%.2f", g_cfg.sens_y);
     else if (!strcmp(key, "invert_y")) snprintf(out, n, "%d", g_cfg.invert_y);

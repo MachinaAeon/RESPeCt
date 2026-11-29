@@ -18,6 +18,34 @@ void input_take_look(int *dx, int *dy) {
     g_input.look_dx = g_input.look_dy = 0;
 }
 
+/* Vibration (kernel_input.c): the game's DualShock vibrations, timed in its
+ * vertical blanks as the game times them (pad_VibrationTick), for the PC's
+ * controller (plat_rumble). Motor 0 is the DualShock's small one (on or off),
+ * motor 1 the large one (a level). */
+static struct { uint32_t frames; int level; } rum[2];
+
+void port_rumble_start(int motor, uint32_t frames, int level) {
+    int m = motor != 0;
+    rum[m].frames = frames;
+    rum[m].level = level;
+    plat_rumble(m, level);
+}
+
+void port_rumble_stop(int motor) {
+    int m = motor != 0;
+    if (!rum[m].level) return;
+    rum[m].level = 0;
+    plat_rumble(m, 0);
+}
+
+void port_rumble_tick(void) {
+    for (int m = 0; m < 2; m++) {
+        if (!rum[m].level || rum[m].frames == 0xFFFF) continue;   /* 0xFFFF: until stopped */
+        if (rum[m].frames) rum[m].frames--;
+        else port_rumble_stop(m);
+    }
+}
+
 static struct {
     uint8_t rx[8];
     int rxn;
@@ -128,4 +156,6 @@ void sio_advance(uint32_t cycles) {
 void sio_state(StateIO *io) {
     ss_module(io, "sio");
     SS(io, s);
+    port_rumble_stop(0);                         /* (not kept: a load starts still) */
+    port_rumble_stop(1);
 }
