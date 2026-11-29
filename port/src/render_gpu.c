@@ -15,6 +15,7 @@
 #include "texpack.h"
 #include "rt.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -26,6 +27,78 @@ __asm__(".section .rdata,\"dr\"\n"
         ".byte 0\n"
         ".text\n");
 extern const char rgpu_hlsl[];
+
+/* The same shaders compiled by Microsoft's compiler (render_gpu.dxbc, made
+ * with RT_DUMP_SHADERS on Windows), built in too, for where the compiler
+ * there is can't make them: Wine and Proton's (vkd3d-shader) can't make
+ * double precision for Direct3D 11, which the drawing needs. Used only
+ * while they're of this very source (its CRC is in the file).
+ * The file: "RGPUDXBC", the source's CRC, a count; for each a name (a
+ * byte for its length), a size (4 bytes), the code. Empty: none. */
+__asm__(".section .rdata,\"dr\"\n"
+        ".globl rgpu_dxbc\n"
+        "rgpu_dxbc:\n"
+        ".incbin \"src/render_gpu.dxbc\"\n"
+        ".globl rgpu_dxbc_end\n"
+        "rgpu_dxbc_end:\n"
+        ".text\n");
+extern const unsigned char rgpu_dxbc[], rgpu_dxbc_end[];
+unsigned long mz_crc32(unsigned long crc, const unsigned char *ptr, size_t buf_len);   /* miniz */
+
+static uint32_t rd32le(const unsigned char *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/* entry's built-in code, if it's of this source */
+static const unsigned char *dxbc_find(const char *entry, uint32_t *size) {
+    size_t n = (size_t)(rgpu_dxbc_end - rgpu_dxbc);
+    const unsigned char *p = rgpu_dxbc, *end = rgpu_dxbc_end;
+    if (n < 16 || memcmp(p, "RGPUDXBC", 8)) return NULL;
+    if (rd32le(p + 8) != (uint32_t)mz_crc32(0, (const unsigned char *)rgpu_hlsl, strlen(rgpu_hlsl))) return NULL;
+    uint32_t count = rd32le(p + 12);
+    p += 16;
+    for (uint32_t i = 0; i < count && p < end; i++) {
+        size_t len = *p++;
+        if (p + len + 4 > end) return NULL;
+        const unsigned char *name = p;
+        p += len;
+        uint32_t sz = rd32le(p);
+        p += 4;
+        if ((size_t)(end - p) < sz) return NULL;
+        if (len == strlen(entry) && !memcmp(name, entry, len)) { *size = sz; return p; }
+        p += sz;
+    }
+    return NULL;
+}
+
+/* RT_DUMP_SHADERS=file: what Windows' compiler made, into file (for
+ * render_gpu.dxbc) */
+static unsigned char *dump_buf;
+static size_t dump_len, dump_cap;
+static uint32_t dump_count;
+static void dump_add(const char *entry, const void *code, size_t size) {
+    size_t need = dump_len + 1 + strlen(entry) + 4 + size;
+    if (need > dump_cap) { dump_cap = need * 2; dump_buf = realloc(dump_buf, dump_cap); }
+    if (!dump_buf) return;
+    dump_buf[dump_len++] = (unsigned char)strlen(entry);
+    memcpy(dump_buf + dump_len, entry, strlen(entry));
+    dump_len += strlen(entry);
+    for (int i = 0; i < 4; i++) dump_buf[dump_len++] = (unsigned char)(size >> (8 * i));
+    memcpy(dump_buf + dump_len, code, size);
+    dump_len += size;
+    dump_count++;
+}
+static void dump_write(void) {
+    const char *path = getenv("RT_DUMP_SHADERS");
+    if (!path || !*path || !dump_count) return;
+    FILE *f = fopen(path, "wb");
+    if (!f) { rt_log("gpu: couldn't write %s", path); return; }
+    uint32_t crc = (uint32_t)mz_crc32(0, (const unsigned char *)rgpu_hlsl, strlen(rgpu_hlsl));
+    unsigned char h[16] = "RGPUDXBC";
+    for (int i = 0; i < 4; i++) { h[8 + i] = (unsigned char)(crc >> (8 * i)); h[12 + i] = (unsigned char)(dump_count >> (8 * i)); }
+    fwrite(h, 1, 16, f);
+    fwrite(dump_buf, 1, dump_len, f);
+    fclose(f);
+    rt_log("gpu: %u compiled shaders written to %s", dump_count, path);
+}
 
 typedef HRESULT(WINAPI *PFN_CreateDXGIFactory1)(REFIID, void **);
 typedef HRESULT(WINAPI *PFN_D3DCompile)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO *, ID3DInclude *, LPCSTR, LPCSTR,
@@ -179,6 +252,13 @@ static void consts_put(void) {
 }
 
 static ID3D11ComputeShader *compile(PFN_D3DCompile comp, const char *entry) {
+    ID3D11ComputeShader *cs = NULL;
+    uint32_t size;
+    const unsigned char *built = getenv("RT_DUMP_SHADERS") ? NULL : dxbc_find(entry, &size);
+    if (built) {                                 /* compiled already (Microsoft's): what Wine can't make */
+        if (SUCCEEDED(ID3D11Device_CreateComputeShader(dev, built, size, NULL, &cs)) && cs) return cs;
+        rt_log("gpu: shader %s: the built-in copy wasn't taken; compiling it", entry);
+    }
     ID3DBlob *code = NULL, *err = NULL;
     HRESULT hr = comp(rgpu_hlsl, strlen(rgpu_hlsl), "render_gpu.hlsl", NULL, NULL, entry, "cs_5_0",
                       D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &err);
@@ -188,7 +268,7 @@ static ID3D11ComputeShader *compile(PFN_D3DCompile comp, const char *entry) {
         return NULL;
     }
     if (err) ID3D10Blob_Release(err);
-    ID3D11ComputeShader *cs = NULL;
+    if (getenv("RT_DUMP_SHADERS")) dump_add(entry, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code));
     ID3D11Device_CreateComputeShader(dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &cs);
     ID3D10Blob_Release(code);
     return cs;
@@ -204,11 +284,28 @@ static int make_picture(void) {
     return ok;
 }
 
+static int init_device(int scale);
+static int broken;                               /* the card couldn't be made to draw: not tried again */
+
 int rgpu_init(int scale) {
     if (dev) {                                   /* switched back on: the device is still there */
         rgpu_set_scale(scale);
         return 1;
     }
+    if (broken) return 0;
+    if (init_device(scale)) return 1;
+    if (dev) {                                   /* made, but it can't draw: let it go, the processor draws */
+        broken = 1;
+        if (ctx) ID3D11DeviceContext_Release(ctx);
+        ID3D11Device_Release(dev);
+        ctx = NULL;
+        dev = NULL;
+        rt_log("gpu: the graphics card can't draw the game here; the processor draws it instead");
+    }
+    return 0;
+}
+
+static int init_device(int scale) {
     HMODULE md3d = LoadLibraryA("d3d11.dll"), mdxgi = LoadLibraryA("dxgi.dll"), mcomp = LoadLibraryA("d3dcompiler_47.dll");
     if (!md3d || !mdxgi || !mcomp) { rt_log("gpu: Direct3D 11 not found"); return 0; }
     PFN_D3D11_CREATE_DEVICE create = (PFN_D3D11_CREATE_DEVICE)(void *)GetProcAddress(md3d, "D3D11CreateDevice");
@@ -262,6 +359,7 @@ int rgpu_init(int scale) {
     cs_cracks_across = compile(comp, "cracks_across");
     cs_cracks_down = compile(comp, "cracks_down");
     cs_pic_scale = compile(comp, "pic_scale");
+    dump_write();
     if (!cs_draw || !cs_copy_out || !cs_copy_in || !cs_read_out || !cs_pic_color || !cs_holes_across || !cs_holes_down ||
         !cs_cracks_across || !cs_cracks_down || !cs_pic_scale)
         return 0;

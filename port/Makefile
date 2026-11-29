@@ -113,7 +113,7 @@ $(WDBUILD)/src/%.o: src/%.c src/rt.h src/render.h src/render_gpu.h src/texpack.h
 	@mkdir -p $(dir $@)
 	$(WIN_CC) $(SRC_CFLAGS) -I$(CHDR)/deps/miniz-3.1.2 -DRT_DIST -c $< -o $@
 
-$(WDBUILD)/src/render_gpu.o: src/render_gpu.hlsl   # built in (.incbin)
+$(WDBUILD)/src/render_gpu.o: src/render_gpu.hlsl src/render_gpu.dxbc   # built in (.incbin)
 
 $(WDBUILD)/decomp/%.o: decomp/%.c $(wildcard decomp/*.h) $(MOD_DEPS) include/recomp.h
 	@mkdir -p $(dir $@)

@@ -358,6 +358,18 @@ bounded to 128 MiB per queue; allocation failure or a larger queue uses the
 original texture and logs a warning. The CPU staging arena and GPU buffer
 retain their capacity for reuse.
 
+The shaders are also built in compiled (port/src/render_gpu.dxbc), because
+Wine and Proton's shader compiler (vkd3d-shader) can't make double
+precision for Direct3D 11. RESPeCt uses that copy only while its CRC
+matches render_gpu.hlsl, and compiles the source otherwise. **After
+changing render_gpu.hlsl, make the file again on Windows:** run RESPeCt
+with `RT_DUMP_SHADERS=<path>\render_gpu.dxbc` set (graphics card on, 2x or
+more), quit once the game shows, and commit the file. A stale copy is
+never used, but until it's remade Linux players fall back to the
+processor. If the card can't draw at all (no shaders, no buffers), the
+device is let go and the processor draws (`gpu: the graphics card can't
+draw the game here`).
+
 An old save state without tracked texture uploads still needs a room load
 before its textures can match the pack, on either renderer. This change
 does not reconstruct those missing upload records.
