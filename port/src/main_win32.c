@@ -752,9 +752,25 @@ static int pad_poll(XINPUT_STATE *st) {
  * high-frequency motor; motor 1, the large one, its low-frequency motor. */
 typedef DWORD (WINAPI *XInputSetStateFn)(DWORD, XINPUT_VIBRATION *);
 static XInputSetStateFn xinput_set;
-static int rumble_level[2];
+static int rumble_level[2], rumble_held[2];
+static LONGLONG rumble_until[2];              /* a buzz lasts at least this long (QPC) */
 
-void plat_rumble(int motor, int level) { rumble_level[motor != 0] = level; }
+/* The game's buzzes are short (a shot: 1 to 3 vertical blanks, 16-50 ms,
+ * depending on where in its 30 fps frame it falls). A DualShock's motors
+ * answer that fast; a PC controller's take 30-50 ms to spin up, so the
+ * short ones were hardly felt and the long ones were: uneven. Each buzz
+ * runs for at least RUMBLE_MIN_MS, so every one is felt alike. */
+#define RUMBLE_MIN_MS 90
+void plat_rumble(int motor, int level) {
+    int m = motor != 0;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (level) {
+        if (!rumble_level[m] || level > rumble_held[m]) rumble_held[m] = level;
+        if (!rumble_level[m]) rumble_until[m] = now.QuadPart + qpf.QuadPart * RUMBLE_MIN_MS / 1000;
+    }
+    rumble_level[m] = level;
+}
 
 static void rumble_apply(void) {
     static int sent_slot = -1;
@@ -771,9 +787,16 @@ static void rumble_apply(void) {
         if (!xinput_set) return;
     }
     WORD l = 0, r = 0;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    int lv[2];
+    for (int m = 0; m < 2; m++) {               /* on, or still within its least time */
+        lv[m] = rumble_level[m] ? rumble_level[m] : now.QuadPart < rumble_until[m] ? rumble_held[m] : 0;
+        if (!lv[m]) rumble_held[m] = 0;
+    }
     if (pad_ok && !menu_open && !quit && g_cfg.pad_vibration > 0) {
-        r = rumble_level[0] ? (WORD)(65535 * g_cfg.pad_vibration / 100) : 0;
-        l = (WORD)(rumble_level[1] * 257 * g_cfg.pad_vibration / 100);
+        r = lv[0] ? (WORD)(65535 * g_cfg.pad_vibration / 100) : 0;
+        l = (WORD)(lv[1] * 257 * g_cfg.pad_vibration / 100);
     }
     if (sent_slot >= 0 && sent_slot != pad_slot && (sent_l || sent_r)) {   /* a pad gone: stop the old slot */
         XINPUT_VIBRATION z = {0, 0};
