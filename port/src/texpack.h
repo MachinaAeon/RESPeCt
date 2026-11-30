@@ -14,6 +14,7 @@ unsigned texpack_generation(void);           /* changes whenever an image is fre
 struct RPrim;
 int texpack_open(const char *dir);                        /* a pack folder: 1 if it has images */
 int texpack_open_listing(const char *list, const char *dir);
+void texpack_add_folder(const char *dir);                  /* a mod's textures/: over the open pack (modfs.c) */
 int texpack_loaded(void);
 void texpack_add_image(uint32_t hash, uint32_t pal, int w, int h, uint32_t *px);   /* a mod's picture (modfs.c) */
 /* A mod's picture can be drawn through palettes it wasn't made for (ones the

@@ -308,6 +308,13 @@ Everything else comes from the player's own disc.
 
 ### HD texture packs and translations
 
+A mod can carry a `textures/` folder of images named as a pack names them
+(`<texture hash>-<palette hash>.png`, or `-index.png` below). When an HD
+texture pack is open, they go over it: a translation's text in HD, without
+touching the pack's own files. A mod's image wins over the pack's, and a
+later mod's over an earlier one's. Without a pack the folder isn't used. A
+mod with nothing else in it leaves quick saves as they are.
+
 An HD texture pack made for the USA game can leave out what it never
 shows, such as the font's accented letters: where a pack's image is
 see-through over a missing piece of the original texture, RESPeCt draws

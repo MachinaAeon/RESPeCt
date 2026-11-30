@@ -1071,7 +1071,10 @@ static void walk(const char *mod, const char *dir, const char *rel) {
         snprintf(r, sizeof r, "%s%s%s", rel, *rel ? "/" : "", e->d_name);
         struct stat st;
         if (stat(path, &st)) continue;
-        if (S_ISDIR(st.st_mode)) walk(mod, path, r);
+        if (S_ISDIR(st.st_mode) && !*rel && !strcasecmp(e->d_name, "textures")) {   /* HD images over the texture pack */
+            texpack_add_folder(path);
+            note("mods: %s/%s: over the HD texture pack (when one is open)", mod, r);
+        } else if (S_ISDIR(st.st_mode)) walk(mod, path, r);
         else if (*rel || disc_index(e->d_name) >= 0 || !strcasecmp(e->d_name, "pc-bitmaps.txt"))   /* at the top only the disc's own files (the rest: readme, pictures...) */
             apply(mod, r, path);
     }
@@ -1215,11 +1218,13 @@ void modfs_open(void) {
         mod_file_hash = UINT64_C(14695981039346656037); mod_file_count = 0;
         pc_bitmaps_load(names[i], path);
         walk(names[i], path, "");
-        mod_signature = mod_hash(mod_signature, names[i], strlen(names[i]) + 1);
-        uint8_t digest[12];
-        for (int k = 0; k < 8; k++) digest[k] = (uint8_t)(mod_file_hash >> (k * 8));
-        wr32(digest + 8, mod_file_count);
-        mod_signature = mod_hash(mod_signature, digest, sizeof digest);
+        if (mod_file_count) {                    /* (one with no game files, HD textures alone say, leaves saves as they are) */
+            mod_signature = mod_hash(mod_signature, names[i], strlen(names[i]) + 1);
+            uint8_t digest[12];
+            for (int k = 0; k < 8; k++) digest[k] = (uint8_t)(mod_file_hash >> (k * 8));
+            wr32(digest + 8, mod_file_count);
+            mod_signature = mod_hash(mod_signature, digest, sizeof digest);
+        }
         if (nused > before) nmods++;
         free(names[i]);
     }

@@ -20,6 +20,10 @@
  * texture is uploaded (a lone one drawn before it is in is waited for) and are
  * kept up to a memory budget.
  *
+ * A mod's textures/ folder, its images named the same way, goes over the
+ * open pack (a translation's text in HD, say): its images win over the
+ * pack's, a later mod's over an earlier one's. Without a pack it's unused.
+ *
  * Only the high-resolution picture changes: the PS1's own VRAM, and so
  * everything the game sees, stays the same. */
 #ifdef _WIN32
@@ -66,6 +70,8 @@ enum { E_NONE, E_QUEUED, E_READY, E_BAD };
 typedef struct Entry {
     uint64_t key;                           /* texture hash << 32 | palette hash */
     char *name;
+    const char *dir;                        /* its folder: NULL the pack's, or a mod's textures/ */
+    int rank;                               /* the same texture and palette twice: the higher wins (the pack 0, mods' folders after) */
     volatile int state;
     HdImg img;
     unsigned last_used;
@@ -81,12 +87,15 @@ typedef struct Entry {
 } Entry;
 
 #define PAL_INDEX 0xFFFFFFFFu                /* the key's palette for an index image */
+#define RANK_MOD_PICTURE 0x7FFFFFFF          /* a mod's picture (in memory) wins over any file */
 
 static char pack_dir[1024];
 static Entry *entries;
 static int nentries, entries_cap;
 static uint32_t *tex_hashes;               /* sorted, unique */
 static int ntex;
+static char *folders[64];                    /* mods' textures/ folders, in the mods' order */
+static int nfolders;
 
 /* uploads remembered (newest last): the part of the upload still in VRAM
  * (x, y, w, h; part of it can be overwritten by a later upload), and the
@@ -111,7 +120,7 @@ static int cmp_u32(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-static void add_name(const char *name) {
+static void add_name(const char *dir, int rank, const char *name) {
     unsigned h, p;
     int n = 0, indexed = 0;
     if (sscanf(name, "%x-index.%n", &h, &n) == 1 && n) p = PAL_INDEX, indexed = 1;
@@ -131,7 +140,29 @@ static void add_name(const char *name) {
     memset(e, 0, sizeof *e);
     e->key = (uint64_t)h << 32 | p;
     e->name = strdup(name);
+    e->dir = dir;
+    e->rank = rank;
     e->indexed = indexed;
+}
+
+static void add_folder(const char *dir, int rank) {   /* its images (dir is kept, not copied) */
+#ifdef _WIN32
+    char pat[1100];
+    snprintf(pat, sizeof pat, "%s\\*", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) add_name(dir, rank, fd.cFileName);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *de;
+    while ((de = readdir(d))) add_name(dir, rank, de->d_name);
+    closedir(d);
+#endif
 }
 
 /* Images mods give (modfs.c), added to whatever pack is open. */
@@ -148,6 +179,7 @@ static void add_mod_images(void) {
         memset(e, 0, sizeof *e);
         e->key = mod_imgs[i].key;
         e->name = strdup("a mod's picture");
+        e->rank = RANK_MOD_PICTURE;
         e->img = mod_imgs[i].img;
         e->state = E_READY;
         e->mod = 1;
@@ -157,11 +189,11 @@ static void add_mod_images(void) {
 static void build_index(void) {
     add_mod_images();
     qsort(entries, (size_t)nentries, sizeof *entries, cmp_entry);
-    /* the same texture and palette in two formats: keep the first (png sorts before others by name? keep any) */
+    /* the same texture and palette twice (two formats, a mod's over the pack's): the higher rank, else either */
     int k = 0;
     for (int i = 0; i < nentries; i++) {
-        if (k && entries[k - 1].key == entries[i].key) {       /* (a mod's picture wins over a pack's) */
-            if (entries[i].mod) { free(entries[k - 1].name); entries[k - 1] = entries[i]; } else free(entries[i].name);
+        if (k && entries[k - 1].key == entries[i].key) {
+            if (entries[i].rank > entries[k - 1].rank) { free(entries[k - 1].name); entries[k - 1] = entries[i]; } else free(entries[i].name);
             continue;
         }
         entries[k++] = entries[i];
@@ -215,7 +247,7 @@ static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 
 static void load_one(Entry *e) {
     char path[1400];
-    snprintf(path, sizeof path, "%s/%s", pack_dir, e->name);
+    snprintf(path, sizeof path, "%s/%s", e->dir ? e->dir : pack_dir, e->name);
     FILE *f = fopen(path, "rb");
     uint8_t *data = NULL;
     long n = 0;
@@ -327,26 +359,9 @@ static void request(Entry *e) { request_at(e, 0); }
 int texpack_open(const char *dir) {
     smooth_reset();                              /* (its images move) */
     nentries = 0;
-#ifdef _WIN32
-    char pat[1100];
-    snprintf(pat, sizeof pat, "%s\\*", dir);
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA(pat, &fd);
-    if (h != INVALID_HANDLE_VALUE) {
-        do {
-            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) add_name(fd.cFileName);
-        } while (FindNextFileA(h, &fd));
-        FindClose(h);
-    }
-#else
-    DIR *d = opendir(dir);
-    if (d) {
-        struct dirent *de;
-        while ((de = readdir(d))) add_name(de->d_name);
-        closedir(d);
-    }
-#endif
     snprintf(pack_dir, sizeof pack_dir, "%s", dir);
+    add_folder(pack_dir, 0);
+    for (int i = 0; i < nfolders; i++) add_folder(folders[i], i + 1);
     build_index();
     rt_log("texpack: %s: %d images for %d textures", dir, nentries, ntex);
     return nentries > 0;
@@ -359,7 +374,7 @@ int texpack_open_listing(const char *list, const char *dir) {
     char line[512];
     while (fgets(line, sizeof line, f)) {
         char name[256];
-        if (sscanf(line, "%255s", name) == 1) add_name(name);
+        if (sscanf(line, "%255s", name) == 1) add_name(NULL, 0, name);
     }
     fclose(f);
     snprintf(pack_dir, sizeof pack_dir, "%s", dir ? dir : ".");
@@ -369,6 +384,19 @@ int texpack_open_listing(const char *list, const char *dir) {
 }
 
 int texpack_loaded(void) { return nentries > 0; }
+
+/* The index again: the files' entries as they are, the mods' pictures added
+ * anew. (The entries move: mods come in at boot, before anything loads.) */
+static void reindex(void) {
+    int k = 0;
+    for (int i = 0; i < nentries; i++) {
+        if (entries[i].mod) { free(entries[i].name); continue; }
+        entries[k++] = entries[i];
+    }
+    nentries = k;
+    free(tex_hashes);
+    build_index();
+}
 
 /* A mod's picture for a texture (its upload's hash, its palette's): kept
  * in memory, whatever pack is open (or none). */
@@ -385,14 +413,18 @@ void texpack_add_image(uint32_t hash, uint32_t pal, int w, int h, uint32_t *px) 
     mod_imgs[nmod_imgs].key = (uint64_t)hash << 32 | pal;
     mod_imgs[nmod_imgs].img = (HdImg){w, h, px};
     nmod_imgs++;
-    int k = 0;                                   /* the index again, with the pack's entries as they are */
-    for (int i = 0; i < nentries; i++) {
-        if (entries[i].mod) { free(entries[i].name); continue; }
-        entries[k++] = entries[i];
-    }
-    nentries = k;
-    free(tex_hashes);
-    build_index();
+    reindex();
+}
+
+/* A mod's textures/ folder (modfs.c): over the pack, when one is open. */
+void texpack_add_folder(const char *dir) {
+    if (nfolders == (int)(sizeof folders / sizeof *folders)) return;
+    folders[nfolders++] = strdup(dir);
+    if (!pack_dir[0]) return;
+    int before = nentries;
+    add_folder(folders[nfolders - 1], nfolders);
+    rt_log("texpack: %s: %d images over the pack's", dir, nentries - before);
+    reindex();
 }
 
 /* ------------------------------------------------------------ VRAM writes */
