@@ -280,6 +280,26 @@ the game reads, in hex, end code included. `@FILE address` also repoints
 FILE's data words that hold the address, for strings reached through tables.
 RT_TEXTLOG=1 (headless) logs each string address the menus draw.
 
+### HD texture packs and translations
+
+An HD texture pack made for the USA game can leave out what it never
+shows, such as the font's accented letters: where a pack's image is
+see-through over a missing piece of the original texture, RESPeCt draws
+the original there, scaled up. A pack image that means to leave that
+piece out (a text typed again, shorter than the original) can give it an
+alpha of 1 there.
+
+A pack image can also be named `<texture hash>-index.png`: its red channel
+holds palette indices (alpha half up or more: drawn), and it is coloured
+with whatever palette the texture is drawn with. This suits textures whose
+palette the game changes as it goes, such as the maps (rooms seen, the
+room the player is in).
+
+A pack image drawn before it has loaded, when it's the only one loading, is
+waited for, so a picture the game draws once and keeps on screen (a text on
+a black screen) is in HD. A room's many images aren't: they come in over
+the next frames, the game and its sound not held up.
+
 ## Item pictures and HD replacements
 
 `BIGTIM/00.png` through the indices provided by `extract` replace the
