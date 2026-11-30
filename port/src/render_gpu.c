@@ -467,6 +467,82 @@ static int op_rects(const uint32_t *o, int r[4][4]) {
     return n;
 }
 
+/* How long the card spends on each frame (for resurv.log): timestamps
+ * around its work, read back a few frames later (never waited for). */
+#define TQ_FRAMES 4
+#define TQ_PAIRS 48
+static ID3D11Query *tq_disjoint[TQ_FRAMES], *tq_ts[TQ_FRAMES][TQ_PAIRS * 2];
+static int tq_slot = -1, tq_n[TQ_FRAMES], tq_open[TQ_FRAMES], tq_ok = -1;
+static double tq_sum_ms, tq_max_ms;
+static unsigned tq_count;
+static double present_sum_ms, present_max_ms;
+static unsigned present_count;
+
+static void tq_mark(int end) {                   /* around a piece of the card's work (0 before, 1 after) */
+    if (tq_slot < 0 || !tq_open[tq_slot]) return;
+    int k = tq_slot;
+    if (tq_n[k] >= TQ_PAIRS * 2 || (end != (tq_n[k] & 1))) return;
+    ID3D11DeviceContext_End(ctx, (ID3D11Asynchronous *)tq_ts[k][tq_n[k]++]);
+}
+
+/* Once a frame (main_win32.c): close this frame's timing, read an old one. */
+void rgpu_frame_tick(void) {
+    if (!dev || !ctx) return;
+    if (tq_ok < 0) {
+        tq_ok = 1;
+        D3D11_QUERY_DESC dd = {D3D11_QUERY_TIMESTAMP_DISJOINT, 0}, td = {D3D11_QUERY_TIMESTAMP, 0};
+        for (int f = 0; f < TQ_FRAMES && tq_ok; f++) {
+            if (FAILED(ID3D11Device_CreateQuery(dev, &dd, &tq_disjoint[f]))) tq_ok = 0;
+            for (int i = 0; i < TQ_PAIRS * 2 && tq_ok; i++)
+                if (FAILED(ID3D11Device_CreateQuery(dev, &td, &tq_ts[f][i]))) tq_ok = 0;
+        }
+        if (!tq_ok) rt_log("gpu: no timing of the card's work (no timestamp queries)");
+    }
+    if (!tq_ok) return;
+    if (tq_slot >= 0 && tq_open[tq_slot]) {
+        if (tq_n[tq_slot] & 1) tq_mark(1);
+        ID3D11DeviceContext_End(ctx, (ID3D11Asynchronous *)tq_disjoint[tq_slot]);
+    }
+    tq_slot = (tq_slot + 1) % TQ_FRAMES;
+    int k = tq_slot;
+    if (tq_open[k]) {                            /* this slot's frame, TQ_FRAMES ago */
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj;
+        if (ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)tq_disjoint[k], &dj, sizeof dj, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
+            !dj.Disjoint && dj.Frequency) {
+            UINT64 total = 0;
+            int ok = 1;
+            for (int i = 0; i + 1 < tq_n[k] && ok; i += 2) {
+                UINT64 a, b;
+                ok = ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)tq_ts[k][i], &a, sizeof a, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK &&
+                     ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)tq_ts[k][i + 1], &b, sizeof b, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK;
+                if (ok && b > a) total += b - a;
+            }
+            if (ok) {
+                double ms = (double)total * 1000.0 / (double)dj.Frequency;
+                tq_sum_ms += ms;
+                tq_count++;
+                if (ms > tq_max_ms) tq_max_ms = ms;
+            }
+        }
+    }
+    tq_n[k] = 0;
+    ID3D11DeviceContext_Begin(ctx, (ID3D11Asynchronous *)tq_disjoint[k]);
+    tq_open[k] = 1;
+}
+
+/* The card's time a frame and the time spent handing pictures to Windows
+ * (Present), since the last call: average and slowest (ms; -1: not known). */
+void rgpu_timing(double *card_avg, double *card_max, double *present_avg, double *present_max) {
+    *card_avg = tq_count ? tq_sum_ms / tq_count : -1;
+    *card_max = tq_count ? tq_max_ms : -1;
+    *present_avg = present_count ? present_sum_ms / present_count : -1;
+    *present_max = present_count ? present_max_ms : -1;
+    tq_sum_ms = tq_max_ms = 0;
+    tq_count = 0;
+    present_sum_ms = present_max_ms = 0;
+    present_count = 0;
+}
+
 void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, const uint16_t *vram, const GpuParams *gp) {
     if (!dev || n <= 0) return;
     int TX = W / 16, TY = H / 16, nt = TX * TY;
@@ -559,7 +635,9 @@ void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, c
     bind_picture();
     ID3D11DeviceContext_CSSetShader(ctx, cs_draw, NULL, 0);
     UINT gx = nt_touched < 32768 ? (UINT)nt_touched : 32768, gy = (UINT)((nt_touched + 32767) / 32768);
+    tq_mark(0);
     ID3D11DeviceContext_Dispatch(ctx, gx, gy, 1);
+    tq_mark(1);
 }
 
 void rgpu_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check) {
@@ -662,6 +740,7 @@ void rgpu_picture(int x, int y, int w, int h, int gaps, const uint8_t gamma8[256
     ID3D11ShaderResourceView *srv[6] = {b_ops.srv, b_vram.srv, b_pool.srv, b_tiles.srv, b_bins.srv, b_gamma.srv};
     ID3D11DeviceContext_CSSetShaderResources(ctx, 0, 6, srv);
     ID3D11DeviceContext_CSSetShader(ctx, cs_pic_color, NULL, 0);
+    tq_mark(0);
     ID3D11DeviceContext_Dispatch(ctx, ((UINT)w + 15) / 16, ((UINT)h + 15) / 16, 1);
     extern int display_holes(void);
     if (gaps && display_holes()) {                 /* off: see display.c */
@@ -680,6 +759,7 @@ void rgpu_picture(int x, int y, int w, int h, int gaps, const uint8_t gamma8[256
         ID3D11DeviceContext_CSSetShader(ctx, cs_pic_scale, NULL, 0);
         ID3D11DeviceContext_Dispatch(ctx, ((UINT)ow + 15) / 16, ((UINT)oh + 15) / 16, 1);
     }
+    tq_mark(1);
     last_pic = scaled ? &b_pic2 : &b_pic;
     last_pw = scaled ? ow : w;
     last_ph = scaled ? oh : h;
@@ -870,7 +950,17 @@ int rgpu_present(const uint32_t *cpu, int pw, int ph, int dx, int dy, int dw, in
             ID3D11Texture2D_Release(bb);
         }
     }
+    LARGE_INTEGER p0, p1, pf;
+    QueryPerformanceCounter(&p0);
     HRESULT hr = IDXGISwapChain_Present(chain, 0, 0);
+    QueryPerformanceCounter(&p1);
+    QueryPerformanceFrequency(&pf);
+    {
+        double ms = (double)(p1.QuadPart - p0.QuadPart) * 1000.0 / (double)pf.QuadPart;
+        present_sum_ms += ms;
+        present_count++;
+        if (ms > present_max_ms) present_max_ms = ms;
+    }
     if (FAILED(hr)) { rt_log("gpu: showing the picture failed (%08lX)", (unsigned long)hr); return 0; }
     return 1;
 }
@@ -897,6 +987,8 @@ int rgpu_hd_add(const struct HdImg *im, uint32_t *offset) { (void)im; (void)offs
 void rgpu_hd_reset(void) {}
 void rgpu_hd_keep(unsigned texgen) { (void)texgen; }
 int rgpu_target(int alt) { return !alt; }
+void rgpu_frame_tick(void) {}
+void rgpu_timing(double *a, double *b, double *c, double *d) { *a = *b = *c = *d = -1; }
 int rgpu_init(int scale) { (void)scale; return 0; }
 void rgpu_set_scale(int scale) { (void)scale; }
 void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, const uint16_t *vram, const GpuParams *gp) {

@@ -63,7 +63,9 @@ typedef struct {
 
 int rgpu_init(int scale);                        /* 0: no usable card (the CPU draws) */
 void rgpu_set_scale(int scale);
-int rgpu_target(int alt);                        /* 1: draw into and show the smooth camera's picture (0 if it can't be made) */
+int rgpu_target(int alt);
+void rgpu_frame_tick(void);                      /* once a frame: the card's timing (resurv.log) */
+void rgpu_timing(double *card_avg, double *card_max, double *present_avg, double *present_max);                        /* 1: draw into and show the smooth camera's picture (0 if it can't be made) */
 struct HdImg;
 /* Image pointers are valid until texpack_frame. Copy pixels before drawing,
  * then forget source identities at that synchronized lifetime boundary. */

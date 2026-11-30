@@ -196,11 +196,28 @@ static int audio_queued(void) {
 }
 
 static double slow_frame_ms, slow_paint_ms;   /* worst this log period */
+static double sum_frame_ms, sum_paint_ms;     /* and the average's sums */
+static unsigned n_frame_ms, n_paint_ms;
 static unsigned most_batches;                  /* most drawing batches in one frame, this log period */
 extern unsigned g_sync_count, g_sync_ops;
 static LARGE_INTEGER last_end;                 /* end of the last plat_frame */
 
 static uint32_t ff_frame = 0xFFFFFFFFu;        /* last fast-forwarded frame */
+
+/* Where a frame's time goes, on average since the last time: the game, the
+ * picture (made and shown), the card's own work, and Present. */
+static void log_timing(void) {
+    double ca, cm, pa, pm;
+    rgpu_timing(&ca, &cm, &pa, &pm);
+    char card[96] = "", pres[96] = "";
+    if (ca >= 0) snprintf(card, sizeof card, "; the card's work %.1f ms (slowest %.1f)", ca, cm);
+    if (pa >= 0) snprintf(pres, sizeof pres, "; showing it (Present) %.1f ms (slowest %.1f)", pa, pm);
+    rt_log("timing: a frame on average: the game %.1f ms, the picture %.1f ms%s%s (%dx, %s)",
+           n_frame_ms ? sum_frame_ms / n_frame_ms : 0, n_paint_ms ? sum_paint_ms / n_paint_ms : 0, card, pres,
+           g_cfg.resolution_scale, g_cfg.graphics_card ? "graphics card" : "processor");
+    sum_frame_ms = sum_paint_ms = 0;
+    n_frame_ms = n_paint_ms = 0;
+}
 
 /* limit: queue no more than this many blocks (0: as many as there are). */
 static void audio_pump_to(int limit) {
@@ -219,9 +236,16 @@ static void audio_pump_to(int limit) {
         if (g_frame - ff_frame < 60) after_ff++;
         rebuffer = 1;
     }
+    static uint32_t timing_frame;                 /* and every 5 minutes, crackles or not */
+    if (!underruns && g_frame - timing_frame > 18000 && n_frame_ms) {
+        timing_frame = g_frame;
+        log_timing();
+    }
     if (underruns && g_frame - (uint32_t)logged_frame > 600) {
         rt_log("audio: %d underruns in the last 10 s, %d right after fast-forwarding (slowest frame %.1f ms, picture %.1f ms, up to %u drawing batches a frame)",
                underruns, after_ff, slow_frame_ms, slow_paint_ms, most_batches);
+        log_timing();
+        timing_frame = g_frame;
         underruns = after_ff = 0;
         slow_frame_ms = slow_paint_ms = 0;
         most_batches = 0;
@@ -1787,7 +1811,10 @@ void plat_frame(void) {
         if (last_end.QuadPart) {
             double ms = (double)(t0.QuadPart - last_end.QuadPart) * 1000.0 / (double)qpf.QuadPart;
             if (ms > slow_frame_ms) slow_frame_ms = ms;
+            sum_frame_ms += ms;
+            n_frame_ms++;
         }
+        rgpu_frame_tick();
         if (g_sync_count > most_batches) most_batches = g_sync_count;
         g_sync_count = g_sync_ops = 0;
     }
@@ -1807,6 +1834,8 @@ void plat_frame(void) {
     {
         double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)qpf.QuadPart;
         if (ms > slow_paint_ms) slow_paint_ms = ms;
+        sum_paint_ms += ms;
+        n_paint_ms++;
     }
     pump();
     if (menu_open) menu_run();
