@@ -652,6 +652,16 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         return;
     }
     st.in_upload++;
+    if (p->depth != 2) {
+        /* A palette that's all see-through draws nothing on the PS1 (a room's
+         * lights off: stage 3's cockroach room until its switch). Some packs
+         * have pictures for it anyway, lit ones; they'd show the dark room
+         * half lit, so none is drawn. */
+        int n = p->depth == 0 ? 16 : 256, i = 0;
+        const uint16_t *c = &g_vram[p->clut_y & 511][0];
+        while (i < n && !c[(p->clut_x + i) & 1023]) i++;
+        if (i == n) return;
+    }
     uint32_t pal = p->depth == 2 ? 0 : clut_hash(p->clut_x, p->clut_y, p->depth == 0 ? 16 : 256);
     Entry *e = find_entry(t->hash, pal);
     if (!e) {
