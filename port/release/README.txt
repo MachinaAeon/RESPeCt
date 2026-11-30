@@ -106,6 +106,7 @@ Mouse: aim and shoot (left button). In menus the mouse moves the cursor
   F2          HD textures on/off (with a texture pack)
   F5 / F9     save / load a quick save; F6 / F7 pick the slot
   F11         fullscreen (or Alt+Enter)
+  F12         screenshot (screenshots folder, captions included)
   Esc         release the mouse
 Controller (Xbox controllers; PlayStation and others through Steam Input):
   Left stick / d-pad  move and strafe (menus: move the cursor)

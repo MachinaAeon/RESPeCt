@@ -89,6 +89,7 @@ gets every original, named the way a mod names it. See
 | F2 | HD textures on/off (with a texture pack) |
 | F5 / F9 | quick save / quick load (F6 / F7 pick the slot) |
 | F11 or Alt+Enter | fullscreen |
+| F12 | screenshot, as the window shows it (`screenshots` folder) |
 | Esc | release the mouse |
 
 **Controller:** Xbox controllers work out of the box (PlayStation and others
