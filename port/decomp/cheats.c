@@ -109,7 +109,6 @@ void hud_show_weapon(int id);               /* hud.c */
 void hud_weapon_done(void);
 void hud_show_ammo(int item);
 #define D_800C39C0_ADDR 0x800C39C0u
-#define F_HUD_RESET     0x80092DD0u
 #define F_HUD_BUILD     0x80093444u         /* (panel table) */
 #define HUD_PANELS      0x800A65C8u
 
@@ -193,7 +192,17 @@ static void load_weapon_sounds(s32 file) {
 /* Free every HUD panel and build the HUD again for weapon id (the second
  * half of equipping). */
 static void hud_rebuild(s16 id) {
-    GCALL0(F_HUD_RESET);                    /* func_80092DD0: free all HUD panels */
+    /* Free the HUD's panels, as func_80092DD0 does, but keep the room's own
+     * things that share the pool (flagged 0x400: the hanging meat in the
+     * freezer, fires...): those are only made when the room is entered. */
+    for (u32 i = 0; i < 0xB4; i++) {
+        u32 p = 0x800C09D8u + i * 0x44;
+        if (GV(u16, p + 0x1C) & 0x400) continue;
+        for (u32 k = 0; k < 0x44; k += 4) GV(u32, p + k) = 0;
+        GV(u16, p + 0x1C) = 1;
+    }
+    GV(u32, 0x800C39A8) = 0x800C09D8u;
+    GV(u16, 0x800C09D4) = 2;
     /* func_8009493C */
     GV(s16, 0x800C39B0) = 0;
     GV(s16, 0x800C3A00) = 0;
