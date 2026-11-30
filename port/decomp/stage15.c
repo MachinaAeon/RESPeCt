@@ -1,5 +1,8 @@
-/* Stage program 15 (STAGPROG overlay 15: stage 0, the hospital): the
- * per-frame room hook (rooms 2, 4 and 6).
+/* Stage program 15 (STAGPROG overlay 15: stage 0, the hospital): its
+ * hooks, the room table, the room entry, the music check, the per-frame
+ * room hook (rooms 2, 4 and 6), room 2's breakable things (their reach
+ * and hit tests, breaking one), room 4's ambience by distance, and room
+ * 1's light (an effect whose frame shows the light on or off).
  *
  * Room 2 has four breakable things (0x5C-byte records from 0x800F5270):
  * while the player shoots, each one not yet broken (event flags 7-10)
@@ -18,6 +21,14 @@ void n_stage15_RoomFrame(void);
 void n_stage15_InitHooks(void);
 void n_stage15_RoomTable(void);
 void n_stage15_RoomEnter(void);
+void n_stage15_MusicCheck(void);
+void n_stage15_Room5Clear(void);
+void n_stage15_InReach(void);
+void n_stage15_TargetHit(void);
+void n_stage15_TargetBreak(void);
+void n_stage15_Room4Frame(void);
+void n_stage15_LightSpawn(void);
+void n_stage15_LightUpdate(void);
 
 #define g_lastButtons   0x800F53E0u           /* u16 */
 #define g_musicState    GV(s32, 0x800F51F8)   /* room 2: -1 track 1 on, -2 fading; room 4: 1 stopped */
@@ -26,11 +37,13 @@ void n_stage15_RoomEnter(void);
 #define g_lightObj      GV(u32, 0x800B60CC)
 #define TARGETS         0x800F5270u           /* 0x5C-byte records */
 #define TARGET_SIZE     0x5C
-#define F_TARGET_HIT    0x800F3948u           /* (target, i); ovl15, not decompiled */
-#define F_TARGET_BREAK  0x800F3BF8u           /* (i, flag, debris mode); ovl15 */
-#define F_ROOM4_FRAME   0x800F4134u           /* (0); ovl15 */
+#define F_TARGET_HIT    0x800F3948u           /* stage15_TargetHit (target, i) */
+#define F_TARGET_BREAK  0x800F3BF8u           /* stage15_TargetBreak (i, flag, debris mode) */
+#define F_ROOM4_FRAME   0x800F4134u           /* stage15_Room4Frame (0) */
 #define F_MUSIC_FADE    0x80011EC4u           /* (track, speed) */
 #define F_MUSIC_FADING  0x80011FE8u           /* nonzero while a fade runs */
+#define TARGET_IDS      0x800F51F0u           /* s16 each: the targets' ids */
+#define TARGET_PLACES   0x800F51E0u           /* u16 x, y each: the patches' places */
 
 /* 800F3D34: every frame, by room. Returns 0. */
 void n_stage15_RoomFrame(void) {
@@ -280,4 +293,132 @@ play1:
 out:
     for (int i = 0; i < 5; i++) R[16 + i] = in_s[i];
     V0 = 0;
+}
+
+/* 800F34E4: the music check (stage_MusicCheck). */
+void n_stage15_MusicCheck(void) { stage_MusicCheck(0x800F34E4u); }
+
+/* 800F3548 (target): is the way from the player to the target clear
+ * (stage_Room5Clear)? Here for every room. */
+void n_stage15_Room5Clear(void) { stage_Room5Clear(0x800F3704u); }
+
+/* 800F3740 (target): is the target's edge in reach (stage_InReach)? */
+void n_stage15_InReach(void) { stage_InReach(); }
+
+/* 800F3948 (target, i): did the shot reach target i? With weapons 7 and
+ * 8: a hit mark on its line (its id) within its height. Else: in reach,
+ * a clear way, and the reticle on one of the 8 boxes its box splits into
+ * (2 by 2 by 2). 1 or 0. */
+void n_stage15_TargetHit(void) {
+    FRAME(0x98);
+    u32 t = A0;
+    s32 id = GV(s16, TARGET_IDS + A1 * 2);
+    s16 weapon = GV(s16, g_currentWeaponAddr);
+    if (weapon < 9 && weapon >= 7) {
+        V0 = stage_HitMarkOn(t, id, 0x800F3A10u);
+        return;
+    }
+    if (GCALL1(0x800F3740u, t) == 0) { V0 = 0; return; }
+    if (GCALL1(0x800F3548u, t) == 0) { V0 = 0; return; }
+    V0 = stage_ReticleOnBoxN(sp, t, 2, 0x800F3A74u, 0x800F3B68u, 0x800F3B90u, 0x800F3BBCu, 0);
+}
+
+/* 800F3BF8 (i, flag, debris mode): break target i: two sounds, its patch
+ * over the intact picture, its event flag, debris, its target record
+ * pushed far back. */
+void n_stage15_TargetBreak(void) {
+    FRAME(0x38);
+    u32 i = A0, flag = A1, mode = A2;
+    const u32 r = sp + 0x18;
+    stage_Rect(r, 0x3E0, 0x80, 0x1F, 0x7F);
+    u32 list = g_targetList;
+    sound_at(6, 2);
+    sound_at(6, 3);
+    GCALL3(F_MOVE_IMAGE, r, GV(u16, TARGET_PLACES + i * 4), GV(u16, TARGET_PLACES + i * 4 + 2));
+    flag_set(EVENT_FLAGS, flag);
+    GCALL1(F_DRAW_SYNC, 0);
+    GS(u32, sp + 0x10) = mode;
+    GCALL4(F_EN_DRAW, TARGETS + i * TARGET_SIZE, 0, 0, 0);
+    GV(s32, list + (u32)(s32)GV(s16, TARGET_IDS + i * 2) * 0x14 + 0x10) = -0x3E8;
+}
+
+/* 800F4134 (n): room 4: sound n's volume (its handle at 0x80062E70 +
+ * n * 2, if any) every fourth frame by the eye's distance from (-0xB86,
+ * 0, 0x1518) (stage_DistVolume). */
+void n_stage15_Room4Frame(void) {
+    FRAME(0x30);
+    u32 h = 0x80062E70u + A0 * 2;
+    if (GV(s16, h) < 0) return;
+    if (GV(u32, 0x80062E10u) & 3) return;
+    stage_DistVolume(sp + 0x18, sp + 0x10, -0xB86, 0, 0x1518);
+    s32 l = (s16)GS(u16, sp + 0x10), r = (s16)GS(u16, sp + 0x12);
+    GCALL3(0x8001DDA8u, (u32)(s32)GV(s16, h), (u32)(l / 64), (u32)(r / 64));
+}
+
+/* ---- the game's effect records ---- */
+#define EFFECTS          0x800C09D8u           /* 0x44-byte records */
+#define EFFECT_SIZE      0x44
+#define EF_CUR           GV(u32, 0x800C39A8)   /* the record being run */
+#define F_EFFECT_ALLOC   0x80092E3Cu           /* (): a free record's index, or -1 */
+#define PARTS            0x800C3A98u           /* the room model's parts */
+
+/* 800F4AF0 (x, y, z): room 1's light at x, y, z (stage15_LightUpdate):
+ * shown on (frame 2, the parts' frames set) once event flag 0x27 is set,
+ * else started from the sprite at 0x800F5260. */
+void n_stage15_LightSpawn(void) {
+    FRAME(0x28);
+    s32 x = (s32)A0, z = (s32)A2;
+    u32 y = A1;
+    s16 idx = (s16)GCALL0(F_EFFECT_ALLOC);
+    if (idx == -1) return;
+    u32 p = EFFECTS + (u32)(s32)idx * EFFECT_SIZE;
+    EF_CUR = p;
+    GV(u16, p + 0x34) = 0x100;
+    GV(u16, p + 0x22) = 0;
+    GV(u16, p + 0x24) = 0;
+    GV(u16, p + 0x26) = 0;
+    GV(u16, p + 0x28) = 0;
+    GV(u16, p + 0x1C) |= 0x424;
+    GV(u16, p + 0x10) = (u16)(x / 4);
+    GV(u16, p + 0x12) = (u16)y;
+    GV(u16, p + 0x18) = (u16)(z / 16);
+    GV(u32, p + 0x3C) = 0x800F4C4Cu;          /* stage15_LightUpdate */
+    GV(u16, p + 0x2A) = 0;
+    GV(u16, p + 0x2C) = 0;
+    if (flag_test(EVENT_FLAGS, 0x27)) {
+        GV(u16, GV(u32, PARTS + 0xAC) + 0x16) = 0x37;
+        GV(u16, GV(u32, PARTS + 0xAC) + 0x14) = 0x38;
+        GV(u16, GV(u32, PARTS + 0xB0) + 0x16) = 0x71;
+        GV(u16, GV(u32, PARTS + 0xB0) + 0x14) = 0x72;
+        GV(u16, GV(u32, PARTS + 0xB4) + 0x16) = 0xAB;
+        GV(u16, GV(u32, PARTS + 0xB4) + 0x14) = 0xAC;
+        GV(u16, EF_CUR + 0x2A) = 2;
+    } else {
+        GCALL2(0x8008F044u, (u32)(s32)idx, 0x800F5260u);
+    }
+}
+
+/* 800F4C4C: the light's frame. Until event flag 0x27: once the effect
+ * is hit (0x4000), the flag set and 0x800C3A1C to 0x70. Its state (+0x2A)
+ * goes 0 to 1 to 2 as the frame at 0x800C3B44 (+0x16) passes 0x12 and
+ * 0x23, with a sound each time. */
+void n_stage15_LightUpdate(void) {
+    FRAME(0x20);
+    if (!flag_test(EVENT_FLAGS, 0x27) && (GV(u16, EF_CUR + 0x1C) & 0x4000)) {
+        GV(u32, 0x800C3A1Cu) = 0x70;
+        flag_set(EVENT_FLAGS, 0x27);
+        GV(u16, EF_CUR + 0x1C) &= 0xBFFF;
+    }
+    u32 p = EF_CUR;
+    u16 st = GV(u16, p + 0x2A);
+    if ((s16)st == 1 && GV(u16, GV(u32, 0x800C3B44u) + 0x16) >= 0x23) {
+        GV(u16, p + 0x2A) = (u16)(st + 1);
+    } else {
+        p = EF_CUR;
+        st = GV(u16, p + 0x2A);
+        if ((s16)st != 0) return;
+        if (GV(u16, GV(u32, 0x800C3B44u) + 0x16) < 0x12) return;
+        GV(u16, p + 0x2A) = (u16)(st + 1);
+    }
+    sound_at(6, 2);
 }

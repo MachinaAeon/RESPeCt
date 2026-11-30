@@ -13,6 +13,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "stagprog.h"
+#include "libgs.h"
 #include "poll.h"
 
 void n_stage27_Room5Clear(void);
@@ -20,6 +21,13 @@ void n_stage27_InReach(void);
 void n_stage27_TargetHit(void);
 void n_stage27_NotFiring(void);
 void n_stage27_RoomFrame(void);
+void n_stage27_InitHooks(void);
+void n_stage27_RoomTable(void);
+void n_stage27_RoomEnter(void);
+void n_stage27_MusicCheck(void);
+void n_stage27_Room10Frame(void);
+void n_stage27_Room10Near(void);
+void n_stage27_Room8Frame(void);
 
 #define g_lastButtons   0x800F5960u           /* u16 */
 #define g_lightIdx      GV(u16, 0x800F5956)   /* s16, room 8 */
@@ -28,112 +36,19 @@ void n_stage27_RoomFrame(void);
 #define TARGET_SIZE     0x5C
 #define F_TARGET_HIT    0x800F3BE4u           /* stage27_TargetHit (target, target id) */
 #define F_NOT_FIRING    0x800F3EB8u
-#define F_ROOM8_FRAME   0x800F4978u           /* (0); ovl27 */
-#define F_ROOM10_FRAME  0x800F4704u           /* ovl27 */
+#define F_ROOM8_FRAME   0x800F4978u           /* stage27_Room8Frame (0) */
+#define F_ROOM10_FRAME  0x800F4704u           /* stage27_Room10Frame */
 
-/* The room's collision lines: count (byte) and records (0x14 bytes: s32
- * x0, z0, x1, z1, depth). */
-#define LINE_COUNT      GV(u8, 0x800B60D0)
-#define LINE_LIST       GV(u32, 0x800B60D4)
-#define EYE_POS         0x800A85D8u           /* where shots come from */
-#define F_ROT_STEP      0x8006F7A8u           /* rot_Step (rot, out, n) */
-#define F_SEGMENTS_CROSS_XZ 0x8007C290u
+/* 800F37E4 (target): room 5: is the way from the player to the target
+ * clear (stage_Room5Clear)? */
+void n_stage27_Room5Clear(void) { stage_Room5Clear(0x800F39A0u); }
 
-static s32 sign_of(s32 x) { return mips_div(x, x < 0 ? -x : x); }
+/* 800F39DC (target): is the target's edge in reach (stage_InReach)? */
+void n_stage27_InReach(void) { stage_InReach(); }
 
-/* 800F37E4 (target): room 5: is the way from the player to the middle of
- * the target's edge (s16 x, z at +0/+4 and +8/+0xC) clear of the room's
- * lines (none crossing it from its far side)? 1 clear, 0 not. */
-void n_stage27_Room5Clear(void) {
-    FRAME(0x80);
-    u32 t = A0;
-    const u32 p = sp + 0x10, m = sp + 0x20, a = sp + 0x30, b = sp + 0x40;
-    GS(s32, sp + 0x14) = 0;
-    GS(u32, p) = GV(u32, PLAYER_POS_ADDR);
-    GS(u32, p + 8) = GV(u32, PLAYER_POS_ADDR + 8);
-    GS(s32, m + 4) = 0;
-    GS(s32, m) = (GV(s16, t) + GV(s16, t + 8)) >> 1;
-    u32 line = LINE_LIST;
-    u32 n = LINE_COUNT;
-    GS(u32, sp + 0x50) = n;
-    GS(s32, m + 8) = (GV(s16, t + 4) + GV(s16, t + 0xC)) >> 1;
-    for (s32 k = 0; k < (s32)n;) {
-        GS(u32, a) = GV(u32, line);
-        GS(u32, a + 8) = GV(u32, line + 4);
-        GS(u32, b) = GV(u32, line + 8);
-        GS(u32, b + 8) = GV(u32, line + 0xC);
-        s32 sp_ = (s32)GCALL4(F_LINE_SIDE, a, b, GS(u32, p), GS(u32, p + 8));
-        s32 sm = (s32)GCALL4(F_LINE_SIDE, a, b, GS(u32, m), GS(u32, m + 8));
-        s32 sa = (s32)GCALL4(F_LINE_SIDE, p, m, GS(u32, a), GS(u32, a + 8));
-        s32 sb = (s32)GCALL4(F_LINE_SIDE, p, m, GS(u32, b), GS(u32, b + 8));
-        s32 d1 = sign_of(sp_), d2 = sign_of(sm), d3 = sign_of(sa), d4 = sign_of(sb);
-        if ((s32)((u32)d1 * (u32)d2) < 0 && (s32)((u32)d3 * (u32)d4) < 0 && sp_ <= 0) {
-            V0 = 0;
-            return;
-        }
-        k++;
-        line += 0x14;
-        if (!(k < (s32)GS(u32, sp + 0x50))) break;
-        LOOP_POLL(0x800F39A0u);
-    }
-    V0 = 1;
-}
-
-/* 800F39DC (target): is the target's edge in reach of the player: either
- * of two rays from the player (yaw +0x155 and -0x155, 10000 units long)
- * crossing it, or its first end between them as seen from the player, or
- * its second end between them as seen from the eye (0x800A85D8). */
-void n_stage27_InReach(void) {
-    FRAME(0x70);
-    u32 t = A0;
-    const u32 rot = sp + 0x50, r1 = sp + 0x20, r2 = sp + 0x10, e1 = sp + 0x30, e2 = sp + 0x40;
-    GS(u16, rot + 4) = 0;
-    GS(u16, rot) = 0;
-    GS(u16, rot + 2) = (u16)(GV(u16, g_player + 0x46) + 0x155);
-    GCALL3(F_ROT_STEP, rot, r1, (u32)-0x64);
-    GS(u32, r1) = GV(u32, PLAYER_POS_ADDR) + GS(u32, r1) * 100;
-    GS(u32, r1 + 8) = GV(u32, PLAYER_POS_ADDR + 8) + GS(u32, r1 + 8) * 100;
-    GS(u16, rot + 2) = (u16)(GS(u16, rot + 2) - 0x2AA);
-    GCALL3(F_ROT_STEP, rot, r2, (u32)-0x64);
-    GS(u32, r2) = GV(u32, PLAYER_POS_ADDR) + GS(u32, r2) * 100;
-    GS(u32, r2 + 8) = GV(u32, PLAYER_POS_ADDR + 8) + GS(u32, r2 + 8) * 100;
-    GS(s32, e1 + 4) = 0;
-    GS(s32, e1) = GV(s16, t);
-    GS(s32, e1 + 8) = GV(s16, t + 4);
-    GS(s32, e2 + 4) = 0;
-    GS(s32, e2) = GV(s16, t + 8);
-    GS(s32, e2 + 8) = GV(s16, t + 0xC);
-    u32 pos = PLAYER_POS_ADDR;
-    if (GCALL4(F_SEGMENTS_CROSS_XZ, pos, r1, e1, e2)) { V0 = 1; return; }
-    if (GCALL4(F_SEGMENTS_CROSS_XZ, pos, r2, e1, e2)) { V0 = 1; return; }
-    u32 x = (u32)(s32)GV(s16, t), z = (u32)(s32)GV(s16, t + 4);
-    if ((s32)GCALL4(F_LINE_SIDE, pos, r1, x, z) < 0 &&
-        (s32)GCALL4(F_LINE_SIDE, pos, r2, x, z) > 0) { V0 = 1; return; }
-    x = (u32)(s32)GV(s16, t + 8);
-    z = (u32)(s32)GV(s16, t + 0xC);
-    if ((s32)GCALL4(F_LINE_SIDE, EYE_POS, r1, x, z) < 0 &&
-        (s32)GCALL4(F_LINE_SIDE, EYE_POS, r2, x, z) > 0) { V0 = 1; return; }
-    V0 = 0;
-}
-
-/* 800F3BE4 (target, id): did the shot reach the breakable thing? With
- * weapons 7 and 8: a hit mark on its line (id) within its height. Else:
- * in reach (and in room 5 with a clear way), and the reticle on one of
- * the 27 boxes its box (s16 x0, y0, z0, -, x1, y1, z1 from +0x10 of a
- * copy of the record) splits into, 3 by 3 by 3. 1 or 0. */
-void n_stage27_TargetHit(void) {
-    FRAME(0x98);
-    u32 t = A0;
-    s32 id = (s16)A1;
-    s16 weapon = GV(s16, g_currentWeaponAddr);
-    if (weapon < 9 && weapon >= 7) {
-        V0 = stage_HitMarkOn(t, id, 0x800F3CA0u);
-        return;
-    }
-    if (GCALL1(0x800F39DCu, t) == 0) { V0 = 0; return; }
-    if (g_room == 5 && GCALL1(0x800F37E4u, t) == 0) { V0 = 0; return; }
-    V0 = stage_ReticleOnBox(sp, t, 0x800F3D14u);
-}
+/* 800F3BE4 (target, id): did the shot reach the breakable thing
+ * (stage_TargetHit)? */
+void n_stage27_TargetHit(void) { stage_TargetHit(0x800F39DCu, 0x800F37E4u, 0x800F3BE4u); }
 
 /* 800F3EB8 (result): *result = is the player not shooting
  * (stage_NotFiring, last buttons at 0x800F5960). */
@@ -239,4 +154,288 @@ void n_stage27_RoomFrame(void) {
         break;
     }
     V0 = 0;
+}
+
+/* 800F2CCC: the stage's hooks (0x800B4BAC, 0x800BBB5C). */
+void n_stage27_InitHooks(void) {
+    GV(u32, 0x800B4BAC) = 0x800F5778u;
+    GV(u32, 0x800BBB5C) = 0x800F5770u;
+}
+
+/* 800F2CF0: the room table and this room's entry (enemy layout list and
+ * its length). Returns 0. */
+void n_stage27_RoomTable(void) {
+    u32 table = 0x800F54F8u;
+    s32 idx = g_roomIndex;
+    GV(u32, ROOM_INFO) = table;
+    GV(u32, 0x800B3D14) = 0x800F5628u;
+    u32 entry = table + (u32)idx * 8;
+    GV(u32, ROOM_INFO + 8) = GV(u32, entry);
+    GV(u32, 0x800A89B0) = 0;
+    GV(u16, ROOM_INFO + 0xE) = GV(u16, entry + 4);
+    V0 = 0;
+}
+
+#define ROOM_MODEL      0x800A8FF0u
+#define g_room10Fade    GV(u16, 0x800F5954)   /* s16: room 10's lamp, per frame */
+#define g_room10Near    GV(u8, 0x800F5950)
+#define g_room2Obj      GV(u32, 0x800F595C)   /* room 2: the layout record raised with the platform */
+#define g_room5Lamp     GV(s32, 0x800F5764)
+
+/* The broken ones of n things (event flags flag0 on): their patches put
+ * back (rect at r) and their target records' depth (set before the draw
+ * sync when depth_first); the loop polls at pc. */
+static void things_restore(u32 r, s32 n, u32 flag0, u32 places, u32 ids, s32 depth, int depth_first, u32 poll_pc) {
+    const u32 list = g_targetList;
+    for (s32 i = 0;;) {
+        if (flag_test(EVENT_FLAGS, flag0 + (u32)i)) {
+            GCALL3(F_MOVE_IMAGE, r, GV(u16, places + (u32)i * 4), GV(u16, places + (u32)i * 4 + 2));
+            if (depth_first) GV(s32, list + (u32)(s32)GV(s16, ids + (u32)i * 2) * 0x14 + 0x10) = depth;
+            GCALL1(F_DRAW_SYNC, 0);
+            if (!depth_first) GV(s32, list + (u32)(s32)GV(s16, ids + (u32)i * 2) * 0x14 + 0x10) = depth;
+        }
+        if (!(++i < n)) break;
+        LOOP_POLL(poll_pc);
+    }
+}
+
+/* 800F2D44: entering a room (0 to 13). Room 0: message 4 the first time
+ * (event flag 0x9B). Room 2: the platform raised once event flag 0x96 is
+ * set (with the layout record whose flag is 0x51, unless that flag of the
+ * bank before is set), its five things. Room 5: its four things (the last
+ * one, flag 0x94, also its target record's depth 0), the zombies (0xB3)
+ * set going after event flag 0x26, the lamp (lit once room flag 0xB3 is
+ * set). Room 6: broken parts and patches after event flag 0x8A. Room 8: a
+ * sound started. Room 10: the lamps at the bottom and its two things.
+ * Room 13: a record moved once flag 0x5C (bank after) is set. The music
+ * check except in rooms 0, 6 and 8; 0x800F5958 cleared. Returns 0. */
+void n_stage27_RoomEnter(void) {
+    FRAME(0x60);
+    switch ((u32)g_room) {
+    case 0:
+        if (!flag_test(EVENT_FLAGS, 0x9B)) {
+            flag_set(EVENT_FLAGS, 0x9B);
+            GV(u32, 0x800A8954) = 1;
+            GCALL2(F_MESSAGE, 0, 4);
+        }
+        goto out;
+    case 2:
+        g_room2Obj = 0;
+        if (!flag_test(FLAGS_2FA0, 0x51)) {
+            u32 v = 0x800BBC18u;
+            for (s32 k = 0;;) {
+                k++;
+                if (GV(s16, v + 2) == 0x51) { g_room2Obj = GV(u32, v + 4); break; }
+                if (!(k < 4)) break;
+                v += 0x14;
+                LOOP_POLL(0x800F2E2Cu);
+            }
+        }
+        if (flag_test(EVENT_FLAGS, 0x96)) {
+            GV(s32, ROOM_MODEL + 0x1A0) = -0x8FC;
+            GV(s32, ROOM_MODEL + 0x318 + 0x1A0) = -0xA8C;
+            u32 o = g_room2Obj;
+            if (o != 0) {
+                GV(s32, o + 0x1A0) -= 0x8FC;
+                GV(s32, g_playerObj + 0xE4) = -0x64;
+            }
+            GV(u8, ROOM_MODEL + 0x318 + 0x2A) = 2;
+        }
+        stage_TargetsBuild(TARGETS, 0x800F5670u, 5, 0x800F2F60u);
+        stage_Rect(sp + 0x20, 0x300, 0x68, 0xF, 0x3F);
+        things_restore(sp + 0x20, 5, 0x19, 0x800F56C0u, 0x800F56D4u, -0x4F7, 0, 0x800F300Cu);
+        GCALL2(F_LOAD_SOUNDS, 0, SOUND_BUFFER);
+        GCALL2(F_LOAD_SOUNDS, 6, SOUND_BUFFER);
+        break;
+    case 5: {
+        GV(u8, 0x800F5951) = 0;
+        g_room5Message = 0;
+        stage_TargetsBuild(TARGETS, 0x800F56E0u, 4, 0x800F3114u);
+        const u32 list = g_targetList;
+        const u32 r = sp + 0x28;
+        stage_Rect(r, 0x370, 0x40, 0x10, 0x40);
+        if (flag_test(EVENT_FLAGS, 0x1E)) {
+            GCALL3(F_MOVE_IMAGE, r, GV(u16, 0x800F5720u), GV(u16, 0x800F5722u));
+            GCALL1(F_DRAW_SYNC, 0);
+        }
+        stage_Rect(r, 0x354, 0x80, 0x14, 0x50);
+        for (s32 i = 1;;) {
+            if (flag_test(EVENT_FLAGS, 0x1E + (u32)i)) {
+                GCALL3(F_MOVE_IMAGE, r, GV(u16, 0x800F5720u + (u32)i * 4), GV(u16, 0x800F5722u + (u32)i * 4));
+                GCALL1(F_DRAW_SYNC, 0);
+            }
+            if (!(++i < 3)) break;
+            LOOP_POLL(0x800F320Cu);
+        }
+        stage_Rect(r, 0x370, 0x40, 0x10, 0x40);
+        if (flag_test(EVENT_FLAGS, 0x94)) {
+            GCALL3(F_MOVE_IMAGE, r, GV(u16, 0x800F572Cu), GV(u16, 0x800F572Eu));
+            GV(s32, list + (u32)(s32)GV(s16, 0x800F5736u) * 0x14 + 0x10) = 0;
+            GCALL1(F_DRAW_SYNC, 0);
+        }
+        GCALL2(F_LOAD_SOUNDS, 0, SOUND_BUFFER);
+        GCALL2(F_LOAD_SOUNDS, 6, SOUND_BUFFER);
+        u32 e = GV(u32, 0x800AB510);
+        if (flag_test(EVENT_FLAGS, 0x26) && GV(s32, 0x800AF530) > 0) {
+            for (s32 k = 0;;) {
+                if (GV(u8, e + 0x2A) == 1 && GV(s16, e + 0x850) == 0xB3) {
+                    GV(s32, e + 0x198) = 0x5DC;
+                    GV(s32, e + 0x19C) = 0;
+                    GV(s32, e + 0x1A0) = -0xFA0;
+                    GV(u16, e + 0x316) = 1;
+                    GV(u8, e + 0x29) = 1;
+                }
+                k++;
+                e += 0x8C4;
+                if (!(k < GV(s32, 0x800AF530))) break;
+                LOOP_POLL(0x800F334Cu);
+            }
+        }
+        g_room5Lamp = 0;
+        clut_anim(0x230, 0x1E0, 2);
+        if (flag_test(EVENT_FLAGS, 0x26)) {
+            if (flag_test(ROOM_FLAGS, 0xB3)) {
+                GS(u32, sp + 0x30) = GV(u32, 0x800F2C54u);
+                GS(u32, sp + 0x34) = GV(u32, 0x800F2C58u);
+                g_room5Lamp = 2;
+                clut_anim(0x230, 0x1E0, 1);
+                GCALL3(F_MOVE_IMAGE, sp + 0x30, 0x320, 0xC0);
+                g_room5Message = 1;
+            } else {
+                g_room5Lamp = 1;
+            }
+        }
+        break;
+    }
+    case 6:
+        if (!flag_test(EVENT_FLAGS, 0x8A)) goto out;
+        {
+            s32 n = GV(s32, ROOM_MODEL + 0x1D0);
+            for (s32 j = 0; j < n;) {
+                const u32 pp = ROOM_MODEL + 0x1D4 + (u32)j * 4;
+                const u32 tb = 0x800F5768u + (u32)j;
+                GV(u32, ROOM_MODEL + 0x274 + (u32)j * 4) = GV(u32, pp) + 0x18;
+                GV(u16, GV(u32, pp) + 8) = 0xFFFF;
+                GV(u16, GV(u32, pp) + 0x16) = GV(u8, tb);
+                GV(u16, GV(u32, pp) + 0x14) = (u16)(GV(u8, tb) - 1);
+                GV(u16, GV(u32, pp) + 0xA) = 0xFFFF;
+                { const u32 q = GV(u32, pp); GV(u8, q + 0xC) = GV(u8, q + 0x1A); }
+                GV(u8, GV(u32, pp) + 0xD) = 0x10;
+                j++;
+                if (!(j < n)) break;
+                LOOP_POLL(0x800F34B4u);
+            }
+        }
+        stage_Rect(sp + 0x30, 0x32C, 0x58, 0x10, 0x70);
+        GCALL3(F_MOVE_IMAGE, sp + 0x30, 0x31C, 0x58);
+        GCALL1(F_DRAW_SYNC, 0);
+        stage_Rect(sp + 0x38, 0x200, 0x1E0, 0x10, 1);
+        GCALL3(F_MOVE_IMAGE, sp + 0x38, 0x200, 0x1E1);
+        GCALL1(F_DRAW_SYNC, 0);
+        goto out;
+    case 8:
+        g_lightIdx = 0;
+        GS(u32, sp + 0x10) = 0x3C;
+        GS(u32, sp + 0x14) = 0x7F;
+        GS(u32, sp + 0x18) = 0xA;
+        GS(u32, sp + 0x1C) = 0xA;
+        GCALL4(0x8001F348u, 0x10, (u32)(s32)GV(s16, 0x80062E7Au), 0, 0);
+        goto out;
+    case 10: {
+        GV(s32, ROOM_MODEL + 0x198) = -0x5DC;
+        GV(s32, ROOM_MODEL + 0x1A0) = -0x3E8;
+        g_room10Near = 0;
+        g_room10Fade = 0;
+        GV(s32, ROOM_MODEL + 0x318 + 0x198) = -0x5DC;
+        GV(s32, ROOM_MODEL + 0x318 + 0x1A0) = 0x3E8;
+        stage_TargetsBuild(TARGETS, 0x800F5738u, 2, 0x800F3670u);
+        stage_Rect(sp + 0x30, 0x2A4, 0, 0x11, 0x7F);
+        things_restore(sp + 0x30, 2, 0x21, 0x800F5758u, 0x800F5760u, -0x45D, 1, 0x800F3714u);
+        GCALL2(F_LOAD_SOUNDS, 0, SOUND_BUFFER);
+        GCALL2(F_LOAD_SOUNDS, 6, SOUND_BUFFER);
+        break;
+    }
+    case 13:
+        if (flag_test(FLAGS_2FE0, 0x5C)) GV(s32, GV(u32, 0x800A915C) + 0x20) = -0x3E8;
+        break;
+    }
+    n_stage27_MusicCheck();
+out:
+    GV(u16, 0x800F5958) = 0;
+    V0 = 0;
+}
+
+/* 800F3780: the music check (stage_MusicCheck). */
+void n_stage27_MusicCheck(void) { stage_MusicCheck(0x800F3780u); }
+
+/* 800F4704: room 10, every frame: when the player (or an active enemy)
+ * comes near (stage27_Room10Near) or leaves, a sound and the lamps start
+ * to move (0x800F5954 by -0xFF or 0xFF, easing by a sixteenth); while it
+ * moves, the two models' height (+0x178, 20 to 0x1000) and two of the
+ * room's lights follow. */
+void n_stage27_Room10Frame(void) {
+    FRAME(0x18);
+    if ((u16)GCALL0(0x800F488Cu) != 0) {
+        if (g_room10Near == 0) {
+            g_room10Near = 3;
+            sound_at(6, 4);
+            g_room10Fade = (u16)-0xFF;
+        }
+    } else if (g_room10Near == 3) {
+        g_room10Near = 0;
+        sound_at(6, 4);
+        g_room10Fade = 0xFF;
+    }
+    u16 f = g_room10Fade;
+    if (f == 0) return;
+    u32 h = (u32)GV(u16, ROOM_MODEL + 0x178) + f;
+    s16 v = (s16)h;
+    if (v >= 0x1000) { h = 0x1000; g_room10Fade = 0; }
+    else if (v < 0x15) { h = 0x14; g_room10Fade = 0; }
+    else g_room10Fade = (u16)(f - ((s32)((u32)f << 16) >> 20));
+    s32 s0 = (s16)h;
+    s32 a = s0 * 0x420;
+    u32 l = GV(u32, LIGHTS + 0xC) + (u32)GV(u8, LIGHTS + 8) * 0x14 - 0x28;
+    s32 q = a / 4096;
+    GV(s32, l + 0xC) = q - 0x420;
+    GV(s32, l + 0x20) = 0x420 - q;
+    GV(s32, ROOM_MODEL + 0x178) = s0;
+    GCALL2(0x8006F69Cu, ROOM_MODEL + 0x180, ROOM_MODEL + 0x170);
+    GV(s32, ROOM_MODEL + 0x318 + 0x178) = s0;
+    GCALL2(0x8006F69Cu, ROOM_MODEL + 0x318 + 0x180, ROOM_MODEL + 0x318 + 0x170);
+}
+
+/* 800F488C: room 10: is the player, or an active enemy (+0x29, +0x2A 1),
+ * within the area at 0x800F5650 (0x800926FC)? 1 or 0. */
+void n_stage27_Room10Near(void) {
+    FRAME(0x28);
+    u32 e = GV(u32, 0x800AB510);
+    s16 r = (s16)GCALL3(0x800926FCu, (u32)PLAYER_POS[0], (u32)PLAYER_POS[2], 0x800F5650u);
+    if (r != 0) { V0 = 1; return; }
+    if (!(r < GV(s32, 0x800AF530))) { V0 = 0; return; }
+    for (s16 k = 0;;) {
+        if (GV(u8, e + 0x29) != 0 && GV(u8, e + 0x2A) == 1 &&
+            (u16)GCALL3(0x800926FCu, GV(u32, e + 0x198), GV(u32, e + 0x1A0), 0x800F5650u) != 0) {
+            V0 = 1;
+            return;
+        }
+        k = (s16)(k + 1);
+        if (!(k < GV(s32, 0x800AF530))) break;
+        e += 0x8C4;
+        LOOP_POLL(0x800F4950u);
+    }
+    V0 = 0;
+}
+
+/* 800F4978 (n): room 8: sound n's volume (its handle at 0x80062E7A +
+ * n * 2, if any) every fourth frame by the eye's distance from (0, -0x320,
+ * 0x8CA) (stage_DistVolume), on voice 0x10. */
+void n_stage27_Room8Frame(void) {
+    FRAME(0x30);
+    u32 h = 0x80062E7Au + A0 * 2;
+    if (GV(s16, h) < 0) return;
+    if (GV(u32, 0x80062E10u) & 3) return;
+    stage_DistVolume(sp + 0x18, sp + 0x10, 0, -0x320, 0x8CA);
+    s32 l = (s16)GS(u16, sp + 0x10), r = (s16)GS(u16, sp + 0x12);
+    GCALL3(0x800206B4u, 0x10, (u32)(l / 64), (u32)(r / 64));
 }

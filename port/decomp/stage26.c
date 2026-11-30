@@ -1,9 +1,10 @@
-/* Stage program 26 (STAGPROG overlay 26: stage 11): the room table, the
- * room-start hook and the per-frame hook (rooms 2-8).
+/* Stage program 26 (STAGPROG overlay 26: stage 11): its hooks, the room
+ * table, the room-start hook, the per-frame hook (rooms 2-8), room 3's
+ * light and the shot test of its breakable things.
  *
  * Rooms 2, 3 and 6 have breakable things (0x5C-byte records from
  * 0x800F57F8, set up at room start from a table and a common template):
- * shooting one (0x800F3FB0 says whether the shot reached it) breaks it:
+ * shooting one (stage26_TargetHit says whether the shot reached it) breaks it:
  * a sound, its VRAM patch copied over the intact picture (MoveImage), an
  * event flag, its debris (F_EN_DRAW) and its target record pushed away
  * (depth -1000). Ones already broken get their patch at room start.
@@ -23,6 +24,10 @@ void n_stage26_PlayerSide(void);
 void n_stage26_HumUpdate(void);
 void n_stage26_NotFiring(void);
 void n_stage26_RoomFrame(void);
+void n_stage26_InitHooks(void);
+void n_stage26_Room3Frame(void);
+void n_stage26_InReach(void);
+void n_stage26_TargetHit(void);
 void n_stage22_MusicCheck(void);
 
 #define g_lightIdx      GV(u16, 0x800F5DC2)   /* s16 */
@@ -38,7 +43,7 @@ void n_stage22_MusicCheck(void);
 #define TARGETS         0x800F57F8u           /* 0x5C-byte records */
 #define TARGET_SIZE     0x5C
 #define TARGET_TEMPLATE 0x80065B90u           /* 0x20 bytes copied to +0x10 */
-#define F_TARGET_HIT    0x800F3FB0u           /* (target, range); ovl26, not decompiled */
+#define F_TARGET_HIT    0x800F3FB0u           /* stage26_TargetHit (target, range) */
 #define F_HUM_SOUND     0x80080670u           /* (sound, bank, left, right, 5th on the stack) */
 #define F_ROOM2_START   0x800F38B4u           /* ovl26, not decompiled */
 #define F_ROOM3_START   0x800F3AB0u
@@ -549,4 +554,46 @@ void n_stage26_RoomFrame(void) {
         break;
     }
     V0 = 0;
+}
+
+/* 800F2C90: the stage's hooks (0x800B4BAC, 0x800BBB5C). */
+void n_stage26_InitHooks(void) {
+    GV(u32, 0x800B4BAC) = 0x800F57ECu;
+    GV(u32, 0x800BBB5C) = 0x800F57E4u;
+}
+
+/* 800F3AF0: room 3, every frame: its light's palette row from the light
+ * frame (g_lightIdx / 3), rows 1 on, or 3 on once event flag 0x61 has
+ * been seen set. */
+void n_stage26_Room3Frame(void) {
+    FRAME(0x18);
+    s32 base;
+    if (GV(s32, 0x800F5DCC) == 0) {
+        if (flag_test(EVENT_FLAGS, 0x61)) GV(s32, 0x800F5DCC) = 1;
+        base = 1;
+    } else {
+        base = 3;
+    }
+    clut_anim(0x240, 0x1F0, (s16)((s16)g_lightIdx / 3 + base));
+}
+
+/* 800F3DA8 (target): is the target's edge in reach (stage_InReach)? */
+void n_stage26_InReach(void) { stage_InReach(); }
+
+/* 800F3FB0 (target, id): did the shot reach the breakable thing? With
+ * weapons 7 and 8: a hit mark on its line (id) within its height. Else:
+ * in reach, a clear way (0x800F3BB0, stage_Room5Clear's copy) and the
+ * reticle on one of the 27 boxes its box splits into. 1 or 0. */
+void n_stage26_TargetHit(void) {
+    FRAME(0x98);
+    u32 t = A0;
+    s32 id = (s16)A1;
+    s16 weapon = GV(s16, g_currentWeaponAddr);
+    if (weapon < 9 && weapon >= 7) {
+        V0 = stage_HitMarkOn(t, id, 0x800F406Cu);
+        return;
+    }
+    if (GCALL1(0x800F3DA8u, t) == 0) { V0 = 0; return; }
+    if (GCALL1(0x800F3BB0u, t) == 0) { V0 = 0; return; }
+    V0 = stage_ReticleOnBox(sp, t, 0x800F40D0u);
 }

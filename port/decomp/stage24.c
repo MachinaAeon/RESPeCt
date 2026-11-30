@@ -19,6 +19,8 @@ void n_stage24_InitHooks(void);
 void n_stage24_RoomTable(void);
 void n_stage24_MusicCheck(void);
 void n_stage24_RoomEnter(void);
+void n_stage24_InReach(void);
+void n_stage24_TargetHit(void);
 
 #define g_musicState     GV(s32, 0x800F4050)   /* 0, 1 swapped, 2 */
 #define g_lastButtons    0x800F4330u
@@ -26,7 +28,7 @@ void n_stage24_RoomEnter(void);
 #define TARGET_IDS       0x800F4230u           /* s16 per target */
 #define TARGET_PLACES    0x800F4228u           /* u16 x, y per target */
 #define g_blink          GV(s16, 0x800F4268)
-#define F_TARGET_HIT     0x800F361Cu           /* (target, id): shot (ovl24, not decompiled) */
+#define F_TARGET_HIT     0x800F361Cu           /* stage24_TargetHit (target, id) */
 #define F_COUNT_ALIVE    0x80085CF0u           /* enemy_CountAlive */
 
 /* Is the player not shooting (1)? stage_NotFiring, except that here a
@@ -158,24 +160,7 @@ void n_stage24_RoomTable(void) {
 
 /* 800F31B8: the music back to track 0 when it was swapped (track 1 on)
  * or the track wanted (0x80062E7C) isn't the one playing (0x8008FB40). */
-void n_stage24_MusicCheck(void) {
-    FRAME(0x20);
-    MEM_W32(sp + 0x14, R[17]);
-    MEM_W32(sp + 0x18, R[31]);
-    MEM_W32(sp + 0x10, R[16]);
-    const u32 in_s0 = R[16], in_s1 = R[17];
-    R[17] = 0x80060000u;
-    if (g_musicTrack == 0) {
-        R[16] = (u32)(s32)GV(s16, 0x80062E7Cu);
-        const u32 v = gcall_ra(0x800F31F4u, 0x8008FB40u, GV(u32, 0x800B3D4Cu), GV(u32, 0x800B3CB8u), A2, A3);
-        if (R[16] == v) goto out;
-    }
-    g_musicTrack = 0;
-    gcall_ra(0x800F3208u, 0x8001209Cu, 0, A1, A2, A3);
-out:
-    R[16] = in_s0;
-    R[17] = in_s1;
-}
+void n_stage24_MusicCheck(void) { stage_MusicCheck(0x800F31B8u); }
 
 /* 800F2D2C: entering a room (by g_room). Room 0: the boss music while
  * enemies are alive. Room 1 (after event flag 6): its VRAM patched (the
@@ -323,4 +308,27 @@ music:
 out:
     for (int i = 0; i < 7; i++) R[16 + i] = in_s[i];
     V0 = 0;
+}
+
+/* 800F3414 (target): is the target's edge in reach (stage_InReach)? */
+void n_stage24_InReach(void) { stage_InReach(); }
+
+/* 800F361C (target, id): did the shot reach the breakable thing? With
+ * weapons 7 and 8: a hit mark on its line (id) within its height. Else:
+ * in reach, a clear way (0x800F321C, stage_Room5Clear's copy) and the
+ * reticle on one of the 27 boxes its box splits into (stage_ReticleOnBoxN,
+ * with this copy's slip: each step in x puts the box's top back to its
+ * last z). 1 or 0. */
+void n_stage24_TargetHit(void) {
+    FRAME(0x98);
+    u32 t = A0;
+    s32 id = (s16)A1;
+    s16 weapon = GV(s16, g_currentWeaponAddr);
+    if (weapon < 9 && weapon >= 7) {
+        V0 = stage_HitMarkOn(t, id, 0x800F36D4u);
+        return;
+    }
+    if (GCALL1(0x800F3414u, t) == 0) { V0 = 0; return; }
+    if (GCALL1(0x800F321Cu, t) == 0) { V0 = 0; return; }
+    V0 = stage_ReticleOnBoxN(sp, t, 3, 0x800F3738u, 0x800F3844u, 0x800F386Cu, 0x800F3898u, 1);
 }

@@ -1,6 +1,6 @@
 /* Stage program 23 (STAGPROG 23, loaded in the stage slot at 0x800F2C50:
- * stage 8): the per-frame room hook, room 0's breakable things and its
- * ambush.
+ * stage 8): its hooks, the room table, the room entry, the music check,
+ * the per-frame room hook, room 0's breakable things and its ambush.
  *
  * Room 0 has twelve breakable things (0x5C-byte records from 0x800F4FEC,
  * event flags 0xB-0x16): while the player fires (by the pad type's own
@@ -25,6 +25,10 @@ void n_stage23_MusicBack(void);
 void n_stage23_AmbushCheck(void);
 void n_stage23_AmbushOp(void);
 void n_stage23_DebrisFrame(void);
+void n_stage23_InitHooks(void);
+void n_stage23_RoomTable(void);
+void n_stage23_RoomEnter(void);
+void n_stage23_MusicCheck(void);
 
 #define g_lastButtons    GV(u16, 0x800F543C)   /* D_800AFCB0 last frame */
 #define TARGETS          0x800F4FECu           /* 12 x 0x5C-byte records */
@@ -390,3 +394,148 @@ void n_stage23_DebrisFrame(void) {
     GV(u16, r + 0x1C) &= 0xBFFF;
     V0 = GV(u16, r + 0x1C);
 }
+
+/* 800F2C54: the stage's hooks (0x800B4BAC, 0x800BBB5C). */
+void n_stage23_InitHooks(void) {
+    GV(u32, 0x800B4BAC) = 0x800F4FD0u;
+    GV(u32, 0x800BBB5C) = 0x800F4FCCu;
+}
+
+/* 800F2C78: the room table and this room's entry (enemy layout list and
+ * its length). Room 2 sets 0x800B3D3C and 0x800AF568; room 3 the fog
+ * (0x800B3D0C bytes 0x80, 0x800AF564 3500, 0x800A8848 8500, 0x800B3CC2,
+ * 0x800BBD00 0x50000000 with bytes 0x60, 0x800BBD10, 0x800A55A4 7) and
+ * clears 0x800B3D3C. Returns 0. */
+void n_stage23_RoomTable(void) {
+    u32 table = 0x800F4E58u;
+    s32 idx = g_roomIndex;
+    GV(u32, ROOM_INFO) = table;
+    GV(u32, 0x800B3D14) = 0x800F4EB4u;
+    u32 entry = table + (u32)idx * 8;
+    GV(u32, ROOM_INFO + 8) = GV(u32, entry);
+    GV(u32, 0x800A89B0) = 0;
+    GV(u16, ROOM_INFO + 0xE) = GV(u16, entry + 4);
+    if (idx == 2) {
+        GV(u16, 0x800B3D3C) = 1;
+        GV(u16, 0x800AF568) = 1;
+    } else if (idx == 3) {
+        GV(u8, 0x800B3D0C) = 0x80;
+        GV(u8, 0x800B3D0D) = 0x80;
+        GV(u8, 0x800B3D0E) = 0x80;
+        GV(u32, 0x800AF564) = 0xDAC;
+        GV(u32, 0x800A8848) = 0x2134;
+        GV(u16, 0x800B3CC2) = 1;
+        GV(u16, 0x800B3D3C) = 0;
+        GV(u8, 0x800BBD10) = 1;
+        GV(u32, 0x800BBD00) = 0x50000000u;
+        GV(u8, 0x800BBD0C) = 0x60;
+        GV(u8, 0x800BBD0D) = 0x60;
+        GV(u8, 0x800BBD0E) = 0x60;
+        GV(u16, 0x800A55A4) = 7;
+    }
+    V0 = 0;
+}
+
+/* 800F2D7C: entering a room. Room 0: its twelve things' records built
+ * from their boxes; the broken ones' patches put back (and, for 6-11
+ * once their second flag is set too, their target records' depth 0);
+ * the sounds; after the ambush (event flag 0x2A) its two zombies (0x72,
+ * 0x73) placed and set going; the music (the ambush's until the room
+ * flags 0x72-0x75 are set); a message unless continuing. Room 1: a
+ * sound set and debris drawn. Room 2: 0x800A8FEC cleared. Room 3: a
+ * sound set and two of its effects (0x800F4344). The music check, except
+ * in room 0. Returns 0. */
+void n_stage23_RoomEnter(void) {
+    FRAME(0x48);
+    u32 e = ENEMIES;
+    switch (g_room) {
+    case 0: {
+        stage_TargetsBuild(TARGETS, 0x800F4EC4u, 0xC, 0x800F2EB8u);
+        const u32 list = g_targetList;
+        const u32 r = sp + 0x18;
+        stage_Rect(r, 0x360, 0xE0, 0xF, 0x20);
+        s32 i = 0;
+        for (;;) {
+            if (flag_test(EVENT_FLAGS, (u32)(0xB + i))) {
+                GCALL3(F_MOVE_IMAGE, r, GV(u16, PATCH_PLACES + (u32)i * 4), GV(u16, PATCH_PLACES + (u32)i * 4 + 2));
+                GCALL1(F_DRAW_SYNC, 0);
+            }
+            if (!(++i < 6)) break;
+            LOOP_POLL(0x800F2F38u);
+        }
+        stage_Rect(r, 0x370, 0, 0xF, 0x60);
+        for (;;) {
+            if (flag_test(EVENT_FLAGS, (u32)(0xB + i))) {
+                GCALL3(F_MOVE_IMAGE, r, GV(u16, PATCH_PLACES + (u32)i * 4), GV(u16, PATCH_PLACES + (u32)i * 4 + 2));
+                GCALL1(F_DRAW_SYNC, 0);
+            }
+            if (flag_test(EVENT_FLAGS, (u32)(0xB + i)) && flag_test(EVENT_FLAGS, (u32)(i + 5)))
+                GV(u32, list + (u32)(s32)GV(s16, TARGET_RANGES + (u32)(i - 6) * 2) * 0x14 + 0x10) = 0;
+            if (!(++i < 0xC)) break;
+            LOOP_POLL(0x800F3010u);
+        }
+        GCALL2(F_LOAD_SOUNDS, 0, SOUND_BUFFER);
+        GCALL2(F_LOAD_SOUNDS, 6, SOUND_BUFFER);
+        if (flag_test(EVENT_FLAGS, 0x2A) && ENEMY_COUNT > 0) {
+            for (s32 k = 0;;) {
+                s16 kind = GV(s16, e + 0x850);
+                if (kind == 0x72 || kind == 0x73) {
+                    if (kind == 0x72) {
+                        GV(s32, e + 0x198) = -0xAF0;
+                        GV(s32, e + 0x19C) = 0;
+                        GV(s32, e + 0x1A0) = 0;
+                    } else {
+                        GV(s32, e + 0x198) = -0x9C4;
+                        GV(s32, e + 0x1A0) = 0x7D0;
+                        GV(s32, e + 0x19C) = 0;
+                        GV(u16, e + 0x1C6) = 0xE00;
+                    }
+                    GCALL2(0x80082CA4u, e, 2);
+                    GCALL4(F_SET_ACTION_B, e, 1, 2, 2);
+                }
+                k++;
+                e += ENEMY_SIZE;
+                if (!(k < ENEMY_COUNT)) break;
+                LOOP_POLL(0x800F30F0u);
+            }
+        }
+        g_targetsBusy = 0;
+        if (flag_test(ROOM_FLAGS, 0x72) && flag_test(ROOM_FLAGS, 0x73) &&
+            flag_test(ROOM_FLAGS, 0x74) && flag_test(ROOM_FLAGS, 0x75)) {
+            g_targetsBusy = 1;
+            n_stage23_MusicCheck();
+        } else if (!flag_test(EVENT_FLAGS, 0x2A)) {
+            g_targetsBusy = 0;
+            n_stage23_MusicCheck();
+        } else {
+            GCALL1(F_MUSIC_STOP, 0);
+            g_musicTrack = 1;
+            GCALL1(F_MUSIC_PLAY, 1);
+        }
+        if (GV(u8, 0x80062DF4) != 3) {
+            GV(u32, 0x800A8954) = 1;
+            GCALL2(F_MESSAGE, 0, 2);
+        }
+        V0 = 0;
+        return;
+    }
+    case 1:
+        GCALL2(F_LOAD_SOUNDS, 7, SOUND_BUFFER);
+        GS(u32, sp + 0x10) = 0xF;
+        GCALL4(F_EN_DRAW, 0, 0x1422, (u32)-0x3D4, (u32)-0x280);
+        break;
+    case 2:
+        GV(u32, 0x800A8FEC) = 0;
+        break;
+    case 3:
+        GCALL2(F_LOAD_SOUNDS, 5, SOUND_BUFFER);
+        GCALL3(0x800F4344u, 0x140, (u32)-0xAF0, (u32)-0x6FE);
+        GCALL3(0x800F4344u, 0x140, (u32)-0xAF0, 0x4BA);
+        break;
+    }
+    n_stage23_MusicCheck();
+    V0 = 0;
+}
+
+/* 800F3278: the music check (stage_MusicCheck). */
+void n_stage23_MusicCheck(void) { stage_MusicCheck(0x800F3278u); }

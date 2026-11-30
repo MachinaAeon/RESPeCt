@@ -1,5 +1,6 @@
-/* Stage program 32 (STAGPROG overlay 32: stage 17): the per-frame room
- * hook (rooms 0 and 2).
+/* Stage program 32 (STAGPROG overlay 32: stage 17): its hooks, the room
+ * table, the room entry, the music check and the per-frame room hook
+ * (rooms 0 and 2).
  *
  * Room 0 cycles its lights by palette (brighter once event flag 0x74 is
  * set); room 2 swaps the music back once event flag 0xAD is set, steps a
@@ -17,6 +18,10 @@
 void n_stage32_RoomFrame(void);
 void n_stage32_OpBlank(void);
 void n_stage32_OpModel(void);
+void n_stage32_InitHooks(void);
+void n_stage32_RoomTable(void);
+void n_stage32_RoomEnter(void);
+void n_stage32_MusicCheck(void);
 
 #define LIGHT_IDX       0x800F3AB8u          /* s8 */
 #define LIGHT_TIMER     0x800F3AB9u          /* s8 */
@@ -177,3 +182,77 @@ out:
     R[18] = in_s2;
     V0 = ret;
 }
+
+/* 800F2C88: the stage's hooks (0x800B4BAC, 0x800BBB5C). */
+void n_stage32_InitHooks(void) {
+    GV(u32, 0x800B4BAC) = 0x800F3AACu;
+    GV(u32, 0x800BBB5C) = 0x800F3A90u;
+}
+
+/* 800F2CAC: the room table and this room's entry (enemy layout list and
+ * its length). Returns 0. */
+void n_stage32_RoomTable(void) {
+    u32 table = 0x800F39E4u;
+    s32 idx = g_roomIndex;
+    GV(u32, ROOM_INFO) = table;
+    GV(u32, 0x800B3D14) = 0x800F3A2Cu;
+    u32 entry = table + (u32)idx * 8;
+    GV(u32, ROOM_INFO + 8) = GV(u32, entry);
+    GV(u32, 0x800A89B0) = 0;
+    GV(u16, ROOM_INFO + 0xE) = GV(u16, entry + 4);
+    V0 = 0;
+}
+
+/* 800F2D00: entering a room. Room 0: its light (palette row brighter
+ * after event flag 0x74), 0x800A964B set, message 2 (0x800A8954 until
+ * flag 0xA7). Room 1: until event flag 0x73 the two models' bit 2 and
+ * the room's script; 0x8008D8AC (5). Room 2: the music by event flag
+ * 0xAD (track 1 until then), message 3, and file 0x139 of EV_OBJ.DAT
+ * loaded (kernel_LoadFile, then 0x8006F370). The music check except in
+ * room 2. Returns 0. */
+void n_stage32_RoomEnter(void) {
+    FRAME(0x28);
+    switch (g_room) {
+    case 0:
+        g_lightIdx = 0;
+        if (flag_test(EVENT_FLAGS, 0x74)) clut_anim(0x150, 0x1E0, 1);
+        GV(u8, 0x800A964B) = 1;
+        if (!flag_test(EVENT_FLAGS, 0xA7)) GV(u32, 0x800A8954) = 1;
+        GCALL2(F_MESSAGE, 0, 2);
+        break;
+    case 1:
+        if (!flag_test(EVENT_FLAGS, 0x73)) GV(u32, 0x800A8954) = 1;
+        if (!flag_test(EVENT_FLAGS, 0x73)) {
+            GV(u8, 0x800A8FF0u + 0x2B) |= 4;
+            GV(u8, 0x800A8FF0u + 0x318 + 0x2B) |= 4;
+            GCALL2(F_EVENT_SCRIPT, 0, 0x800F3A54u);
+        }
+        GCALL2(0x8008D8ACu, 5, 0);
+        break;
+    case 2:
+        g_lightTimer = 0;
+        g_lightIdx = 0;
+        if (flag_test(EVENT_FLAGS, 0xAD)) {
+            g_musicSwapped = 1;
+            n_stage32_MusicCheck();
+        } else {
+            g_musicSwapped = 0;
+            g_musicTrack = 1;
+            GCALL1(F_MUSIC_PLAY, 1);
+        }
+        if (!flag_test(EVENT_FLAGS, 0xAD)) GV(u32, 0x800A8954) = 1;
+        GV(u32, 0x800A8610) = 1;
+        GCALL2(F_MESSAGE, 0, 3);
+        GS(u32, sp + 0x10) = SOUND_BUFFER;
+        GCALL4(0x800115C0u, 0x800F2C54u, 0x80058534u, 0x800A195Cu, 0x139);   /* "..\\..\\CD\\EV_OBJ.DAT" */
+        GCALL1(0x8006F370u, SOUND_BUFFER);
+        V0 = 0;
+        return;
+    }
+    n_stage32_MusicCheck();
+    V0 = 0;
+}
+
+/* 800F2F04: the music check (stage_MusicCheckEx), starting track 1 first
+ * in room 0. */
+void n_stage32_MusicCheck(void) { stage_MusicCheckEx(0x800F2F58u, 0x800F2F6Cu, 0x800F2F28u); }

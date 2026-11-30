@@ -26,6 +26,7 @@ void n_stage22_SpawnFlame(void);
 void n_stage22_FlameUpdate(void);
 void n_stage22_SmokeUpdate(void);
 void n_stage22_SpawnGlow(void);
+void n_stage22_FlareSound(void);
 
 /* ---- the game's effect records ---- */
 #define EFFECTS          0x800C09D8u           /* 0x44-byte records */
@@ -82,7 +83,7 @@ void n_stage22_SpawnGlow(void);
 #define F_MUSIC_STOP     0x8001215Cu
 #define F_MUSIC_WHICH    0x8008FB40u
 #define F_MESSAGE        0x8008D390u   /* (a, b): room message / event */
-#define F_FLARE          0x800F3120u   /* ovl22, not decompiled */
+#define F_FLARE          0x800F3120u   /* stage22_FlareSound (kind) */
 
 static u32 flag_test(u32 flags, u32 bit) { return GCALL2(F_FLAG_TEST, flags, bit); }
 static s32 sdk_rand(void) { return (s32)GCALL0(F_RAND_SDK); }
@@ -401,4 +402,38 @@ void n_stage22_SpawnGlow(void) {
     EF_FADE(p) = 0x80;
     GCALL1(F_EFFECT_SPRITE, GLOW_SPRITE);
     EF_UPDATE(EF_CUR) = F_EFFECT_ANIM;
+}
+
+/* Room 1's flare sound: its volume by the eye's distance from (0x2EE0, 0,
+ * 0xA0): 0xFF less the distance (less 1000, over 0x80062E08) through
+ * 0x800122C4 into left, right at out (each /64 after). */
+static void flare_volume(u32 v, u32 out) {
+    GS(s32, v) = 0x2EE0;
+    GS(s32, v + 4) = 0;
+    GS(s32, v + 8) = 0xA0;
+    s32 d = (s16)GCALL2(0x8007BDDCu, 0x800A85D8u, v);
+    s32 q = mips_div(d - 1000, GV(s32, 0x80062E08u));
+    if ((s16)q >= 0x100) q = 0xFF;
+    GCALL3(0x800122C4u, 0, (u32)(s32)(s16)(0xFF - q), out);
+}
+
+/* 800F3120 (kind): room 1's flare. 0: its sound (6, 2) started at the
+ * volume for the distance; 1: every fourth frame, while voice 0x10000
+ * plays, voice 0x10's volume set by the distance. */
+void n_stage22_FlareSound(void) {
+    FRAME(0x38);
+    const u32 kind = A0;
+    const u32 out = sp + 0x18;
+    if (kind == 0) {
+        flare_volume(sp + 0x20, out);
+        s32 l = (s16)GS(u16, out), r = (s16)GS(u16, out + 2);
+        GS(u32, sp + 0x10) = 0x10;
+        GCALL4(0x80080670u, 6, 2, (u32)(l / 64), (u32)(r / 64));
+    } else if (kind == 1) {
+        if (GV(u32, 0x80062E10u) & 3) return;
+        if (GCALL1(0x80019268u, 0x10000) != kind) return;
+        flare_volume(sp + 0x20, out);
+        s32 l = (s16)GS(u16, out), r = (s16)GS(u16, out + 2);
+        GCALL3(0x800206B4u, 0x10, (u32)(l / 64), (u32)(r / 64));
+    }
 }
