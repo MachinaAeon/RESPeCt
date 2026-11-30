@@ -71,6 +71,15 @@ void n_tyrant_StateActive_A(void);
 void n_tyrant_StateNone_A(void);
 void n_tyrant_Setup_A(void);
 void n_tyrant_Update_A(void);
+void n_tyrant_Stage12Drop_A(void);
+void n_tyrant_ScriptAct_A(void);
+void n_tyrant_Stage12Room5_A(void);
+void n_tyrant_Stage16Room10_A(void);
+void n_tyrant_Stage12Check_A(void);
+void n_tyrant_Stage15Check_A(void);
+void n_tyrant_Stage16Check_A(void);
+void n_tyrant_LoadSamples_A(void);
+void n_tyrant_Init_A(void);
 
 /* ---- the work block ---- */
 #define TW               GV(u32, 0x800FE6D0)
@@ -1044,4 +1053,328 @@ void n_tyrant_Update_A(void) {
     }
     TW_SEED += 1;
     g_tyrantAmmoLeft = GV(u8, g_currentWeapon + 2);
+}
+
+#define TY_SOUND_AT      0x800805F4u   /* (bank, sound, volume, volume) */
+#define TY_EVENT_FLAGS2  0x80062FA0u   /* another set of flag bits */
+
+/* 80103280 (e): stage 12's entrance, by step: 0 at the 31st frame the
+ * parts played forward (step 1); 1 once it has a fall speed (TW +0x14);
+ * 2 up high (above -3000): the hole in the ceiling drawn (a VRAM copy
+ * 0x370,0x40 16x64 to 0x370,0), a crash, debris (0x8009A4C0), a rumble,
+ * it shown full size, the marker off; 3 below -2500 the sub-object full
+ * size; below -1500 the parts played back (0x10); 4 falling by the
+ * speed onto the floor (a thud, step 5); 5 the fall's shake from
+ * 0x800FDEAC into 0x800A85DC (step 6 at its end); 5, 6 at the event
+ * walk (mode 1, animation 1). */
+void n_tyrant_Stage12Drop_A(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    const u32 step = (u32)(s32)EN_STEP(e);
+    if (step < 7) LOOP_POLL(0x800FB2BCu);
+    switch (step) {
+    case 0:
+        if (TW_FRAME != 0x1F) return;
+        ty_call(n_tyrant_SetPartsDir_A, e, 0, 0);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 1:
+        if (TW_TIME == 0) return;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 2:
+        if (!(EN_Y(e) < -0xBB8)) {
+            const u32 r = sp + 0x10;
+            GS(u16, r + 0) = 0x370;
+            GS(u16, r + 2) = 0x40;
+            GS(u16, r + 4) = 0x10;
+            GS(u16, r + 6) = 0x40;
+            GCALL3(0x800356E0u, r, 0x370, 0);
+            GCALL1(0x80035374u, 0);
+            GCALL4(TY_SOUND_AT, 6, 7, 0x7F, 0x7F);
+            GCALL3(0x8009A4C0u, (u32)EN_X(e), (u32)EN_Y(e), (u32)EN_Z(e));
+            GCALL4(0x800731BCu, 0xFF, 0xFF, 0x16, 9);
+            GV(u32, e + 0x170) = 0x1000;
+            GV(u32, e + 0x174) = 0x1000;
+            GV(u32, e + 0x178) = 0x1000;
+            GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+        /* fall through */
+    case 3:
+        if (!(EN_Y(e) < -0x9C4)) {
+            const u32 w = TW;
+            GV(u32, GV(u32, w + 0x28) + 0x170) = 0x1000;
+            GV(u32, GV(u32, w + 0x28) + 0x174) = 0x1000;
+            GV(u32, GV(u32, w + 0x28) + 0x178) = 0x1000;
+        }
+        if (!(EN_Y(e) < -0x5DC)) {
+            ty_call(n_tyrant_SetPartsDir_A, e, 0x10, 0);
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+        /* fall through */
+    case 4: {
+        const s32 y = EN_Y(e) + TW_TIME;
+        EN_Y(e) = y;
+        if (y < 0) return;
+        GCALL4(TY_SOUND_AT, 6, 6, 0x7F, 0x7F);
+        EN_Y(e) = 0;
+        TW_TIME = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 5: {
+        const u32 w = TW;
+        const s16 t = GV(s16, w + 0x14);
+        GV(s16, w + 0x14) = (s16)(t + 1);
+        GV(u32, 0x800A85DC) = GV(u8, 0x800FDEAC + (u32)(s32)t);
+        if (GV(u8, 0x800FDEAC + (u32)(s32)GV(s16, w + 0x14)) == 0) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    }
+        /* fall through */
+    case 6:
+        if (ty_call(n_tyrant_AnimEvent_A, e, 1, 2) == 0) return;
+        TW_MODE = 1;
+        ty_anim(e, 1, 0x10);
+        return;
+    }
+}
+
+/* 80103750 (e): action 22, scripted (its samples from 0x52): unless the
+ * animation is still, shown: stage 12's entrance or stage 16's
+ * (0x800FB53C); then the morph target set 0x800FDCF0 and the morph
+ * entry. */
+void n_tyrant_ScriptAct_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    ty_begin(e, 0x52, 0);
+    if (ty_anim_still(e)) return;
+    if (EN_ALIVE(e) != 0) {
+        if (g_stage == 0xC) ty_call(n_tyrant_Stage12Drop_A, e, 0, 0);
+        else if (g_stage == 0x10) GCALL1(0x800FB53Cu, e);
+    }
+    TW_MORPH_SET = 0x800FDCF0;
+    A0 = e;
+    n_tyrant_MorphPick_A();
+}
+
+/* 80103ECC (e): stage 12 room 5's scene, until event 0x26: hidden (it,
+ * the sub-object, the marker shown) in mode 0xE; then animation 0x16;
+ * then once flag 0x1F of the other set is on (not with 0x800A55A2 = 4)
+ * event 0x26 and a 300-frame fall (TW +0x14), else none. */
+void n_tyrant_Stage12Room5_A(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    if (GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x26) != 0) {
+        TW_STAGE_DONE = 1;
+        return;
+    }
+    u32 w = TW;
+    switch (GV(u8, w + 9)) {
+    case 0:
+        GV(u32, e + 0x170) = 0;
+        GV(u32, e + 0x174) = 0;
+        GV(u32, e + 0x178) = 0;
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 1;
+        GV(u32, GV(u32, w + 0x28) + 0x170) = 0;
+        GV(u32, GV(u32, w + 0x28) + 0x174) = 0;
+        GV(u32, GV(u32, w + 0x28) + 0x178) = 0;
+        GV(u8, w + 2) = 0xE;
+        GV(u8, TW + 9) += 1;
+        return;
+    case 1:
+        ty_anim(e, 0x16, 0x10);
+        GV(u8, TW + 9) += 1;
+        return;
+    case 2:
+        if (GCALL2(FN_FLAG_TEST, TY_EVENT_FLAGS2, 0x1F) != 0 && GV(s16, 0x800A55A2) != 4) {
+            GCALL2(FN_FLAG_SET, ep_eventFlags, 0x26);
+            w = TW;
+            GV(u16, w + 0x14) = 0x12C;
+            GV(u8, w + 8) = 1;
+        } else {
+            GV(u16, TW + 0x14) = 0;
+        }
+        return;
+    }
+}
+
+/* 80104034 (e): stage 16 room 10's scene: after event 0x6B placed at
+ * 0x820,-0x970 standing (mode 0, animation 0) and done (0); else 0: the
+ * player and the camera set for the scene, it and the sub-object
+ * marked, animation 0x16 (0); 1 at the 30th frame event 0x6B, the
+ * camera on the player, it at 0x81E facing 0, done (1). */
+void n_tyrant_Stage16Room10_A(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    if (GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x6B) != 0) {
+        EN_X(e) = 0x820;
+        EN_Y(e) = 0;
+        EN_Z(e) = -0x970;
+        TW_MODE = 0;
+        ty_anim(e, 0, 0xA0);
+        TW_STAGE_DONE = 1;
+        V0 = 0;
+        return;
+    }
+    const u32 w = TW;
+    const u8 s = GV(u8, w + 9);
+    if (s == 1) {
+        if (GV(s16, w + 0x16) == 0x1E) {
+            GCALL2(FN_FLAG_SET, ep_eventFlags, 0x6B);
+            GV(u32, 0x800B3EE8 + 0x10) = 0x1F4;
+            GV(u32, 0x800B3EE8 + 4) = 0;
+            GV(u32, 0x800B3EE8 + 0x1C) = 0x800A8618;
+            GV(u16, 0x800A8606) = 0x800;
+            GV(u32, e + 0x8B4) = 0;
+            GV(u32, GV(u32, TW + 0x28) + 0x8B4) = 0;
+            EN_X(e) = 0x81E;
+            EN_YAW(e) = 0;
+            GV(u8, TW + 8) = s;
+        }
+        V0 = 1;
+        return;
+    }
+    if (s != 0) { V0 = 1; return; }
+    GV(u32, 0x800FDE4C + 0x58) = 0x800FDD90;
+    GV(u32, 0x800FDE4C + 0x5C) = 0x800FDD90;
+    GV(u32, 0x800BB790 + 0x18) = 0xC80;
+    GV(u32, 0x800BB790 + 0x20) = (u32)-0xBB8;
+    GV(u16, 0x800BB790 + 0x46) = 0x570;
+    GV(u32, 0x800BB790 + 0x1C) = 0;
+    GV(u16, 0x800BB790 + 0x44) = 0;
+    GV(u16, 0x800BB790 + 0x48) = 0;
+    GV(u32, 0x800B3EE8 + 4) = (u32)-0xD0C;
+    GV(u32, 0x800B3EE8 + 0x10) = 0x230;
+    GV(u32, 0x800B3EE8 + 0x1C) = 0x800BB790;
+    GV(u32, e + 0x8B4) = 1;
+    GV(u32, GV(u32, w + 0x28) + 0x8B4) = 1;
+    ty_anim(e, 0x16, 0x40);
+    GV(u8, TW + 9) += 1;
+    V0 = 0;
+}
+
+/* 80104778 (e): stage 12: room 5's scene. */
+void n_tyrant_Stage12Check_A(void) {
+    FRAME(0x18);
+    if (g_room == 5) ty_call(n_tyrant_Stage12Room5_A, A0, 0, 0);
+    else V0 = 5;
+}
+
+/* 801047A8 (e): stage 15: in room 1 (done) it and the sub-object hidden
+ * until flag 0x1E of the other set; in room 2 first hidden likewise, or
+ * placed at -0x770,-0x22A facing 0 with the sub-object shown (done);
+ * then shown once the flag is on (done). */
+void n_tyrant_Stage15Check_A(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    if (g_room == 1) {
+        TW_STAGE_DONE = 1;
+        if (GCALL2(FN_FLAG_TEST, TY_EVENT_FLAGS2, 0x1E) != 0) return;
+        GV(u8, e + 0x29) = 0;
+        GV(u8, GV(u32, TW + 0x28) + 0x29) = 0;
+        return;
+    }
+    if (g_room != 2) return;
+    const u8 s = GV(u8, TW + 9);
+    if (s == 0) {
+        if (GCALL2(FN_FLAG_TEST, TY_EVENT_FLAGS2, 0x1E) == 0) {
+            GV(u8, e + 0x29) = 0;
+            GV(u8, GV(u32, TW + 0x28) + 0x29) = 0;
+        } else {
+            EN_X(e) = -0x770;
+            EN_Z(e) = -0x22A;
+            EN_YAW(e) = 0;
+            GV(u8, GV(u32, TW + 0x28) + 0x29) = 1;
+            TW_STAGE_DONE = 1;
+        }
+        GV(u8, TW + 9) += 1;
+    } else if (s == 1) {
+        if (GCALL2(FN_FLAG_TEST, TY_EVENT_FLAGS2, 0x1E) == 0) return;
+        GV(u8, GV(u32, TW + 0x28) + 0x29) = s;
+        TW_STAGE_DONE = s;
+    }
+}
+
+/* 80104910 (e): stage 16: room 10's scene (its result), else 10. */
+void n_tyrant_Stage16Check_A(void) {
+    FRAME(0x18);
+    if (g_room == 0xA) ty_call(n_tyrant_Stage16Room10_A, A0, 0, 0);
+    else V0 = 0xA;
+}
+
+/* 80104AB8 (slot): the morph samples of the sub-object's model (its
+ * animation set's +0x10: a count at +2, then 4-byte entries from +8)
+ * into 0x800FE6E0; TW +0x1DC the entries. */
+void n_tyrant_LoadSamples_A(void) {
+    const u32 w = TYRANT_WORK_BASE + A0 * TYRANT_WORK_SIZE;
+    const u32 t = GV(u32, GV(u32, GV(u32, GV(u32, w + 0x28) + 0x35C) - 8) + 0x10);
+    const s32 n = GV(u16, t + 2);
+    u32 p = t + 8;
+    GV(u32, w + 0x1DC) = p;
+    for (s32 i = 0; i < n; ) {
+        GV(u16, TYRANT_SAMPLES + (u32)i * 2) = GV(u16, p);
+        i++;
+        p += 4;
+        if (!(i < n)) break;
+        LOOP_POLL(0x800FCB24u);
+    }
+}
+
+/* 80104B34 (spawn, e): set up a Tyrant: its joint hook, the work block
+ * (+0x22 from 0x800BAA30; +0 set for stage 16 room 10), the sub-object
+ * (0x80076D88: model 0x76 there, else 0x72, the morph target set
+ * 0x800FDB10) and the work block's state cleared; its model and hooks,
+ * speed, the samples, the sub-object drawn; 0x800AB51C and the player's
+ * area kept; in stage 6 two table entries set to 1000. */
+void n_tyrant_Init_A(void) {
+    FRAME(0x48);
+    const u32 spawn = A0, e = A1;
+    const u32 slot = EN_SLOT(e);
+    GV(u32, e + 0x894) = 0x800FBB08;
+    const u32 w = TYRANT_WORK_BASE + slot * TYRANT_WORK_SIZE;
+    GV(u16, w + 0x22) = GV(u16, 0x800BAA30);
+    u32 model = 0x72;
+    if (g_stage == 0x10 && g_room == 0xA) {
+        model = 0x76;
+        GV(u8, w) = 1;
+    } else {
+        GV(u8, w) = 0;
+    }
+    GS(u32, sp + 0x10) = 0x28;
+    GS(u32, sp + 0x14) = w + 0x34;
+    GS(u32, sp + 0x18) = w + 0x1D8;
+    GS(u32, sp + 0x1C) = w + 0x1D4;
+    const u32 sub = GCALL4(0x80076D88u, e, model, sp + 0x20, 0x800FDB10);
+    GV(u32, w + 0x28) = sub;
+    GV(u32, w + 0x2C) = 0x800FDB10;
+    GV(u8, w + 2) = 0;
+    GV(u8, w + 5) = 0;
+    GV(u8, w + 6) = 0;
+    GV(u16, w + 0x1E0) = 0;
+    GV(u16, w + 0x1E2) = 0;
+    GV(u16, w + 0x1E4) = 0;
+    GV(u8, w + 8) = 0;
+    GV(u8, w + 9) = 0;
+    GV(u16, w + 0x1E) = 0xA0;
+    GV(u8, w + 0xC) = 0;
+    GV(u32, w + 0x30) = GS(u32, sp + 0x20);
+    for (u32 i = 0;; ) {
+        GV(u32, w + 0x34 + i * 4) = 0;
+        i++;
+        if (!(i < 0x68)) break;
+        LOOP_POLL(0x800FCCB4u);
+    }
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x800FD9EC;
+    GV(u32, e + 0x840) = 0x800FD8F8;
+    GV(u32, e + 0x844) = 0x800FD7C8;
+    GV(u16, e + 0x866) = (u16)GCALL2(FN_EN_BASE_SPEED, e, 0);
+    ty_call(n_tyrant_LoadSamples_A, slot, 0, 0);
+    GCALL1(0x8006D158u, GV(u32, w + 0x28));
+    g_tyrantSaved = D_800AB51C;
+    GV(u32, 0x800FE7BC) = (u32)g_playerZone;
+    if (g_stage == 6) {
+        const u32 t = 0x800FDAA0 + slot * 0x1C;
+        GV(u16, t + 0x12) = 0x3E8;
+        GV(u16, t + 0x4A) = 0x3E8;
+    }
 }

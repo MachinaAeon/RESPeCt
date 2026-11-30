@@ -21,6 +21,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "enemprog.h"
+#include "poll.h"
 
 void n_cerberus_TargetInCone(void);
 void n_cerberus_CrossedWall(void);
@@ -43,6 +44,12 @@ void n_cerberus_Setup(void);
 void n_cerberus_Update(void);
 void n_cerberus_JointHook(void);
 void n_cerberus_StateActive(void);
+void n_cerberus_RestAlert(void);
+void n_cerberus_Rouse(void);
+void n_cerberus_HowlStep(void);
+void n_cerberus_RunStep(void);
+void n_cerberus_RestEnd(void);
+void n_cerberus_Recover(void);
 
 /* ---- the dog's work block ---- */
 #define CW               GV(u32, 0x801043BC)
@@ -160,9 +167,9 @@ void n_cerberus_TargetInCone(void) {
 void n_cerberus_CrossedWall(void) {
     FRAME(0x40);
     u32 from = A0, to = A1;
-    s32 i = en_crossed_wall(from, to);
+    s32 i = en_crossed_segment_poll(from, to, GV(u32, EP_WALLS_N + 4), GV(u8, EP_WALLS_N), 16, 1, 0x801002ACu);
     if (i == -1 && CW_EDGES != 0)
-        i = en_crossed_segment(from, to, GV(u32, EP_EDGES2_N + 4), GV(u8, EP_EDGES2_N), 0x14, 1);
+        i = en_crossed_segment_poll(from, to, GV(u32, EP_EDGES2_N + 4), GV(u8, EP_EDGES2_N), 0x14, 1, 0x80100420u);
     V0 = (u32)i;
 }
 
@@ -537,7 +544,10 @@ void n_cerberus_KnockStep(void) {
         return;
     }
     s32 n = EN_NPARTS(e);
-    for (s32 i = 0; i < n; i++) GV(u8, EN_ANIMPART(e, i) + 0xD) = 0;
+    for (s32 i = 0; i < n; i++) {
+        if (i) LOOP_POLL(0x801022ACu);
+        GV(u8, EN_ANIMPART(e, i) + 0xD) = 0;
+    }
     EN_FLAGS(e) |= 0x4007;
 }
 
@@ -682,6 +692,7 @@ void n_cerberus_OnHit(void) {
     }
     CW_HIT_TIME = (s16)CERBERUS_HIT_COOLDOWN;
     for (s32 i = 0; i <= EN_NHITS(e); i++) {
+        if (i) LOOP_POLL(0x80102CB8u);
         EN_HP(e) = (s16)(GV(u16, e + 0x31E) - GV(u16, e + 0x330 + i * 2));
         CW_DAMAGE = (s16)(GV(u16, CW + 0x16) + GV(u16, e + 0x330 + i * 2));
     }
@@ -695,6 +706,7 @@ void n_cerberus_OnHit(void) {
     if (CW_DODGE_TIME != 0) { EN_NHITS(e) = -1; return; }
     u32 k = (u32)(s32)(s16)(GV(u16, e + 0x85E) - 0xD);
     int flinch;
+    if (k < 6) LOOP_POLL(0x80102D50u);
     if (k == 2) {
         EN_NHITS(e) = -1;
         return;
@@ -869,4 +881,89 @@ void n_cerberus_StateActive(void) {
     FRAME(0x18);
     u32 e = A0;
     GCALL1(GV(u32, CERBERUS_ACTIONS + (u32)((s32)EN_ACTION(e) << 2)), e);
+}
+
+/* Fired at with the sight on screen, or the player within 6000. */
+static int cerberus_Alerted(u32 e) {
+    if (g_fireRequest != 0 && g_reticleX >= 0 && g_reticleY >= 0) return 1;
+    return (u32)EN_DIST(e) < 0x1771;
+}
+
+/* The player within 15000 and moving (g_playerMoveFlags bit 0 or 1). */
+static int cerberus_HearsPlayer(u32 e) {
+    if (!((u32)EN_DIST(e) < 0x3A99)) return 0;
+    return ((g_playerMoveFlags & 1) | ((g_playerMoveFlags >> 1) & 1)) != 0;
+}
+
+/* 80101F58 (e): resting: hearing the player, get up (animation 6, work
+ * block +2 = 0); alerted, get up to run (animation 6, +2 = 1). */
+void n_cerberus_RestAlert(void) {
+    const u32 e = A0;
+    if (cerberus_HearsPlayer(e)) {
+        GV(u8, CW + 2) = 0;
+        en_start_anim(e, 6, 0x10);
+    }
+    if (cerberus_Alerted(e)) {
+        GV(u8, CW + 2) = 1;
+        en_start_anim(e, 6, 0x10);
+    }
+}
+
+/* 80103618 (e): waiting: hearing the player, walk (animation 1); else
+ * alerted, run (animation 2). */
+void n_cerberus_Rouse(void) {
+    const u32 e = A0;
+    if (cerberus_HearsPlayer(e)) en_start_anim(e, 1, 0x10);
+    else if (cerberus_Alerted(e)) en_start_anim(e, 2, 0x10);
+}
+
+/* 801036FC (e): howling: step 0 at the 4th frame speed 0xB; then the
+ * alert passed on (1 -> 2) at the 20th frame; at the animation's end
+ * run (speed from 0x80104188, not leaping, animation 2). */
+void n_cerberus_HowlStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0:
+        if (CW_FRAME != 4) return;
+        GCALL2(FN_EN_SET_SPEED, e, 0xB);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 1:
+        if (g_cerberusAlert == 1 && CW_FRAME == 0x14) g_cerberusAlert = 2;
+        if (!(EN_FLAGS(e) & 8)) return;
+        GV(u16, e + 0x866) = GV(u16, CERBERUS_SPEED);
+        CW_LEAP = 0;
+        en_start_anim(e, 2, 0x10);
+        return;
+    }
+}
+
+/* 80103800 (e): running on: head for the player (cerberus_Steer, turning
+ * 0x30); at the animation's end animation 3. */
+void n_cerberus_RunStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    GCALL4(0x80100870u, e, 1, 0, 0x30);
+    if (EN_FLAGS(e) & 8) en_start_anim(e, 3, 0x10);
+}
+
+/* 80103878 (e): getting up: at the animation's end walk (animation 1) or,
+ * alerted (work block +2), run (animation 2). */
+void n_cerberus_RestEnd(void) {
+    const u32 e = A0;
+    if (!(EN_FLAGS(e) & 8)) return;
+    if (GV(u8, CW + 2) == 0) en_start_anim(e, 1, 0x10);
+    else en_start_anim(e, 2, 0x10);
+}
+
+/* 80103904 (e): recovering: from the 4th frame, 5 times in 100 or after
+ * 100 damage animation 0xF, else run (animation 2). */
+void n_cerberus_Recover(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (CW_FRAME < 4) return;
+    const s32 r = (s32)GCALL0(FN_RAND) % 100;
+    if (r < 5 || !(CW_DAMAGE < 0x64)) en_start_anim(e, 0xF, 0x10);
+    else en_start_anim(e, 2, 0x10);
 }

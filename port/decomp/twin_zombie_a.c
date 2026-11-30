@@ -26,6 +26,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "enemprog.h"
+#include "poll.h"
 
 /* ---- the zombie's work block ---- */
 #define ZW                GV(u32, 0x800FDFBC)
@@ -64,7 +65,7 @@
 #define ZOMBIE_LIMBS_A    0x800FD9D4u   /* limb tables for zombie_LoseLimbs, by type */
 #define ZOMBIE_LIMBS_B    0x800FD9D8u
 #define ZOMBIE_LIMBS_C    0x800FD9DCu
-#define FN_SEGMENT_HIT    0x800F8944u   /* (pos, target): ovl50, not decompiled */
+#define FN_SEGMENT_HIT    0x800F8944u   /* (pos, target): zombie_CrossedEdge */
 #define FN_ZONE_INIT      0x800FCADCu   /* ovl50, not decompiled */
 
 void n_zombie_Voice_A(void);
@@ -127,6 +128,12 @@ void n_zombie_SpeedByDistance_A(void);
 void n_zombie_SyncWalkAnim_A(void);
 void n_zombie_GrabCooldown_A(void);
 void n_zombie_Update_A(void);
+void n_zombie_TurnPre_A(void);
+void n_zombie_TurnStep_A(void);
+void n_zombie_LungePre_A(void);
+void n_zombie_LungeStep_A(void);
+void n_zombie_PounceBackPre_A(void);
+void n_zombie_PounceBackStep_A(void);
 
 /* Small wrappers for the native-to-native calls below. */
 static u32 zombie_call(void (*f)(void), u32 a0, u32 a1, u32 a2) {
@@ -180,7 +187,12 @@ void n_zombie_CanGrab_A(void) {
     }
     s32 n = ep_enemyCount;
     for (s32 i = 0; i < n; i++, rec += ENEMY_SIZE) {
-        if (rec != e && EN_HP(rec) > 0 && (EN_FLAGS(rec) & EF_GRABBING)) { V0 = 0; return; }
+        if (i) LOOP_POLL(0x800F86D4u);
+        if (rec != e && EN_HP(rec) > 0 && (EN_FLAGS(rec) & EF_GRABBING)) {
+            LOOP_POLL(0x800F86C0u);
+            V0 = 0;
+            return;
+        }
     }
     V0 = 1;
 }
@@ -191,6 +203,7 @@ void n_zombie_SetPartsDir_A(void) {
     u32 e = A0;
     s32 n = EN_NPARTS(e);
     for (s32 i = 0; i < n; i++) {
+        if (i) LOOP_POLL(0x800F8718u);
         u32 p = EN_ANIMPART(e, i);
         GV(u8, p + 0xD) = (u8)A1;
         GV(s16, p + 0x10) = 0;
@@ -252,7 +265,7 @@ void n_zombie_PlayerInConeCached_A(void) {
  * path from `from` to `to` (x, z at +0, +8) crosses from its front, or -1. */
 void n_zombie_CrossedWall_A(void) {
     FRAME(0x40);
-    V0 = (u32)en_crossed_wall(A0, A1);
+    V0 = (u32)en_crossed_segment_poll(A0, A1, GV(u32, EP_WALLS_N + 4), GV(u8, EP_WALLS_N), 16, 1, 0x800F8C60u);
 }
 
 /* 80100944 (from, to): the first of the room's area edges (the second
@@ -308,11 +321,11 @@ static s32 zombie_AvoidDirection(u32 e, s32 ahead, s32 left, s32 right, s32 side
     if (side >= 0) { if (left == -1) return 1; }
     else if (right == -1) return 2;
     if (ahead == left && ahead != -1) return 2;
-    if (ahead == right && ahead != -1) return 1;
+    if (ahead == right && ahead != -1) { LOOP_POLL(0x800F8F14u); return 1; }
     if (left != -1) {
         if (right == -1 && side < 0) return 2;
     } else if (right != -1) {
-        if (side >= 0) return 1;
+        if (side >= 0) { LOOP_POLL(0x800F8F48u); return 1; }
     } else {
         return side < 0 ? 2 : 1;
     }
@@ -405,10 +418,13 @@ void n_zombie_SwayToPlayer_A(void) {
 void n_zombie_WalkAnimFor_A(void) {
     u32 e = A0;
     s16 anim = EN_ANIM(e);
+    if ((u32)(s32)(s16)(anim - 8) < 0x28) LOOP_POLL(0x800F9260u);
     switch (anim) {
     case 8:  V0 = 0x800E; return;
     case 9:  V0 = 0xE; return;
-    case 12: V0 = (EN_FLAGS(e) & 0x80) ? 0x2F : 0x8010; return;
+    case 12:
+        if (EN_FLAGS(e) & 0x80) { LOOP_POLL(0x800F9288u); V0 = 0x2F; return; }
+        V0 = 0x8010; return;
     case 13: case 19: case 21: V0 = 0x10; return;
     case 14: case 16: V0 = (u32)(s32)anim; return;
     case 23: V0 = 0x11; return;
@@ -423,11 +439,13 @@ void n_zombie_WalkAnimFor_A(void) {
 
 /* The hit (index 0..n) the reaction is based on: the last pair of hits
  * compared, the one with the smaller value. */
-static u32 zombie_ReactionHit(u32 e) {
+static u32 zombie_ReactionHit(u32 e, u32 poll_pc) {
     s32 n = EN_NHITS(e);
     u32 pick = 0;
-    for (s32 i = 0; i < n; i++)
+    for (s32 i = 0; i < n; i++) {
+        if (i) LOOP_POLL(poll_pc);
         pick = EN_HIT_VAL(e, i + 1) < EN_HIT_VAL(e, i) ? (u32)(i + 1) : (u32)i;
+    }
     return pick;
 }
 
@@ -461,6 +479,7 @@ void n_zombie_OnHit_A(void) {
             else gcall(FN_EN_SET_ACTION, e, (u32)(s32)EN_ACTION(e), a, 0);
         }
     }
+    if ((u32)EN_TYPE(e) < 0xB) LOOP_POLL(0x800F9420u);
     switch (EN_TYPE(e)) {
     case 0: case 1: case 2: case 8: case 9:
         zombie_call(n_zombie_LoseLimbs_A, e, ZOMBIE_LIMBS_A, 0); break;
@@ -481,6 +500,7 @@ void n_zombie_PickHitReaction_A(void) {
     if (EN_FLAGS(e) & 0x1000) { V0 = 0x20; return; }
     s16 anim = EN_ANIM(e);
     s32 group, keep;
+    if ((u32)(s32)anim < 0x2A) LOOP_POLL(0x800F94C8u);
     switch (anim) {
     case 6: case 8: case 12: case 21:
         V0 = (u32)(s32)EN_ANIM(e); return;
@@ -503,11 +523,12 @@ void n_zombie_PickHitReaction_A(void) {
         group = 4; keep = EN_ANIM(e); break;
     }
     s32 k = group * 4;
-    u32 hit = zombie_ReactionHit(e);
+    u32 hit = zombie_ReactionHit(e, 0x800F9594u);
     g_lastHit = (s32)hit;
     s16 kind = EN_BODY_KIND(e, EN_HIT_PART(e, hit));
     if (kind >= 7 && kind < 11) k += 2;             /* legs */
     u8 side = EN_HIT_SIDE(e, hit);
+    if (side < 8) LOOP_POLL(0x800F9624u);
     if (side >= 2 && side <= 5) k += 1;             /* from behind */
     if (k < 16) {
         ZW_KNOCK = 0;
@@ -530,6 +551,7 @@ void n_zombie_PickHitReaction_A(void) {
 void n_zombie_PickFatalReaction_A(void) {
     FRAME(0x20);
     u32 e = A0;
+    if ((u32)(s32)(s16)(EN_ANIM(e) - 8) < 0x28) LOOP_POLL(0x800F9748u);
     switch (EN_ANIM(e)) {
     case 8: case 18: case 19: case 37: case 47: V0 = 0x8009; return;
     case 9: case 21: V0 = (u32)(s32)EN_ANIM(e); return;
@@ -539,9 +561,10 @@ void n_zombie_PickFatalReaction_A(void) {
     case 35: case 36: V0 = 0x800D; return;
     default: break;
     }
-    u32 hit = zombie_ReactionHit(e);
+    u32 hit = zombie_ReactionHit(e, 0x800F97C8u);
     g_lastHit = (s32)hit;
     s16 kind = EN_BODY_KIND(e, EN_HIT_PART(e, hit));
+    if ((u32)(s32)kind < 0xB) LOOP_POLL(0x800F9824u);
     switch (kind) {
     case 0:
         EN_STATE(e) = 1;
@@ -551,6 +574,7 @@ void n_zombie_PickFatalReaction_A(void) {
     case 1: {
         u8 side = EN_HIT_SIDE(e, hit);
         if (side >= 8) break;
+        LOOP_POLL(0x800F9870u);
         V0 = (side >= 2 && side <= 5) ? 0xC : 8;
         return;
     }
@@ -558,6 +582,7 @@ void n_zombie_PickFatalReaction_A(void) {
         if ((en_rand() & 0xFF) >= 0x20) { V0 = 0x800B; return; }
         u8 side = EN_HIT_SIDE(e, hit);
         if (side >= 8) break;
+        LOOP_POLL(0x800F98C8u);
         int back = side >= 2 && side <= 5;
         zombie_call(n_zombie_Sound_A, e, 0xE, 0);
         int lo = (en_rand() & 0xFF) < 0xCC;
@@ -595,8 +620,10 @@ void n_zombie_IdleThink_A(void) {
     FRAME(0x30);
     u32 e = A0;
     for (s16 k = 0; k < 8; k++) {
+        if (k) LOOP_POLL(0x800F9C04u);
         s16 mask = (s16)gcall(FN_EN_PARAM, e, 1, 0, 0);
         if (!((mask >> k) & 1)) continue;
+        LOOP_POLL(0x800F9A70u);
         int go = 0;
         int myturn = (ep_frameCount & 7) == (u32)ZW_GROUP;
         switch (k) {
@@ -644,6 +671,7 @@ void n_zombie_IdleThink_A(void) {
 void n_zombie_WalkAnim_A(void) {
     u32 t = GV(u32, A0 + 0x848);
     u16 a = GV(u16, t + 0x14);
+    if ((u32)(s32)(s16)(a - 1) < 0x29) LOOP_POLL(0x800F9D20u);
     if ((a >= 1 && a <= 5) || a == 22 || (a >= 38 && a <= 41)) V0 = (u32)(s32)GV(s16, t + 0x14);
     else V0 = A1;
 }
@@ -658,6 +686,7 @@ void n_zombie_WalkThink_A(void) {
     u32 e = A0;
     int go = 0;
     for (s16 k = 0; k < 3 && !go; k++) {
+        if (k) LOOP_POLL(0x800F9E4Cu);
         s16 mask = (s16)gcall(FN_EN_PARAM, e, 2, 0, 0);
         if (!((mask >> k) & 1)) continue;
         if (k == 0) go = !(EN_FLAGS(e) & EF_SEES);
@@ -700,7 +729,8 @@ void n_zombie_DropLimb_A(void) {
     FRAME(0x30);
     u32 e = A0, part = A1, kind = A2, t = A3;
     u32 n = 0;
-    for (; GV(s32, t) >= 0; t += 12) {
+    for (u32 first = 1; GV(s32, t) >= 0; t += 12, first = 0) {
+        if (!first) LOOP_POLL(0x800FA028u);
         if (GV(u32, t) != kind) continue;
         n++;
         GV(u8, e + GV(u32, t + 4)) = 0;
@@ -723,6 +753,7 @@ void n_zombie_LoseLimbs_A(void) {
     FRAME(0x30);
     u32 e = A0, table = A1;
     for (s32 i = 0; i <= EN_NHITS(e); i++) {
+        if (i) LOOP_POLL(0x800FA1F0u);
         if (EN_HIT_DMG(e, i) == 0) continue;
         u32 part = EN_HIT_PART(e, i);
         s16 kind = EN_BODY_KIND(e, part);
@@ -779,6 +810,7 @@ void n_zombie_ApplyDamage_A(void) {
         if (EN_HP(e) > 0) {
             k++;
             if (EN_NHITS(e) < k) { V0 = 1; return; }
+            LOOP_POLL(0x800FA390u);
             continue;
         }
         if (EN_BODY_KIND(e, part) == 1) EN_HP(e) = -1;
@@ -795,10 +827,15 @@ void n_zombie_ApplyDamage_A(void) {
 void n_zombie_ArmourBonus_A(void) {
     u32 e = A0, pd = A1;
     s32 n = 0;
-    for (u32 p = e; GV(s16, p + 0x392) >= 0; p += 0x5C)
+    for (u32 p = e; GV(s16, p + 0x392) >= 0; p += 0x5C) {
+        if (p != e) LOOP_POLL(0x800FA400u);
         if ((u32)GV(u16, p + 0x39A) - 3 < 2) n++;
+    }
     u32 d = MEM_R16(pd);
-    for (s32 i = n; i < 2; i++) d = (u32)((s32)(s16)d * 135 / 100);
+    for (s32 i = n; i < 2; i++) {
+        if (i != n) LOOP_POLL(0x800FA450u);
+        d = (u32)((s32)(s16)d * 135 / 100);
+    }
     MEM_W16(pd, d);
     V0 = (u32)(s32)(s16)n;
 }
@@ -970,6 +1007,7 @@ void n_zombie_KnockStep_A(void) {
         s16 step = 2;
         u16 a = (u16)EN_ANIM(e);
         u32 p;
+        if ((u32)(s32)(s16)(a - 6) < 0x2A) LOOP_POLL(0x800FAE00u);
         switch ((s16)a) {
         case 6: case 10: ZW_KNOCK += ZW_KNOCK_FORCE / 2; step = EN_STEP(e) + 1; break;
         case 7: case 11: ZW_KNOCK += ZW_KNOCK_FORCE; step = EN_STEP(e) + 1; break;
@@ -989,6 +1027,7 @@ void n_zombie_KnockStep_A(void) {
         if (ZW_KNOCK_TIME == 0) ZW_KNOCK_TIME = 20;
         u8 side = EN_HIT_SIDE(e, g_lastHit);
         if (side < 8) {
+            LOOP_POLL(0x800FAFB0u);
             s32 push = ZW_KNOCK / 100;
             if (side >= 2 && side <= 5) push = -push;
             gcall(FN_ROT_VELOCITY, EN_ROT(e), e + 0x378, (u32)push, 0);
@@ -1054,6 +1093,7 @@ void n_zombie_DiePre_A(void) {
 void n_zombie_DieStep_A(void) {
     FRAME(0x20);
     u32 e = A0;
+    if ((u32)(s32)EN_STEP(e) < 5) LOOP_POLL(0x800FB304u);
     switch (EN_STEP(e)) {
     case 0:
         if (zombie_call(n_zombie_NoDeathEvent_A, e, 0, 0) == 0) {
@@ -1174,6 +1214,7 @@ static void zombie_StopAtAnimEnd(u32 e) {
 void n_zombie_StateActive_A(void) {
     FRAME(0x28);
     u32 e = A0;
+    if ((u32)(s32)(s16)(EN_ANIM(e) - 10) < 8) LOOP_POLL(0x800FC150u);
     switch (EN_ANIM(e)) {
     case 10: case 11:
         if (zombie_call(n_zombie_AnimEvent_A, e, 1, 1) != 0)
@@ -1221,6 +1262,7 @@ void n_zombie_StateDying_A(void) {
     u32 e = A0;
     GV(s32, e + 0x368) = 0;
     s16 anim = EN_ANIM(e);
+    if ((u32)(s32)(s16)(anim - 8) < 0x13) LOOP_POLL(0x800FC3E0u);
     switch (anim) {
     case 8: case 9: case 12: case 13: case 18: case 19: case 21: case 26:
         zombie_RunAction(e);
@@ -1332,6 +1374,7 @@ void n_zombie_Setup_A(void) {
     ZW_IN_CONE = 0;
     ZW_KILLED = 0;
     u32 model = 0, frames = 0;
+    if (EN_TYPE(e) < 0xB) LOOP_POLL(0x800FC8A0u);
     switch (EN_TYPE(e)) {
     case 0: case 1: case 2: case 8: case 9: model = 0x800FD81Cu; frames = 0x800FD5E8u; break;
     case 4: case 5: case 6:                 model = 0x800FD8E4u; frames = 0x800FD690u; break;
@@ -1343,8 +1386,10 @@ void n_zombie_Setup_A(void) {
     }
     r = en_rand() & 0xFF;
     s32 k = 0;
-    for (; k < 7; k++)
+    for (; k < 7; k++) {
+        if (k) LOOP_POLL(0x800FC998u);
         if (!(GV(s32, 0x800FDADC + (u32)k * 4) * 51 / 20 < (s32)r)) break;
+    }
     s32 speed = GV(s32, 0x800FDABC + (u32)k * 4);
     ZW_SPEED2 = speed;
     ZW_BASE_SPEED = speed;
@@ -1358,10 +1403,12 @@ void n_zombie_Setup_A(void) {
         if (z < 0) { GV(s32, e + 0x354) = -1; V0 = (u32)-1; return; }
         for (u32 i = GV(u8, GV(u32, 0x800A89B0) + 4); (s32)i <= (s32)GV(u8, GV(u32, 0x800A89B0) + 5); i++) {
             if (gcall(0x80082CD0u, (u32)EN_X(e), (u32)EN_Z(e), i, 0) != 0) {
+                LOOP_POLL(0x800FCA4Cu);
                 GV(s16, e + 0x854) = (s16)i;
                 GV(s16, e + 0x856) = (s16)i;
                 break;
             }
+            if ((s32)GV(u8, GV(u32, 0x800A89B0) + 5) >= (s32)(i + 1)) LOOP_POLL(0x800FCA68u);
         }
         ZW_ZONE = GV(s32, e + 0x354);
         V0 = (u32)GV(s32, e + 0x354);
@@ -1398,6 +1445,7 @@ void n_zombie_ZoneTrack_A(void) {
         }
         i++;
         if (GV(s16, e + 0x856) + 1 < i) return;
+        LOOP_POLL(0x800FCCD0u);
     }
 }
 
@@ -1459,7 +1507,13 @@ void n_zombie_SyncWalkAnim_A(void) {
         s32 d = ZW_BASE_SPEED - GV(s32, 0x800FDABC);
         if (d < 0) d = -d;
         s32 n = 0;
-        while (d > 0) { d -= 4; n++; }
+        if (d > 0) {
+            for (;;) {
+                d -= 4; n++;
+                if (d <= 0) break;
+                LOOP_POLL(0x800FCF9Cu);
+            }
+        }
         zombie_call(n_zombie_SetPartsDir_A, e, (u32)((n + 1) << 4), 0);
         break;
     }
@@ -1569,4 +1623,264 @@ void n_zombie_LurkStep_A(void) {
     GCALL3(FN_EN_SET_ACTION, e, 4, 2);
     EN_TIMER(e) = 0;
     GV(u32, e + 0x370) = (en_rand() & 0xFF) + 0x96;
+}
+
+/* 80102490 (e): actions 1-3 every frame: wait for a reason to walk, and
+ * ease the sway. */
+void n_zombie_TurnPre_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    zombie_call(n_zombie_IdleThink_A, e, 0, 0);
+    zombie_call(n_zombie_EaseSway_A, e, 0, 0);
+}
+
+/* 801024BC (e): action 1, turning off a wall: step 0 when blocked (0x20)
+ * look a quarter turn either way (zombie_WallAhead): turn left (step 1)
+ * or right (2) by 0x400 toward the clear side, or 0x7E8 a random way
+ * with both blocked; else walk on; steps 1 / 2 turn 0x2C a frame until
+ * done (step 0, 0x20 off). */
+void n_zombie_TurnStep_A(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0: {
+        if (!(EN_FLAGS(e) & 0x20)) {
+            GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)(s32)EN_SPEED(e));
+            return;
+        }
+        const u16 yaw = (u16)EN_YAW(e);
+        EN_YAW(e) = (s16)((yaw + 0x400) & 0xFFF);
+        const s32 l = (s32)zombie_call(n_zombie_WallAhead_A, e, (u32)-(s32)EN_SPEED(e), 0);
+        EN_YAW(e) = (s16)(((u16)EN_YAW(e) - 0x800) & 0xFFF);
+        const s32 r = (s32)zombie_call(n_zombie_WallAhead_A, e, (u32)-(s32)EN_SPEED(e), 0);
+        EN_YAW(e) = (s16)yaw;
+        if (l >= 0 && r < 0) {
+            GV(s32, e + 0x350) = 0x400;
+            EN_STEP(e) = 2;
+        } else if (l < 0 && r >= 0) {
+            GV(s32, e + 0x350) = 0x400;
+            EN_STEP(e) = 1;
+        } else {
+            GV(s32, e + 0x350) = 0x7E8;
+            EN_STEP(e) = (s16)((en_rand() & 1) + 1);
+        }
+        return;
+    }
+    case 1:
+    case 2: {
+        const s32 left = GV(s32, e + 0x350);
+        if (left <= 0) {
+            EN_STEP(e) = 0;
+            EN_FLAGS(e) &= ~0x20u;
+            return;
+        }
+        GV(s32, e + 0x350) = left - 0x2C;
+        GV(u16, e + 0x1C6) += EN_STEP(e) == 1 ? 0x2C : (u16)-0x2C;
+        return;
+    }
+    }
+}
+
+/* 80103860: action 11 every frame: nothing. */
+void n_zombie_LungePre_A(void) {
+}
+
+/* Move forward at k times its speed (at most 0x7F the other way). */
+static void zombie_Advance(u32 e, s32 k) {
+    s32 s = (s32)EN_SPEED(e) * k;
+    if (s < -0x7F) s = -0x7F;
+    GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)s);
+}
+
+/* Place it 35 steps along the player's facing turned by `turn` (stack
+ * vector at sp + 0x18, rotation at sp + 0x10), facing back at them. */
+static void zombie_PlaceAtPlayer(u32 sp, u32 e, u16 turn) {
+    const u32 r = sp + 0x10, v = sp + 0x18;
+    GS(u16, r + 4) = 0;
+    GS(u16, r) = 0;
+    GS(u16, r + 2) = (u16)(GV(u16, g_player + 0x46) + turn);
+    GCALL3(FN_ROT_VELOCITY, r, v, (u32)-0x14);
+    EN_X(e) = GV(s32, g_player + 0x18) + GS(s32, v) * 35;
+    EN_Y(e) = GV(s32, g_player + 0x1C);
+    EN_Z(e) = GV(s32, g_player + 0x20) + GS(s32, v + 8) * 35;
+}
+
+/* 80103868 (e): action 11, lunging: step 0 at the event, near (0x340),
+ * hit (0x40) with +0x35C bit 2 and able to grab: grab (animation 0x1D,
+ * the player held, step 2), else the lunge (0x1F, step 1); moving at 4x
+ * its speed; step 1 at the event walk (action 4), moving at 2x; steps
+ * 2-4 swing round onto the player's facing (+0x35C the angle, 0x37 a
+ * frame) and hold; 5 at the event a growl (8) and animation 0x1E; 6 at
+ * the event on, else at the animation's end (frames + 4) grab (kind 6);
+ * 7 let shots through again; 8 when the player is free walk off. */
+void n_zombie_LungeStep_A(void) {
+    FRAME(0x38);
+    const u32 e = A0;
+    const u32 step = (u32)(s32)EN_STEP(e);
+    if (step < 9) LOOP_POLL(0x800FB8A4u);
+    switch (step) {
+    case 0:
+        if (zombie_call(n_zombie_AnimEvent_A, e, 1, 1) != 0) {
+            u32 next = 1, anim = 0x1F;
+            if ((s32)GCALL1(FN_EN_DIST_UPDATE, e) < 0x340 && (EN_FLAGS(e) & 0x40) &&
+                (GV(u32, e + 0x35C) & 2) && zombie_call(n_zombie_CanGrab_A, e, 0, 0) != 0) {
+                D_80062DEC = 0;
+                EN_FLAGS(e) |= 0x20000;
+                anim = 0x1D;
+                next = 2;
+            }
+            GCALL3(FN_EN_SET_ANIM_B, e, anim, 2);
+            EN_STEP(e) = (s16)next;
+        }
+        zombie_Advance(e, 4);
+        return;
+    case 1:
+        if (zombie_call(n_zombie_AnimEvent_A, e, 1, 1) != 0) GCALL3(FN_EN_SET_ACTION, e, 4, 4);
+        zombie_Advance(e, 2);
+        return;
+    case 2: {
+        EN_FLAGS(e) |= 0x8000;
+        const s32 a = (s16)GCALL2(FN_ANGLE_TO, g_player, EN_POS(e));
+        if (a < 0x400) {
+            GV(s32, e + 0x35C) = a;
+            EN_STEP(e) = 3;
+        } else {
+            GV(s32, e + 0x35C) = (-a) & 0xFFF;
+            EN_STEP(e) = 4;
+        }
+        return;
+    }
+    case 3:
+    case 4: {
+        if (GV(s32, e + 0x35C) == 0) {
+            EN_STEP(e) = 5;
+            return;
+        }
+        const u16 a = GV(u16, e + 0x35C);
+        zombie_PlaceAtPlayer(sp, e, step == 3 ? (u16)-a : a);
+        const s32 left = GV(s32, e + 0x35C) - 0x37;
+        GV(s32, e + 0x35C) = left;
+        EN_YAW(e) = (s16)((GS(u16, sp + 0x12) + 0x800) & 0xFFF);
+        if (left <= 0) GV(s32, e + 0x35C) = 0;
+        return;
+    }
+    case 5:
+        if (zombie_call(n_zombie_AnimEvent_A, e, 1, 1) == 0) return;
+        zombie_call(n_zombie_Sound_A, e, 8, 0);
+        GCALL3(FN_EN_SET_ANIM_B, e, 0x1E, 2);
+        GV(s32, e + 0x35C) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 6:
+        if (zombie_call(n_zombie_AnimEvent_A, e, 1, 1) != 0) {
+            const s32 n = GV(s32, e + 0x35C) + 1;
+            GV(s32, e + 0x35C) = n;
+            if (n > 0) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+            else GCALL3(FN_EN_SET_ANIM_B, e, 0x1E, 2);
+            return;
+        }
+        if (GV(u16, EN_ANIMSTATE(e) + 0x16) != GV(u32, ZW_FRAMES + (u32)((s32)EN_ANIM(e) << 2)) + 4) return;
+        if (g_gameMode != 1) return;
+        GCALL3(FN_EN_GRAB_PLAYER, e, 6, 0);
+        GCALL1(FN_EN_GRAB_START, e);
+        return;
+    case 7:
+        EN_FLAGS(e) &= ~0x8000u;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 8: {
+        if (g_gameMode != 3) return;
+        GV(u32, e + 0x374) = 1;
+        EN_STATE(e) = 1;
+        const u32 a = zombie_call(n_zombie_WalkAnim_A, e, (en_rand() & 1) | 2, 0);
+        const u32 b = zombie_call(n_zombie_WalkAnimFor_A, e, a, 0);
+        GCALL3(FN_EN_SET_ACTION, e, 4, b);
+        return;
+    }
+    }
+}
+
+/* 80103C64: action 12 every frame: nothing. */
+void n_zombie_PounceBackPre_A(void) {
+}
+
+/* 80103C6C (e): action 12, springing at the player from behind: step 0
+ * past the animation's 8th frame near (0x380), hit (0x40) and able to
+ * grab: grab (animation 0x24, the player held, +0x358 cleared, step 2),
+ * else step 1; moving at 8x its speed between frames 2 and 7; step 1
+ * walk (action 4, animation 0x10); step 2 onto the player's back
+ * (0x8000 on), the bite (0x80078D38) and 0x80084598; step 3 at each
+ * event count the bites (+0x358; by type: 3 at once for types 4-6, none
+ * for 3 and 7) and after 3 walk (action 4, animation 0xD), else bite
+ * again (0x24); step 4 at the event action 7. */
+void n_zombie_PounceBackStep_A(void) {
+    FRAME(0x38);
+    const u32 e = A0;
+    const u32 step = (u32)(s32)EN_STEP(e);
+    if (step < 5) LOOP_POLL(0x800FBCA8u);
+    switch (step) {
+    case 0: {
+        u32 fr = GV(u32, ZW_FRAMES + (u32)((s32)EN_ANIM(e) << 2));
+        if (!((s32)GV(u16, EN_ANIMSTATE(e) + 0x16) < (s32)(fr + 8))) {
+            s16 next = 1;
+            if ((s32)GCALL1(FN_EN_DIST_UPDATE, e) < 0x380 && (EN_FLAGS(e) & 0x40) &&
+                zombie_call(n_zombie_CanGrab_A, e, 0, 0) != 0) {
+                D_80062DEC = 0;
+                EN_FLAGS(e) |= 0x20000;
+                GCALL3(FN_EN_SET_ANIM_B, e, 0x24, 2);
+                GV(u32, e + 0x358) = 0;
+                next = 2;
+            }
+            EN_STEP(e) = next;
+        }
+        fr = GV(u32, ZW_FRAMES + (u32)((s32)EN_ANIM(e) << 2));
+        const s32 t = GV(u16, EN_ANIMSTATE(e) + 0x16);
+        if (t < (s32)(fr + 2) || (s32)(fr + 7) < t) return;
+        zombie_Advance(e, 8);
+        return;
+    }
+    case 1:
+        GCALL3(FN_EN_SET_ACTION, e, 4, 0x10);
+        return;
+    case 2: {
+        EN_FLAGS(e) |= 0x8000;
+        const u32 v = sp + 0x18;
+        GCALL3(FN_ROT_VELOCITY, PLAYER_ROT_ADDR, v, (u32)-0x14);
+        EN_X(e) = GV(s32, g_player + 0x18) + GS(s32, v) * 35;
+        EN_Y(e) = GV(s32, g_player + 0x1C);
+        EN_Z(e) = GV(s32, g_player + 0x20) + GS(s32, v + 8) * 35;
+        EN_YAW(e) = (s16)((GV(u16, g_player + 0x46) + 0x800) & 0xFFF);
+        GCALL1(FN_EN_DIST_UPDATE, e);
+        gcall5(sp, FN_PLAYER_BITTEN, e, 0, (u32)EN_DIST(e), 1, 1);
+        GCALL1(0x80084598u, e);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 3: {
+        if (zombie_call(n_zombie_AnimEvent_A, e, 1, 1) == 0) return;
+        const u32 type = EN_TYPE(e);
+        if (type < 0xB) {
+            LOOP_POLL(0x800FBEC8u);
+            switch (type) {
+            case 0: case 1: case 2: case 8: case 9: case 10:
+                GV(s32, e + 0x358) += 1;
+                break;
+            case 4: case 5: case 6:
+                GV(s32, e + 0x358) = 4;
+                break;
+            }
+        }
+        if (GV(s32, e + 0x358) < 3) {
+            GCALL3(FN_EN_SET_ANIM_B, e, 0x24, 2);
+            return;
+        }
+        GCALL4(FN_EN_SET_ACTION_B, e, 4, 0xD, 2);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 4:
+        if (zombie_call(n_zombie_AnimEvent_A, e, 1, 1) == 0) return;
+        GCALL3(FN_EN_SET_ACTION, e, 7, (u32)(s32)EN_ANIM(e));
+        return;
+    }
 }

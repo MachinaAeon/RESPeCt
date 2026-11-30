@@ -27,6 +27,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "enemprog.h"
+#include "poll.h"
 
 void n_crow_TakeHits_A(void);
 void n_crow_WallBetween_A(void);
@@ -50,6 +51,12 @@ void n_crow_DeadFallStep_A(void);
 void n_crow_RoomEvent_A(void);
 void n_crow_Update_A(void);
 void n_crow_StateActive_A(void);
+void n_crow_Takeoff_A(void);
+void n_crow_Perch_A(void);
+void n_crow_IdleStep_A(void);
+void n_crow_WalkStep_A(void);
+void n_crow_PeckGroundStep_A(void);
+void n_crow_Setup_A(void);
 
 /* ---- the work block ---- */
 #define CW               GV(u32, 0x800FC580)
@@ -80,8 +87,8 @@ void n_crow_StateActive_A(void);
 
 #define CROW_ACTIONS     0x800FC3D0u
 #define CROW_STATES      0x800FC408u
-#define FN_C_PERCH       0x800F8C7Cu   /* (e): on the ground (not decompiled) */
-#define FN_C_TAKEOFF     0x800F89DCu   /* (e): pick how to take off (not decompiled) */
+#define FN_C_PERCH       0x800F8C7Cu   /* (e): on the ground (crow_Perch) */
+#define FN_C_TAKEOFF     0x800F89DCu   /* (e): pick what to do next (crow_Takeoff) */
 #define FN_EN_SET_SPEED  0x80080718u   /* (e, k) */
 #define FN_EN_ANIM_SOUND 0x8008127Cu   /* (e, bank, sound) */
 #define FN_DISTANCE      0x8007BDDCu   /* (from, to) */
@@ -925,4 +932,229 @@ void n_crow_StateActive_A(void) {
     FRAME(0x18);
     u32 e = A0;
     GCALL1(GV(u32, CROW_ACTIONS + (u32)((s32)EN_ACTION(e) << 2)), e);
+}
+
+/* A random wait of 15, 30, 45 or 60 frames. */
+static s16 crow_wait(void) {
+    s32 r = (s32)en_rand();
+    return (s16)((r % 4 + 1) * 15);
+}
+
+/* 801009DC (e): on the ground again: pick what to do (CW +7) and its
+ * animation: in a scene (game mode 3) the first two times stand (0,
+ * a random wait); else at random 2/10 walk (0, animation 1), 3/10 stand
+ * (1, animation 0, a random wait), 2/10 peck (2, animation 2), 2/10
+ * look round (3, animation 0), 1/10 flap (4, animation 10). */
+void n_crow_Takeoff_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    CW_FLYING = 0;
+    if (D_800BB19C == 3 && GV(s16, CW + 0xE) < 2) {
+        CW_TIMER2 = 0;
+        const s16 t = crow_wait();
+        GV(u8, CW + 7) = 1;
+        CW_RANGE = t;
+        anim_set(e, 0, 0x40);
+        GV(u16, CW + 0xE) += 1;
+        return;
+    }
+    const s32 r = (s32)en_rand() % 10;
+    if ((u32)r < 10) LOOP_POLL(0x800F8AFCu);
+    switch (r) {
+    case 0: case 1:
+        GV(u8, CW + 7) = 0;
+        anim_set(e, 1, 0x40);
+        return;
+    case 2: case 3: case 4: {
+        CW_TIMER2 = 0;
+        const s16 t = crow_wait();
+        GV(u8, CW + 7) = 1;
+        CW_RANGE = t;
+        anim_set(e, 0, 0x40);
+        return;
+    }
+    case 5: case 6:
+        GV(u8, CW + 7) = 2;
+        anim_set(e, 2, 0x40);
+        return;
+    case 7: case 8:
+        GV(u8, CW + 7) = 3;
+        anim_set(e, 0, 0x40);
+        return;
+    case 9:
+        GV(u8, CW + 7) = 4;
+        anim_set(e, 0xA, 0x40);
+        GV(u16, e + 0x862) = 7;
+        return;
+    default:
+        GV(u8, CW + 7) = 5;
+        anim_set(e, 8, 0x40);
+        return;
+    }
+}
+
+/* 80100C7C (e): on the ground: startled (the room's event starting it;
+ * else, while shown, the player within 3000, or within 12000 running, or
+ * firing with the sight on screen) and not in a scene, fly up (animation
+ * 7; once the event has run, full size again and animation 4 with no
+ * blend); else by step: 0 at the end of the animation hidden for 15
+ * frames (none if it had stopped there), 1 counting them, 2 at the event
+ * a random wait hidden, 3 counting it, then shown, every part's
+ * animation restarted, and on to the next thing (crow_Takeoff). */
+void n_crow_Perch_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    u32 w = CW;
+    int scared;
+    if (GV(u8, w + 9) == 1) {
+        GV(u8, w + 9) = 2;
+        scared = 1;
+    } else if (GV(u32, e + 0x170) == 0) {
+        scared = 0;
+    } else {
+        const u32 d = (u32)EN_DIST(e);
+        if (d < 0xBB8) { LOOP_POLL(0x800F8CCCu); scared = 1; }
+        else if (d < 0x2EE0 && g_playerMoveSpeed < -0x73) scared = 1;
+        else scared = g_fireRequest != 0 && g_reticleX >= 0 && g_reticleY >= 0;
+    }
+    if (scared && D_800BB19C != 3) {
+        w = CW;
+        if (!(GV(u8, w + 9) < 2)) {
+            GV(u32, e + 0x170) = 0x1000;
+            GV(u32, e + 0x174) = 0x1000;
+            GV(u32, e + 0x178) = 0x1000;
+            GV(u8, w + 4) = 0;
+            GV(u16, e + 0x31A) = 7;
+            GV(u16, e + 0x860) = 4;
+            GV(u16, e + 0x85C) = 1;
+            GV(u32, e + 0x8B0) = 0;
+            EN_FLAGS(e) &= 0xFFFF7FF3u;
+        } else {
+            anim_set(e, 7, 0x80);
+        }
+        CW_TIMER2 = 0;
+        GV(u8, CW + 6) = 0;
+        EN_ALIVE(e) = 1;
+        return;
+    }
+    switch (EN_STEP(e)) {
+    case 0: {
+        const u32 p = GV(u32, e + 0x1E4);
+        if (!(GV(u16, p + 0x14) < GV(u16, p + 0x16))) {
+            GV(u8, CW + 6) = 1;
+            return;
+        }
+        w = CW;
+        CW_TIMER2 = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        if (GV(u8, w + 6) == 0) GV(s16, w + 0xA) = 0xF;
+    }
+        /* fall through */
+    case 1:
+        CW_TIMER2 = (s16)(CW_TIMER2 + 1);
+        if (CW_TIMER2 < 0xF) { EN_ALIVE(e) = 0; return; }
+        EN_ALIVE(e) = 1;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        CW_TIMER2 = 0;
+        /* fall through */
+    case 2: {
+        GV(u8, CW + 6) = 0;
+        if (!en_anim_event1(e)) return;
+        const s16 t = crow_wait();
+        CW_RANGE = t;
+        EN_ALIVE(e) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    }
+        /* fall through */
+    case 3: {
+        w = CW;
+        GV(s16, w + 0xA) = (s16)(GV(s16, w + 0xA) + 1);
+        if (GV(s16, w + 0xA) < GV(s16, w + 0xC)) { EN_ALIVE(e) = 0; return; }
+        GV(s16, w + 0xA) = 0;
+        const s32 n = EN_NPARTS(e);
+        EN_STEP(e) = 0;
+        EN_ALIVE(e) = 1;
+        for (s32 i = 0; i < n; ) {
+            const u32 p = EN_ANIMPART(e, i);
+            GV(u16, p + 0x16) = GV(u16, p + 0x14);
+            i++;
+            if (!(i < n)) break;
+            LOOP_POLL(0x800F8FF8u);
+        }
+        A0 = e;
+        n_crow_Takeoff_A();
+        return;
+    }
+    }
+}
+
+/* 80101024 (e): action 0, on the ground: a new animation asked for is
+ * started (blend 2) and nothing else; standing (+7 = 1) past its 2nd
+ * frame, step 3 hidden; at its 22nd frame a caw (in stage 9 before event
+ * 0x3D the scene's sound, 0x800805F4); then on the ground (crow_Perch). */
+void n_crow_IdleStep_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    frame_tick(e, 1);
+    frames_left(e, 1);
+    if (EN_ANIM(e) != EN_ACTION(e)) {
+        anim_set(e, GV(u16, e + 0x85E), 2);
+        return;
+    }
+    if (GV(u8, CW + 7) == 1 && CW_FRAME >= 2) {
+        EN_STEP(e) = 3;
+        EN_ALIVE(e) = 0;
+    }
+    if (CW_FRAME == 0x16) {
+        if (g_stage == 9 && GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x3D) == 0)
+            GCALL4(0x800805F4u, 6, 3, 0x7F, 0x7F);
+        else
+            GCALL3(FN_EN_ANIM_SOUND, e, 7, 0);
+    }
+    A0 = e;
+    n_crow_Perch_A();
+    CW_EVENT = (u8)en_anim_event1(e);
+}
+
+/* 80101228 (e): action 1, walking: on the ground (crow_Perch). */
+void n_crow_WalkStep_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    frame_tick(e, 1);
+    frames_left(e, 1);
+    A0 = e;
+    n_crow_Perch_A();
+    CW_EVENT = (u8)en_anim_event1(e);
+}
+
+/* 80101358 (e): action 2, pecking the ground: on the ground
+ * (crow_Perch). */
+void n_crow_PeckGroundStep_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    frame_tick(e, 1);
+    frames_left(e, 1);
+    A0 = e;
+    n_crow_Perch_A();
+    CW_EVENT = (u8)en_anim_event1(e);
+}
+
+/* 80103D68 (spawn, e): set up a crow: its model and hooks, speed, and its
+ * work block (+6, +8 cleared, +0x16 a random start); no crows counted,
+ * started or placed yet. */
+void n_crow_Setup_A(void) {
+    FRAME(0x20);
+    const u32 spawn = A0, e = A1;
+    const u32 slot = EN_SLOT(e);
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x800FC2FC;
+    GV(u32, e + 0x840) = 0x800FC208;
+    GV(u32, e + 0x844) = 0x800FC0D8;
+    GV(u16, e + 0x866) = (u16)GCALL2(FN_EN_BASE_SPEED, e, 0);
+    const u32 w = CROW_WORK_BASE + slot * CROW_WORK_SIZE;
+    GV(u8, w + 6) = 0;
+    GV(u16, w + 0x16) = (u16)GCALL0(0x800398A8u);
+    GV(u8, w + 8) = 0;
+    g_crowCount = 0;
+    g_crowStarted = 0;
+    g_crowPlaced = 0;
 }

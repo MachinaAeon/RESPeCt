@@ -39,6 +39,9 @@ void n_moth_Update_A(void);
 void n_moth_SwoopStep_A(void);
 void n_moth_GrabStep_A(void);
 void n_moth_StateActive_A(void);
+void n_moth_Settle_A(void);
+void n_moth_GroundStep_A(void);
+void n_moth_Setup_A(void);
 
 /* ---- the work block ---- */
 #define MW               GV(u32, 0x800FA748)
@@ -524,4 +527,96 @@ void n_moth_StateActive_A(void) {
     FRAME(0x18);
     u32 e = A0;
     GCALL1(GV(u32, MOTH_ACTIONS + (u32)((s32)EN_ACTION(e) << 2)), e);
+}
+
+/* Fired at with the sight on screen, or the player within 6000. */
+static int moth_Alerted(u32 e) {
+    if (g_fireRequest != 0 && g_reticleX >= 0 && g_reticleY >= 0) return 1;
+    return (u32)EN_DIST(e) < 0x1771;
+}
+
+/* 801003E4 (e): mode 0, resting: step 0 settle (high up: turned over,
+ * rot.x + 0xC00; at or below the floor: on it); step 1 when alerted,
+ * off the floor animation 1, else turn to the player (mode 2,
+ * animation 2). */
+void n_moth_Settle_A(void) {
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0: {
+        const s32 y = EN_Y(e);
+        if (y < -0x5DB) {
+            GV(u16, e + 0x1C4) += 0xC00;
+        } else if (y >= 0) {
+            EN_Y(e) = 0;
+            GV(u32, GV(u32, e + 0x8BC) + 0xB0) = 0;
+        }
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 1:
+        if (!moth_Alerted(e)) return;
+        if (EN_Y(e) < 0) {
+            en_start_anim(e, 1, 0x40);
+        } else {
+            MW_MODE = 2;
+            en_start_anim(e, 2, 0x40);
+        }
+        return;
+    }
+}
+
+/* 801014A8 (e): action 0 (on the ground), unless the animation is at its
+ * end, by mode: 0 resting (moth_Settle); 1 at step 0, alerted: off the
+ * floor rest (mode 0, animation 1), else turn to the player (mode 2,
+ * animation 2); 2 take off: hit (0x40) rise (mode 3, animation 1), else
+ * glide (mode 4, animation 3). */
+void n_moth_GroundStep_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 an = EN_ANIMSTATE(e);
+    if (GV(u16, an + 0x14) == GV(u16, an + 0xE)) return;
+    switch (MW_MODE) {
+    case 0:
+        A0 = e;
+        n_moth_Settle_A();
+        return;
+    case 1:
+        if (EN_STEP(e) != 0) return;
+        if (!moth_Alerted(e)) return;
+        if (EN_Y(e) < 0) {
+            MW_MODE = 0;
+            en_start_anim(e, 1, 0x40);
+        } else {
+            MW_MODE = 2;
+            en_start_anim(e, 2, 0x40);
+        }
+        return;
+    case 2:
+        if (!(EN_FLAGS(e) & 0x40)) {
+            MW_MODE = 4;
+            en_start_anim(e, 3, 0x40);
+        } else {
+            MW_MODE = 3;
+            en_start_anim(e, 1, 0x40);
+        }
+        return;
+    }
+}
+
+/* 80101F48 (spawn, e): set up a moth: its model and hooks, speed, and its
+ * work block cleared; no push-back. */
+void n_moth_Setup_A(void) {
+    FRAME(0x20);
+    const u32 spawn = A0, e = A1;
+    const u32 slot = EN_SLOT(e);
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x800FA610;
+    GV(u32, e + 0x840) = 0x800FA51C;
+    GV(u32, e + 0x844) = 0x800FA3EC;
+    GV(u16, e + 0x866) = (u16)GCALL2(FN_EN_BASE_SPEED, e, 0);
+    const u32 w = MOTH_WORK_BASE + slot * MOTH_WORK_SIZE;
+    GV(u8, w + 0) = 0;
+    GV(u8, w + 2) = 0;
+    GV(u16, w + 4) = 0;
+    GV(u16, w + 6) = 0;
+    g_mothPush = 0;
 }

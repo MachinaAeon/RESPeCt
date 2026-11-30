@@ -502,6 +502,157 @@ void n_cd_WaitCommand(void) {
     RESTORE_S;
 }
 
+/* 8001614C (go): check the disc is a CD-ROM, one CD command a call.
+ * go 0 resets the steps (-1). Steps: 0 get the status (lid open: 0x10),
+ * 1 set the mode (0x28), 2 set the position to sector 16, 3 seek, 4 read
+ * that sector and compare its 5 identifier bytes with "CD001" (0x80062D78):
+ * 2 on a match, 1 when not (or a status that says so), 0x10 on an open
+ * lid, 0 or -1 otherwise. -1 while a command is still running. */
+#define k_discStep     GV(u32, 0x80062D80)
+#define K_CD_INT_TO_POS    0x80029E08u
+#define K_CD_READY         0x8002659Cu
+#define K_DISC_STATUS      0x80062F10u
+#define K_DISC_ID          0x80062D78u
+#define K_DISC_SECTOR      0x80063C80u
+void n_cd_CheckDisc(void) {
+    FRAME(0x20);
+    SAVE_S;
+    GS(u32, sp + 0x18) = in_s0;
+    GS(u32, sp + 0x1C) = R[31];
+    s32 ret = -1;
+    if (A0 == 0) { k_discStep = 0; V0 = (u32)ret; RESTORE_S; return; }
+    u32 step = k_discStep;
+    if (step >= 5) { V0 = (u32)ret; RESTORE_S; return; }
+    LOOP_POLL(0x80016188u);
+    switch (step) {
+    case 0:
+        if (JAL(0x8001619Cu, K_CD_SYNC, 1, 0, A2, A3) != 2) break;
+        JAL(0x800161B8u, K_CD_CONTROL, 1, 0, K_DISC_STATUS, A3);
+        if (GV(u8, K_DISC_STATUS) & 0x10) { ret = 0x10; break; }
+        k_discStep = k_discStep + 1;
+        break;
+    case 1: {
+        if (JAL(0x800161F8u, K_CD_SYNC, 1, 0, A2, A3) != 2) break;
+        GS(u8, sp + 0x10) = 0x28;
+        if (JAL(0x8001621Cu, K_CD_CONTROL, 0xE, sp + 0x10, 0, A3) != 1) break;
+        k_discStep = k_discStep + 1;
+        break;
+    }
+    case 2:
+        if (JAL(0x8001623Cu, K_CD_SYNC, 1, 0, A2, A3) != 2) break;
+        JAL(0x80016254u, K_CD_INT_TO_POS, 0x10, 0x80062EE4u, A2, A3);
+        if (JAL(0x80016264u, K_CD_CONTROL, 2, 0x80062EE4u, 0, A3) != 1) break;
+        k_discStep = k_discStep + 1;
+        break;
+    case 3:
+        if (JAL(0x80016284u, K_CD_SYNC, 1, 0, A2, A3) != 2) break;
+        if (JAL(0x800162A0u, K_CD_CONTROL, 0x15, 0, 0, A3) != 1) { k_discStep = 0; break; }
+        k_discStep = k_discStep + 1;
+        break;
+    case 4: {
+        u32 r = JAL(0x800162D0u, K_CD_SYNC, 1, 0, A2, A3);
+        if (r != 2) { if (r == 5) k_discStep = 0; break; }
+        JAL(0x800162F0u, K_CD_CONTROL, 6, 0, 0, A3);
+        if (JAL(0x800162FCu, K_CD_READY, 0, K_DISC_STATUS, A2, A3) == 1) {
+            JAL(0x80016350u, K_CD_GET_SECTOR, K_DISC_SECTOR, 3, A2, A3);
+            JAL(0x8001635Cu, K_CD_GET_SECTOR, K_DISC_SECTOR, 0x200, A2, A3);
+            JAL(0x8001636Cu, K_CD_CONTROL, 9, 0, 0, A3);
+            u32 i = 0;
+            if (GV(u8, K_DISC_SECTOR + 1) == GV(u8, K_DISC_ID)) {
+                for (i = 1; i != 5; i++) {
+                    if (GV(u8, K_DISC_SECTOR + i + 1) != GV(u8, K_DISC_ID + i)) break;
+                    LOOP_POLL(0x800163A8u);
+                }
+            }
+            ret = (i == 5) ? 2 : 1;
+        } else {
+            u32 st = GV(u8, K_DISC_STATUS);
+            if (st & 0x10) ret = 0x10;
+            else if ((st & 0x41) == 0x41) ret = 1;
+            else if (!(st & 2)) ret = 0;
+        }
+        k_discStep = 0;
+        break;
+    }
+    }
+    V0 = (u32)ret;
+    RESTORE_S;
+}
+
+/* 80016DA8: recover from a CD error, one step a call (step at
+ * 0x80062F48, steps of 5). 0 parks the three CD callbacks (saved) and stops the
+ * read; 1 waits for the drive (after 300 failed tries a reset), then the
+ * disc check is restarted, or skipped when 0x80062F4A is 1; 2 runs the
+ * disc check (back a step on a failure); 3 sets the mode again; 4 seeks
+ * back to the sector the read stopped at, restores the callbacks and ends
+ * the recovery. */
+#define k_errStep      GV(u16, 0x80062F48)
+#define k_errSkipCheck GV(u16, 0x80062F4A)
+#define k_errTries     GV(s32, 0x80062D88)
+#define k_saveCbSync   GV(u32, 0x80062EF0)
+#define k_saveCbReady  GV(u32, 0x80062EF4)
+#define k_saveCbRead   GV(u32, 0x80062EF8)
+#define K_CD_CHECK_DISC    0x8001614Cu
+#define K_CD_DRIVE_SYNC    0x80028C38u
+#define K_CD_RESET         0x80026474u
+void n_cd_Recover(void) {
+    FRAME(0x18);
+    GS(u32, sp + 0x10) = R[31];
+    u32 step = k_errStep;
+    if (step >= 5) return;
+    LOOP_POLL(0x80016DD4u);
+    switch (step) {
+    case 0:
+        k_errStep = 1;
+        k_saveCbSync = JAL(0x80016DECu, K_CD_SYNC_CB, 0, A1, A2, A3);
+        k_saveCbRead = JAL(0x80016DF8u, K_CD_READ_CB, 0, A1, A2, A3);
+        k_saveCbReady = JAL(0x80016E04u, K_CD_READY_CB, 0, A1, A2, A3);
+        k_readLeft = 0;
+        k_errTries = 0;
+        break;
+    case 1:
+        if (JAL(0x80016E20u, K_CD_DRIVE_SYNC, 1, A1, A2, A3) == 2) {
+            u32 n = k_errStep;
+            k_errStep = (u16)(n + 1);
+            if (k_errSkipCheck == 1) k_errStep = (u16)(n + 2);
+            else JAL(0x80016E5Cu, K_CD_CHECK_DISC, 0, A1, A2, A3);
+        } else {
+            k_errTries = k_errTries + 1;
+            if (k_errTries >= 301) {
+                JAL(0x80016E88u, K_CD_RESET, 0, A1, A2, A3);
+                k_errTries = 0;
+            }
+        }
+        break;
+    case 2: {
+        s32 r = (s32)JAL(0x80016E9Cu, K_CD_CHECK_DISC, 1, A1, A2, A3);
+        if (r == 2) k_errStep = (u16)(k_errStep + 1);
+        else if (r != -1) {
+            k_errTries = 0;
+            k_errStep = (u16)(k_errStep - 1);
+        }
+        break;
+    }
+    case 3:
+        if (JAL(0x80016ED8u, K_CD_SYNC, 1, 0, A2, A3) != 2) break;
+        JAL(0x80016EF0u, K_CD_CONTROL_F, 0xE, 0x80062F00u, A2, A3);
+        k_errStep = (u16)(k_errStep + 1);
+        break;
+    case 4:
+        if (JAL(0x80016F14u, K_CD_SYNC, 1, 0, A2, A3) != 2) break;
+        {
+            u32 pos = JAL(0x80016F2Cu, K_CD_POS_TO_INT, K_CD_SEEK_POS, A1, A2, A3);
+            k_readPos = (s32)pos;
+        }
+        JAL(0x80016F40u, K_CD_CONTROL, 2, K_CD_SEEK_POS, 0, A3);
+        JAL(0x80016F4Cu, K_CD_SYNC_CB, k_saveCbSync, A1, A2, A3);
+        JAL(0x80016F58u, K_CD_READ_CB, k_saveCbRead, A1, A2, A3);
+        JAL(0x80016F64u, K_CD_READY_CB, k_saveCbReady, A1, A2, A3);
+        k_errStep = 0;
+        break;
+    }
+}
+
 /* 80016C54 (status): the CD ready callback during a read: each data
  * sector's header (its number checked against the one expected: the
  * error handler on a gap) then its 2048 bytes to the destination. Any

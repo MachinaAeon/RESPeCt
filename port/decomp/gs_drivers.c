@@ -42,6 +42,7 @@ void n_gs_TriFT3Packet_8004EC24(void);
 void n_gs_FogGT4Lit(void);
 void n_gs_FogGT3Lit(void);
 void n_gs_DriverF3(void);
+void n_gs_DriverG4LitQ(void);
 void n_gs_DriverG3Lit(void);
 void n_gs_DriverF4Lit(void);
 void n_gs_DriverFT4Lit(void);
@@ -1131,6 +1132,84 @@ void n_gs_DriverF3(void) {
             n--;
             if (n == 0) break;
             LOOP_POLL(0x8002E790u);
+        }
+    }
+    GV(u32, 0x80065C08u) = pk;
+    V0 = MEM_R32(a) + 8;
+}
+
+/* 8002E448 (args): the lit gouraud quad driver of type 0x12, for fogged
+ * and plain scenes alike: for each 0x1C-byte record (+0 / +4 / +8 / +0xC
+ * the four colours, +0x10 normal index low and vertex 0 high, +0x14
+ * vertices 1 and 2, +0x18 vertex 3), RTPT, cull by the flags and NCLIP,
+ * RTPS the fourth vertex (cull by the flags), sort by AVSZ4 into the OT
+ * (args + 4; offset + 0xC, shift + 8) as a POLY_G4 (0x24 bytes at
+ * args + 0x10) lit by NCCS from the one normal (args + 0x1C) per corner.
+ * The packet pointer kept in 0x80065C08; returns the block pointer + 8. */
+void n_gs_DriverG4LitQ(void) {
+    const u32 a = A0;
+    u32 blk = MEM_R32(a);
+    u32 n = MEM_R32(blk) >> 16;
+    u32 sh = MEM_R32(a + 8);
+    u32 rec = MEM_R32(a + 0x14) + (MEM_R32(blk + 4) << 2);
+    u32 pk = MEM_R32(a + 4);
+    if (n != 0) {
+        u32 base = MEM_R32(pk + 4), zoff = MEM_R32(a + 0xC);
+        pk = MEM_R32(a + 0x10);
+        u32 verts = MEM_R32(a + 0x18), norms = MEM_R32(a + 0x1C);
+        u32 w0 = MEM_R32(rec + 0x10), w1 = MEM_R32(rec + 0x14);
+        u32 v0 = ((w0 >> 16) << 3) + verts;
+        for (;;) {
+            gte_vec(0, v0);
+            u32 v1 = ((w1 << 16) >> 13) + verts;
+            gte_vec(1, v1);
+            u32 v2 = ((w1 >> 16) << 3) + verts;
+            gte_vec(2, v2);
+            u32 nv = ((w0 << 16) >> 13) + norms;
+            gte_command(GTE_RTPT);
+            u32 v3 = ((u32)MEM_R16(rec + 0x18) << 3) + verts;
+            u32 c0 = MEM_R32(rec), c1 = MEM_R32(rec + 4), c2 = MEM_R32(rec + 8);
+            gte_write_data(6, c0);
+            u32 c3 = MEM_R32(rec + 0xC);
+            rec += 0x1C;
+            if ((s32)gte_read_ctrl(31) >= 0) {
+                gte_command(GTE_NCLIP);
+                gte_vec(0, v3);
+                if ((s32)gte_read_data(24) > 0) {
+                    gte_swc2(pk + 8, 12);
+                    gte_swc2(pk + 0x10, 13);
+                    gte_swc2(pk + 0x18, 14);
+                    gte_command(GTE_RTPS);
+                    if ((s32)gte_read_ctrl(31) >= 0) {
+                        gte_command(GTE_AVSZ4);
+                        gte_vec(0, nv);
+                        u32 z = gte_read_data(7);
+                        gte_command(GTE_NCCS);
+                        u32 tag = ((((z - zoff) >> (sh & 31)) & 0xFFFF) << 2) + base;
+                        u32 old = MEM_R32(tag);
+                        MEM_W32(pk, 0x08000000u | ((old << 8) >> 8));
+                        MEM_W32(tag, (((pk ^ old) << 8) >> 8) ^ old);
+                        gte_swc2(pk + 4, 22);
+                        gte_write_data(6, c1);
+                        gte_command(GTE_NCCS);
+                        gte_swc2(pk + 0xC, 22);
+                        gte_write_data(6, c2);
+                        gte_command(GTE_NCCS);
+                        gte_swc2(pk + 0x14, 22);
+                        gte_write_data(6, c3);
+                        gte_command(GTE_NCCS);
+                        gte_swc2(pk + 0x20, 14);
+                        gte_swc2(pk + 0x1C, 22);
+                        pk += 0x24;
+                    }
+                }
+            }
+            w0 = MEM_R32(rec + 0x10);
+            w1 = MEM_R32(rec + 0x14);
+            v0 = ((w0 >> 16) << 3) + verts;
+            n--;
+            if (n == 0) break;
+            LOOP_POLL(0x8002E620u);
         }
     }
     GV(u32, 0x80065C08u) = pk;

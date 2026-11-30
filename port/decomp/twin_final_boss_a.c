@@ -75,6 +75,25 @@ void n_finalboss_StateActive_A(void);
 void n_finalboss_StateNone_A(void);
 void n_finalboss_ModelHook_A(void);
 void n_finalboss_Update_A(void);
+void n_finalboss_WallAhead_A(void);
+void n_finalboss_SetPartsDir_A(void);
+void n_finalboss_DodgeSide_A(void);
+void n_finalboss_Dodge_A(void);
+void n_finalboss_DodgeStep_A(void);
+void n_finalboss_HopUp_A(void);
+void n_finalboss_HopDown_A(void);
+void n_finalboss_HopBackUp_A(void);
+void n_finalboss_HopBackDown_A(void);
+void n_finalboss_RunTurn_A(void);
+void n_finalboss_Die_A(void);
+void n_finalboss_Act6_A(void);
+void n_finalboss_Act7_A(void);
+void n_finalboss_Act11_A(void);
+void n_finalboss_Act13_A(void);
+void n_finalboss_Act14_A(void);
+void n_finalboss_Act15_A(void);
+void n_finalboss_Act16_A(void);
+void n_finalboss_Init_A(void);
 
 /* ---- the work block ---- */
 #define FB               GV(u32, 0x800FB478)
@@ -699,7 +718,7 @@ void n_finalboss_OnHit_A(void) {
     }
     u8 part0 = 0;
     if (EN_NHITS(e) > 0) {
-        /* the loop's count is reset inside it: one pass */
+        /* the loop's count is reset inside it: one pass (its branch back, 0x800FAAF4, is never taken) */
         if (GV(u8, e + 0x326) == 0) part0 = 1;
         EN_NHITS(e) = -1;
     }
@@ -788,4 +807,321 @@ void n_finalboss_Update_A(void) {
         n_finalboss_TakeHits_A();
         GCALL1(FN_EN_HIT_POST, e);
     }
+}
+
+/* 801001F8 (e, k): the wall within k x 1000 ahead, or -1. */
+void n_finalboss_WallAhead_A(void) {
+    FRAME(0x30);
+    V0 = en_wall_ahead(sp + 0x10, A0, A1, 0x800F8004u);
+}
+
+/* 80100AA8 (e, dir): play every animated part in direction dir, from
+ * the start. */
+void n_finalboss_SetPartsDir_A(void) {
+    const u32 e = A0;
+    const s32 n = EN_NPARTS(e);
+    for (s32 i = 0; i < n; ) {
+        GV(u8, EN_ANIMPART(e, i) + 0xD) = (u8)A1;
+        GV(u16, EN_ANIMPART(e, i) + 0x10) = 0;
+        i++;
+        if (!(i < n)) break;
+        LOOP_POLL(0x800F8ADCu);
+    }
+}
+
+/* 80101000 (e, wall): dodge sideways (animation 2; FB_SIDE the way,
+ * from the walls beside the player and its side of them), 0; with walls
+ * both sides a back step instead (animation 6 when no wall is ahead,
+ * else 0xE), 1. */
+void n_finalboss_DodgeSide_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s32 wall = (s32)A1;
+    const u32 bits = fb_call(n_finalboss_PlayerWalls_A, 1, 0, 0);
+    u8 side;
+    switch (bits) {
+    case 0: {
+        const u32 s = fb_call(n_finalboss_PlayerSide_A, e, 0, 0);
+        if (s == 0) side = (GCALL0(FN_RAND) & 1) ? 1 : 2;
+        else if (s == 1) side = fb_call(n_finalboss_NotFacing_A, e, 0, 0) ? 2 : 1;
+        else if (s == 2) side = fb_call(n_finalboss_NotFacing_A, e, 0, 0) ? 1 : 2;
+        else { fb_anim(e, 2, 2); V0 = 0; return; }
+        break;
+    }
+    case 1: side = 2; break;
+    case 2: side = 1; break;
+    default:
+        fb_anim(e, wall == -1 ? 6 : 0xE, 0x20);
+        V0 = 1;
+        return;
+    }
+    FB_SIDE = side;
+    fb_anim(e, 2, 2);
+    V0 = 0;
+}
+
+/* 8010115C (e): dodge: with no wall within 5000 ahead 30 times in 100 a
+ * back step (animation 6), else with one 60 times in 100 animation 0xE;
+ * otherwise sideways (finalboss_DodgeSide). */
+void n_finalboss_Dodge_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s32 r = (s32)GCALL0(FN_RAND) % 100;
+    const s32 w = (s32)fb_call(n_finalboss_WallAhead_A, e, 5, 0);
+    if (w == -1) {
+        if (r < 0x1E) fb_anim(e, 6, 0x20);
+        else fb_call(n_finalboss_DodgeSide_A, e, (u32)w, 0);
+    } else {
+        if (r < 0x3C) fb_anim(e, 0xE, 0x20);
+        else fb_call(n_finalboss_DodgeSide_A, e, (u32)w, 0);
+    }
+    V0 = 0;
+}
+
+/* 801017E0 (e): sidestepping (FB_SIDE): step 0 turn an eighth that way,
+ * 10-19 frames; step 1 until a wall is ahead, it's not seen or the time
+ * is up, then stalk (mode 1); moving at 4 times its step. */
+void n_finalboss_DodgeStep_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        GV(u16, e + 0x1C6) += FB_SIDE == 1 ? 0x200 : (u16)-0x200;
+        const s32 t = (s32)GCALL0(FN_RAND) % 10 + 10;
+        FB_TIME = (s16)t;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    }
+    if (step == 0 || step == 1) {
+        int done = 1;
+        if ((s32)fb_call(n_finalboss_WallAhead_A, e, 1, 0) < 0 && (EN_FLAGS(e) & 0x40)) {
+            FB_TIME = (s16)(FB_TIME - 1);
+            done = FB_TIME == -1;
+        }
+        if (done) {
+            const u32 w = FB;
+            EN_STEP(e) = 0;
+            GV(u8, w + 6) = 0;
+            GV(u16, w + 0xA) = 0;
+            GV(u8, w + 1) = 1;
+        }
+    }
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x64);
+    EN_VX(e) <<= 2;
+    EN_VZ(e) <<= 2;
+}
+
+/* A hop's rise: 400 less 50 a frame; the step on when it runs out. */
+static void fb_hop_rise(u32 e) {
+    fb_call(n_finalboss_Lift_A, e, (u32)(s32)FB_TIME, 0);
+    FB_TIME = (s16)(FB_TIME - 0x32);
+    if (FB_TIME <= 0) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+}
+
+/* 80101944 (e): staggered, hopping back up: moving at 4x (100 a step);
+ * rising (step 1), then animation 0xD. */
+void n_finalboss_HopUp_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x64);
+    EN_VZ(e) <<= 2;
+    EN_VX(e) <<= 2;
+    switch (EN_STEP(e)) {
+    case 0:
+        FB_TIME = 0x190;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1:
+        fb_hop_rise(e);
+        return;
+    case 2:
+        fb_anim(e, 0xD, 0);
+        return;
+    }
+}
+
+/* The hop's fall onto the floor, then (at the event, close) step on. */
+static void fb_hop_fall(u32 e, int from_air) {
+    if (from_air) {
+        fb_call(n_finalboss_Lift_A, e, (u32)-(s32)FB_TIME, 0);
+        FB_TIME = (s16)(FB_TIME + 0x32);
+        if (fb_call(n_finalboss_Land_A, e, 0, 0) == 0) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    }
+    if (fb_call(n_finalboss_AnimEvent_A, e, 1, 1) != 0 && fb_call(n_finalboss_CheckClose_A, e, 0, 0) != 0)
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+}
+
+/* 80101A48 (e): coming down from the hop: falling (from 400, 50 more a
+ * frame) to the floor, then at the event close enough: rush
+ * (animation 2). */
+void n_finalboss_HopDown_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0:
+        FB_TIME = 0x190;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1:
+        fb_hop_fall(e, 1);
+        return;
+    case 2:
+        fb_hop_fall(e, 0);
+        return;
+    case 3:
+        fb_anim(e, 2, 0x80);
+        return;
+    }
+}
+
+/* 80101B68 (e): hopping back: moving back at 4x (100 a step); rising,
+ * then animation 0x10. */
+void n_finalboss_HopBackUp_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), 0x64);
+    EN_VZ(e) <<= 2;
+    EN_VX(e) <<= 2;
+    switch (EN_STEP(e)) {
+    case 0:
+        FB_TIME = 0x190;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1:
+        fb_hop_rise(e);
+        return;
+    case 2:
+        fb_anim(e, 0x10, 0);
+        return;
+    }
+}
+
+/* 80101C6C (e): coming down from the back hop as 80101A48, then stalk
+ * (mode 1, animation 2). */
+void n_finalboss_HopBackDown_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0:
+        FB_TIME = 0x190;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1:
+        fb_hop_fall(e, 1);
+        return;
+    case 2:
+        fb_hop_fall(e, 0);
+        return;
+    case 3:
+        FB_MODE = 1;
+        fb_anim(e, 2, 0x80);
+        return;
+    }
+}
+
+/* 80101D98 (e): the player dead: walking on (80), at step 0 turning to
+ * them, and once facing them gloat (animation 9). */
+void n_finalboss_RunTurn_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x50);
+    if (EN_STEP(e) != 0) return;
+    if (fb_call(n_finalboss_TurnTo_A, e, 0, 0x80) != 0) return;
+    fb_anim(e, 9, 0x80);
+}
+
+/* 80101DF8 (e): dying: at the event the parts stop, flags 7, and its
+ * position and rotation kept (+0xA5C, +0xA88). */
+void n_finalboss_Die_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (fb_call(n_finalboss_AnimEvent_A, e, 1, 1) == 0) return;
+    EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    fb_call(n_finalboss_SetPartsDir_A, e, 0, 0);
+    EN_FLAGS(e) |= 7;
+    GV(u32, e + 0xA5C) = GV(u32, e + 0x198);
+    GV(u32, e + 0xA60) = GV(u32, e + 0x19C);
+    GV(u32, e + 0xA64) = GV(u32, e + 0x1A0);
+    GV(u16, e + 0xA88) = GV(u16, e + 0x1C4);
+    GV(u16, e + 0xA8A) = GV(u16, e + 0x1C6);
+    GV(u16, e + 0xA8C) = GV(u16, e + 0x1C8);
+}
+
+/* The animation is still running (frame +0x16 not behind +0x14) and at
+ * its event? */
+static int fb_anim_event_now(u32 e) {
+    const u32 an = EN_ANIMSTATE(e);
+    if (GV(u16, an + 0x16) < GV(u16, an + 0x14)) return 0;
+    return fb_call(n_finalboss_AnimEvent_A, e, 1, 1) != 0;
+}
+
+/* 801023CC (e): action 6: at the event animation 0xB. */
+void n_finalboss_Act6_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (fb_anim_event_now(e)) fb_anim(e, 0xB, 0);
+}
+
+/* 80102428 (e): action 7, staggered: at the event dodge (mode 4), or
+ * close enough stalk (mode 1, animation 2). */
+void n_finalboss_Act7_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (!fb_anim_event_now(e)) return;
+    if (FB_MODE == 4) {
+        fb_call(n_finalboss_Dodge_A, e, 0, 0);
+        return;
+    }
+    if (fb_call(n_finalboss_CheckClose_A, e, 0, 0) == 0) return;
+    FB_MODE = 1;
+    fb_anim(e, 2, 0x10);
+}
+
+/* 801026AC (e): action 11: dodging (mode 4), the hop up while the
+ * animation runs. */
+void n_finalboss_Act11_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 an = EN_ANIMSTATE(e);
+    if (GV(u16, an + 0x16) < GV(u16, an + 0x14)) return;
+    if (FB_MODE != 4) return;
+    fb_call(n_finalboss_HopUp_A, e, 0, 0);
+}
+
+/* 8010273C (e): action 13: dodging, the hop down. */
+void n_finalboss_Act13_A(void) {
+    FRAME(0x18);
+    if (FB_MODE == 4) fb_call(n_finalboss_HopDown_A, A0, 0, 0);
+}
+
+/* 80102774 (e): action 14: at the event animation 0xF. */
+void n_finalboss_Act14_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (fb_anim_event_now(e)) fb_anim(e, 0xF, 0x10);
+}
+
+/* 801027D0 (e): action 15: dodging, the back hop up. */
+void n_finalboss_Act15_A(void) {
+    FRAME(0x18);
+    if (FB_MODE == 4) fb_call(n_finalboss_HopBackUp_A, A0, 0, 0);
+}
+
+/* 80102808 (e): action 16: dodging, the back hop down. */
+void n_finalboss_Act16_A(void) {
+    FRAME(0x18);
+    if (FB_MODE == 4) fb_call(n_finalboss_HopBackDown_A, A0, 0, 0);
+}
+
+/* 80102DD4 (spawn, e): set up the boss: its hooks, speed, model hook,
+ * model, and its work block cleared. */
+void n_finalboss_Init_A(void) {
+    FRAME(0x20);
+    const u32 spawn = A0, e = A1;
+    GV(u32, e + 0x840) = 0x800FB1DC;
+    GV(u32, e + 0x844) = 0x800FB3D4;
+    GV(u16, e + 0x866) = (u16)GCALL2(FN_EN_BASE_SPEED, e, 0);
+    GV(u32, e + 0x898) = 0x800FAD90;
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x800FB2D0;
+    const u32 w = FINALBOSS_WORK_BASE + (u32)EN_SLOT(e) * FINALBOSS_WORK_SIZE;
+    for (u32 k = 1; k <= 8; k++) GV(u8, w + k) = 0;
 }

@@ -24,6 +24,7 @@ void n_model_FindUnit(void);
 void n_model_DriverCat4(void);
 void n_model_MimeSetBuffer(void);
 void n_model_MimeBuffer(void);
+void n_model_MimeInitA(void);
 
 #define F_DRIVER_CAT1   0x8006EB04u
 #define F_DRIVER_CAT4   0x8006E984u
@@ -31,6 +32,37 @@ void n_model_MimeBuffer(void);
 #define F_HMD_MIME_A    0x8002FA28u
 #define F_HMD_MIME_B    0x8002FB0Cu
 #define F_HMD_MIME_C    0x8007EB5Cu
+
+/* 8002FA28 (unit, head): the first MIMe set-up (type 0x4010028): for
+ * each of the unit's count (+6) entries (+8 on: an index into the head's
+ * table at +8), each of its groups (count at +2, 0xC-byte groups from +4:
+ * +0 source, +4 destination, +0xA count) copies that many 8-byte
+ * vertices from the head's +0x10 array to its +0xC array. */
+void n_model_MimeInitA(void) {
+    FRAME(8);
+    GS(u32, sp) = R[16];
+    const u32 s16v = R[16];
+    const u32 u = A0 + 4, head = A1;
+    const u32 tab = GS(u32, head + 8), dst0 = GS(u32, head + 0xC), src0 = GS(u32, head + 0x10);
+    const s32 n = GS(u16, u + 2);
+    R[16] = tab;
+    for (s32 j = 0; j < n; j++) {
+        if (j) LOOP_POLL(0x8002FAF8u);
+        const u32 e = tab + (GS(u32, u + 4 + (u32)j * 4) << 2);
+        for (s32 k = 0; k < (s16)GS(u16, e + 2); k++) {
+            if (k) LOOP_POLL(0x8002FAE8u);
+            const u32 g = e + 4 + (u32)k * 0xC;
+            for (s32 i = 0; i < (s16)GS(u16, g + 0xA); i++) {
+                if (i) LOOP_POLL(0x8002FAD4u);
+                const u32 d = ((GS(u32, g + 4) + (u32)i) << 3) + dst0;
+                const u32 sr = ((GS(u32, g) + (u32)i) << 3) + src0;
+                for (u32 b = 0; b < 8; b++) GS(u8, d + b) = GS(u8, sr + b);
+            }
+        }
+        V0 = 0;
+    }
+    R[16] = s16v;
+}
 
 /* The two passes at the start of model_Bind: in each block, follow the
  * chain of units (+0 next, -1 = end) to the first one whose type byte

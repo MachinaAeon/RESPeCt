@@ -38,6 +38,8 @@ buffer helpers (GsGetLws, GsSortOt, GsSwapDispBuff...), the HMD
 animation's coordinate interpolation, vertex mime and camera view,
 VectorNormal, GsSetFlatLight and the CORDIC angle 8002A278 (gte_math.c);
 also the fogged water triangle drivers, the lit flat triangle driver, the
+HMD lit gouraud quad driver 0x8002E448, the first MIMe set-up 0x8002FA28
+(models.c), the
 subdividing flat quad driver and its G3 edge triangle, GsInitGraph, the
 3D set-up and the TIM header reader (gs_drivers.c);
 libgpu's primitive setup, command words, ClearOTag, DrawOTag, PutDrawEnv,
@@ -46,7 +48,7 @@ ClearImage and StoreImage, and libpress's MDEC transfers and
 VLC decoder DecDCTvlc (lib_gpu.c); libpad's controller exchange and its
 state machine's steps, PadInitDirect and the stop (lib_pad.c); libcd's interrupt reader, stream ring,
 CdSync/CdReady (and their wait loops)/CdGetSector, the command issue
-and CdControlF, the streaming sector handler and frame ring, the
+and CdControlF, CdControlB, CdDiskReady and CdReset (sdk_small2.c), the streaming sector handler and frame ring, the
 sector DMA and CdIntToPos (lib_cd.c); libetc's
 interrupt handler, VSync and vertical blank, InterruptCallback
 (lib_etc.c); libspu's key and
@@ -111,16 +113,17 @@ movie_GetFrame, movie_WaitFrame, movie_Play (0x80014134, the player).
 **CD queue, decompressor** (kernel_files.c): cd_Init, cd_QueueFull,
 cd_QueueSpeed, cd_SetVolume, cd_QueuePlay, cd_QueueFilter, cd_QueueStop,
 cd_QueueRead, cd_RunQueue, cd_WaitCommand, cd_Sector (CD ready callback),
-lz_Unpack. Not reached: the other queue builders (0x80014A3C-0x80014F50,
-0x80015144-0x8001558C, 0x80015970, 0x80015ED4, 0x8001614C), the TIM
-upload 0x80016D00 and the error handler 0x80016DA8.
+cd_CheckDisc (0x8001614C, the disc check a step at a time), cd_Recover
+(0x80016DA8, the error handler), lz_Unpack. Not reached: the other queue
+builders (0x80014A3C-0x80014F50, 0x80015144-0x8001558C, 0x80015970,
+0x80015ED4) and the TIM upload 0x80016D00.
 
 ### Counts
 
-The scenarios reach 563 KERNEL functions. 81 are game code, all
+The scenarios reach 577 KERNEL functions. 81 are game code, all
 decompiled. 4 are the anti-modchip code (modchip.c): 0x800170B8,
 0x80017A5C, 0x80017C30 decompiled; its state machine 0x80017124 (runs
-during start-up) stays translated. The other 478 are SDK; of those the
+during start-up) stays translated. The other 492 are SDK; of those the
 scenarios reach, these stay translated: the NRPN data entry 0x8001B078
 (passes uninitialised stack bytes by value) and the interrupt set-up's
 setjmp pair 0x8002599C / 0x80025A04 (a context resumes inside them).

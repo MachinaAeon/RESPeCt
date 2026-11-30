@@ -67,6 +67,28 @@ void n_hunter_Stage4Check(void);
 void n_hunter_StageCheck(void);
 void n_hunter_StateActive(void);
 void n_hunter_Update(void);
+void n_hunter_PlayerSide(void);
+void n_hunter_SetPartsDir(void);
+void n_hunter_ShouldAct(void);
+void n_hunter_InRange(void);
+void n_hunter_Idle0(void);
+void n_hunter_Idle1(void);
+void n_hunter_LeapUpMode(void);
+void n_hunter_DoorScene(void);
+void n_hunter_LongLeap(void);
+void n_hunter_WalkMode(void);
+void n_hunter_RecoilAct(void);
+void n_hunter_FallAct(void);
+void n_hunter_Room1Drop(void);
+void n_hunter_Stage1Room3(void);
+void n_hunter_Stage16Room1(void);
+void n_hunter_Stage16Room7(void);
+void n_hunter_Stage16Room9(void);
+void n_hunter_Stage1Check(void);
+void n_hunter_Stage16Check(void);
+void n_hunter_Setup(void);
+void n_hunter_RoomInit(void);
+void n_hunter_Init(void);
 
 /* ---- the work block ---- */
 #define HW               GV(u32, 0x80105CB4)
@@ -294,7 +316,7 @@ void n_hunter_PlayerHasRoom(void) {
         GS(u16, rot + 4) = 0;
         GS(u16, rot + 0) = 0;
         GS(u16, rot + 2) = (u16)(GV(u16, g_player + 0x46) + GV(u16, HUNTER_SIDE_YAWS + i * 2));
-        if (hu_clear_to(e, rot, v)) { V0 = 1; return; }
+        if (hu_clear_to(e, rot, v)) { LOOP_POLL(0x801012DCu); V0 = 1; return; }
         i++;
         if (!(i < 4)) break;
         LOOP_POLL(0x801012E8);
@@ -825,7 +847,7 @@ void n_hunter_OnHit(void) {
     HW_HIT_TIME = 100;
     GV(u16, e + 0x31E) = (u16)(GV(u16, e + 0x31E) - dmg);
     if (EN_NHITS(e) > 0) {
-        /* the loop's count is reset inside it: one pass */
+        /* the loop's count is reset inside it: one pass (its branch back, 0x80104728, is never taken) */
         u8 p = GV(u8, e + 0x326);
         if (p == 0 || p == 4) part_hit = 1;
         EN_NHITS(e) = -1;
@@ -894,6 +916,7 @@ void n_hunter_OnHit(void) {
             hu_anim(e, 0xF, 0x40);
             return;
         }
+        LOOP_POLL(0x80104A74u);
     }
     if (EN_HP(e) <= 0) {
         gcall(FN_EN_ANIM_SOUND, e, 6, 5, 0);
@@ -981,4 +1004,468 @@ void n_hunter_Update(void) {
         g_hunterLastBuf = buf;
         if (g_hunterPounceWait != 0) g_hunterPounceWait -= 1;
     }
+}
+
+#define HU_LUI_OF(a) ((u32)((((a) + 0x8000u) >> 16) << 16))
+#define HU_SOUND_AT      0x800805F4u   /* (bank, sound, volume, volume) */
+
+/* 80100440 (e): where it is from the player's facing line: 0 on it, 1
+ * one side, 2 the other. */
+void n_hunter_PlayerSide(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    const u32 v = sp + 0x10;
+    GCALL3(F_ROT_STEP, PLAYER_ROT_ADDR, v, (u32)-0x64);
+    GS(s32, v) += GV(s32, PLAYER_POS_ADDR);
+    GS(s32, v + 4) += GV(s32, PLAYER_POS_ADDR + 4);
+    GS(s32, v + 8) += GV(s32, PLAYER_POS_ADDR + 8);
+    const s32 r = (s32)GCALL4(FN_LINE_SIDE, PLAYER_POS_ADDR, v, (u32)EN_X(e), (u32)EN_Z(e));
+    V0 = r == 0 ? 0 : (r > 0 ? 1 : 2);
+}
+
+/* 80101420 (e, dir): play every animated part in direction dir, from
+ * the start. */
+void n_hunter_SetPartsDir(void) {
+    const u32 e = A0;
+    const s32 n = EN_NPARTS(e);
+    for (s32 i = 0; i < n; ) {
+        GV(u8, EN_ANIMPART(e, i) + 0xD) = (u8)A1;
+        GV(u16, EN_ANIMPART(e, i) + 0x10) = 0;
+        i++;
+        if (!(i < n)) break;
+        LOOP_POLL(0x80101454u);
+    }
+}
+
+/* 801019FC (e): stir? Every 10th frame (HW_SEED) the player in its cone
+ * (0x400) with no wall between; or hit (0x10). */
+void n_hunter_ShouldAct(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if ((u16)(HW_SEED % 10) == 0 && hu_call(n_hunter_PlayerInCone, e, 0x400, 0) != 0 &&
+        hu_call(n_hunter_WallToPlayer, e, 0, 0) == 0) {
+        V0 = 1;
+        return;
+    }
+    V0 = (EN_FLAGS(e) & 0x10) != 0;
+}
+
+/* 80101A88 (e): the player within 15000? */
+void n_hunter_InRange(void) {
+    V0 = (u32)EN_DIST(A0) < 0x3A99;
+}
+
+/* 80101A94 (e): mode 0, idle: within range, or stirred, walk (mode 1,
+ * animation 1). */
+void n_hunter_Idle0(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (hu_call(n_hunter_InRange, e, 0, 0) != 0) {
+        HW_MODE = 1;
+        hu_anim(e, 1, 0x80);
+    }
+    if (hu_call(n_hunter_ShouldAct, e, 0, 0) != 0) {
+        HW_MODE = 1;
+        hu_anim(e, 1, 0x80);
+    }
+}
+
+/* 80101C14 (e): modes 1 and 2, idle: pounce (mode 2), else walk (mode 1,
+ * animation 1 with a wall between, else 2). */
+void n_hunter_Idle1(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (hu_call(n_hunter_TryPounce, e, 0, 0) != 0) {
+        HW_MODE = 2;
+        return;
+    }
+    const u32 anim = hu_call(n_hunter_WallToPlayer, e, 0, 0) != 0 ? 1 : 2;
+    HW_MODE = 1;
+    hu_anim(e, anim, 0x80);
+}
+
+/* 801027EC (e): mode 10, dropping in: step 0 turn to the player (0x60)
+ * until near (6000) and seen, a fall speed of 40; step 1 falling faster
+ * by 20 a frame, landed: walk (mode 1, animation 0). */
+void n_hunter_LeapUpMode(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        hu_call(n_hunter_TurnTo, e, 0, 0x60);
+        if (!((u32)EN_DIST(e) < 0x1770)) return;
+        if (!(EN_FLAGS(e) & 0x40)) return;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        HW_TIME = 0x28;
+        return;
+    }
+    if (step != 1) return;
+    hu_call(n_hunter_Lift, e, (u32)-(s32)HW_TIME, 0);
+    HW_TIME = (s16)(HW_TIME + 0x14);
+    if (hu_call(n_hunter_Land, e, 0, 0) != 0) return;
+    HW_MODE = (u8)step;
+    hu_anim(e, 0, 0x80);
+}
+
+/* 80102AC4 (e): mode 12, a door scene: after event 0x42 placed at
+ * 0x898,-0x30D4 facing 0x400 walking (set up); else within 8000 the
+ * scene (0x800925C4 on 0x800A8FF0, event 0x42, the room's wall, edge and
+ * other counts changed: 14, 13, 4); then after 5 frames a crash, a
+ * rumble, set up, mode 3 (animation 6). */
+void n_hunter_DoorScene(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        if (GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x42) != 0) {
+            HW_ROOM_DONE = 1;
+            HW_MODE = 1;
+            EN_X(e) = 0x898;
+            EN_Z(e) = -0x30D4;
+            EN_Y(e) = 0;
+            EN_YAW(e) = 0x400;
+            return;
+        }
+        if (!((u32)EN_DIST(e) < 0x1F40)) return;
+        GCALL1(0x800925C4u, 0x800A8FF0u);
+        GCALL2(FN_FLAG_SET, ep_eventFlags, 0x42);
+        GV(u8, 0x800B60C8) = 0xE;
+        GV(u8, 0x800B60D0) = 0xD;
+        GV(u8, 0x800B60D8) = 4;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        HW_TIME = 0;
+        return;
+    }
+    if (step != 1) return;
+    if (HW_TIME < 5) {
+        HW_TIME = (s16)(HW_TIME + 1);
+        return;
+    }
+    GCALL4(HU_SOUND_AT, 6, 2, 0x7F, 0x7F);
+    GCALL4(HU_SOUND_AT, 6, 3, 0x7F, 0x7F);
+    GCALL4(F_PAD_RUMBLE, 0xFF, 0xFF, 0x16, 9);
+    HW_ROOM_DONE = (u8)step;
+    HW_MODE = 3;
+    hu_anim(e, 6, 0x80);
+}
+
+/* 80102DC4 (e): a long leap: step 0 a cry, rising (HW_UP 1), a random
+ * length; step 1 on (0xA0 a frame), rising by 1300 / HW_UP until under
+ * 101, HW_UP counting up; step 2 on, lunging, falling by 2000 / HW_UP
+ * (HW_UP counting down to 1); landed, rush (mode 2, animation 2). */
+void n_hunter_LongLeap(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    switch (step) {
+    case 0: {
+        GCALL3(FN_EN_ANIM_SOUND, e, 0xA, 0);
+        HW_UP = 1;
+        const s32 r = (s32)((u32)GCALL0(FN_RAND) * (u32)g_hunterSeed0);
+        HW_DIST = (s16)((r % 5 + 0x19) * 20);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    }
+        /* fall through */
+    case 1: {
+        hu_call(n_hunter_Advance, EN_ROT(e), EN_VEL(e), (u32)-0xA0);
+        const u32 w = HW;
+        const s32 dy = mips_div(0x514, GV(s16, w + 0x16));
+        GV(u16, w + 0x14) = (u16)dy;
+        hu_call(n_hunter_Lift, e, (u32)dy, 0);
+        if (HW_TIME < 0x65) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        else HW_UP = (s16)(HW_UP + 1);
+        return;
+    }
+    case 2: {
+        hu_call(n_hunter_Advance, EN_ROT(e), EN_VEL(e), (u32)-0xA0);
+        hu_call(n_hunter_Lunge, e, 0, 0);
+        const u32 w = HW;
+        const s32 dy = mips_div(0x7D0, GV(s16, w + 0x16));
+        GV(u16, w + 0x14) = (u16)dy;
+        hu_call(n_hunter_Lift, e, (u32)-dy, 0);
+        if (!(HW_UP < 2)) HW_UP = (s16)(HW_UP - 1);
+        if (hu_call(n_hunter_Land, e, 0, 0) != 0) return;
+        HW_MODE = (u8)step;
+        hu_anim(e, 2, 0x80);
+        return;
+    }
+    }
+}
+
+/* 80102FB0 (e): mode 15: walk (animation 1). */
+void n_hunter_WalkMode(void) {
+    FRAME(0x18);
+    hu_anim(A0, 1, 0x80);
+}
+
+/* 80103C04 (e): action 10, knocked back along the player's facing (20 a
+ * frame): once the animation runs, at its event (4 ahead), then mode
+ * 0xB (animation 2). */
+void n_hunter_RecoilAct(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    GCALL3(F_ROT_STEP, PLAYER_ROT_ADDR, EN_VEL(e), (u32)-0x14);
+    switch (EN_STEP(e)) {
+    case 0: {
+        const u32 an = EN_ANIMSTATE(e);
+        if (GV(u16, an + 0x14) < GV(u16, an + 0x16)) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 1:
+        if (hu_call(n_hunter_AnimEvent, e, 1, 4) != 0) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 2:
+        HW_MODE = 0xB;
+        hu_anim(e, 2, 0x80);
+        return;
+    }
+}
+
+/* 80103E94 (e): action 14, falling dead or down: killed (mode 9) by a
+ * weapon 7, 8 or 0xF, a sound at the 20th and 50th frames; once the
+ * animation runs, at its events the parts played on (1), then back (0)
+ * with a 4-frame wait; then dead (mode 9): parts stopped, flags 0x10007,
+ * the marker off unless on the floor; else after the wait, parts back
+ * (0x10) and animation 0xD. */
+void n_hunter_FallAct(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    u32 w = HW;
+    if (GV(u8, w + 2) == 9) {
+        const s32 kw = GV(s16, w + 0x1E);
+        if (kw >= 7 && (kw < 9 || kw == 0xF)) {
+            const s32 f = GV(s16, w + 0x18), pf = GV(s16, w + 0x1A);
+            if ((f == 0x14 && pf != f) || (f == 0x32 && pf != f)) GCALL3(FN_EN_ANIM_SOUND, e, 6, 5);
+        }
+    }
+    switch (EN_STEP(e)) {
+    case 0: {
+        const u32 an = EN_ANIMSTATE(e);
+        if (GV(u16, an + 0x14) < GV(u16, an + 0x16)) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 1:
+        if (hu_call(n_hunter_AnimEvent, e, 1, 2) == 0) return;
+        hu_call(n_hunter_SetPartsDir, e, 1, 0);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 2:
+        if (hu_call(n_hunter_AnimEvent, e, 1, 1) == 0) return;
+        hu_call(n_hunter_SetPartsDir, e, 0, 0);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        HW_DIST = 4;
+        /* fall through */
+    case 3:
+        w = HW;
+        if (GV(u8, w + 2) == 9) {
+            hu_call(n_hunter_SetPartsDir, e, 0, 0);
+            EN_FLAGS(e) |= 0x10007;
+            if (EN_Y(e) != 0) GV(u16, GV(u32, e + 0x8BC) + 0xD6) = 0;
+            return;
+        }
+        GV(u16, w + 0x12) -= 1;
+        if (GV(s16, w + 0x12) != -1) return;
+        hu_call(n_hunter_SetPartsDir, e, 0x10, 0);
+        hu_anim(e, 0xD, 0x80);
+        return;
+    }
+}
+
+/* 80104AB4 (e, event, which): stage 1 room 3's drop from above: after
+ * `event`, set up (x 0); else hidden and lifted 2000 (mode 0x10); then
+ * once the player is past 0x80105ADC[which] (z) shown, mode 0x11
+ * (animation 6); then when that is over the event. */
+void n_hunter_Room1Drop(void) {
+    FRAME(0x30);
+    const u32 e = A0, ev = A1, which = A2;
+    if (GCALL2(FN_FLAG_TEST, ep_eventFlags, ev) != 0) {
+        EN_X(e) = 0;
+        HW_ROOM_DONE = 1;
+        return;
+    }
+    switch (GV(u8, HW + 0xB)) {
+    case 0:
+        GV(u32, e + 0x170) = 0;
+        GV(u32, e + 0x174) = 0;
+        GV(u32, e + 0x178) = 0;
+        hu_call(n_hunter_Lift, e, (u32)-0x7D0, 0);
+        HW_MODE = 0x10;
+        GV(u8, HW + 0xB) += 1;
+        /* fall through */
+    case 1:
+        if (GV(s32, 0x80105ADC + which * 4) < GV(s32, 0x800A85E0)) return;
+        GV(u32, e + 0x170) = 0x1000;
+        GV(u32, e + 0x174) = 0x1000;
+        GV(u32, e + 0x178) = 0x1000;
+        HW_MODE = 0x11;
+        hu_anim(e, 6, 8);
+        GV(u8, HW + 0xB) += 1;
+        return;
+    case 2:
+        if (HW_MODE == 0x11) return;
+        GCALL2(FN_FLAG_SET, ep_eventFlags, ev);
+        HW_ROOM_DONE = 1;
+        return;
+    }
+}
+
+/* 80104C44 (e): stage 1 room 3: the three Hunters' drops (by room id). */
+void n_hunter_Stage1Room3(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    switch (EN_ROOMID(e)) {
+    case 0x23: hu_call(n_hunter_Room1Drop, e, 0x76, 0); return;
+    case 0x24: hu_call(n_hunter_Room1Drop, e, 0x77, 1); return;
+    case 0x25: hu_call(n_hunter_Room1Drop, e, 0x78, 2); return;
+    }
+}
+
+/* 80104D18 (e): stage 16 room 1: room id 0xDE starts in mode 0xF. */
+void n_hunter_Stage16Room1(void) {
+    if (EN_ROOMID(A0) != 0xDE) return;
+    HW_MODE = 0xF;
+    HW_ROOM_DONE = 1;
+}
+
+/* 80104D48 (e): stage 16 room 7: id 0xE7 mode 0xC; id 0xE8 after event
+ * 0x44 hidden in mode 0xD, else not drawn. */
+void n_hunter_Stage16Room7(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const s32 id = EN_ROOMID(e);
+    if (id == 0xE7) {
+        HW_MODE = 0xC;
+        return;
+    }
+    if (id != 0xE8) return;
+    if (GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x44) == 0) {
+        GV(u8, e + 0x29) = 0;
+    } else {
+        GV(u32, e + 0x178) = 0;
+        GV(u32, e + 0x174) = 0;
+        GV(u32, e + 0x170) = 0;
+        HW_MODE = 0xD;
+    }
+    HW_ROOM_DONE = 1;
+}
+
+/* 80104DE0 (e): stage 16 room 9 (id 0xED): after event 0x45 placed at
+ * 0xA66,-0xA58 facing 0x400; after event 0x41 shown in mode 4
+ * (animation 6) with every room object drawn; else hidden in mode 0xE,
+ * the room objects not drawn. */
+void n_hunter_Stage16Room9(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (EN_ROOMID(e) != 0xED) return;
+    if (GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x45) != 0) {
+        EN_X(e) = 0xA66;
+        EN_Z(e) = -0xA58;
+        EN_YAW(e) = 0x400;
+        EN_Y(e) = 0;
+        HW_ROOM_DONE = 1;
+        return;
+    }
+    if (GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x41) == 0) {
+        HW_MODE = 0xE;
+        const u32 m = GV(u32, e + 0x8BC);
+        GV(u32, e + 0x178) = 0;
+        GV(u32, e + 0x174) = 0;
+        GV(u32, e + 0x170) = 0;
+        GV(u16, m + 0xD4) = 1;
+        for (s32 i = 0; i < GV(s32, 0x800AF530); ) {
+            GV(u8, GV(u32, 0x800AB510) + (u32)i * 0x8C4 + 0x29) = 0;
+            i++;
+            if (!(i < GV(s32, 0x800AF530))) break;
+            LOOP_POLL(0x80104E8Cu);
+        }
+        GV(u8, e + 0x29) = 1;
+        return;
+    }
+    HW_MODE = 4;
+    hu_anim(e, 6, 0x80);
+    GV(u32, e + 0x178) = 0x1000;
+    GV(u32, e + 0x174) = 0x1000;
+    GV(u32, e + 0x170) = 0x1000;
+    HW_ROOM_DONE = 1;
+    GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+    for (s32 i = 0; i < GV(s32, 0x800AF530); ) {
+        GV(u8, GV(u32, 0x800AB510) + (u32)i * 0x8C4 + 0x29) = 1;
+        i++;
+        if (!(i < GV(s32, 0x800AF530))) break;
+        LOOP_POLL(0x80104F18u);
+    }
+}
+
+/* 80104F64 (e): stage 1: room 3's drops. */
+void n_hunter_Stage1Check(void) {
+    FRAME(0x18);
+    if (g_room == 3) hu_call(n_hunter_Stage1Room3, A0, 0, 0);
+}
+
+/* 80104FC4 (e): stage 16: rooms 1, 7 and 9. */
+void n_hunter_Stage16Check(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    switch (g_room) {
+    case 1: hu_call(n_hunter_Stage16Room1, e, 0, 0); return;
+    case 7: hu_call(n_hunter_Stage16Room7, e, 0, 0); return;
+    case 9: hu_call(n_hunter_Stage16Room9, e, 0, 0); return;
+    }
+}
+
+/* 801051A0 (e): the first frame: its starting action kept (HW +3; the
+ * action cleared; animation 0 for actions 0-3, 0xB for 8); placed above
+ * the floor it drops in (mode 10, model height kept); then 0x8006DB40. */
+void n_hunter_Setup(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    GV(u8, HW + 3) = GV(u8, e + 0x318);
+    GV(u16, e + 0x318) = 0;
+    const u32 a = GV(u8, HW + 3);
+    if (a < 4) GV(u16, e + 0x860) = 0;
+    else if (a == 8) GV(u16, e + 0x860) = 0xB;
+    const s32 y = EN_Y(e);
+    if (y < 0) {
+        GV(s32, GV(u32, e + 0x8BC) + 0xB0) = y;
+        GV(u16, e + 0x860) = 0;
+        GV(u8, HW + 3) = 0;
+        HW_MODE = 0xA;
+    }
+    GCALL2(0x8006DB40u, HU_LUI_OF(0x80105CB4), e);
+}
+
+/* 80105244: a new room: every Hunter's work block restarted (+0, +2, a
+ * random +0x20); 0x80105CC4 cleared, 0x80105CC0 a random bit. */
+void n_hunter_RoomInit(void) {
+    FRAME(0x20);
+    for (s32 i = 0; i < GV(s32, 0x800AF530); ) {
+        const u32 w = HUNTER_WORK_BASE + (u32)i * HUNTER_WORK_SIZE;
+        GV(u8, w) = 0;
+        GV(u8, w + 2) = 0;
+        GV(u16, w + 0x20) = (u16)GCALL0(FN_RAND);
+        i++;
+        if (!(i < GV(s32, 0x800AF530))) break;
+        LOOP_POLL(0x80105290u);
+    }
+    GV(u32, 0x80105CC4) = 0;
+    GV(u32, 0x80105CC0) = GCALL0(FN_RAND) & 1;
+}
+
+/* 801052C8 (spawn, e): set up a Hunter: its model and hooks, speed, its
+ * work block's room state; the first one restarts them all; the alarm
+ * off. */
+void n_hunter_Init(void) {
+    FRAME(0x20);
+    const u32 spawn = A0, e = A1;
+    const u32 slot = EN_SLOT(e);
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x801059D0;
+    GV(u32, e + 0x840) = 0x801058DC;
+    GV(u32, e + 0x844) = 0x8010577C;
+    GV(u16, e + 0x866) = (u16)GCALL2(FN_EN_BASE_SPEED, e, 0);
+    const u32 w = HUNTER_WORK_BASE + slot * HUNTER_WORK_SIZE;
+    GV(u8, w + 0xA) = 0;
+    GV(u8, w + 0xB) = 0;
+    GV(u8, w + 0xE) = 0;
+    if (slot == 0) hu_call(n_hunter_RoomInit, 0, 0, 0);
+    g_hunterAlarm = 0;
 }

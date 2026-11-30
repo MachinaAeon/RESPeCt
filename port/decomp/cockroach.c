@@ -22,6 +22,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "enemprog.h"
+#include "poll.h"
 
 void n_cockroach_CrossedEdge(void);
 void n_cockroach_OntoWall(void);
@@ -41,6 +42,7 @@ void n_cockroach_DieStep(void);
 void n_cockroach_Update(void);
 void n_cockroach_LeapStep(void);
 void n_cockroach_StateActive(void);
+void n_cockroach_Setup(void);
 
 /* ---- the work block ---- */
 #define CR               GV(u32, 0x80103478)
@@ -135,7 +137,7 @@ static void cockroach_JumpSpeed(u32 e, s32 h) {
  * from its front, or -1. */
 void n_cockroach_CrossedEdge(void) {
     FRAME(0x40);
-    V0 = (u32)en_crossed_segment(A0, A1, GV(u32, EP_EDGES_N + 4), GV(u8, EP_EDGES_N), 0x14, 1);
+    V0 = (u32)en_crossed_segment_poll(A0, A1, GV(u32, EP_EDGES_N + 4), GV(u8, EP_EDGES_N), 0x14, 1, 0x80100224u);
 }
 
 /* 80100254 (e, k): onto the wall of edge k's side k (0-3): against it
@@ -157,6 +159,7 @@ void n_cockroach_OntoWall(void) {
     case 1:
         GV(u32, w + 0x14) = 0;
         GV(u16, e + 0x1C4) = rx;
+        if (CR_MODE != 2) LOOP_POLL(0x801003ACu);
         GV(u16, e + 0x1C6) = CR_MODE == 2 ? 0x400 : 0xC00;
         GV(u16, e + 0x1C8) = 0;
         EN_X(e) = GV(s32, edge + 0) + 0x14;
@@ -362,6 +365,7 @@ void n_cockroach_LeapFloor(void) {
     FRAME(0x28);
     u32 e = A0;
     u32 s = cockroach_call(n_cockroach_Steer, e, 0, 0x80);
+    if ((u32)(s32)EN_STEP(e) < 5) LOOP_POLL(0x80101004u);
     switch ((u32)(s32)EN_STEP(e)) {
     case 0:
         cockroach_Lift(e, -8);
@@ -393,6 +397,7 @@ void n_cockroach_LeapCeiling(void) {
     FRAME(0x28);
     u32 e = A0;
     u32 s = cockroach_call(n_cockroach_Steer, e, 0, 0x80);
+    if ((u32)(s32)EN_STEP(e) < 7) LOOP_POLL(0x80101378u);
     switch ((u32)(s32)EN_STEP(e)) {
     case 0:
         CR_TIME = 0;
@@ -446,6 +451,7 @@ void n_cockroach_LeapCeiling(void) {
 void n_cockroach_ClingStep(void) {
     FRAME(0x20);
     u32 e = A0;
+    if ((u32)(s32)EN_STEP(e) < 0xB) LOOP_POLL(0x80101BC0u);
     switch ((u32)(s32)EN_STEP(e)) {
     case 0:
         CR_TIME = 0;
@@ -588,6 +594,7 @@ void n_cockroach_CrawlStep(void) {
         if (CR_STEPS % 10 == 0) GCALL2(FN_EN_SET_SPEED, e, 1);
         CR_STEPS += 1;
     }
+    if ((u32)CR_MODE - 1 < 8) LOOP_POLL(0x801022D0u);
     switch (CR_MODE) {
     case 1: A0 = e; n_cockroach_FloorStep(); return;
     case 2: A0 = e; n_cockroach_ClimbStep(); return;
@@ -626,6 +633,7 @@ void n_cockroach_DieStep(void) {
     if (!en_anim_event1(e)) return;
     s32 n = EN_NPARTS(e);
     for (s32 i = 0; i < n; i++) {
+        if (i) LOOP_POLL(0x80102568u);
         GV(u8, EN_ANIMPART(e, i) + 0xD) = 0;
         GV(u16, EN_ANIMPART(e, i) + 0x10) = 0;
     }
@@ -704,4 +712,30 @@ void n_cockroach_StateActive(void) {
     FRAME(0x18);
     u32 e = A0;
     GCALL1(GV(u32, COCKROACH_ACTIONS + (u32)((s32)EN_ACTION(e) << 2)), e);
+}
+
+/* 8010258C (spawn, e): set up a cockroach: its model and hooks, speed,
+ * texture page (+0x1CC = its work block + 0x24), flag 0x100, and its
+ * work block: cleared, the identity matrix (0x80065B90) at +0x28, a
+ * random crawl count. */
+void n_cockroach_Setup(void) {
+    FRAME(0x20);
+    const u32 spawn = A0, e = A1;
+    const u32 slot = EN_SLOT(e);
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x80102DC0;
+    GV(u32, e + 0x840) = 0x80102CCC;
+    GV(u32, e + 0x844) = 0x80102DE8;
+    const u32 s = GCALL2(FN_EN_BASE_SPEED, e, 0);
+    const u32 w = COCKROACH_WORK_BASE + slot * COCKROACH_WORK_SIZE;
+    GV(u16, e + 0x866) = (u16)s;
+    GV(u32, e + 0x1CC) = w + 0x24;
+    EN_FLAGS(e) |= 0x100;
+    GV(u32, w + 0x70) = 0;
+    for (u32 k = 0; k < 0x20; k += 4) GV(u32, w + 0x28 + k) = GV(u32, 0x80065B90u + k);
+    GV(u8, w + 0) = 0;
+    GV(u8, w + 3) = 0;
+    GV(u8, w + 7) = 0;
+    GV(u8, w + 8) = 0;
+    GV(u8, w + 9) = (u8)GCALL0(FN_RAND);
+    GV(u8, w + 2) = 0;
 }

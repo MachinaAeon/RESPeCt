@@ -11,9 +11,15 @@
  * In the active state (licker_StateActive) it runs an action, with a pair
  * of handlers per action (0x801076EC every frame, 0x80107758 while the
  * action's phase is negative), like the zombie.
- * Decompiled actions include 0 (waiting), 2 (crawling), 3 (hunting: after
- * the player round the walls, along the ceiling or the floor), 11 (the
- * leap up to the ceiling) and the intro.
+ * Decompiled actions include 0 (waiting), 1 (getting up), 2 (crawling),
+ * 3 (hunting: after the player round the walls, along the ceiling or the
+ * floor), 4 (stalking), 5 (striking), 6 (pouncing), 7 (the tongue lash),
+ * 8 (turning at an edge), 9 and 10 (dropping, falling), 11 (the leap up
+ * to the ceiling), 14 (flipping over), 19 (dropping in), 22 (the shaft
+ * entrance), 24 (wandering), 25 (lurking) and the intro (18, 20). The
+ * functions the test scenarios don't reach stay translated: actions 12,
+ * 13, 15, 16, 17, 21, 23 and 26, the wall distance (0x8010074C),
+ * 0x80102380, 0x801067E0 and 0x80106938.
  *
  * Each licker has a 0x74-byte work block (0x801077F0 + slot * 0x74; the
  * current one's address is kept at 0x801078D8, see LW_*).
@@ -21,6 +27,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "enemprog.h"
+#include "poll.h"
 
 void n_licker_TryDrop(void);
 void n_licker_StepSound(void);
@@ -53,6 +60,57 @@ void n_licker_HuntPre(void);
 void n_licker_HuntStep(void);
 void n_licker_LeapPre(void);
 void n_licker_LeapStep(void);
+void n_licker_SetPartsDir(void);
+void n_licker_RotToVec(void);
+void n_licker_Dist2D(void);
+void n_licker_PlayerSide(void);
+void n_licker_WallAheadDist(void);
+void n_licker_EdgeDist(void);
+void n_licker_EdgeHeight(void);
+void n_licker_TurnToEdge(void);
+void n_licker_TurnTimed(void);
+void n_licker_SteerTo(void);
+void n_licker_Crawl(void);
+void n_licker_TurnToward(void);
+void n_licker_Lunge(void);
+void n_licker_SleepTimer(void);
+void n_licker_PickMove(void);
+void n_licker_CanGrab(void);
+void n_licker_HitReact(void);
+void n_licker_TakeHits(void);
+void n_licker_OnHit(void);
+void n_licker_IdlePreWake(void);
+void n_licker_SwayStep(void);
+void n_licker_GetUpPre(void);
+void n_licker_GetUpStep(void);
+void n_licker_StalkPre(void);
+void n_licker_StalkStep(void);
+void n_licker_Act5Pre(void);
+void n_licker_StrikeStep(void);
+void n_licker_AngleTo(void);
+void n_licker_Act6Pre(void);
+void n_licker_PounceStep(void);
+void n_licker_Act7Pre(void);
+void n_licker_LashStep(void);
+void n_licker_EdgeTurnPre(void);
+void n_licker_EdgeTurnStep(void);
+void n_licker_Act9Pre(void);
+void n_licker_DropStep(void);
+void n_licker_Act10Pre(void);
+void n_licker_FallStep(void);
+void n_licker_Act14Pre(void);
+void n_licker_FlipStep(void);
+void n_licker_Act19Pre(void);
+void n_licker_DropInStep(void);
+void n_licker_Act22Pre(void);
+void n_licker_ShaftStep(void);
+void n_licker_Act24Pre(void);
+void n_licker_WanderStep(void);
+void n_licker_Act25Pre(void);
+void n_licker_LurkStep(void);
+void n_licker_StateHurt(void);
+void n_licker_State4(void);
+void n_licker_HideTongue(void);
 
 /* ---- the licker's work block ---- */
 #define LW               GV(u32, 0x801078D8)
@@ -82,17 +140,17 @@ void n_licker_LeapStep(void);
 #define FN_L_WALL_TURN   0x80100C34u   /* (e, dist) */
 #define FN_L_FACING      0x80100830u   /* (e, spread) */
 #define FN_L_WAKE_HIT    0x8010044Cu
-/* ovl53 functions not decompiled */
 #define FN_L_CAN_GRAB    0x8010214Cu
 #define FN_L_ON_HIT      0x8010260Cu
 #define FN_L_PLAYER_SIDE 0x801007A8u   /* (e): side of its facing line the player is on */
-#define FN_L_WALL_DIST   0x8010074Cu   /* (e, wall) */
 #define FN_L_EDGE_DIST   0x80100E88u   /* (e, edge) */
 #define FN_L_EDGE_HEIGHT 0x80100EECu   /* (edge) */
 #define FN_L_DIST2D      0x801006FCu   /* (a, b): x/z distance */
 #define FN_L_PICK_MOVE   0x80101940u   /* (e): 0-3, what to do on seeing the player */
 #define FN_L_LUNGE       0x80101680u   /* (e, target) */
 #define FN_EN_HIT_ZONE   0x8008216Cu   /* (e): where the player is relative to it */
+/* ovl53 functions not decompiled (not reached by the test scenarios) */
+#define FN_L_WALL_DIST   0x8010074Cu   /* (e, wall) */
 #define EVENT_FLAGS      0x80062FC0u
 
 /* Is the player firing with the sight on screen? */
@@ -148,9 +206,13 @@ void n_licker_StepSound(void) {
 void n_licker_ShowParts(void) {
     u32 o = A0;
     u32 i = 1;
-    while ((s32)i < (s32)GV(u8, o + 0x28)) {
-        GV(u8, o + i) = (u8)A1;
-        i++;
+    if ((s32)i < (s32)GV(u8, o + 0x28)) {
+        for (;;) {
+            GV(u8, o + i) = (u8)A1;
+            i++;
+            if (!((s32)i < (s32)GV(u8, o + 0x28))) break;
+            LOOP_POLL(0x801004D8u);
+        }
     }
     V0 = o + i;
 }
@@ -285,6 +347,7 @@ void n_licker_IntroPre(void) {
 void n_licker_IntroStep(void) {
     FRAME(0x20);
     u32 e = A0;
+    if ((u32)EN_STEP(e) < 7) LOOP_POLL(0x80104F3Cu);
     switch ((u32)EN_STEP(e)) {
     case 0:
         LW_FLAGS |= 0x1000000;
@@ -476,6 +539,7 @@ void n_licker_Tongue(void) {
     u32 w = LW;
     u32 state = GV(u32, w + 0x3C);
     u32 t = GV(u32, w + 0x38);
+    if (state < 8) LOOP_POLL(0x80106A1Cu);
     switch (state) {
     case 1:
         GV(s32, t + 0x1CC) = GV(s32, e + 0x16C) + 0x500;
@@ -706,7 +770,7 @@ void n_licker_PlayerInCone(void) {
  * -1 (zombie_CrossedWall). */
 void n_licker_CrossedWall(void) {
     FRAME(0x40);
-    V0 = (u32)en_crossed_wall(A0, A1);
+    V0 = (u32)en_crossed_segment_poll(A0, A1, GV(u32, EP_WALLS_N + 4), GV(u8, EP_WALLS_N), 16, 1, 0x80100B30u);
 }
 
 /* 80100C34 (e, dist): the wall crossed walking `dist` x 20 ahead, or -1. */
@@ -723,7 +787,7 @@ void n_licker_WallAhead(void) {
  * crosses, either way, or -1. */
 void n_licker_CrossedEdge(void) {
     FRAME(0x40);
-    V0 = (u32)en_crossed_segment(A0, A1, GV(u32, EP_EDGES_N + 4), GV(u8, EP_EDGES_N), 0x14, 0);
+    V0 = (u32)en_crossed_segment_poll(A0, A1, GV(u32, EP_EDGES_N + 4), GV(u8, EP_EDGES_N), 0x14, 0, 0x80100E58u);
 }
 
 /* 80100F10 (e): the area edge 2000 ahead (kept in LW +0x24, -1 none):
@@ -813,11 +877,11 @@ static s32 licker_AvoidDirection(u32 e, s32 ahead, s32 left, s32 right, s32 side
     if (side >= 0) { if (left == -1) return 1; }
     else if (right == -1) return 2;
     if (ahead == left && ahead != -1) return 2;
-    if (ahead == right && ahead != -1) return 1;
+    if (ahead == right && ahead != -1) { LOOP_POLL(0x80101F08u); return 1; }
     if (left != -1) {
         if (right == -1 && side < 0) return 2;
     } else {
-        if (right != -1 && side >= 0) return 1;
+        if (right != -1 && side >= 0) { LOOP_POLL(0x80101F3Cu); return 1; }
         if (right == -1) return side < 0 ? 2 : 1;
     }
     /* close to the wall ahead: look an eighth of a turn either way */
@@ -958,6 +1022,7 @@ void n_licker_HuntStep(void) {
         }
         u32 zone = GCALL1(FN_EN_HIT_ZONE, e) & 0xFF;
         if (zone >= 8) return;
+        LOOP_POLL(0x80102FECu);
         if ((zone == 3 || zone == 4) && (en_rand() & 0xFF) >= 0x7F) {
             LW_FLAGS |= 0x24;
             GCALL4(FN_EN_SET_ACTION_B, e, 1, 0x16, 4);
@@ -996,6 +1061,7 @@ void n_licker_LeapPre(void) {
 void n_licker_LeapStep(void) {
     FRAME(0x28);
     u32 e = A0;
+    if ((u32)(s32)EN_STEP(e) < 7) LOOP_POLL(0x8010417Cu);
     switch ((u32)(s32)EN_STEP(e)) {
     case 0:
         EN_STEP(e) += 1;
@@ -1078,4 +1144,1285 @@ void n_licker_LeapStep(void) {
         return;
     }
     }
+}
+
+/* 8010054C (e, dir): every animated part's direction (+0xD), +0x10
+ * cleared. */
+void n_licker_SetPartsDir(void) {
+    const u32 e = A0;
+    const s32 n = EN_NPARTS(e);
+    for (s32 i = 0; i < n;) {
+        const u32 p = EN_ANIMPART(e, i);
+        GV(u8, p + 0xD) = (u8)A1;
+        GV(s16, EN_ANIMPART(e, i) + 0x10) = 0;
+        if (!(++i < n)) break;
+        LOOP_POLL(0x80100580u);
+    }
+}
+
+/* 80100590 (rot, out, n): the vector (0, 0, n * 32) turned by rot (its
+ * matrix, 0x8002AE98) into out, /32 rounded (an eighth or more of a unit
+ * up). */
+void n_licker_RotToVec(void) {
+    FRAME(0x50);
+    const u32 out = A1;
+    const u32 m = sp + 0x10, v = sp + 0x30;
+    for (u32 k = 0; k < 0x20; k += 4) GS(u32, m + k) = GV(u32, 0x80065B90u + k);
+    GS(u16, v) = 0;
+    GS(u16, v + 2) = 0;
+    GS(u16, v + 4) = (u16)(A2 << 5);
+    GCALL2(0x8002AE98u, A0, m);
+    GCALL1(0x8002A778u, m);
+    GCALL1(0x8002A7A8u, m);
+    GCALL3(0x8002A958u, v, out, sp + 0x38);
+    GS(u16, v) = (u16)(GS(u8, out) >> 4);
+    GS(u16, v + 2) = (u16)(GS(u8, out + 4) >> 4);
+    GS(u16, v + 4) = (u16)(GS(u8, out + 8) >> 4);
+    GS(s32, out) >>= 5;
+    GS(s32, out + 8) >>= 5;
+    GS(s32, out + 4) >>= 5;
+    if (!((s16)GS(u16, v) < 8)) GS(s32, out) += 1;
+    if (!((s16)GS(u16, v + 2) < 8)) GS(s32, out + 4) += 1;
+    if (!((s16)GS(u16, v + 4) < 8)) GS(s32, out + 8) += 1;
+}
+
+/* 801006FC (a, b): the x/z distance between two points. */
+void n_licker_Dist2D(void) {
+    FRAME(0x18);
+    const s32 dx = GS(s32, A0) - GS(s32, A1), dz = GS(s32, A0 + 8) - GS(s32, A1 + 8);
+    V0 = GCALL1(0x8002A3D8u, (u32)dx * (u32)dx + (u32)dz * (u32)dz);
+}
+
+/* 801007A8 (e): which side of the licker's facing line the player is on. */
+void n_licker_PlayerSide(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    const u32 v = sp + 0x10;
+    GCALL3(FN_ROT_VELOCITY, EN_ROT(e), v, (u32)-100);
+    GS(u32, v) = GS(u32, v) + (u32)EN_X(e);
+    GS(u32, v + 4) = GS(u32, v + 4) + (u32)EN_Y(e);
+    GS(u32, v + 8) = GS(u32, v + 8) + (u32)EN_Z(e);
+    GCALL4(FN_LINE_SIDE, EN_POS(e), v, (u32)EP_PLAYER_X, (u32)EP_PLAYER_Z);
+}
+
+/* 80100B60 (e, dist, out): the point dist x 20 ahead: its distance from
+ * the eye (0x800A85D8) into *out; the first wall crossed on the way there
+ * (0x801009B8), or -1. */
+void n_licker_WallAheadDist(void) {
+    FRAME(0x30);
+    const u32 e = A0, out = A2;
+    const u32 v = sp + 0x10;
+    GCALL3(FN_ROT_VELOCITY, EN_ROT(e), v, (u32)-(s32)A1);
+    GS(s32, v) = GS(s32, v) * 20 + EN_X(e);
+    GS(s32, v + 4) = GS(s32, v + 4) * 20 + EN_Y(e);
+    GS(s32, v + 8) = GS(s32, v + 8) * 20 + EN_Z(e);
+    GS(u32, out) = GCALL2(0x8007BDDCu, 0x800A85D8u, v);
+    V0 = GCALL2(0x801009B8u, EN_POS(e), v);
+}
+
+/* 80100E88 (e, edge): the licker's distance from area edge `edge` (the
+ * 0x800B60D4 list, 0x14 bytes each). */
+void n_licker_EdgeDist(void) {
+    FRAME(0x38);
+    const u32 w = GV(u32, 0x800B60D4) + A1 * 0x14;
+    const u32 a = sp + 0x10;
+    GS(u32, a) = GV(u32, w);
+    GS(u32, a + 8) = GV(u32, w + 4);
+    GS(u32, a + 0x10) = GV(u32, w + 8);
+    GS(u32, a + 0x18) = GV(u32, w + 0xC);
+    V0 = GCALL3(FN_LINE_DIST, a, a + 0x10, EN_POS(A0));
+}
+
+/* 80100EEC (edge): the area edge's height (+0x10). */
+void n_licker_EdgeHeight(void) {
+    V0 = GV(u32, GV(u32, 0x800B60D4) + A0 * 0x14 + 0x10);
+}
+
+/* 80101004 (e): the facing (a quarter turn) for which the edge ahead
+ * (0x80100F10) is the one the licker is on: its facing rounded to a
+ * quarter, then a quarter to the left, then to the right, else -1; the
+ * facing and the edge kept as they were. Returns the one found. */
+void n_licker_TurnToEdge(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    const s16 yaw = EN_YAW(e);
+    const u32 edge = GV(u32, LW + 0x24), h = GV(u32, LW + 0x28);
+    static const s16 add[3] = { 0, 0x400, -0x400 };
+    s16 found = -1;
+    for (int k = 0; k < 3; k++) {
+        EN_YAW(e) = (s16)((yaw + add[k]) & 0xC00);
+        if ((s32)GCALL1(0x80100F10u, e) < 0 && edge == GV(u32, LW + 0x24)) { found = EN_YAW(e); goto out; }
+    }
+    found = -1;
+out:
+    GV(u32, LW + 0x24) = edge;
+    GV(u32, LW + 0x28) = h;
+    EN_YAW(e) = yaw;
+    V0 = (u32)(s32)found;
+}
+
+/* 80101100 (e): a timed turn (LW +0x32 frames of 0x20 each, the facing
+ * at the end at LW +0x30): left while LW flag 0x400, right while 0x800. */
+void n_licker_TurnTimed(void) {
+    const u32 e = A0;
+    static const u32 bit[2] = { 0x400, 0x800 };
+    for (int k = 0; k < 2; k++) {
+        if (!(LW_FLAGS & bit[k])) continue;
+        const u16 t = (u16)(GV(u16, LW + 0x32) - 0x20);
+        GV(u16, LW + 0x32) = t;
+        if ((s16)t < 0) {
+            EN_YAW(e) = GV(s16, LW + 0x30);
+            LW_FLAGS &= ~bit[k];
+            if (k) return;
+        } else {
+            EN_YAW(e) = (s16)(EN_YAW(e) + (k ? -0x20 : 0x20));
+        }
+    }
+}
+
+/* 801011E0 (e, target): steer toward the target: the angle between the
+ * way it's moving (its speed forward, into +0x87C) and the target, as a
+ * cosine; when it's not straight ahead, turn by a step (0x24 for nearly
+ * behind down to 6 for nearly ahead, 0x28 for more than a right angle)
+ * toward its side. */
+void n_licker_SteerTo(void) {
+    FRAME(0x38);
+    const u32 e = A0, t = A1;
+    GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)(s32)EN_SPEED(e));
+    const s32 vx = EN_VX(e), vz = EN_VZ(e);
+    const s32 dx = (s16)(GS(u16, t) - GV(u16, e + 0x198));
+    const s32 dz = (s16)(GS(u16, t + 8) - GV(u16, e + 0x1A0));
+    const s32 l1 = (s32)GCALL1(0x8002A3D8u, (u32)vx * (u32)vx + (u32)vz * (u32)vz);
+    const s32 l2 = (s32)GCALL1(0x8002A3D8u, (u32)dx * (u32)dx + (u32)dz * (u32)dz);
+    const s32 c = mips_div((s32)(((u32)EN_VX(e) * (u32)dx + (u32)EN_VZ(e) * (u32)dz) << 12), (s32)((u32)l1 * (u32)l2));
+    if (!(c < 0x1001)) return;
+    static const s16 steps[10] = { 0x28, 0x24, 0x20, 0x1C, 0x18, 0x14, 0x10, 0xC, 8, 6 };
+    const s32 k = (c * 10) >> 12;
+    if ((u32)k < 10) LOOP_POLL(0x801012FCu);
+    s32 step = (u32)k < 10 ? steps[k] : 0x28;
+    const u32 v = sp + 0x10;
+    GS(s32, v) = EN_X(e) + EN_VX(e);
+    GS(s32, v + 4) = 0;
+    GS(s32, v + 8) = EN_Z(e) + EN_VZ(e);
+    if ((s32)GCALL4(FN_LINE_SIDE, EN_POS(e), v, GS(u32, t), GS(u32, t + 8)) <= 0) step = -step;
+    EN_YAW(e) = (s16)((EN_YAW(e) + step) & 0xFFF);
+}
+
+/* 801013C8 (e): crawling when not blocked: on (+0x87C) at its speed, or
+ * with flag 0x80000 into LW +4 = 2 (and LW flag 0x40000). Blocked (0x20):
+ * the walls a quarter turn either way (licker_WallAheadDist; a clear way
+ * farther than the player counts only without LW flag 0x4000): turn
+ * 0x2C toward the clear side; with both blocked, at an edge high on the
+ * ceiling (not held, 0x200) drop (action 8), or with LW flag 0x4000 near
+ * the player (3000) LW +4 = 2 and LW flag 0x40000. */
+void n_licker_Crawl(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    s32 turn = 0;
+    if (EN_FLAGS(e) & 0x20) {
+        const s32 d = (s32)GCALL1(FN_EN_DIST_UPDATE, e);
+        const u16 yaw = (u16)EN_YAW(e);
+        EN_YAW(e) = (s16)((yaw + 0x400) & 0xFFF);
+        s32 w1 = (s32)GCALL3(0x80100B60u, e, (u32)-(s32)EN_SPEED(e), sp + 0x10);
+        EN_YAW(e) = (s16)((EN_YAW(e) - 0x800) & 0xFFF);
+        s32 w2 = (s32)GCALL3(0x80100B60u, e, (u32)-(s32)EN_SPEED(e), sp + 0x14);
+        EN_YAW(e) = (s16)yaw;
+        if (!(LW_FLAGS & 0x4000)) {
+            if (w1 == -1 && GS(s32, sp + 0x10) < d) w1 = 0;
+            if (w2 == -1 && GS(s32, sp + 0x14) < d) w2 = 0;
+        }
+        if (w1 == -1) turn = 0x2C;
+        else if (w2 == -1) turn = -0x2C;
+        else if ((s32)GCALL1(0x80100F10u, e) < 0 && GV(s32, LW + 0x28) < -0xB9F && !(EN_FLAGS(e) & 0x200)) {
+            if (!(LW_FLAGS & 0x4000)) {
+                GCALL3(FN_EN_SET_ACTION, e, 8, (u32)(s32)EN_ANIM(e));
+            } else if ((s32)GCALL1(FN_EN_DIST, e) < 0xBB9) {
+                GV(s32, LW + 4) = 2;
+                LW_FLAGS |= 0x40000;
+            }
+        }
+    } else if (EN_FLAGS(e) & 0x80000) {
+        GV(s32, LW + 4) = 2;
+        LW_FLAGS |= 0x40000;
+    } else {
+        GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)(s32)EN_SPEED(e));
+    }
+    EN_YAW(e) = (s16)(EN_YAW(e) + turn);
+}
+
+/* 801015D0 (e, target): turn 0x60 toward the side of its facing the
+ * target is on; the turn (+-0x60). */
+void n_licker_TurnToward(void) {
+    FRAME(0x38);
+    const u32 e = A0, t = A1;
+    const u32 r = sp + 0x20, v = sp + 0x10;
+    GS(u16, r) = GV(u16, e + 0x1C4);
+    GS(u16, r + 2) = GV(u16, e + 0x1C6);
+    GS(u16, r + 4) = GV(u16, e + 0x1C8);
+    GCALL3(FN_ROT_VELOCITY, r, v, (u32)-0x64);
+    GS(s32, v) = GS(s32, v) + EN_X(e);
+    GS(s32, v + 8) = GS(s32, v + 8) + EN_Z(e);
+    const s32 turn = (s32)GCALL4(FN_LINE_SIDE, EN_POS(e), v, GS(u32, t), GS(u32, t + 8)) < 0 ? -0x60 : 0x60;
+    EN_YAW(e) = (s16)((EN_YAW(e) + turn) & 0xFFF);
+    V0 = (u32)turn;
+}
+
+/* 80101680 (e, target): unless the player is in its cone (+-12), turn
+ * toward the target (licker_TurnToward); the turn, or 0. */
+void n_licker_Lunge(void) {
+    FRAME(0x20);
+    const u32 e = A0, t = A1;
+    if (GCALL2(FN_L_FACING, e, 0xC) != 0) { V0 = 0; return; }
+    V0 = GCALL2(0x801015D0u, e, t);
+}
+
+/* 801018C0 (e): unless clinging up high (LW flags 0x3000 off the floor),
+ * count LW +8 down; at 0 it wakes (LW flags 1, 4 off; action 1). */
+void n_licker_SleepTimer(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if ((LW_FLAGS & 0x3000) && EN_Y(e) != 0) return;
+    if (GV(s32, LW + 8) == 0) return;
+    const s32 t = GV(s32, LW + 8) - 1;
+    GV(s32, LW + 8) = t;
+    if (t > 0) return;
+    LW_FLAGS = LW_FLAGS & ~1u & ~4u;
+    GCALL3(FN_EN_SET_ACTION, e, 1, 4);
+}
+
+/* 80101940 (e): what to do on seeing the player, by distance, each band
+ * decided once (LW flags 0x80, 0x100, 0x200 until it leaves, 6000 on
+ * clears them): 3000-5999: mostly 0 (watch) when nothing is between
+ * the eye and it, else -1; 1000-2999: 2 or 3 (and, nearer than 1500, 1
+ * unless LW +0x70 is set), the odds changed by LW flag 0x200000; below
+ * 1000: 3. -1 for nothing. */
+void n_licker_PickMove(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s32 d = (s32)GCALL1(FN_EN_DIST_UPDATE, e);
+    if (!(d < 0x1771)) {
+        LW_FLAGS &= ~0x380u;
+        V0 = (u32)-1;
+        return;
+    }
+    if ((u32)(d - 0xBB8) < 0xBB8 && !(LW_FLAGS & 0x80)) {
+        LW_FLAGS |= 0x80;
+        if (!((GCALL0(FN_RAND) & 0xFF) < 0xFF)) { V0 = (u32)-1; return; }
+        if (EN_FLAGS(e) & 0x200) { V0 = (u32)-1; return; }
+        V0 = (s32)GCALL2(0x801009B8u, EN_POS(e), 0x800A85D8u) < 0 ? 0 : (u32)-1;
+        return;
+    }
+    if ((u32)(d - 0x3E8) < 0x7D0) {
+        if (LW_FLAGS & 0x100) { V0 = (u32)-1; return; }
+        LW_FLAGS |= 0x100;
+        const s32 r = (s32)(GCALL0(FN_RAND) & 0xFF);
+        if (LW_FLAGS & 0x200000) {
+            LW_FLAGS &= ~0x200000u;
+            if (r < 0xB3) { V0 = 2; return; }
+        } else {
+            if (r < 0x80) { V0 = 2; return; }
+        }
+        if (!(d < 0x5DC)) { V0 = 3; return; }
+        if (!(GV(s32, LW + 0x70) > 0)) { V0 = 1; return; }
+        LW_FLAGS &= ~0x800000u;
+        V0 = 2;
+        return;
+    }
+    if (d < 0x3E8 && !(LW_FLAGS & 0x200)) {
+        LW_FLAGS |= 0x200;
+        LOOP_POLL(0x80101AF8u);
+        V0 = 3;
+        return;
+    }
+    V0 = (u32)-1;
+}
+
+/* 8010214C: can the player be grabbed (0x800BB19C 1, 0x800A28D0 clear)? */
+void n_licker_CanGrab(void) {
+    V0 = GV(s32, 0x800BB19C) == 1 ? GV(u32, 0x800A28D0) == 0 : 0;
+}
+
+/* 80102174 (e): reacting to a hit: held (0x200): with LW flag 0x8000
+ * action 0xE (state 2); off the floor: drop (action 0xC) unless already;
+ * in animations 8 or 0xE: nothing unless in state 2 or 3; in 0x14, 0x15:
+ * now and then (1/8) recoil (action 0x10); else by the hit's side
+ * (0x801077E0 into +0x32B): front or back sometimes recoil (0x10), the
+ * sides sometimes stagger (0x11). LW flag 0x8000 cleared. */
+void n_licker_HitReact(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (EN_FLAGS(e) & 0x200) {
+        if (!(LW_FLAGS & 0x8000)) return;
+        GCALL4(FN_EN_SET_ACTION_B, e, 0xE, 0xB, 4);
+        GV(u16, e + 0x862) = 5;
+        EN_STATE(e) = 2;
+        return;
+    }
+    if (EN_Y(e) < 0) {
+        if (EN_ACTION(e) == 0x12) return;
+        GCALL4(FN_EN_SET_ACTION_B, e, 0xC, 0x12, 2);
+        GV(u16, e + 0x862) = 6;
+        EN_STATE(e) = 2;
+        return;
+    }
+    const s16 anim = EN_ANIM(e);
+    if (anim == 0xE || anim == 8) {
+        if (EN_STATE(e) == 2 || EN_STATE(e) == 3) return;
+    } else if (anim == 0x14 || anim == 0x15) {
+        if ((GCALL0(FN_RAND) & 7) == 0) {
+            GCALL4(FN_EN_SET_ACTION_B, e, 0x10, 0xE, 0x10);
+            GV(u16, e + 0x862) = 8;
+            EN_STATE(e) = 2;
+        }
+    } else {
+        const u8 side = GV(u8, e + GV(u32, 0x801077E0) + 0x32B);
+        if (side < 8) {
+            LOOP_POLL(0x801022DCu);
+            if (side == 0 || side == 7) {
+                if ((s32)(GCALL0(FN_RAND) & 0xFF) < 0xC) {
+                    GCALL4(FN_EN_SET_ACTION_B, e, 0x10, 0xE, 0x10);
+                    GV(u16, e + 0x862) = 8;
+                    EN_STATE(e) = 2;
+                }
+            } else if (side == 3 || side == 4) {
+                if ((s32)(GCALL0(FN_RAND) & 0xFF) < 0xC) {
+                    GCALL4(FN_EN_SET_ACTION_B, e, 0x11, 8, GV(u32, 0x8010767C));
+                    GV(u16, e + 0x862) = 2;
+                    EN_STATE(e) = 2;
+                }
+            } else {
+                return;
+            }
+        }
+    }
+    LW_FLAGS &= ~0x8000u;
+}
+
+/* 801024A8 (e): this frame's hits: the strongest (by +0x33A, as the game
+ * compares them pairwise) into 0x801077E0; each one's damage off the
+ * health; while held (0x200) the damage adds up (LW +0x48, over 0x3C
+ * frames from the first, LW +0x44) and at 100 sets LW flag 0x8000, as a
+ * hit of 0x1F or more does. 1 while it's alive. */
+void n_licker_TakeHits(void) {
+    const u32 e = A0;
+    LW_FLAGS &= ~0x8000u;
+    s32 best = 0;
+    const s32 n = EN_NHITS(e);
+    for (s32 i = 0; i < n;) {
+        best = EN_HIT_VAL(e, i + 1) < EN_HIT_VAL(e, i) ? i + 1 : i;
+        if (!(++i < n)) break;
+        LOOP_POLL(0x80102518u);
+    }
+    GV(s32, 0x801077E0) = best;
+    if (EN_NHITS(e) < 0) { V0 = EN_HP(e) > 0; return; }
+    for (s32 i = 0;;) {
+        if (EN_FLAGS(e) & 0x200) {
+            if (GV(s32, LW + 0x44) == 0) {
+                GV(s32, LW + 0x44) = 0x3C;
+                GV(s32, LW + 0x48) = 0;
+            } else {
+                const s32 sum = GV(s32, LW + 0x48) + EN_HIT_DMG(e, i);
+                GV(s32, LW + 0x48) = sum;
+                if (!(sum < 0x64)) {
+                    GV(s32, LW + 0x44) = 0;
+                    LW_FLAGS |= 0x8000;
+                }
+            }
+        }
+        if (!(EN_HIT_DMG(e, i) < 0x1F)) LW_FLAGS |= 0x8000;
+        EN_HP(e) = (s16)(EN_HP(e) - EN_HIT_DMG(e, i));
+        i++;
+        if (EN_HP(e) <= 0) { V0 = 0; return; }
+        if (EN_NHITS(e) < i) break;
+        LOOP_POLL(0x801025F8u);
+    }
+    V0 = EN_HP(e) > 0;
+}
+
+/* 8010260C (e): hit: the hits taken (licker_TakeHits); alive: speed 1
+ * and the reaction (licker_HitReact); dead: with LW flag 0x1000000 kept
+ * at 1 health (LW flag 0x2000000), else speed 2 and its death
+ * (0x80102380). The hits cleared, 0x8008159C, 0x80106C84. */
+void n_licker_OnHit(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    EN_FLAGS(e) &= ~0x10u;
+    if (GCALL1(0x801024A8u, e) != 0) {
+        GCALL2(FN_EN_SET_SPEED, e, 1);
+        GCALL1(0x80102174u, e);
+    } else if (LW_FLAGS & 0x1000000) {
+        EN_HP(e) = 1;
+        LW_FLAGS |= 0x2000000;
+    } else {
+        GCALL2(FN_EN_SET_SPEED, e, 2);
+        GCALL1(0x80102380u, e);
+    }
+    EN_NHITS(e) = -1;
+    GCALL1(FN_EN_HIT_PRE, e);
+    GCALL1(0x80106C84u, e);
+}
+
+/* 801026C4 (e): action 0 (waiting) every frame: asleep (LW flag 1): the sleep timer, and while still
+ * asleep, licker_IdleThink. */
+void n_licker_IdlePreWake(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (!(LW_FLAGS & 1)) return;
+    GCALL1(0x801018C0u, e);
+    if (!(LW_FLAGS & 1)) return;
+    GCALL1(0x801016C8u, e);
+}
+
+/* 80102730 (e): action 0: in animation 0, sway: the parts' direction turned at
+ * frames 0x1AF and 0x1AA (LW +4 0, 1). */
+void n_licker_SwayStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (EN_ANIM(e) != 0) return;
+    const s32 st = GV(s32, LW + 4);
+    const u16 f = GV(u16, EN_ANIMSTATE(e) + 0x14);
+    if (st == 0) {
+        if (f != 0x1AF) return;
+        licker_call2(n_licker_SetPartsDir, e, (u32)-0x10);
+        GV(s32, LW + 4) = 1;
+    } else if (st == 1) {
+        if (f != 0x1AA) return;
+        licker_call2(n_licker_SetPartsDir, e, 0x10);
+        GV(s32, LW + 4) = 0;
+    }
+}
+
+/* 801027E0 (e): action 1 (getting up) every frame: drop if it can
+ * (licker_TryDrop). */
+void n_licker_GetUpPre(void) {
+    FRAME(0x18);
+    V0 = GCALL1(0x801001CCu, A0);
+}
+
+/* After getting up: on to the move LW flag 2 says (hunting, action 3)
+ * or crawling (action 2). */
+static void getup_next(u32 e) {
+    if (LW_FLAGS & 2) {
+        GCALL4(FN_EN_SET_ACTION_B, e, 3, 0x11, 4);
+        LW_FLAGS &= ~0x381u;
+    } else {
+        GCALL3(FN_EN_SET_ACTION, e, 2, 1);
+    }
+}
+
+/* 80102800 (e): action 1, getting up, by step: 0 when the animation has
+ * settled: on (LW flag 4: step 1), or turn first (LW flag 8: step 4), or
+ * step 3; 1 on; 2 at the animation's event: the action LW flags ask for
+ * (0x100000: 0x19, 0x10: 6, 0x20: 7, 0x20000: 0x15) or waiting (0); 3 at
+ * its event: on (getup_next); 4 the parts turned, step 5; 5 at the event:
+ * on. */
+void n_licker_GetUpStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if ((u32)(s32)EN_STEP(e) < 6) LOOP_POLL(0x8010283Cu);
+    switch ((u32)(s32)EN_STEP(e)) {
+    case 0:
+        if (GV(s16, EN_ANIMSTATE(e) + 0x10) > 0) return;
+        if (LW_FLAGS & 4) {
+            LW_FLAGS &= ~4u;
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        } else if (LW_FLAGS & 8) {
+            LW_FLAGS &= ~8u;
+            EN_STEP(e) = 4;
+        } else {
+            EN_STEP(e) = 3;
+        }
+        return;
+    case 1:
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 2: {
+        if (licker_AnimEventCall(e, 1, 2) == 0) return;
+        const u32 f = LW_FLAGS;
+        if (f & 0x100000) GCALL4(FN_EN_SET_ACTION_B, e, 0x19, 0, 4);
+        else if (f & 0x10) GCALL4(FN_EN_SET_ACTION_B, e, 6, 0x13, 4);
+        else if (f & 0x20) GCALL4(FN_EN_SET_ACTION_B, e, 7, 5, 4);
+        else if (f & 0x20000) GCALL4(FN_EN_SET_ACTION_B, e, 0x15, 0x13, 4);
+        else {
+            GCALL4(FN_EN_SET_ACTION_B, e, 0, 0, 4);
+            GV(s32, LW + 4) = 0;
+        }
+        return;
+    }
+    case 3:
+        if (licker_AnimEventCall(e, 1, 1) == 0) return;
+        getup_next(e);
+        return;
+    case 4:
+        licker_call2(n_licker_SetPartsDir, e, (u32)-0x10);
+        EN_STEP(e) = 5;
+        return;
+    case 5:
+        if (licker_AnimEventCall(e, 1, 2) == 0) return;
+        getup_next(e);
+        return;
+    }
+}
+
+/* 801030FC (e): action 4 (stalking) every frame: with the player in view
+ * (0x40), 0x80101C68. */
+void n_licker_StalkPre(void) {
+    FRAME(0x18);
+    if (EN_FLAGS(A0) & 0x40) V0 = GCALL1(0x80101C68u, A0);
+    else V0 = 0;
+}
+
+/* 80103130 (e): action 4, stalking: step 0 when the animation has run,
+ * the base speed (LW +0) and counters reset; step 1 a side (LW +4,
+ * random); then each frame: in view (or LW flag 0x40000): with LW flag
+ * 0x10000 and nothing between it and the eye, far (8000 on) up to the
+ * ceiling (action 1, LW flags 0x20004), else woken; otherwise steer to a
+ * point 8000 from the player at an angle from the camera by LW +4; when
+ * blocked and 0x80000 (0x80020 both), LW flag 0x40000 and LW +4 3 or 4.
+ * Out of view: LW flag 0x10000, crawling (licker_Crawl). Woken (0x8010044C)
+ * after 150 frames near (5000), at once far, when shot, or after 60 more
+ * frames near (LW +0x4C). */
+void n_licker_StalkStep(void) {
+    FRAME(0x38);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        const u32 a = EN_ANIMSTATE(e);
+        if (!(GV(u16, a + 0x14) < GV(u16, a + 0x16))) return;
+        GV(s32, LW) = (s16)GCALL2(FN_EN_BASE_SPEED, e, 1);
+        GV(s32, LW + 8) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        GV(s32, LW + 0x4C) = 0;
+        return;
+    }
+    if (step == 1) {
+        GV(u32, LW + 4) = GCALL0(FN_RAND) & 1;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    } else if (step != 2) {
+        return;
+    }
+    if ((EN_FLAGS(e) & 0x40) || (LW_FLAGS & 0x40000)) {
+        int steer = 1;
+        if ((LW_FLAGS & 0x10000) && (s32)GCALL2(0x801009B8u, EN_POS(e), 0x800A85D8u) < 0) {
+            steer = 0;
+            if (!((s32)GCALL1(FN_EN_DIST, e) < 0x1F41)) {
+                LW_FLAGS |= 0x20004;
+                GCALL4(FN_EN_SET_ACTION_B, e, 1, 0x16, 4);
+            } else {
+                GCALL1(FN_L_WAKE_HIT, e);
+            }
+        }
+        if (steer) {
+            const u32 r = sp + 0x20, v = sp + 0x10;
+            GS(u16, r + 4) = 0;
+            GS(u16, r) = 0;
+            const u16 cam = GV(u16, 0x800A8606);
+            if (GV(u32, LW + 4) < 5) LOOP_POLL(0x801032F4u);
+            switch (GV(u32, LW + 4)) {
+            case 0: GS(u16, r + 2) = (u16)(cam - 0x5CD); break;
+            case 1: GS(u16, r + 2) = (u16)(cam + 0x5CD); break;
+            case 2: GS(u16, r + 2) = cam; break;
+            case 3: GS(u16, r + 2) = (u16)(cam - 0x1EF); break;
+            case 4: GS(u16, r + 2) = (u16)(cam + 0x1EF); break;
+            }
+            GCALL3(FN_ROT_VELOCITY, r, v, (u32)-0x64);
+            GS(s32, v) = GS(s32, v) * 80 + EP_PLAYER_X;
+            GS(s32, v + 8) = GS(s32, v + 8) * 80 + EP_PLAYER_Z;
+            GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)(s32)EN_SPEED(e));
+            GCALL2(0x801011E0u, e, v);
+        }
+        if ((EN_FLAGS(e) & 0x80020) == 0x80020) {
+            LW_FLAGS |= 0x40000;
+            GV(u32, LW + 4) = (GCALL0(FN_RAND) & 1) + 3;
+        }
+    } else {
+        if (!(LW_FLAGS & 0x10000)) LW_FLAGS |= 0x10000;
+        GCALL1(0x801013C8u, e);
+    }
+    if ((s32)GCALL1(FN_EN_DIST, e) < 0x1388) {
+        const s32 t = GV(s32, LW + 8) + 1;
+        GV(s32, LW + 8) = t;
+        if (!(t < 0x96)) GCALL1(FN_L_WAKE_HIT, e);
+    } else {
+        GCALL1(FN_L_WAKE_HIT, e);
+    }
+    if (EN_FLAGS(e) & 0x10) GCALL1(FN_L_WAKE_HIT, e);
+    if (!((s32)GCALL1(FN_EN_DIST, e) < 0x1388)) {
+        GV(s32, LW + 0x4C) = 0;
+        return;
+    }
+    const s32 t = GV(s32, LW + 0x4C) + 1;
+    GV(s32, LW + 0x4C) = t;
+    if (!(t < 0x3C)) GCALL1(FN_L_WAKE_HIT, e);
+}
+
+/* 801034D8: action 5 every frame: nothing. */
+void n_licker_Act5Pre(void) {
+}
+
+/* 801034E0 (e): action 5, a strike: speed 8, a frame counter (+0x354);
+ * at the frame 0x80107680 says, with the player in view within 1500 and
+ * grabbable, it grabs (0x80084D84 kind 6, 0x8008445C); at the animation's
+ * event, on hunting (action 3; LW flag 2, 0x381 off). */
+void n_licker_StrikeStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        GCALL2(FN_EN_SET_SPEED, e, 8);
+        GV(u32, e + 0x354) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    } else if (step != 1) {
+        return;
+    }
+    if (GV(u32, e + 0x354) == GV(u32, 0x80107680) && (EN_FLAGS(e) & 0x40) &&
+        (s32)GCALL1(FN_EN_DIST_UPDATE, e) < 0x5DD && GCALL1(0x8010214Cu, e) != 0) {
+        GCALL3(FN_EN_GRAB_PLAYER, e, 6, 0);
+        GCALL1(FN_EN_GRAB_START, e);
+    }
+    GV(u32, e + 0x354) += 1;
+    if (licker_AnimEventCall(e, 1, 2) == 0) return;
+    GCALL4(FN_EN_SET_ACTION_B, e, 3, 0x11, 2);
+    LW_FLAGS = (LW_FLAGS | 2) & ~0x381u;
+}
+
+/* 801035F4 (obj, target): how far the target is from straight ahead of
+ * the object (its facing at +0x44, position at +0x18): the angle (0 to
+ * 0x800), as 0x1063 less it on its left, less 0x64 on its right. */
+void n_licker_AngleTo(void) {
+    FRAME(0x30);
+    const u32 o = A0, t = A1;
+    const u32 v = sp + 0x10;
+    GCALL3(0x8006F7A8u, o + 0x44, v, (u32)-0x50);
+    const s32 dx = (s16)(GS(u16, t) - GV(u16, o + 0x18));
+    const s32 dz = (s16)(GS(u16, t + 8) - GV(u16, o + 0x20));
+    const u32 vx = GS(u32, v), vz = GS(u32, v + 8);
+    s32 a = (s32)GCALL2(0x8002BB48u, vz * (u32)dx - vx * (u32)dz, vx * (u32)dx + vz * (u32)dz);
+    GS(s32, v) = GS(s32, v) + GV(s32, o + 0x18);
+    GS(s32, v + 8) = GS(s32, v + 8) + GV(s32, o + 0x20);
+    if (a < 0) a = -a;
+    const s32 r = (s32)GCALL4(FN_LINE_SIDE, o + 0x18, v, GS(u32, t), GS(u32, t + 8)) < 0 ? a - 0x64 : 0x1063 - a;
+    V0 = (u32)(s32)(s16)r;
+}
+
+/* The pounce's flight: while LW +0x1C frames are left, on by LW +0x18
+ * (licker_RotToVec into +0x87C). */
+static void pounce_fly(u32 e) {
+    if (GV(s32, LW + 0x1C) == 0) return;
+    GCALL3(0x80100590u, EN_ROT(e), EN_VEL(e), (u32)-GV(s32, LW + 0x18));
+    GV(s32, LW + 0x1C) -= 1;
+}
+
+/* 801036FC: action 6 every frame: nothing. */
+void n_licker_Act6Pre(void) {
+}
+
+/* 80103704 (e): action 6, the pounce: step 0 at the animation's event: a
+ * cry, speed 2, the leap (animation 0x14), aimed at a point 2000 ahead of
+ * the player (with the player in view the angle by licker_AngleTo, else
+ * 0x800849D0; turned by it at once), the distance /20 (at most 0x3FF) a
+ * frame for 0x12 frames, shots let through (0x8000); step 1 the landing
+ * (0x15) at the event, flying meanwhile; step 2 at the event on hunting
+ * (action 3; LW flags 0x10, 4 off, 0x200000 on, 0x381 off), flying;
+ * at frame 0x3DD near (3000) with the player in view it grabs (kind 7). */
+void n_licker_PounceStep(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        if (licker_AnimEventCall(e, 1, 2) == 0) return;
+        GCALL3(FN_EN_ANIM_SOUND, e, 0xA, 0);
+        GCALL2(FN_EN_SET_SPEED, e, 2);
+        GCALL3(FN_EN_SET_ANIM_B, e, 0x14, 2);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        const u32 v = sp + 0x10;
+        const int seen = (EN_FLAGS(e) & 0x40) != 0;
+        if (seen) LW_FLAGS &= ~0x40u;
+        GCALL3(FN_ROT_VELOCITY, 0x800A8604u, v, (u32)-0x64);
+        GS(s32, v) = GS(s32, v) * 20 + EP_PLAYER_X;
+        GS(s32, v + 8) = GS(s32, v + 8) * 20 + EP_PLAYER_Z;
+        const s32 a = (s16)GCALL2(seen ? 0x801035F4u : FN_ANGLE_TO, e + 0x180, PLAYER_POS_ADDR);
+        GV(s32, LW + 0x20) = a;
+        if (!(a < 0x801)) GV(s32, LW + 0x20) = (-a) & 0xFFF;
+        const s32 d = (s32)GCALL2(0x8007BDDCu, EN_POS(e), v) / 20;
+        GV(s32, LW + 0x18) = d;
+        if (!(d < 0x400)) GV(s32, LW + 0x18) = 0x3FF;
+        EN_FLAGS(e) |= 0x8000;
+        GV(s32, LW + 0x1C) = 0x12;
+        EN_YAW(e) = (s16)(EN_YAW(e) + GV(u16, LW + 0x20));
+        return;
+    }
+    if (step == 1) {
+        if (licker_AnimEventCall(e, 1, 3) != 0) {
+            GCALL3(FN_EN_SET_ANIM_B, e, 0x15, 2);
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+        pounce_fly(e);
+        return;
+    }
+    if (step != 2) return;
+    if (licker_AnimEventCall(e, 1, 1) != 0) {
+        EN_FLAGS(e) &= ~0x8000u;
+        LW_FLAGS = (LW_FLAGS & ~0x10u & ~4u) | 0x200000;
+        GCALL4(FN_EN_SET_ACTION_B, e, 3, 0x11, 4);
+        LW_FLAGS &= ~0x381u;
+    }
+    pounce_fly(e);
+    if (LW_FLAGS & 0x40) return;
+    if (GV(u16, EN_ANIMSTATE(e) + 0x14) != 0x3DD) return;
+    if (!(EN_FLAGS(e) & 0x40)) return;
+    if (!((s32)GCALL1(FN_EN_DIST_UPDATE, e) < 0xBB9)) return;
+    if (GCALL1(0x8010214Cu, e) == 0) return;
+    GCALL2(FN_EN_SET_SPEED, e, 3);
+    GCALL3(FN_EN_GRAB_PLAYER, e, 7, 0);
+    GCALL1(FN_EN_GRAB_START, e);
+}
+
+/* 80103B70: action 7 every frame: nothing. */
+void n_licker_Act7Pre(void) {
+}
+
+/* 80103B78 (e): action 7, the tongue lash: LW +0x70 cleared; once the
+ * animation has run, at the frame 0x80107684 says, speed 4 and the
+ * tongue out (LW +0x3C 1); at the animation's event, on hunting (action
+ * 3; LW flag 2 on, 0x381 and 0x20 off). */
+void n_licker_LashStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        GV(s32, LW + 0x70) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    } else if (step == 1) {
+        const u32 a = EN_ANIMSTATE(e);
+        if (GV(u16, a + 0x14) < GV(u16, a + 0x16)) EN_STEP(e) = (s16)(step + 1);
+    } else if (step == 2) {
+        if ((s32)GV(u16, EN_ANIMSTATE(e) + 0x14) < GV(s32, 0x80107684)) return;
+        GCALL2(FN_EN_SET_SPEED, e, 4);
+        GV(s32, LW + 0x3C) = 1;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    } else if (step == 3) {
+        if (licker_AnimEventCall(e, 1, 1) == 0) return;
+        GCALL4(FN_EN_SET_ACTION_B, e, 3, 0x11, 2);
+        LW_FLAGS = ((LW_FLAGS | 2) & ~0x381u) & ~0x20u;
+    }
+}
+
+/* 80103CB4 (e): action 8 every frame: the timed turn (licker_TurnTimed). */
+void n_licker_EdgeTurnPre(void) {
+    FRAME(0x18);
+    GCALL1(0x80101100u, A0);
+}
+
+/* 80103CD4 (e): action 8, turning to the edge to drop from: step 0 the
+ * facing for the edge (licker_TurnToEdge; none: woken, step -1) and a
+ * timed turn toward it the short way (LW flags 0x400 / 0x800, LW +0x30,
+ * +0x32); step 1 once turned, shots let through (0x8000) and the drop
+ * (action 9). */
+void n_licker_EdgeTurnStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s16 step = EN_STEP(e);
+    if (step == 0) {
+        LW_FLAGS &= ~0xC00u;
+        const u32 f = GCALL1(0x80101004u, e);
+        GV(u16, LW + 0x30) = (u16)f;
+        if ((s16)f < 0) {
+            GCALL1(FN_L_WAKE_HIT, e);
+            EN_STEP(e) = -1;
+            return;
+        }
+        const s32 want = (s32)(f & 0xFFF) + 0x1000;
+        const u32 now = (u32)GV(u16, e + 0x1C6) & 0xFFF;
+        const s32 have = (s32)(now | 0x1000);
+        if (have < want) {
+            GV(u16, LW + 0x32) = (u16)(f - now);
+            LW_FLAGS |= 0x400;
+        } else if (want < have) {
+            GV(u16, LW + 0x32) = (u16)(now - f);
+            LW_FLAGS |= 0x800;
+        }
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    } else if (step == 1) {
+        if (LW_FLAGS & 0xC00) return;
+        EN_FLAGS(e) |= 0x8000;
+        GCALL3(FN_EN_SET_ACTION, e, 9, (u32)(s32)EN_ANIM(e));
+    }
+}
+
+/* 80103DFC: action 9 every frame: nothing. */
+void n_licker_Act9Pre(void) {
+}
+
+/* 80103E04 (e): action 9, dropping off an edge: step 0 the fall (anim
+ * 0xA), a forward step (LW +0x50: the edge's distance LW +0x2C over the
+ * frames 0x8010768C less 0x80107688 - 0x10, doubled) and the start kept
+ * (LW +0x60); step 1 once the animation has run, the pitch to end at
+ * (LW +0x30, a quarter down); step 2 tipping over the edge (by the table
+ * at 0x80107690 per frame from 0x80107688, moving, dropping 0x1C a frame
+ * from 0x10 frames on) until the event: anim 0x11 and the pitch set;
+ * step 3 once that has run; step 4 falling (action 10, base speed); step
+ * 6 back to the start (step 1). */
+void n_licker_DropStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const u32 a = EN_ANIMSTATE(e);
+    if ((u32)(s32)EN_STEP(e) < 7) LOOP_POLL(0x80103E40u);
+    switch ((u32)(s32)EN_STEP(e)) {
+    case 0: {
+        GCALL3(FN_EN_SET_ANIM_B, e, 0xA, 4);
+        const s32 frames = GV(s32, 0x8010768C) - (GV(s32, 0x80107688) - 0x10);
+        const s32 d = mips_div(GV(s32, LW + 0x2C), frames);
+        GCALL3(FN_ROT_VELOCITY, EN_ROT(e), LW + 0x50, (u32)-d);
+        GV(s32, LW + 0x50) <<= 1;
+        GV(s32, LW + 0x58) <<= 1;
+        GV(s32, LW + 0x54) <<= 1;
+        GV(s32, LW + 0x60) = EN_X(e);
+        GV(s32, LW + 0x64) = EN_Y(e);
+        GV(s32, LW + 0x68) = EN_Z(e);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 1:
+        if (!(GV(u16, a + 0x14) < GV(u16, a + 0x16))) return;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        GV(u16, LW + 0x30) = (u16)(GV(u16, e + 0x1C4) - 0x400);
+        return;
+    case 2: {
+        if (licker_AnimEventCall(e, 1, 1) != 0) {
+            GCALL3(FN_EN_SET_ANIM_B, e, 0x11, 2);
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+            GV(u16, e + 0x1C4) = GV(u16, LW + 0x30);
+            return;
+        }
+        const s32 start = GV(s32, 0x80107688);
+        const u32 f = GV(u16, EN_ANIMSTATE(e) + 0x14);
+        GV(u16, e + 0x1C4) = (u16)(GV(u16, e + 0x1C4) - GV(u8, 0x80107690u + f - (u32)start));
+        EN_X(e) += GV(s32, LW + 0x50);
+        EN_Z(e) += GV(s32, LW + 0x58);
+        if (!((s32)GV(u16, EN_ANIMSTATE(e) + 0x14) < start + 0x10)) EN_Y(e) -= 0x1C;
+        return;
+    }
+    case 3:
+        if (!(GV(u16, a + 0x14) < GV(u16, a + 0x16))) return;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 4:
+        GCALL3(FN_EN_SET_ACTION, e, 0xA, (u32)(s32)EN_ANIM(e));
+        GV(s32, LW) = (s16)GCALL2(FN_EN_BASE_SPEED, e, 1);
+        return;
+    case 6:
+        EN_STEP(e) = 1;
+        GV(u16, e + 0x1C4) = 0;
+        EN_X(e) = GV(s32, LW + 0x60);
+        EN_Y(e) = GV(s32, LW + 0x64);
+        EN_Z(e) = GV(s32, LW + 0x68);
+        return;
+    }
+}
+
+/* 801040AC: action 10 every frame: nothing. */
+void n_licker_Act10Pre(void) {
+}
+
+/* 801040B4 (e): action 10, falling: on at its speed until it's down to
+ * 600 below the edge's height (LW +0x28), then stopped there and onto the
+ * landing (action 11). */
+void n_licker_FallStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (EN_STEP(e) != 0) return;
+    GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)(s32)EN_SPEED(e));
+    if (GV(s32, LW + 0x28) + 0x258 < EN_Y(e)) return;
+    EN_VZ(e) = 0;
+    EN_VY(e) = 0;
+    EN_VX(e) = 0;
+    EN_Y(e) = GV(s32, LW + 0x28) + 0x258;
+    GCALL3(FN_EN_SET_ACTION, e, 0xB, (u32)(s32)EN_ANIM(e));
+}
+
+/* 801048A4: action 14 every frame: nothing. */
+void n_licker_Act14Pre(void) {
+}
+
+/* 801048AC (e): action 14, flipping down off the ceiling: at the event
+ * (7 ahead) anim 0xC; speed 7; then turned about, on the floor (y 0, no
+ * pitch, 0x200 and 0x8000 off); at the event on hunting (action 3, state
+ * 1). */
+void n_licker_FlipStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    switch ((u32)(s32)EN_STEP(e)) {
+    case 0:
+        if (licker_AnimEventCall(e, 1, 7) == 0) return;
+        GCALL3(FN_EN_SET_ANIM_B, e, 0xC, 2);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 1:
+        GCALL2(FN_EN_SET_SPEED, e, 7);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 2:
+        EN_YAW(e) = (s16)((EN_YAW(e) + 0x800) & 0xFFF);
+        EN_Y(e) = 0;
+        EN_ROTX(e) = 0;
+        EN_FLAGS(e) = EN_FLAGS(e) & ~0x200u & ~0x8000u;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 3:
+        if (licker_AnimEventCall(e, 1, 1) == 0) return;
+        GCALL4(FN_EN_SET_ACTION_B, e, 3, 0x11, 2);
+        LW_FLAGS = (LW_FLAGS | 2) & ~0x381u;
+        EN_STATE(e) = 1;
+        return;
+    }
+}
+
+/* 80105330: action 19 every frame: nothing. */
+void n_licker_Act19Pre(void) {
+}
+
+/* 80105338 (e): action 19, dropping in from above: anim 0xC, the marker
+ * cleared (+0x8BC +0xD4), state 1, kept alive (LW flag 0x1000000); once
+ * the animation has run its parts shown and a fall speed of 100 (LW +8);
+ * hidden from the frame 0x801076E8 says while it falls, faster by an
+ * eighth a frame, down to the floor (shown again); at the event woken
+ * (0x8010044C; 0x200, 0x8000 and LW flag 0x1000000 off). */
+void n_licker_DropInStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 a = EN_ANIMSTATE(e);
+    if ((u32)(s32)EN_STEP(e) < 5) LOOP_POLL(0x80105370u);
+    switch ((u32)(s32)EN_STEP(e)) {
+    case 0:
+        GCALL3(FN_EN_SET_ANIM_B, e, 0xC, 2);
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+        EN_STATE(e) = 1;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        LW_FLAGS |= 0x1000000;
+        return;
+    case 1:
+        if (!(GV(u16, a + 0x14) < GV(u16, a + 0x16))) return;
+        licker_call2(n_licker_ShowParts, e, 1);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        GV(s32, LW + 8) = 0x64;
+        return;
+    case 2:
+        if ((s32)GV(u16, a + 0x14) < GV(s32, 0x801076E8)) return;
+        EN_ALIVE(e) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 3:
+        if (EN_Y(e) >= 0) {
+            EN_Y(e) = 0;
+            EN_ALIVE(e) = 1;
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+            return;
+        }
+        EN_Y(e) += GV(s32, LW + 8);
+        GV(s32, LW + 8) += GV(s32, LW + 8) / 8;
+        return;
+    case 4:
+        if (licker_AnimEventCall(e, 1, 1) == 0) return;
+        GCALL1(FN_L_WAKE_HIT, e);
+        EN_FLAGS(e) = EN_FLAGS(e) & ~0x200u & ~0x8000u;
+        LW_FLAGS &= ~0x1000000u;
+        return;
+    }
+}
+
+#define LICKER_CUE       GV(u32, 0x801078DC)   /* room 0xEB: set when its licker has come down */
+
+/* 80105BB4: action 22 every frame: nothing. */
+void n_licker_Act22Pre(void) {
+}
+
+/* 80105BBC (e): action 22, a scripted entrance through a shaft (rooms
+ * 0x97, 0x98, 0xEB, 0xEC): hidden and held (LW flag 0x1000000) until the
+ * room's event flag (0x44, 0x60) or the cue (0x801078DC, room 0xEC) says
+ * so; then anim 0x14 rising out of sight, LW +0x1C frames of travel back
+ * along its facing at double speed, slowing by an eighth a frame, with the
+ * room's flags (0x64 and a rumble, 0x65/0x66 and 0xB0) set halfway; then
+ * falling back down onto the floor (anim 0x15), and on to hunting (action
+ * 3, state 1). */
+void n_licker_ShaftStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s32 room = EN_ROOMID(e);
+    if ((u32)(s32)EN_STEP(e) < 7) LOOP_POLL(0x80105BF8u);
+    switch ((u32)(s32)EN_STEP(e)) {
+    case 0:
+        if (room == 0xEB) LICKER_CUE = 0;
+        else if (room == 0xEC) EN_FLAGS(e) |= 0x8000;
+        licker_call2(n_licker_ShowParts, e, 0);
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 1;
+        GV(u32, e + 0x8B4) = 1;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        LW_FLAGS |= 0x1000000;
+        GV(u32, e + 0x170) = 0;
+        return;
+    case 1:
+        if (room == 0xEB) {
+            if (GCALL2(FN_FLAG_TEST, EVENT_FLAGS, 0x44) == 0) return;
+        } else if (room >= 0xEC) {
+            if (room != 0xEC || LICKER_CUE == 0) return;
+        } else {
+            if (!(room < 0x99) || room < 0x97) return;
+            if (GCALL2(FN_FLAG_TEST, EVENT_FLAGS, 0x60) == 0) return;
+        }
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 2:
+        if (licker_AnimEventCall(e, 1, 2) == 0) return;
+        GCALL3(FN_EN_SET_ANIM_B, e, 0x14, 2);
+        GV(u32, e + 0x170) = 0x1000;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 3:
+        if (GV(u16, EN_ANIMSTATE(e) + 0x14) != 0x3D0) return;
+        EN_ALIVE(e) = 0;
+        LW_VY = 0x190;
+        LW_TIMER = 0x14;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 4: {
+        if (room == 0xEC) {
+            if (LW_TIMER == 5) {
+                EN_FLAGS(e) &= ~0x8000u;
+                GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+                GV(u32, e + 0x8B4) = 0;
+            }
+        } else if (room == 0xEB || room == 0x97 || room == 0x98) {
+            if (LW_TIMER == 5) {
+                GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+                GV(u32, e + 0x8B4) = 0;
+            }
+            if (LW_TIMER == 10) {
+                if (room == 0xEB) {
+                    if (GCALL2(FN_FLAG_TEST, EVENT_FLAGS, 0x4A) == 0) {
+                        GCALL2(FN_FLAG_SET, EVENT_FLAGS, 0x64);
+                        GCALL4(F_PAD_RUMBLE, 0xFF, 0xFF, 0x16, 9);
+                    } else {
+                        GCALL2(FN_FLAG_SET, EVENT_FLAGS, 0x64);
+                    }
+                } else {
+                    const u32 tested = room == 0x97 ? 0x4E : 0x4F;
+                    if (GCALL2(FN_FLAG_TEST, EVENT_FLAGS, tested) == 0)
+                        GCALL2(FN_FLAG_SET, EVENT_FLAGS, room == 0x97 ? 0x65 : 0x66);
+                    GCALL2(FN_FLAG_SET, EVENT_FLAGS, 0xB0);
+                }
+            }
+        } else if (LW_TIMER == 5) {
+            GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+            GV(u32, e + 0x8B4) = 0;
+        }
+        const s32 t = LW_TIMER;
+        if (t == 0) {
+            LW_TIMER = 10;
+            LW_VY = 0x14;
+            EN_ALIVE(e) = 1;
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+            GCALL2(FN_EN_SET_SPEED, e, 2);
+            return;
+        }
+        LW_TIMER = t - 1;
+        GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)-100);
+        EN_VX(e) <<= 1;
+        EN_VZ(e) <<= 1;
+        EN_VY(e) <<= 1;
+        EN_Y(e) -= LW_VY;
+        LW_VY = LW_VY - LW_VY / 8;
+        if (EN_Y(e) < 0x5DC) licker_call2(n_licker_ShowParts, e, 1);
+        return;
+    }
+    case 5:
+        if (LW_TIMER != 0) {
+            LW_TIMER = LW_TIMER - 1;
+            GCALL3(FN_ROT_VELOCITY, EN_ROT(e), EN_VEL(e), (u32)-100);
+        }
+        EN_Y(e) += LW_VY;
+        LW_VY = LW_VY + LW_VY / 8;
+        if (EN_Y(e) >= 0) {
+            EN_Y(e) = 0;
+            EN_ALIVE(e) = 1;
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+            return;
+        }
+        if (EN_ANIM(e) == 0x15) {
+            if (GV(u16, EN_ANIMSTATE(e) + 0x14) == 0x3D3) EN_ALIVE(e) = 0;
+            return;
+        }
+        if (licker_AnimEventCall(e, 1, 3) == 0) return;
+        GCALL3(FN_EN_SET_ANIM_B, e, 0x15, 2);
+        return;
+    case 6:
+        if (licker_AnimEventCall(e, 1, 1) == 0) return;
+        GCALL4(FN_EN_SET_ACTION_B, e, 3, 0x11, 2);
+        LW_FLAGS = ((LW_FLAGS & ~0x1000000u) | 2) & ~0x381u;
+        EN_STATE(e) = 1;
+        if (EN_ROOMID(e) == 0xEB) LICKER_CUE = 1;
+        return;
+    }
+}
+
+/* 80106214: action 24 every frame: nothing. */
+void n_licker_Act24Pre(void) {
+}
+
+/* 8010621C (e): action 24, wandering off: once the animation has started
+ * its walking speed (LW +0, the type's speed 1); a point 60 steps ahead
+ * of the player along its facing (LW +0x60, +0x68) as the target; steering
+ * to it (licker_SteerTo) until within 2000 (checked every 4th frame).
+ * Blocked (0x20): the walls a quarter turn either way, a clear side kept
+ * only 78/256 of the time unless LW flag 0x4000: turn 0x2C toward the
+ * clear side; with both blocked it wakes on seeing the player
+ * (0x8010044C), or high on the ceiling (not held) drops (action 8) or,
+ * with LW flag 0x4000, moves on. Then back to waiting (action 1, LW flags
+ * 0x100004). */
+void n_licker_WanderStep(void) {
+    FRAME(0x40);
+    const u32 e = A0;
+    switch ((u32)(s32)EN_STEP(e)) {
+    case 0: {
+        const u32 a = EN_ANIMSTATE(e);
+        if (!(GV(u16, a + 0x14) < GV(u16, a + 0x16))) return;
+        const s32 s = (s16)GCALL2(FN_EN_BASE_SPEED, e, 1);
+        GV(s32, LW + 0) = s;
+        GV(s32, LW + 8) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        GV(s32, LW + 0x4C) = 0;
+        return;
+    }
+    case 1: {
+        const u32 v = sp + 0x10;
+        GCALL3(FN_ROT_VELOCITY, EN_ROT(e), v, (u32)-0x64);
+        const s32 x = GS(s32, v) * 60 + GV(s32, g_player + 0x18);
+        GS(s32, v) = x;
+        const s32 z = GS(s32, v + 8) * 60 + GV(s32, g_player + 0x20);
+        GS(s32, v + 8) = z;
+        GV(s32, LW + 0x60) = x;
+        GV(s32, LW + 0x68) = z;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 2: {
+        GCALL2(0x801011E0u, e, LW + 0x60);              /* licker_SteerTo */
+        if ((ep_frameCount & 3) == 0 &&
+            (s32)GCALL2(0x8007BDDCu, EN_POS(e), LW + 0x60) < 0x7D0)
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        if (!(EN_FLAGS(e) & 0x20)) return;
+        GCALL1(FN_EN_DIST_UPDATE, e);
+        const u16 yaw = (u16)EN_YAW(e);
+        EN_YAW(e) = (s16)((yaw + 0x400) & 0xFFF);
+        s32 w1 = (s32)GCALL3(0x80100B60u, e, (u32)-(s32)EN_SPEED(e), sp + 0x20);
+        EN_YAW(e) = (s16)((EN_YAW(e) - 0x800) & 0xFFF);
+        s32 w2 = (s32)GCALL3(0x80100B60u, e, (u32)-(s32)EN_SPEED(e), sp + 0x24);
+        EN_YAW(e) = (s16)yaw;
+        if (!(LW_FLAGS & 0x4000)) {
+            if (!((w1 == -1 || w2 == -1) && (en_rand() & 0xFF) >= 0xB2)) { w1 = 0; w2 = 0; }
+        }
+        s32 turn = 0;
+        if (w1 == -1) turn = 0x2C;
+        else if (w2 == -1) turn = -0x2C;
+        else if ((s32)GCALL1(FN_L_SEES_PLAYER, e) >= 0) {
+            GCALL1(FN_L_WAKE_HIT, e);
+            return;
+        } else if (GV(s32, LW + 0x28) < -0xB9F && !(EN_FLAGS(e) & 0x200)) {
+            if (!(LW_FLAGS & 0x4000)) GCALL3(FN_EN_SET_ACTION, e, 8, (u32)(s32)EN_ANIM(e));
+            else EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+        EN_YAW(e) = (s16)(EN_YAW(e) + turn);
+        return;
+    }
+    case 3:
+        LW_FLAGS |= 0x100004;
+        GCALL4(FN_EN_SET_ACTION_B, e, 1, 0x16, 4);
+        return;
+    }
+}
+
+/* 80106570: action 25 every frame: nothing. */
+void n_licker_Act25Pre(void) {
+}
+
+/* 80106578 (e): action 25, lurking: 150 frames (LW +8, LW flag 0x100000
+ * off), woken early when hit (0x40); at the end, half the time (127/256)
+ * stalking (action 4; LW flags 0x10000, 0x40000 off), else woken
+ * (0x8010044C). Meanwhile its head swings (licker_SetPartsDir by -16 at
+ * frame 0x1AF, back by 16 at 0x1AA; LW +4 the side). */
+void n_licker_LurkStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    switch ((u32)(s32)EN_STEP(e)) {
+    case 0:
+        GV(s32, LW + 8) = 0x96;
+        LW_FLAGS &= ~0x100000u;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1:
+        if (EN_FLAGS(e) & 0x40) {
+            GCALL1(FN_L_WAKE_HIT, e);
+        } else {
+            const s32 t = GV(s32, LW + 8) - 1;
+            GV(s32, LW + 8) = t;
+            if (t <= 0) {
+                if ((en_rand() & 0xFF) < 0x7F) {
+                    GCALL4(FN_EN_SET_ACTION_B, e, 4, 0x11, 4);
+                    LW_FLAGS = LW_FLAGS & ~0x10000u & ~0x40000u;
+                } else {
+                    GCALL1(FN_L_WAKE_HIT, e);
+                }
+            }
+        }
+        switch (GV(s32, LW + 4)) {
+        case 0:
+            if (GV(u16, EN_ANIMSTATE(e) + 0x14) != 0x1AF) return;
+            GCALL2(0x8010054Cu, e, (u32)-0x10);       /* licker_SetPartsDir */
+            GV(s32, LW + 4) = 1;
+            return;
+        case 1:
+            if (GV(u16, EN_ANIMSTATE(e) + 0x14) != 0x1AA) return;
+            GCALL2(0x8010054Cu, e, 0x10);
+            GV(s32, LW + 4) = 0;
+            return;
+        }
+        return;
+    }
+}
+
+/* 80106888 (e): state 2: hits cleared (+0x324 = -1, flag 0x10 off), the
+ * action's handlers (as in state 1, without the crawling sounds); at the
+ * end of the animation stop moving. */
+void n_licker_StateHurt(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    EN_NHITS(e) = -1;
+    EN_FLAGS(e) &= ~0x10u;
+    GCALL1(GV(u32, LICKER_ACT_PRE + (u32)((s32)EN_ACTION(e) << 2)), e);
+    if (EN_PHASE(e) < 0)
+        GCALL1(GV(u32, LICKER_ACT_STEP + (u32)((s32)EN_ACTION(e) << 2)), e);
+    const u32 p = EN_ANIMSTATE(e);
+    if (GV(u16, p + 0x14) == GV(u16, p + 0xE)) {
+        EN_VZ(e) = 0;
+        EN_VX(e) = 0;
+    }
+}
+
+/* 801069D0: state 4: nothing. */
+void n_licker_State4(void) {
+}
+
+/* 80106C84: hide every part of the tongue (LW +0x38). */
+void n_licker_HideTongue(void) {
+    const u32 o = LW_TONGUE;
+    u32 i = 0;
+    if (GV(u8, o + 0x28) != 0) {
+        for (;;) {
+            GV(u8, o + i) = 0;
+            i++;
+            if (!((s32)i < (s32)GV(u8, o + 0x28))) break;
+            LOOP_POLL(0x80106CBCu);
+        }
+    }
+    V0 = i ? o + i : 0;
 }

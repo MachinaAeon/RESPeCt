@@ -1490,7 +1490,7 @@ void n_hypnos_OnHit(void) {
         }
         flag = 0;
         if (EN_NHITS(e) > 0) {
-            /* the loop's count is reset inside it: one pass */
+            /* the loop's count is reset inside it: one pass (its branch back, 0x800FBE54, is never taken) */
             if (GV(u8, e + 0x326) == 0) flag = 1;
             EN_NHITS(e) = -1;
         }

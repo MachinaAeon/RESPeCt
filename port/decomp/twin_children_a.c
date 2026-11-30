@@ -66,10 +66,18 @@ static u32 children_call(void (*f)(void), u32 a0, u32 a1, u32 a2) {
     f();
     return V0;
 }
+static u32 children_call4(void (*f)(void), u32 a0, u32 a1, u32 a2, u32 a3) {
+    A0 = a0; A1 = a1; A2 = a2; A3 = a3;
+    f();
+    return V0;
+}
 
 /* Show (1) or hide (0) the model's parts from `from` on (+0x28 of them). */
-static void children_ShowParts(u32 e, u32 from, u8 show) {
-    for (u32 i = from; (s32)i < (s32)GV(u8, e + 0x28); i++) GV(u8, e + i) = show;
+static void children_ShowParts(u32 e, u32 from, u8 show, u32 poll_pc) {
+    for (u32 i = from; (s32)i < (s32)GV(u8, e + 0x28); i++) {
+        if (i != from) LOOP_POLL(poll_pc);
+        GV(u8, e + i) = show;
+    }
 }
 
 /* 8010062C (e): the voice playing (+0x36C, -1 none) stops when its timer
@@ -98,6 +106,7 @@ void n_children_CrossedWall_A(void) {
     u32 n = GV(u8, EP_WALLS_N);
     u32 w = GV(u32, EP_WALLS_N + 4);
     for (u32 i = 0; i < n; i++, w += 16) {
+        if (i) LOOP_POLL(0x800F8C3Cu);
         s32 ax = GV(s32, w), az = GV(s32, w + 4), bx = GV(s32, w + 8), bz = GV(s32, w + 12);
         u32 ez = (u32)bz - (u32)az, ex = (u32)bx - (u32)ax;
         s32 sp_ = (s32)(ez * (MEM_R32(from) - (u32)ax) - ex * (MEM_R32(from + 8) - (u32)az));
@@ -144,6 +153,7 @@ void n_children_KeepOffWalls_A(void) {
     GV(u16, e + 0x1C6) = (GV(u16, e + 0x1C6) + 0x200) & 0xFFF;
     u32 v = sp + 0x10;
     for (int i = 0; i < 4; i++) {
+        if (i) LOOP_POLL(0x800F8F44u);
         children_call(n_children_Offset_A, EN_ROT(e), v, (u32)-0x258);
         MEM_W32(v + 0, MEM_R32(v + 0) + GV(u32, e + 0x1B8));
         MEM_W32(v + 8, MEM_R32(v + 8) + GV(u32, e + 0x1C0));
@@ -174,7 +184,7 @@ void n_children_IdlePre_A(void) {
         if (GCALL2(FN_FLAG_TEST, ep_eventFlags, 0x74) == 0) {
             if (CHILD_FLAGS(e) & 0x1000) return;
             EN_FLAGS(e) |= 0x8002;
-            children_ShowParts(e, 0, 0);
+            children_ShowParts(e, 0, 0, 0x800FB314u);
             GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 1;
             GV(u16, CH + 0x10) = GV(u16, e + 0x31E);
             EN_HP(e) = -1;
@@ -183,7 +193,7 @@ void n_children_IdlePre_A(void) {
         }
         if (CHILD_FLAGS(e) & 0x1000) {
             EN_FLAGS(e) = EN_FLAGS(e) & 0xFFFF7FFFu & ~2u;
-            children_ShowParts(e, 0, 1);
+            children_ShowParts(e, 0, 1, 0x800FB3A4u);
             GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
             GV(u16, e + 0x31E) = GV(u16, CH + 0x10);
             CHILD_FLAGS(e) &= ~0x1000u;
@@ -222,7 +232,7 @@ void n_children_IdlePre_A(void) {
     if (GV(s32, 0x800A866C) != 5) return;
     GV(u32, e + 0x8B0) = 0;
     CHILD_FLAGS(e) &= ~0x200u;
-    children_ShowParts(e, 1, 1);
+    children_ShowParts(e, 1, 1, 0x800FB5E4u);
     GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
     GCALL1(FN_EN_DIST_UPD, e);
     GV(u32, e + 0x8A8) = 0;
@@ -292,6 +302,7 @@ void n_children_Update_A(void) {
     if (CHILD_ID(e) == 1 && EN_HP(e) > 0) {
         u32 p = e + 0x2C;
         for (u32 i = 0; (s32)i < (s32)GV(u8, e + 0x28); i++, p += 8) {
+            if (i) LOOP_POLL(0x800FDF80u);
             if (GV(u32, p + 4) == 0) continue;
             if (GV(u32, p) == 0) continue;
             gcall(FN_PART_UPDATE, GV(u32, p), sp + 0x10, 0, 0);
@@ -354,6 +365,26 @@ void n_children_WantsGo_A(void);
 void n_children_Act11Pre_A(void);
 void n_children_Act11Step_A(void);
 void n_children_State4_A(void);
+void n_children_InBox_A(void);
+void n_children_Reset_A(void);
+void n_children_Stop_A(void);
+void n_children_StartTurnL_A(void);
+void n_children_StartTurnR_A(void);
+void n_children_StartTurn_A(void);
+void n_children_Hug_A(void);
+void n_children_CallOther_A(void);
+void n_children_ScriptRoom_A(void);
+void n_children_GetUp_A(void);
+void n_children_WantsStop_A(void);
+void n_children_WanderPre_A(void);
+void n_children_WanderStep_A(void);
+void n_children_TurnPre_A(void);
+void n_children_Act6Step_A(void);
+void n_children_HurtPre_A(void);
+void n_children_Act9Step_A(void);
+void n_children_WaitPre_A(void);
+void n_children_Act22Step_A(void);
+void n_children_Init_A(void);
 
 #define g_effectCur       GV(u32, 0x800C39A8)   /* the effect record being set up / updated */
 #define EFFECTS           0x800C09D8u           /* 0x44-byte effect records */
@@ -371,7 +402,7 @@ void n_children_State4_A(void);
 #define F_ISQRT           0x8002A3D8u   /* (n): integer square root */
 #define FN_EN_CUE         0x80080718u   /* (e, k): the type's sound k */
 #define FN_EN_ANIM_SOUND  0x8008127Cu   /* (e, bank, sound) */
-#define FN_C_IN_BOX       0x800F9850u   /* (e, x0, z0, x1, [z1, w]): ovl61, not decompiled */
+#define FN_C_IN_BOX       0x800F9850u   /* (e, x0, x1, z0, [z1, h]): children_InBox */
 #define FN_C_HUG          0x800F9EBCu
 #define FN_C_EVENT_FRAME  0x800FA0F4u
 #define FN_C_LIE_DOWN     0x800FA300u
@@ -692,8 +723,13 @@ void n_children_SteerAroundWall_A(void) {
     else if (l != -1 && r == -1) to = yaw - turn;
     else {
         if ((s32)GCALL2(0x800F95A0u, e, wall) >= 0x3E9) return;
-        if ((u32)EN_DIST(e) < 0xBB8) to = (s32)GCALL1(0x800F9650u, e) > 0 ? yaw - turn : yaw + turn;
-        else to = children_rand() % 100 < 0x32 ? yaw - turn : yaw + turn;
+        if ((u32)EN_DIST(e) < 0xBB8) {
+            if ((s32)GCALL1(0x800F9650u, e) > 0) { LOOP_POLL(0x800F9760u); to = yaw - turn; }
+            else { LOOP_POLL(0x800F9768u); to = yaw + turn; }
+        } else {
+            if (children_rand() % 100 < 0x32) { LOOP_POLL(0x800F97B0u); to = yaw - turn; }
+            else { LOOP_POLL(0x800F97B8u); to = yaw + turn; }
+        }
     }
     GV(u16, e + 0x1C6) = (u16)(to & 0xFFF);
 }
@@ -841,6 +877,7 @@ void n_children_PickMove_A(void) {
     CHILD_FLAGS(e) |= 1;
     s32 r = children_rand() % 100;
     if (r >= 10 && r < 0x32) { EN_ACTION(e) = 3; V0 = 1; return; }
+    if (r >= 0x32) LOOP_POLL(0x800FAD70u);
     if (children_rand() % 100 < 0x32) GCALL1(0x800F9DDCu, e);
     V0 = 1;
 }
@@ -1432,4 +1469,337 @@ void n_children_Act11Step_A(void) {
 
 /* 80105A6C: state 4, nothing. */
 void n_children_State4_A(void) {
+}
+
+/* 80101850 (e, x0, x1, z0, [z1, h]): is the player out of sight of it
+ * behind the box x0..x1, z0..z1 of height h (above the player's eye,
+ * 0x800A8654 / 0x800A8634, + 0x708)? 1 if seen past it, 0 if hidden. */
+void n_children_InBox_A(void) {
+    const u32 e = A0;
+    const s32 x0 = (s32)A1, x1 = (s32)A2, z0 = (s32)A3;
+    const s32 z1 = GS(s32, R[29] + 0x10);
+    const s32 h = GS(s32, R[29] + 0x14) + GV(s32, 0x800A8654);
+    const s32 px = GV(s32, 0x800A8650);
+    s32 num, den;
+    int check = 1;
+    if (px < x0) {
+        num = x0 - px;
+        den = EN_X(e) - px;
+    } else if (x1 < px) {
+        num = px - x1;
+        den = px - EN_X(e);
+    } else {
+        check = 0;
+        num = den = 0;
+    }
+    if (check) {
+        const s32 v = mips_div((s32)((u32)(GV(s32, 0x800A8654) - EN_Y(e) + 0x708) * (u32)num), den);
+        if (h < v) { V0 = 0; return; }
+    }
+    const s32 pz = GV(s32, 0x800A8658);
+    if (pz < z0) {
+        num = z0 - pz;
+        den = EN_Z(e) - pz;
+    } else if (z1 < pz) {
+        num = pz - z1;
+        den = pz - EN_Z(e);
+    } else {
+        V0 = 1;
+        return;
+    }
+    const s32 v = mips_div((s32)((u32)(GV(s32, 0x800A8634) - EN_Y(e) + 0x708) * (u32)num), den);
+    V0 = v < h ? 1 : 0;
+}
+
+/* 80101AC0 (e): not a child (+0x350 0), its flags cleared, CH +4 0x3D. */
+void n_children_Reset_A(void) {
+    const u32 e = A0;
+    CHILD_ID(e) = 0;
+    GV(u16, CH + 4) = 0x3D;
+    CHILD_FLAGS(e) = 0;
+    GV(u32, e + 0x368) = 0;
+}
+
+/* 80101AE0 (e): stop: action 1, animation 1. */
+void n_children_Stop_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    EN_ACTION(e) = 1;
+    children_call(n_children_StartAnim_A, e, 1, 0x10);
+}
+
+/* 80101C10 (e): turn one way: action 5 (facing kept at +0x360),
+ * animation 0x13. */
+void n_children_StartTurnL_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    EN_ACTION(e) = 5;
+    GV(s32, e + 0x360) = EN_YAW(e);
+    children_call(n_children_StartAnim_A, e, 0x13, 0x10);
+}
+
+/* 80101CF0 (e): turn the other way: action 6, animation 0x14 (facing
+ * kept at +0x360). */
+void n_children_StartTurnR_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    EN_ACTION(e) = 6;
+    children_call(n_children_StartAnim_A, e, 0x14, 0x10);
+    GV(s32, e + 0x360) = EN_YAW(e);
+}
+
+/* 80101DDC (e): turn one way or the other at random. */
+void n_children_StartTurn_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if ((s32)GCALL0(FN_RAND) % 100 < 0x32) children_call(n_children_StartTurnL_A, e, 0, 0);
+    else children_call(n_children_StartTurnR_A, e, 0, 0);
+}
+
+/* 80101EBC (e): hug: animation 0x17, action 8, CH +0x24 cleared. */
+void n_children_Hug_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    children_call(n_children_StartAnim_A, e, 0x17, 0x10);
+    EN_ACTION(e) = 8;
+    GV(u32, CH + 0x24) = 0;
+}
+
+/* 801022C0 (e): action 0x16 (+0x35C cleared), animation 1 for Lily,
+ * else 0. */
+void n_children_CallOther_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    EN_ACTION(e) = 0x16;
+    GV(u32, e + 0x35C) = 0;
+    children_call(n_children_StartAnim_A, e, CHILD_ID(e) == 2 ? 1 : 0, 0x10);
+}
+
+/* 8010238C (e): action 0x16 as the third kind (+0x350 3). */
+void n_children_ScriptRoom_A(void) {
+    const u32 e = A0;
+    EN_ACTION(e) = 0x16;
+    CHILD_ID(e) = 3;
+}
+
+/* 80102648 (e): get up: animation 0x18, action 9. */
+void n_children_GetUp_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    children_call(n_children_StartAnim_A, e, 0x18, 0x10);
+    EN_ACTION(e) = 9;
+}
+
+/* 80102C1C (e): the player within its stop distance (0x800FE41C by
+ * which child)? */
+void n_children_WantsStop_A(void) {
+    const u32 e = A0;
+    V0 = (u32)EN_DIST(e) < GV(u32, 0x800FE41C + (u32)CHILD_ID(e) * 4);
+}
+
+/* 80103628 (e): action 1 every frame, walking: on (walk at 0x10) when it
+ * wants to go; in stage 5 past z 90000 sidestep; else round a wall ahead
+ * (by the player's side, or near it a random or the remembered way:
+ * +0x358 flags 0x40 turning, 0x80 the way), a footstep at each event. */
+void n_children_WanderPre_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (children_call(n_children_WantsGo_A, e, 0, 0) != 0) {
+        children_call(n_children_StartWalk_A, e, 0x10, 0);
+        return;
+    }
+    if (GV(s32, 0x800A866C) == 5 && 0x15F90 < EN_Z(e)) {
+        children_call(n_children_StartSidestep_A, e, 0, 0);
+        return;
+    }
+    const s32 w = (s32)children_call(n_children_WallAhead_A, e, 1, 0);
+    int move = 1;
+    if (w == -1) {
+        CHILD_FLAGS(e) &= ~0x40u;
+    } else {
+        const s32 s = (s32)GCALL2(0x800F8F6Cu, e, 1);
+        int way;                                /* 1: -0x20 (A), 0: +0x20 (B) */
+        if (s == 0 || s == 3) {
+            if (!((s32)children_call(n_children_WallDistance_A, e, (u32)w, 0) < 0x3E8)) {
+                way = -1;
+            } else {
+                const u32 f = CHILD_FLAGS(e);
+                if (!(f & 0x40)) way = (s32)GCALL0(FN_RAND) % 100 < 0x32 ? 0 : 1;
+                else way = (f & 0x80) ? 1 : 0;
+            }
+        } else {
+            way = s == 1 ? 1 : 0;
+        }
+        if (way == 1) {
+            GV(u16, e + 0x1C6) = (GV(u16, e + 0x1C6) - 0x20) & 0xFFF;
+            CHILD_FLAGS(e) |= 0xC0;
+        } else if (way == 0) {
+            GV(u16, e + 0x1C6) = (GV(u16, e + 0x1C6) + 0x20) & 0xFFF;
+            CHILD_FLAGS(e) = (CHILD_FLAGS(e) | 0x40) & ~0x80u;
+        }
+    }
+    (void)move;
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x50);
+    if (children_call(n_children_AnimEvent_A, e, 1, 1) != 0) GCALL3(FN_EN_ANIM_SOUND, e, 1, 0);
+}
+
+/* 801037F8: action 1: nothing more. */
+void n_children_WanderStep_A(void) {
+}
+
+/* 80103F4C (e): action 6 every frame, turning: at the event, seen (0x40),
+ * the player in its cone (2) and facing it: wave (action 3, animation
+ * 2), else walk on (0x10); then forward unless a wall is ahead or the
+ * player is within 2000. */
+void n_children_TurnPre_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (children_call(n_children_AnimEvent_A, e, 1, 1) != 0) {
+        if ((EN_FLAGS(e) & 0x40) && children_call(n_children_PlayerInCone_A, e, 2, 0) != 0 &&
+            children_call(n_children_NotFacing_A, e, 0, 0) == 0) {
+            children_call(n_children_StartAnim_A, e, 2, 0x10);
+            EN_ACTION(e) = 3;
+        } else {
+            children_call(n_children_StartWalk_A, e, 0x10, 0);
+        }
+    }
+    if ((s32)children_call(n_children_WallAhead_A, e, 1, 0) != -1) return;
+    if ((u32)EN_DIST(e) < 0x7D1) return;
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x64);
+}
+
+/* 801040D4: action 6: nothing more. */
+void n_children_Act6Step_A(void) {
+}
+
+/* 80104530 (e): action 9 every frame, knocked back: at the event, out of
+ * health fall (action 0xC, animation 9); else half the time (or the
+ * player out of its cone) sidestep, else call out; meanwhile pushed back
+ * (100). */
+void n_children_HurtPre_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (children_call(n_children_AnimEvent_A, e, 1, 1) == 0) {
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), 0x64);
+        return;
+    }
+    if (EN_HP(e) <= 0) {
+        children_call(n_children_StartAnim_A, e, 9, 0x10);
+        EN_ACTION(e) = 0xC;
+        return;
+    }
+    if ((s32)GCALL0(FN_RAND) % 100 < 0x32 || children_call(n_children_PlayerInCone_A, e, 1, 0) == 0)
+        children_call(n_children_StartSidestep_A, e, 0, 0);
+    else
+        children_call(n_children_StartCall_A, e, 0, 0);
+}
+
+/* 80104610: action 9: nothing more. */
+void n_children_Act9Step_A(void) {
+}
+
+/* 8010553C (e): action 22 every frame, waiting: turn to the player
+ * (0x20); Lily keeps between x -0x2BB and 0x2BC on the player's side
+ * (walking, animation 1) or stands (animation 0); now and then (1 in 13)
+ * facing the player in its cone with no wall between, call out; the zone
+ * check. */
+void n_children_WaitPre_A(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    GS(u32, sp + 0x10) = 0;
+    children_call4(n_children_TurnTo_A, e, 0, 0x20, 0);
+    int moving = 0;
+    if (CHILD_ID(e) == 2) {
+        if (!(GV(s32, 0x800A8650) < -0x125)) {
+            if (EN_X(e) < 0x2BC) { GS(u16, sp + 0x1A) = 0xC00; moving = 1; }
+        } else {
+            if (!(EN_X(e) < -0x2BB)) { GS(u16, sp + 0x1A) = 0x400; moving = 1; }
+        }
+        if (moving) {
+            if (EN_ANIM(e) != 1) children_call(n_children_StartAnim_A, e, 1, 0x10);
+            GS(u16, sp + 0x1C) = 0;
+            GS(u16, sp + 0x18) = 0;
+            GCALL3(F_ROT_STEP, sp + 0x18, EN_VEL(e), (u32)-0x50);
+        } else if (EN_ANIM(e) != 0) {
+            children_call(n_children_StartAnim_A, e, 0, 0x10);
+        }
+    }
+    if (!moving && !(EN_FLAGS(e) & 2)) {
+        const s32 r = (s32)GCALL0(FN_RAND) >> 5;
+        if (r % 13 == 0 && children_call(n_children_NotFacing_A, e, 0, 0) == 0 &&
+            children_call(n_children_PlayerInCone_A, e, 0, 0) != 0 &&
+            children_call(n_children_WallToPlayer_A, e, 0, 0) == 0)
+            children_call(n_children_StartCall_A, e, 0, 0);
+    }
+    children_call(n_children_ZoneCheck_A, e, 0, 0);
+}
+
+/* 801056D4: action 22: nothing more. */
+void n_children_Act22Step_A(void) {
+}
+
+/* 80105A74 (spawn, e): set up a child: its work block (made current),
+ * model and hooks, speed, joint hook, reset (children_Reset), +0x36C -1;
+ * in stage 5 its tracking slot and area; CH +0xA (0 in stage 14 rooms 2
+ * and 0, the latter with flag 0x800; else 3); and the times it may be
+ * left behind from the 0x800FE53C table by stage and room (0xFF ends
+ * it). */
+void n_children_Init_A(void) {
+    FRAME(0x28);
+    const u32 spawn = A0, e = A1;
+    const u32 w = CHILDREN_WORK_BASE + (u32)EN_SLOT(e) * CHILDREN_WORK_SIZE;
+    CH = w;
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x800FE2A0;
+    GV(u32, e + 0x840) = 0x800FE1AC;
+    GV(u32, e + 0x844) = 0x800FE18C;
+    GV(u16, e + 0x866) = (u16)GCALL2(FN_EN_BASE_SPEED, e, 0);
+    GV(u32, e + 0x894) = 0x800F9A2C;
+    children_call(n_children_Reset_A, e, 0, 0);
+    GV(s32, e + 0x36C) = -1;
+    const s32 stage = GV(s32, 0x800A866C);
+    if (stage == 5) {
+        CH = CHILDREN_WORK_BASE + (u32)EN_SLOT(e) * CHILDREN_WORK_SIZE;
+        const s32 t = (s32)GCALL1(0x80082708u, e);
+        GV(s32, e + 0x354) = t;
+        if (t < 0) {
+            GV(s32, e + 0x354) = -1;
+        } else {
+            u32 a = GV(u8, GV(u32, 0x800A89B0) + 4);
+            if (!((s32)GV(u8, GV(u32, 0x800A89B0) + 5) < (s32)a)) {
+                for (;;) {
+                    if (GCALL3(0x80082CD0u, (u32)EN_X(e), (u32)EN_Z(e), a) != 0) {
+                        GV(u16, e + 0x854) = (u16)a;
+                        GV(u16, e + 0x856) = (u16)a;
+                        break;
+                    }
+                    a++;
+                    if ((s32)GV(u8, GV(u32, 0x800A89B0) + 5) < (s32)a) break;
+                    LOOP_POLL(0x800FDBA4u);
+                }
+            }
+        }
+    }
+    if (GV(s32, 0x800A866C) == 0xE) {
+        const s32 room = GV(s32, 0x800B3F08);
+        if (room == 2) {
+            GV(u16, CH + 0xA) = 0;
+        } else if (room == 0) {
+            GV(u16, CH + 0xA) = 0;
+            CHILD_FLAGS(e) |= 0x800;
+        } else {
+            GV(u16, CH + 0xA) = 3;
+        }
+    } else {
+        GV(u16, CH + 0xA) = 3;
+    }
+    const s32 st = GV(s32, 0x800A866C), rm = GV(s32, 0x800B3F08);
+    for (u32 t = 0x800FE53C;; t += 4) {
+        const u32 s0 = GV(u8, t);
+        if ((st == (s32)s0 && rm == (s32)GV(u8, t + 1)) || s0 == 0xFF) {
+            GV(u16, g_childrenLost) = GV(u8, t + 2);
+            GV(u16, g_childrenLost + 2) = GV(u8, t + 3);
+            break;
+        }
+        LOOP_POLL(0x800FDC94u);
+    }
 }

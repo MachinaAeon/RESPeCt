@@ -330,7 +330,12 @@ static inline u32 en_player_in_cone_r(u32 sp, u32 e, u32 half) {
  * it: the player (dist 0), or the point dist x 1000 in front of them.
  * Returns the turn made (0: none). The caller's FRAME(0x48) holds the
  * target (sp + 0x10) and e's facing point (sp + 0x20). */
+static inline u32 en_turn_to_h(u32 sp, u32 e, u32 dist, u32 step, u32 cone_fn, u32 half);
 static inline u32 en_turn_to(u32 sp, u32 e, u32 dist, u32 step, u32 cone_fn) {
+    return en_turn_to_h(sp, e, dist, step, cone_fn, 0x71);
+}
+/* The same with the cone's half-width (ENEMPROG 57: 0x38). */
+static inline u32 en_turn_to_h(u32 sp, u32 e, u32 dist, u32 step, u32 cone_fn, u32 half) {
     u32 t = sp + 0x10;
     if (dist == 0) {
         MEM_W32(t + 0, GV(u32, PLAYER_POS_ADDR));
@@ -342,7 +347,7 @@ static inline u32 en_turn_to(u32 sp, u32 e, u32 dist, u32 step, u32 cone_fn) {
         MEM_W32(t + 0, x + GV(u32, PLAYER_POS_ADDR));
         MEM_W32(t + 8, z + GV(u32, PLAYER_POS_ADDR + 8));
     }
-    if (gcall(cone_fn, e, 0x71, 0, 0)) return 0;
+    if (gcall(cone_fn, e, half, 0, 0)) return 0;
     u32 v = sp + 0x20;
     gcall(F_ROT_STEP, EN_ROT(e), v, (u32)-100, 0);
     MEM_W32(v, MEM_R32(v) + (u32)EN_X(e));
@@ -356,38 +361,42 @@ static inline u32 en_turn_to(u32 sp, u32 e, u32 dist, u32 step, u32 cone_fn) {
 /* Steer e round the wall within k x 1000 ahead (ahead_fn (e, k): the
  * program's wall-ahead test, dist_fn (e, wall): its distance to a wall),
  * by turn a frame (0: 51..150 at random, the BIOS rand() times the work
- * block's frame counter at +0x20): pick the way (work block +1: 1 left
+ * block's frame counter at +0x20; `seed` in en_wander_at): pick the way
+ * (work block +1; `way` in en_wander_at: 1 left
  * when there is a wall both sides or on the right, 2 right; at random, or
  * straight on (0) when the wall is far) and keep turning that way.
  * Returns the wall ahead (-1: none, and stop steering). */
-static inline s32 en_wander(u32 e, u32 k, u32 turn, u32 w, u32 ahead_fn, u32 dist_fn) {
+static inline s32 en_wander_at(u32 e, u32 k, u32 turn, u32 way, u32 seed, u32 ahead_fn, u32 dist_fn) {
     if ((s16)turn == 0) {
-        u32 r = gcall(0x800398A8u, 0, 0, 0, 0) * (u32)GV(u16, w + 0x20);
+        u32 r = gcall(0x800398A8u, 0, 0, 0, 0) * (u32)GV(u16, seed);
         turn = (u32)((s32)r % 100 + 0x33);
     }
     s32 ahead = (s32)gcall(ahead_fn, e, k, 0, 0);
-    if (ahead == -1) { GV(u8, w + 1) = 0; return ahead; }
-    if (GV(u8, w + 1) == 0) {
+    if (ahead == -1) { GV(u8, way) = 0; return ahead; }
+    if (GV(u8, way) == 0) {
         u16 yaw = GV(u16, e + 0x1C6);
         GV(u16, e + 0x1C6) = (yaw + 0x400) & 0xFFF;
         s32 l = (s32)gcall(ahead_fn, e, k, 0, 0);
         GV(u16, e + 0x1C6) = (GV(u16, e + 0x1C6) + 0x800) & 0xFFF;
         s32 r = (s32)gcall(ahead_fn, e, k, 0, 0);
-        if (ahead == l) GV(u8, w + 1) = 1;
-        else if (ahead == r) GV(u8, w + 1) = 2;
+        if (ahead == l) GV(u8, way) = 1;
+        else if (ahead == r) GV(u8, way) = 2;
         else if (l == -1) {
-            if (r == l) GV(u8, w + 1) = (GV(u8, w + 0x20) & 1) + 1;
-            else GV(u8, w + 1) = 2;
+            if (r == l) GV(u8, way) = (GV(u8, seed) & 1) + 1;
+            else GV(u8, way) = 2;
         } else if (r != -1) {
-            if ((s32)gcall(dist_fn, e, (u32)ahead, 0, 0) < 0x3E8) GV(u8, w + 1) = (GV(u8, w + 0x20) & 1) + 1;
-            else GV(u8, w + 1) = 0;
-        } else GV(u8, w + 1) = 1;
+            if ((s32)gcall(dist_fn, e, (u32)ahead, 0, 0) < 0x3E8) GV(u8, way) = (GV(u8, seed) & 1) + 1;
+            else GV(u8, way) = 0;
+        } else GV(u8, way) = 1;
         GV(u16, e + 0x1C6) = yaw;
     }
-    if (GV(u8, w + 1) == 1) GV(u16, e + 0x1C6) -= turn;
-    else if (GV(u8, w + 1) == 2) GV(u16, e + 0x1C6) += turn;
+    if (GV(u8, way) == 1) GV(u16, e + 0x1C6) -= turn;
+    else if (GV(u8, way) == 2) GV(u16, e + 0x1C6) += turn;
     GV(u16, e + 0x1C6) &= 0xFFF;
     return ahead;
+}
+static inline s32 en_wander(u32 e, u32 k, u32 turn, u32 w, u32 ahead_fn, u32 dist_fn) {
+    return en_wander_at(e, k, turn, w + 1, w + 0x20, ahead_fn, dist_fn);
 }
 
 #endif

@@ -1764,6 +1764,134 @@ void n_libcd_CdControl(void) {
     R[30] = sfp;
 }
 
+/* 80026854 (com, param, result): CdControlB: CdControl that then waits
+ * for the command to finish (Sync, 80026FAC): 1 when it completed, 0
+ * after four failed sends or an error. */
+void n_libcd_CdControlB(void) {
+    FRAME(0x38);
+    u32 sv[8];
+    for (int i = 0; i < 8; i++) sv[i] = R[16 + i];
+    const u32 sfp = R[30];
+    MEM_W32(sp + 0x14, sv[1]);
+    MEM_W32(sp + 0x18, sv[2]);
+    MEM_W32(sp + 0x20, sv[4]);
+    MEM_W32(sp + 0x10, sv[0]);
+    MEM_W32(sp + 0x30, sfp);
+    MEM_W32(sp + 0x1C, sv[3]);
+    MEM_W32(sp + 0x24, sv[5]);
+    MEM_W32(sp + 0x28, sv[6]);
+    MEM_W32(sp + 0x2C, sv[7]);
+    MEM_W32(sp + 0x34, R[31]);
+    const u32 com = A0, param = A1, res = A2;
+    const u32 c = com & 0xFF;
+    const u32 cb = GV(u32, 0x8005B3F4u);
+    const u32 np = 0x8005B36Cu + (c << 2);
+    R[20] = com; R[17] = param; R[18] = res; R[19] = c; R[21] = cb; R[22] = np;
+    R[23] = 0xFFFFFFFFu; R[30] = 1;
+    u32 ret = 0;
+    for (u32 t = 3;;) {
+        R[16] = t;
+        GV(u32, 0x8005B3F4u) = 0;
+        if (c != 1 && (GV(u8, 0x8005B400u) & 0x10))
+            call_ra(0x800268E8u, 0x800274F4u, 1, 0, 0, 0);
+        int retry = 0;
+        if (param != 0 && MEM_R32(np) != 0) {
+            if (call_ra(0x80026910u, 0x800274F4u, 2, param, res, 0) != 0) retry = 1;
+        }
+        if (!retry) {
+            GV(u32, 0x8005B3F4u) = cb;
+            if (call_ra(0x80026934u, 0x800274F4u, com & 0xFF, param, res, 0) == 0) {
+                ret = call_ra(0x80026960u, 0x80026FACu, 0, res, A2, A3) == 2;
+                break;
+            }
+        }
+        t--;
+        R[16] = t;
+        if (t == 0xFFFFFFFFu) { GV(u32, 0x8005B3F4u) = cb; ret = 0; break; }
+        LOOP_POLL(0x80026940u);
+    }
+    V0 = ret;
+    for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
+    R[30] = sfp;
+}
+
+/* 80026474 (mode): CdReset: mode 2 only flushes (80027B4C, 1);
+ * otherwise the drive is reset (80027B98) and, for mode 1, the SPU's CD
+ * input turned on (80027A5C). 1 on success, 0 on a failure. */
+void n_libcd_CdReset(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[16]);
+    MEM_W32(sp + 0x14, R[31]);
+    const u32 s16v = R[16];
+    const u32 mode = A0;
+    R[16] = mode;
+    u32 ret;
+    if (mode == 2) {
+        call_ra(0x80026494u, 0x80027B4Cu, A0, A1, A2, A3);
+        ret = 1;
+    } else if (call_ra(0x800264A4u, 0x80027B98u, A0, A1, A2, A3) != 0) {
+        ret = 0;
+    } else if (mode != 1) {
+        ret = 1;
+    } else {
+        ret = call_ra(0x800264C0u, 0x80027A5Cu, A0, A1, A2, A3) != 0 ? 0 : 1;
+    }
+    V0 = ret;
+    R[16] = s16v;
+}
+
+/* 80028C38 (mode): CdDiskReady: 0x10 with the lid open. Mode 1 asks once
+ * (GetlocP-style status, 0x13): 2 when the disc is ready, 5 otherwise.
+ * Mode 0 waits (VSync 30 between tries) for the drive to settle: 2 when
+ * ready, 0x10 on the lid opening, 5 after ten tries without a disc. */
+void n_libcd_CdDiskReady(void) {
+    FRAME(0x28);
+    const u32 s16v = R[16], s17v = R[17];
+    MEM_W32(sp + 0x18, s16v);
+    MEM_W32(sp + 0x20, R[31]);
+    MEM_W32(sp + 0x1C, s17v);
+    const u32 mode = A0;
+    const u32 st = sp + 0x10;
+    R[16] = mode;
+    u32 ret, r4;
+    call_ra(0x80028C5Cu, 0x80026854u, 1, 0, st, A3);
+    if (GS(u8, st) & 0x10) { ret = 0x10; goto out; }
+    r4 = call_ra(0x80028C84u, 0x80026854u, 0x13, 0, st, A3);
+    R[17] = 2;
+    if (mode == 1) {
+        ret = (GS(u8, st) == 2 && r4 != 0) ? 2 : 5;
+        goto out;
+    }
+    R[16] = 0;
+    for (u32 i = 0;;) {
+        u32 s = GS(u8, st);
+        if (s & 2) {
+            if (s == 2 && r4 != 0) { ret = 2; goto out; }
+            for (;;) {
+                call_ra(0x80028CE4u, 0x800255F8u, 0x1E, A1, A2, A3);
+                r4 = call_ra(0x80028CF4u, 0x80026854u, 0x13, 0, st, A3);
+                s = GS(u8, st);
+                if (s & 0x10) { LOOP_POLL(0x80028D00u); ret = 0x10; goto out; }
+                if (s != 2) { LOOP_POLL(0x80028D08u); continue; }
+                if (r4 == 0) { LOOP_POLL(0x80028D10u); continue; }
+                ret = 2;
+                goto out;
+            }
+        }
+        call_ra(0x80028D28u, 0x800255F8u, 0x1E, A1, A2, A3);
+        r4 = call_ra(0x80028D38u, 0x80026854u, 0x13, 0, st, A3);
+        if (GS(u8, st) & 0x10) { LOOP_POLL(0x80028D44u); ret = 0x10; goto out; }
+        i++;
+        R[16] = i;
+        if ((s32)i >= 10) { ret = 5; goto out; }
+        LOOP_POLL(0x80028D54u);
+    }
+out:
+    V0 = ret;
+    R[16] = s16v;
+    R[17] = s17v;
+}
+
 /* 8001A6B8 (id): SsSeqClose: the sequence silenced (SeqSetVol 0, its
  * voices keyed off), its slot freed (0x80064670), its sequence records
  * (count 0x80064EFA, 0xB0 bytes each) reset. */

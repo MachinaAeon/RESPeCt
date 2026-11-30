@@ -43,6 +43,7 @@ void n_alligator_StateActive_A(void);
 void n_alligator_StateDying_A(void);
 void n_alligator_StateNone_A(void);
 void n_alligator_Update_A(void);
+void n_alligator_Setup_A(void);
 
 /* ---- the work block ---- */
 #define AW               GV(u32, 0x800FA128)
@@ -606,4 +607,22 @@ void n_alligator_Update_A(void) {
     A0 = e;
     n_alligator_OnHit_A();
     GCALL1(FN_EN_HIT_POST, e);
+}
+
+/* 80101AE8 (spawn, e): set up the alligator: its model and hooks, speed,
+ * +0x894, +0x358, +0x360 cleared, and its work block cleared and made
+ * current. */
+void n_alligator_Setup_A(void) {
+    FRAME(0x18);
+    const u32 spawn = A0, e = A1;
+    GV(u32, 0x800BBB80 + GS(u32, spawn) * 4) = 0x800F9F24;
+    GV(u32, e + 0x840) = 0x800F9E00;
+    GV(u32, e + 0x844) = 0x800F9EF4;
+    GV(u16, e + 0x866) = (u16)GCALL2(FN_EN_BASE_SPEED, e, 0);
+    GV(u32, e + 0x894) = 0;
+    GV(u32, e + 0x358) = 0;
+    GV(u32, e + 0x360) = 0;
+    const u32 w = GATOR_WORK_BASE + (u32)EN_SLOT(e) * GATOR_WORK_SIZE;
+    GV(u32, w) = 0;
+    AW = w;
 }

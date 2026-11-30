@@ -7,7 +7,7 @@
  * palette animation from a table, and sets event flags with their
  * messages.
  *
- * Also one of its script ops (stage32_OpBlank).
+ * Also some of its script ops (stage32_OpBlank, OpModel, OpClearObjs).
  *
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
@@ -18,6 +18,7 @@
 void n_stage32_RoomFrame(void);
 void n_stage32_OpBlank(void);
 void n_stage32_OpModel(void);
+void n_stage32_OpClearObjs(void);
 void n_stage32_InitHooks(void);
 void n_stage32_RoomTable(void);
 void n_stage32_RoomEnter(void);
@@ -78,6 +79,22 @@ void n_stage32_OpBlank(void) {
         GCALL1(0x800352DCu, 0);
         GV(s32, 0x800BB19C) = 3;
         GV(s32, 0x800A28CC) = 0x11;
+    }
+    GV(u32, th) += 4;
+    V0 = 0;
+}
+
+/* 800F371C (script thread): a script op: clear byte +0x29 of every
+ * loaded object (count 0x800AF530; 0x8C4-byte records from the pointer at
+ * 0x800AB510), then go on to the next op (0). */
+void n_stage32_OpClearObjs(void) {
+    const u32 th = A0;
+    u32 p = GV(u32, 0x800AB510u);
+    for (s32 i = 0; i < GV(s32, 0x800AF530u);) {
+        if (i) LOOP_POLL(0x800F3748u);
+        i++;
+        GV(u8, p + 0x29) = 0;
+        p += 0x8C4;
     }
     GV(u32, th) += 4;
     V0 = 0;
