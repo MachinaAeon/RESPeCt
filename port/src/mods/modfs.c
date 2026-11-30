@@ -17,7 +17,10 @@
  * object file can take in memory (0x80108000-0x80150000, or more with the
  * rooms' memory moved: room_window_place). Files that hold
  * game code (the game runs translated, from what it read) can't be
- * replaced, nor streams whole; their sound goes by channel instead:
+ * replaced. A stream (a movie, music) goes whole as a disc image's raw
+ * sectors (2352 bytes each, as many as the disc's: M/OPENING.STR from a
+ * translated disc, its subtitles in its pictures), read as it plays; its
+ * sound also goes by channel:
  * X/BGM_32.STR/05.wav is what the game plays from that file's channel 5
  * (music, voices, a movie's sound; the PC version's wav/Scene05_1.wav and
  * the like by their PC names, modfs_wav.h), sample for sample in step
@@ -72,6 +75,11 @@ typedef struct { uint32_t lba, nsec; uint8_t *data; const char *name; } Touched;
 static Touched touched[128];
 static int ntouched;
 static int disc_only;                            /* reading the disc's own sectors */
+
+/* Streams given whole, as raw sectors (read from their file as they play). */
+typedef struct { uint32_t lba, nsec; FILE *f; } RawStream;
+static RawStream streams[32];
+static int nstreams;
 unsigned long mz_crc32(unsigned long crc, const unsigned char *ptr, size_t buf_len);   /* miniz */
 static int nused, nmods, nskipped;
 static int mod_memory_models;
@@ -346,6 +354,29 @@ static void apply(const char *mod, const char *rel, const char *path) {
     if (!strcmp(up, "STAGE/STAGE02/020E/RELOAD/TARAN20E.BIN")) strcpy(up, "TARAN20E.BIN");   /* (the PC keeps it there; the same file) */
     long n = 0;
     int fi = disc_index(up);
+    if (fi >= 0 && !disc_files[fi].hash && strstr(up, ".STR")) {   /* a stream, as raw sectors */
+        uint32_t nsec = (disc_files[fi].size + 2047) / 2048;
+        static const uint8_t sync[12] = {0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0};
+        uint8_t first[16];
+        FILE *f = fopen(path, "rb");
+        long size = -1;
+        if (f && !fseek(f, 0, SEEK_END)) size = ftell(f);
+        if (!f || size != (long)nsec * 2352 || fseek(f, 0, SEEK_SET) || fread(first, 1, 16, f) != 16 ||
+            memcmp(first, sync, 12) || first[15] != 2) {
+            if (f) fclose(f);
+            note("mods: %s/%s: not a stream's %u raw sectors (2352 bytes each, mode 2): not used", mod, rel, nsec);
+            return;
+        }
+        int k = 0;
+        while (k < nstreams && streams[k].lba != disc_files[fi].lba) k++;   /* a later mod's wins */
+        if (k == (int)(sizeof streams / sizeof streams[0])) { fclose(f); note("mods: %s/%s: too many streams: not used", mod, rel); return; }
+        if (k < nstreams) fclose(streams[k].f);
+        else nstreams++;
+        streams[k] = (RawStream){disc_files[fi].lba, nsec, f};
+        note("mods: %s/%s: in place of the disc's stream (%u sectors)", mod, rel, nsec);
+        nused++;
+        return;
+    }
     if (fi >= 0) {                                /* a disc file, whole */
         if (disc_files[fi].hash || strstr(up, ".STR")) {
             note("mods: %s/%s: game code or a stream, can't be replaced", mod, rel);
@@ -901,6 +932,11 @@ static void grow_all(void) {
                     src[i] = blk + off[i];
                     for (int g = gi; g < ngrows; g++)  /* the last mod wins */
                         if (grows[g].fi == fi && grows[g].offset == start + off[i]) { src[i] = grows[g].data; size[i] = grows[g].size; }
+                    /* The disc's last part runs to the end of the block, its
+                     * sector padding included: without that (zeros, written
+                     * again below) a grown part before it can still fit. */
+                    if (i + 1 == c && src[i] == blk + off[i])
+                        while (size[i] && !src[i][size[i] - 1]) size[i]--;
                     want += ((uint64_t)size[i] + 3) & ~UINT64_C(3);
                 }
                 want = (want + 2047) & ~UINT64_C(2047);
@@ -1217,6 +1253,16 @@ int modfs_mods(void) { return nmods; }
  * Past the end of the disc the sector's header is made up too. */
 int modfs_sector(uint32_t lba, uint8_t out[2352]) {
     if (disc_only) return 0;
+    for (int i = 0; i < nstreams; i++)
+        if (lba - streams[i].lba < streams[i].nsec) {
+            if (fseek(streams[i].f, (long)(lba - streams[i].lba) * 2352, SEEK_SET) || fread(out, 1, 2352, streams[i].f) != 2352)
+                return 0;
+            uint32_t a = lba + 150, mm = a / 4500, ss = a / 75 % 60, ff = a % 75;   /* its place on this disc */
+            out[12] = (uint8_t)(mm / 10 * 16 + mm % 10);
+            out[13] = (uint8_t)(ss / 10 * 16 + ss % 10);
+            out[14] = (uint8_t)(ff / 10 * 16 + ff % 10);
+            return 1;
+        }
     for (int i = 0; i < ntouched; i++)
         if (lba - touched[i].lba < touched[i].nsec) {
             if (lba >= disc_image_sectors()) {

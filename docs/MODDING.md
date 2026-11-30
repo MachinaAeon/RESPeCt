@@ -634,6 +634,12 @@ to change it). RESPeCt uses FFmpeg for this: put its 64-bit DLLs (version
 RESPeCt.exe. Classic Rebirth's are 32-bit and don't fit. Without them the
 log says so and the disc's movie shows.
 
+A whole stream can also be given as a disc image's raw sectors (2352
+bytes each, as many as the disc's file has): `M/OPENING.STR` cut from a
+translated disc, say, its subtitles in its pictures. It is read from the
+mod's file as it plays, picture, sound and all; the French builder makes
+its movies this way.
+
 To get the original frames, make a folder `movie_dump` next to
 `RESPeCt.exe` and play the movies: every frame shown is written there as
 it looks on the PS1, with the names a mod needs. Upscale or redraw them,
