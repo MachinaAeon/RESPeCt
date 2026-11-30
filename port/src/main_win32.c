@@ -1330,7 +1330,9 @@ static void menu_build(void) {
              "Enemy models and animations bigger than the PS1's memory takes, in the extra memory. Next start.");
     add_item(6, IT_ACTION, "Open the mods folder", (void *)4, 0, 0, 0, "Opens the mods folder: one folder per mod.");
     add_item(6, IT_ACTION, "Build the Spanish mod from a PAL disc", (void *)6, 0, 0, 0,
-             "Have the Spanish PAL disc (SLES-02732)? Pick its .cue or .bin and its Spanish text is made into mods\\espanol, from your own disc. Next start.");
+             "Have the Spanish PAL disc (SLES-02732)? Pick its .cue, .bin or .chd and its Spanish text is made into mods\\espanol, from your own disc. Next start.");
+    add_item(6, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
+             "Have the French PAL disc (SLES-02744)? Pick its .cue, .bin or .chd and its French text and subtitled movies are made into mods\\francais, from your own disc. Next start.");
     add_item(6, IT_ACTION, "Write the originals", (void *)5, 0, 0, 0,
              "Makes an extract folder; on the next start every file a mod can replace is written there, named as a mod names it.");
     add_item(4, IT_SLOT, "Slot", &save_slot, 1, SAVE_SLOTS, 1,
@@ -1412,6 +1414,33 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
     }
 }
 
+/* Mods menu: a language mod made from the player's own PAL disc (.cue,
+ * .bin or .chd), picked in a file dialog, into mods\<folder>. */
+typedef int (*LanguageBuilder)(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_spanish_build(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_french_build(const char *disc, const char *out_dir, char *why, size_t wn);
+static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
+    extern char g_mods_dir[1024];
+    char disc[1024] = "", out[1100], title[160], why[256], m[400];
+    snprintf(title, sizeof title, "Choose your Resident Evil Survivor (%s) disc image", disc_name);
+    OPENFILENAMEA of = {0};
+    of.lStructSize = sizeof of;
+    of.hwndOwner = hwnd;
+    of.lpstrFilter = "Disc images (*.cue, *.bin, *.chd)\0*.cue;*.bin;*.chd\0All files\0*.*\0";
+    of.lpstrFile = disc;
+    of.nMaxFile = sizeof disc;
+    of.lpstrTitle = title;
+    of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameA(&of)) return;
+    CreateDirectoryA(g_mods_dir, NULL);
+    snprintf(out, sizeof out, "%s\\%s", g_mods_dir, folder);
+    if (build(disc, out, why, sizeof why))
+        snprintf(m, sizeof m, "%s mod made in mods\\%s: it applies on the next start", language, folder);
+    else
+        snprintf(m, sizeof m, "Couldn't make the %s mod: %s", language, why);
+    show_toast(m);
+}
+
 static void change(int i, int dir) {
     MenuItem *it = &items[i];
     switch (it->type) {
@@ -1437,28 +1466,9 @@ static void change(int i, int dir) {
             CreateDirectoryA(g_extract_dir, NULL);
             show_toast("The originals will be written to the extract folder on the next start");
         } else if ((intptr_t)it->val == 6) {
-            extern char g_mods_dir[1024];
-            int pal_spanish_build(const char *disc, const char *out_dir, char *why, size_t wn);
-            char disc[1024] = "", out[1100], why[256];
-            OPENFILENAMEA of = {0};
-            of.lStructSize = sizeof of;
-            of.hwndOwner = hwnd;
-            of.lpstrFilter = "Disc images (*.cue, *.bin)\0*.cue;*.bin\0All files\0*.*\0";
-            of.lpstrFile = disc;
-            of.nMaxFile = sizeof disc;
-            of.lpstrTitle = "Choose your Resident Evil Survivor (Spain, SLES-02732) disc image";
-            of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-            if (GetOpenFileNameA(&of)) {
-                CreateDirectoryA(g_mods_dir, NULL);
-                snprintf(out, sizeof out, "%s\\espanol", g_mods_dir);
-                if (pal_spanish_build(disc, out, why, sizeof why))
-                    show_toast("Spanish mod made in mods\\espanol: it applies on the next start");
-                else {
-                    char m[300];
-                    snprintf(m, sizeof m, "Couldn't make the Spanish mod: %s", why);
-                    show_toast(m);
-                }
-            }
+            build_language_mod(pal_spanish_build, "Spanish", "Spain, SLES-02732", "espanol");
+        } else if ((intptr_t)it->val == 7) {
+            build_language_mod(pal_french_build, "French", "France, SLES-02744", "francais");
         }
         else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
         else show_toast("Weapons can be given while you're playing");

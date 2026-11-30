@@ -83,7 +83,7 @@ More in docs/MODDING.md on the RESPeCt page.
 
 Spanish text: if you have the Spanish PAL disc (SLES-02732 with the Tío
 Victor translation, v1.0.1, applied), F1 > Mods > "Build the Spanish mod
-from a PAL disc" and pick its .cue or .bin. Its Spanish text, font,
+from a PAL disc" and pick its .cue, .bin or .chd. Its Spanish text, font,
 pictures and menu words are made into mods\espanol from your own disc
 (nothing of it comes with RESPeCt) and apply on the next start. Words that are
 pictures (the title menu, KEY CONFIG and the key names, ADJUST SCREEN,
@@ -97,6 +97,17 @@ not affiliated with RESPeCt in any way and have not endorsed it. Their
 translation was made for the PlayStation, so if something in the Spanish
 mod goes wrong in RESPeCt, it's our side: please report it on our GitHub
 (github.com/MachinaAeon/RESPeCt/issues).
+
+French text: if you have the French PAL disc (SLES-02744), F1 > Mods >
+"Build the French mod from a PAL disc" and pick its .cue, .bin or .chd.
+Its French messages, item names and descriptions, files, maps, status
+screen, door messages, results screen, title messages and the movies with
+French subtitles are made into mods\francais from your own disc (nothing
+of it comes with RESPeCt) and apply on the next start. The French menus,
+story text, files' pages and YOU DIED come from the USA disc itself, which
+has them, laid out as the French release does, and the voices get their
+French subtitles. The option menus' words and the inventory's labels are
+RESPeCt's own French. Still in English: the credits.
 
 CONTROLS
 --------

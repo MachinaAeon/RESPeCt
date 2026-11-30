@@ -336,12 +336,14 @@ void n_textwin_Draw(void) {
 
 /* 8007E064 (buffer): draw the text of the message in 0x800BA9E8 (text,
  * x, y) as glyph sprites of that buffer, while 0x800BA9E0 is 2 or more:
- * 0xFFFE starts a new line (14 down), 0xFFFF ends, 0 is a space. */
+ * 0xFFFE starts a new line (14 down), 0xFFFF ends, 0 is a space. 1 is a
+ * script's Caption op, the voices' subtitles: the USA release hides them,
+ * the French one (a mod's text/LANGUAGE.txt) shows them. */
 void n_msg_DrawText(void) {
     FRAME(0x28);
     u32 buf = A0;
     s32 state = g_msgFlag9E0;
-    if (state == 0 || state == 1) return;
+    if (state == 0 || (state == 1 && !modfs_french())) return;
     u32 s = GLYPHS + buf * (GLYPHS_PER_BUF * SPRITE_SIZE);
     u32 text = GV(u32, 0x800BA9E8);
     s32 x0 = GV(s32, 0x800BA9EC), y0 = GV(s32, 0x800BA9F0);
@@ -847,15 +849,17 @@ void n_op_Caption(void) {
 
 /* 8007F028: load the button hint icons (8008F1A0) and set up their two
  * GsSPRITEs, 144x16 at (-77, -8): 0x800BAFC8 from texture row 0x88,
- * 0x800BAFF0 from row 0x9A, page (640, 0), clut (0x280, 0x98). */
+ * 0x800BAFF0 from row 0x9A, page (640, 0), clut (0x280, 0x98). (The French
+ * release's longer hints: 216 wide at -108.) */
 void n_hint_Setup(void) {
     FRAME(0x38);
     GCALL0(0x8008F1A0u);
     static const u8 rows[2] = { 0x88, 0x9A };
+    const int fr = modfs_french();
     for (int i = 0; i < 2; i++) {
         u32 s = 0x800BAFC8u + (u32)i * 0x28;
         GV(u32, s) = 0;
-        GV(u16, s + 0x8) = 0x90;
+        GV(u16, s + 0x8) = fr ? 0xD8 : 0x90;
         GV(u16, s + 0xA) = 0x10;
         GV(u16, s + 0xC) = (u16)GCALL4(F_GET_TPAGE, 0, 0, 0x280, rows[i]);
         GV(u8, s + 0xE) = 0;
@@ -870,7 +874,7 @@ void n_hint_Setup(void) {
         GV(u16, s + 0x1E) = 0;
         GV(u16, s + 0x1C) = 0;
         GV(u32, s + 0x20) = 0;
-        GV(u16, s + 0x4) = (u16)-77;
+        GV(u16, s + 0x4) = (u16)(fr ? -108 : -77);
         GV(u16, s + 0x6) = (u16)-8;
     }
 }

@@ -722,6 +722,43 @@ void n_lz_Unpack(void) {
     V0 = size;
 }
 
+static int table_is(u32 table, const u32 *parts, u32 n) {
+    for (u32 k = 0; k < n; k++)
+        if (GV(u32, table + 4 * k) != parts[k]) return 0;
+    return 1;
+}
+#define TABLE_IS(table, parts) table_is(table, parts, sizeof parts / sizeof *parts)
+
+/* (a mod's text/LANGUAGE.txt) the French pictures, loaded where the French
+ * release's code loads them: the title's French words (TITTIM.BIN's part
+ * 4) for the USA ones (5) and OPTTIM.BIN's French group (24-35) for the
+ * USA one (36-47), both known by their table of parts; EV_OBJ.DAT's VOUS
+ * ETES MORT (393) for OBJ.DAT's YOU DIED (115); the opening lines and the
+ * button hints (83, 84) for 81 and 82 (boot_images.c); the files' French
+ * pages (CONFFILE.BIN's third group of 40, 80-119) for the English ones
+ * (40-79, file_viewer.c). */
+static void french_pictures(void) {
+    static const u32 tittim[] = {0, 40, 143, 219, 324, 430, 535};
+    static const u32 conffile[] = {0, 21, 25, 29, 45, 48, 51, 72, 77, 82, 124, 126, 128, 149, 157, 160};
+    static const u32 opttim[] = {0, 15, 44, 120, 122, 162, 221, 227, 265, 303, 341, 379, 379, 394, 431, 507,
+                                 509, 549, 608, 614, 652, 690, 736, 782, 782, 797, 834, 910, 912, 952, 1011, 1017,
+                                 1055, 1093, 1139, 1185, 1185, 1200, 1237, 1313, 1315, 1355, 1414, 1420, 1458, 1496, 1542, 1588};
+    if (!modfs_french()) return;
+    if (A3 == 5 && TABLE_IS(A2, tittim)) {
+        A3 = 4;
+    } else if (A3 >= 36 && A3 < 48 && TABLE_IS(A2, opttim)) {
+        A3 -= 12;
+    } else if (A1 == 0x80058530u && A2 == 0x800A1074u && A3 == 115) {
+        A1 = 0x80058534u;
+        A2 = 0x800A195Cu;
+        A3 = 393;
+    } else if (A2 == 0x800A3EDCu && (A3 == 81 || A3 == 82)) {
+        A3 += 2;
+    } else if (A3 >= 40 && A3 < 80 && A1 == 0x80058564u && TABLE_IS(A2, conffile)) {
+        A3 += 40;
+    }
+}
+
 /* 800115C0 (name, directory, sector table, index; dest on the stack): a
  * whole file: wait for room in the CD queue, find the directory's file
  * (0x80029F0C) and its position (0x80029E08, into 0x80062F44), queue the
@@ -729,6 +766,7 @@ void n_lz_Unpack(void) {
  * size in words. The waits are vertical blanks a save state can be made
  * in (gcall_ss, with s0-s3 as the original keeps them). */
 void n_kernel_LoadFile(void) {
+    french_pictures();
     FRAME(0x28);
     GS(u32, sp + 0x14) = R[17];
     GS(u32, sp + 0x10) = R[16];

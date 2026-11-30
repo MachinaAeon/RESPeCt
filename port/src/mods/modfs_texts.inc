@@ -42,7 +42,7 @@ typedef struct { char *tok; uint16_t code; } CharMap;
 static CharMap *charmap;                         /* the mods' CHARS.txt */
 static int ncharmap;
 
-typedef struct { int kind; uint8_t *d; long n; char what[600]; } TextFile;   /* kind: 0 rooms, 1 game, 2 items, 3 chars, 4 UI, 5 list, 6 screens, 7 captions */
+typedef struct { int kind; uint8_t *d; long n; char what[600]; } TextFile;   /* kind: 0 rooms, 1 game, 2 items, 3 chars, 4 UI, 5 list, 6 screens, 7 captions, 8 language */
 static TextFile *textfiles;
 static int ntextfiles;
 
@@ -172,7 +172,7 @@ static int text_entries(const uint8_t *d, long n, TextEntry **out, char **buf) {
 static int text_apply(const char *mod, const char *rel, const char *up, const char *path) {
     int kind = !strcmp(up, "TEXT/ROOMS.TXT") ? 0 : !strcmp(up, "TEXT/GAME.TXT") ? 1 : !strcmp(up, "TEXT/ITEMS.TXT") ? 2 :
                !strcmp(up, "TEXT/CHARS.TXT") ? 3 : !strcmp(up, "TEXT/UI.TXT") ? 4 : !strcmp(up, "TEXT/LIST.TXT") ? 5 :
-               !strcmp(up, "TEXT/SCREENS.TXT") ? 6 : !strcmp(up, "TEXT/CAPTIONS.TXT") ? 7 : -1;
+               !strcmp(up, "TEXT/SCREENS.TXT") ? 6 : !strcmp(up, "TEXT/CAPTIONS.TXT") ? 7 : !strcmp(up, "TEXT/LANGUAGE.TXT") ? 8 : -1;
     if (kind < 0) return 0;
     long n = 0;
     uint8_t *d = load(path, &n);
@@ -294,6 +294,24 @@ uint32_t modfs_screen_text(uint32_t original, int tag) {
         if (screen_texts[i].original == original) return screen_texts[i].replacement;
     return original;
 }
+/* text/LANGUAGE.txt: "french" does what the French release does: shows
+ * the French pictures the USA disc has but never shows, loaded where it
+ * loads them (kernel_files.c, story_text.c: the story's paragraph before a
+ * new game, the title and option menus' words, the files' pages, YOU DIED,
+ * the opening lines and the button hints), laid out as it lays them out
+ * (title_*.c), and the voices' subtitles, which the USA one hides
+ * (message.c). */
+static int french;
+int modfs_french(void) { return french; }
+static void texts_language_done(void) {
+    for (int i = 0; i < ntextfiles; i++) {
+        if (textfiles[i].kind != 8) continue;
+        for (long k = 0; k + 6 <= textfiles[i].n; k++)
+            if (!memcmp(textfiles[i].d + k, "french", 6)) french = 1;
+        note("mods: %s: %s", textfiles[i].what, french ? "the French release's pictures, layout and subtitles" : "nothing it knows: not used");
+    }
+}
+
 static void texts_screens_done(void) {
     for (int i = 0; i < ntextfiles; i++) {
         if (textfiles[i].kind != 6) continue;
@@ -465,6 +483,7 @@ static void texts_done(void) {
     }
     texts_ui_done();
     texts_screens_done();
+    texts_language_done();
     texts_captions_done();
     Touched *test = touch(disc_index("TEST.BIN"));
     static uint16_t codes[4096];

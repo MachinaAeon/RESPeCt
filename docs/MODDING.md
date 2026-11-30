@@ -280,6 +280,32 @@ the game reads, in hex, end code included. `@FILE address` also repoints
 FILE's data words that hold the address, for strings reached through tables.
 RT_TEXTLOG=1 (headless) logs each string address the menus draw.
 
+### French text from the PAL disc
+
+The French release (SLES-02744) draws its text with the USA font, whose
+accents it uses, but packs its room messages tighter. F1 > Mods > "Build
+the French mod from a PAL disc" (or `tools/pal_french.py DISC OUT`, from a
+`.bin`) takes its `.cue`, `.bin` or `.chd` and writes into
+`mods/francais`: its room messages as `text/ROOMS.txt` (read through its
+own TEST.BIN's table of blocks: the same 462 messages as the USA one's),
+its item names as `text/GAME.txt`, its doors' messages, results' labels
+and the title's messages (the warnings, the memory card screens) into
+`text/SCREENS.txt`, its changed data files whole (the items'
+descriptions, CONFFILE.BIN, CONPAU.BIN with the status screen's and the
+HUD's words, AEX.DAT and its maps, `B/MAPTIM_F.BIN`, as `B/MAPTIM.BIN`),
+and the seven movies whose pictures carry its subtitles as raw sectors
+(see Movies). The option menus' words, laid out otherwise there, and the
+inventory's three labels are RESPeCt's own French.
+
+`text/LANGUAGE.txt` saying `french` does the rest as the French release
+does: the USA disc already has its French pictures, and RESPeCt loads them
+where it loads them (the title's and option menus' words, KEY CONFIG and
+ADJUST SCREEN, the story before a new game, the files' pages, the lines
+after the opening movie, the button hints, YOU DIED), lays them out as it
+does (the title, the continue screen, the hints, the pick-up and key
+messages), and shows the voices' subtitles, which the USA release hides.
+Everything else comes from the player's own disc.
+
 ### HD texture packs and translations
 
 An HD texture pack made for the USA game can leave out what it never

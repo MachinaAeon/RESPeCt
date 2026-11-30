@@ -119,6 +119,12 @@ void n_story_InitPromptTiles(void);
 
 #define TW_SPRT(b, i)   (TW_SPRITES + (u32)(b) * 0x1F40 + (u32)(i) * 0x14)
 
+#define STORY_FIRST     6          /* the USA text's first glyph, at this typing frame */
+#define STORY_LAST      2191       /* and its last (its pauses between) */
+#define STORY_X         32         /* where the paragraph's picture (256 wide) is centred */
+#define STORY_Y         24
+#define STORY_CLUT      0x7917     /* the glyphs' palette */
+
 /* addPrim inlined: link prim at the head of the list at tag ot. */
 static void link_prim(u32 ot, u32 p) {
     GV(u32, p) = (GV(u32, p) & 0xFF000000u) | (GV(u32, ot) & 0xFFFFFFu);
@@ -275,6 +281,36 @@ void n_story_DrawFrame(void) {
     gcall_ra(0x8006D024u, F_GS_CLEAR_OT, 0, 0, TW_GSOT(b), A3);
     gcall_ra(0x8006D02Cu, F_FADE_DRAW, A0, A1, A2, A3);
     TW_SPRITE_N = 0;
+    if (modfs_french()) {
+        /* (a mod's text/LANGUAGE.txt) the picture's own paragraph instead of
+         * the glyphs, uncovered line by line at an even pace over the time
+         * the USA text takes (its pauses, at its own punctuation and line
+         * ends, would stop this one mid-word): the lines' rows of 16 and
+         * their ink's columns */
+        static const u8 line[11][2] = {{21, 245}, {21, 215}, {15, 240}, {15, 213}, {19, 237}, {19, 220},
+                                       {19, 225}, {18, 243}, {9, 252}, {15, 217}, {45, 212}};
+        s32 total = 0;
+        for (s32 k = 0; k < 11; k++) total += line[k][1] - line[k][0];
+        /* all of it once the typing is over (the time it has can end it first) */
+        s32 t = (s32)TW_FRAMES - STORY_FIRST;
+        s32 left = TW_STATE >= 2 || t >= STORY_LAST - STORY_FIRST ? total
+                 : t <= 0 ? 0 : t * total / (STORY_LAST - STORY_FIRST);
+        for (s32 k = 0; k < 11 && left > 0; k++) {
+            s32 w = line[k][1] - line[k][0];
+            if (w > left) w = left;
+            left -= w;
+            u32 s = TW_SPRT(BUF_INDEX, TW_SPRITE_N);
+            GV(u16, s + 8) = (u16)(STORY_X + line[k][0]);
+            GV(u16, s + 0xA) = (u16)(STORY_Y + k * 16);
+            GV(u8, s + 0xC) = line[k][0];
+            GV(u8, s + 0xD) = (u8)(k * 16);
+            GV(u16, s + 0x10) = (u16)w;
+            GV(u16, s + 0x12) = 0x10;
+            GV(u16, s + 0xE) = STORY_CLUT;
+            link_prim(TW_OTAG(BUF_INDEX), s);
+            TW_SPRITE_N += 1;
+        }
+    } else
     for (s32 i = 0; i < (s32)TW_GLYPHS_N; i++) {
         b = BUF_INDEX;
         u32 s = TW_SPRT(b, TW_SPRITE_N);
@@ -394,7 +430,9 @@ void n_story_FrameCallback(void) {
 void n_story_LoadData(void) {
     FRAME(0x28);
     GS(u32, sp + 0x10) = 0x80138000u;
-    gcall_ra(0x8006D948u, F_FILE_LOAD, 0x8006C214u, 0x80058568u, 0x8006F40Cu, 0);
+    /* (a mod's text/LANGUAGE.txt: the file's second set, as the French
+     * release loads it: its first TIM has the French paragraph) */
+    gcall_ra(0x8006D948u, F_FILE_LOAD, 0x8006C214u, 0x80058568u, 0x8006F40Cu, modfs_french() ? 1 : 0);
     gcall_ra(0x8006D97Cu, F_LOAD_TIM, GV(u32, 0x80138004u) + 0x80138000u, A1, A2, A3);
 }
 

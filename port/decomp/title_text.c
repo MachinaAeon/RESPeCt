@@ -333,9 +333,16 @@ void n_text_Clear(void) {
     V0 = 0x80;
 }
 
-/* 8007154C: copy text (up to its 0xFF) into window `window` at (x, y). */
+/* 8007154C: copy text (up to its 0xFF) into window `window` at (x, y).
+ * (A mod's text/SCREENS.txt can give the text; with the French pictures,
+ * the messages go where the French release puts them.) */
 void n_text_Set(void) {
-    u32 src = A0, win = A1;
+    u32 src = modfs_screen_text(A0, 10), win = A1;
+    u16 x = (u16)A2, y = (u16)A3;
+    if (modfs_french() && x == 0x10 && y == 0x94) {
+        x = 0x30;
+        y = 0x86;
+    }
     u32 dst = win ? TEXT_BUF + 0x26C : TEXT_BUF;
     u8 c = GV(u8, src++);
     GV(u8, dst++) = c;
@@ -346,8 +353,8 @@ void n_text_Set(void) {
             if (c != 0xFF) LOOP_POLL(0x80071594);
         } while (c != 0xFF);
     }
-    GV(u16, TEXT_POS + win * 4) = (u16)A2;
-    GV(u16, TEXT_POS + win * 4 + 2) = (u16)A3;
+    GV(u16, TEXT_POS + win * 4) = x;
+    GV(u16, TEXT_POS + win * 4 + 2) = y;
     T_LINE_H = 0xF;
     T_GLYPH_W = 0xE;
     V0 = 0xE;

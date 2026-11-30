@@ -22,6 +22,7 @@
  * and the s registers where its prologue stores them) all the same. */
 #include "status.h"
 #include "modfs_pc_text.h"
+u32 modfs_screen_text(u32 original, int tag);   /* modfs: text/SCREENS.txt's version of a menu string */
 
 void n_files_Start(void);
 void n_files_Screen(void);
@@ -232,7 +233,7 @@ void n_files_Screen(void) {
             s16 c = FV_CURSOR;
             if (c != 0 && c != FV_COUNT + 1) {
                 /* its name */
-                u32 t = GV(u32, FILE_NAMES + (u32)GV(u8, FILE_LIST + (u32)(s32)c - 1) * 4);
+                u32 t = modfs_screen_text(GV(u32, FILE_NAMES + (u32)GV(u8, FILE_LIST + (u32)(s32)c - 1) * 4), 11);
                 u32 d = TEXT_BUF;
                 if (GV(s16, t) != -1) {
                     for (;;) {
@@ -310,8 +311,12 @@ void n_files_Screen(void) {
 
     case 9: {   /* the text after a file read directly: a header, then the
                  * file's name (lines of up to 0x2A characters), boxed to
-                 * the longest line */
-        u32 s = 0x800CF380u, d = TEXT_BUF;
+                 * the longest line. The USA release joins a name's lines;
+                 * the French one (a mod's text/LANGUAGE.txt) keeps them,
+                 * boxed to the widest, and ends with a colour reset and a
+                 * new line. */
+        const int fr = modfs_french();
+        u32 s = modfs_screen_text(0x800CF380u, 11), d = TEXT_BUF;
         if (GV(s16, s) != -1) {
             for (;;) {
                 u16 ch = GV(u16, s);
@@ -326,7 +331,7 @@ void n_files_Screen(void) {
         d += 2;
         GV(u16, d) = 0xFC01;
         d += 2;
-        u32 t = GV(u32, FILE_NAMES + (FV_DIRECT - 1) * 4);
+        u32 t = modfs_screen_text(GV(u32, FILE_NAMES + (FV_DIRECT - 1) * 4), 11);
         s32 longest = 0;
         if (GV(s16, t) != -1) {
             u32 len = 0;
@@ -334,7 +339,13 @@ void n_files_Screen(void) {
             for (;;) {
                 if (c != -1) {
                     for (;;) {
-                        if (c == -2) t += 2;
+                        if (c == -2) {
+                            if (!fr) t += 2;
+                            else {
+                                if (longest < (s16)len) longest = (s16)len;
+                                len = 0;
+                            }
+                        }
                         u16 ch = GV(u16, t);
                         t += 2;
                         len++;
@@ -354,6 +365,11 @@ void n_files_Screen(void) {
             }
         }
         GV(u16, d) = 0x79;
+        if (fr) {
+            GV(u16, d + 2) = 0xFC00;
+            GV(u16, d + 4) = 0xFFFE;
+            d += 4;
+        }
         GV(u16, d + 2) = 0xFFFF;
         if (longest < 0xE) longest = 0xE;
         GS(u32, sp + 0x10) = 5;
@@ -554,9 +570,10 @@ void n_files_Open(void) {
         u16 h = GV(u16, p + 0x16);
         GV(u16, p + 0x24) = (u16)s5;
         GV(u16, p + 0x18) = 0;
-        GV(u16, p + 0x14) = (u16)(w >> 1);
+        const int half = !modfs_french();   /* (the French release's mark: its picture's own size) */
+        GV(u16, p + 0x14) = (u16)(w >> half);
         GV(u16, p + 0x22) = e;
-        GV(u16, p + 0x16) = (u16)(h >> 1);
+        GV(u16, p + 0x16) = (u16)(h >> half);
         GV(u16, p + 0x1C) = GV(u16, p + 0x1C) | 0x808;
     }
 }

@@ -111,6 +111,13 @@ void caption_prim(int tx, int ty, int depth, int clut_x, int clut_y, int umin, i
     for (int i = 0; i < nsources; i++) {
         Source *s = &sources[i];
         if (s->depth != depth || s->x1 <= ax0 || s->x0 >= ax1 || s->y1 <= ay0 || s->y0 >= ay1) continue;
+        {   /* drawing its word: at least half of it, or a piece of it (a picture cut into pages); not
+             * a neighbour on the same sheet that only grazes it (another menu's word next to it) */
+            int ox = (s->x1 < ax1 ? s->x1 : ax1) - (s->x0 > ax0 ? s->x0 : ax0);
+            int oy = (s->y1 < ay1 ? s->y1 : ay1) - (s->y0 > ay0 ? s->y0 : ay0);
+            int inside = ax0 >= s->x0 && ax1 <= s->x1 && ay0 >= s->y0 && ay1 <= s->y1;
+            if (!inside && 2 * ox * oy < (s->x1 - s->x0) * (s->y1 - s->y0)) continue;
+        }
         if (s->hash) {                                 /* its own picture there? (once a frame) */
             if (s->seen_frame != g_frame) { s->seen_frame = g_frame; s->seen_ok = caption_hash(s->depth, s->x0, s->y0, s->x1, s->y1) == s->hash; }
             if (!s->seen_ok) continue;

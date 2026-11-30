@@ -276,19 +276,20 @@ void n_continue_Setup(void) {
     GCALL2(F_LOAD_IMAGE, rect, 0x800A1340);
     GCALL1(F_DRAW_SYNC, 0);
 
+    const s16 fr = modfs_french() ? 4 : 0;   /* the French release's banner: wider, the digits after it */
     for (s32 buf = 0; buf < 2; buf++) {
         u32 p = GV(u32, CONT_PRIMS + (u32)buf * 4);
         for (s32 n = 0; n < 2; n++) {         /* banner and the two digits */
             cont_quad(p, n + 0x1E1, n + 1, 1);
-            set_xy(p, -0x70, -0x48, 0x58, -0x30);
-            set_uv(p, 0, 8, 0xC8, 0x20);
+            set_xy(p, (s16)(-0x70 - fr), -0x48, (s16)(0x58 + fr), -0x30);
+            set_uv(p, 0, 8, (u8)(0xC8 + 2 * fr), 0x20);
             p += 0x28;
             cont_quad(p, n + 0x1E1, n + 1, 1);
-            set_xy(p, 0x48, -0x49, 0x60, -0x31);
+            set_xy(p, (s16)(0x48 + fr), -0x49, (s16)(0x60 + fr), -0x31);
             set_uv(p, 0, 0x30, 0x18, 0x48);
             p += 0x28;
             cont_quad(p, n + 0x1E1, n + 1, 1);
-            set_xy(p, 0x60, -0x49, 0x78, -0x31);
+            set_xy(p, (s16)(0x60 + fr), -0x49, (s16)(0x78 + fr), -0x31);
             set_uv(p, 0, 0x30, 0x18, 0x48);
             p += 0x28;
             if (n + 1 < 2) LOOP_POLL(0x8007AF9C);
