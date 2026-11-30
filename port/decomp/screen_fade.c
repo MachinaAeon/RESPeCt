@@ -24,6 +24,7 @@ void n_white_Draw(void);
 void n_op_WhiteIn(void);
 void n_op_WhiteOut(void);
 void n_op_Fade(void);
+void n_op_WhiteFlash(void);
 
 #define FADE_TILE       0x800BBCF0u
 #define DIM_TILE        0x800BBD00u
@@ -250,4 +251,26 @@ void n_op_Fade(void) {
     if (!done) { V0 = 1; return; }
     GV(u32, th) = pc + 6;
     V0 = 0;
+}
+
+/* 80086118 (thread): script op: a white flash (0 hide the HUD, 1 white
+ * up fast (0xF8 a frame), 2 back down slowly (8 a frame) without waiting). */
+void n_op_WhiteFlash(void) {
+    u32 th = A0;
+    s16 step = GV(s16, th + 4);
+    if (step == 0) {
+        GV(u16, 0x800C09D4) = 0x400;
+        GV(u16, th + 4) = (u16)(GV(u16, th + 4) + 1);
+    } else if (step == 1) {
+        g_whiteUp = 1;
+        g_whiteOn = 1;
+        g_whiteStep = 0xF8;
+        GV(u16, th + 4) = (u16)(GV(u16, th + 4) + 1);
+    } else if (step == 2) {
+        g_whiteStep = 8;
+        GV(u32, th) += 2;
+        V0 = 0;
+        return;
+    }
+    V0 = 1;
 }

@@ -20,6 +20,7 @@
  * with tools/eq). */
 #include "game_vars.h"
 #include "poll.h"
+#include "libgs.h"
 #include "modio.h"
 #include "rt.h"
 
@@ -1019,6 +1020,17 @@ void n_op_ActorWalk(void) {
 
 void n_op_Nop0(void);
 void n_op_Music(void);
+void n_door_Sound(void);
+void n_scene_TakeSlot(void);
+void n_scene_Alloc(void);
+void n_scene_FrameHook(void);
+void n_scene_Buffers(void);
+void n_op_Movie(void);
+void n_item_TakeKept(void);
+void n_item_Take(void);
+void n_op_IfItem(void);
+void n_op_ViewAngle(void);
+void n_op_CameraTrack(void);
 
 /* 80086054 (thread): op 0, nothing. */
 void n_op_Nop0(void) {
@@ -1040,4 +1052,283 @@ void n_op_Music(void) {
     }
     PC(th) += 6;
     V0 = 0;
+}
+
+/* A door's sound table (s16 pairs: stage << 8 | door byte, sound; -1
+ * ends): the sound for this stage (0x800A866C) and door, or -1. The loop
+ * polls at pc. */
+static s32 door_sound_find(u32 tbl, u32 door, u32 poll_pc) {
+    if (GV(s16, tbl) == -1) return -1;
+    const s32 stage = GV(s32, 0x800A866C);
+    for (s32 i = 0;;) {
+        const u32 e = tbl + (u32)i * 4;
+        if (((GV(s16, e) & 0xFF00) >> 8) == stage && (GV(u16, e) & 0xFF) == GV(u8, door))
+            return GV(s16, e + 2);
+        i++;
+        if (GV(s16, tbl + (u32)i * 4) == -1) return -1;
+        LOOP_POLL(poll_pc);
+    }
+}
+
+/* 80087AF0 (door, kind): a door's sound: 0 opening (0x800A2F4C; none if
+ * the stage's door isn't listed), 1 locked (0x800A2FBC; sound 0xB of bank
+ * 0 if not listed). */
+void n_door_Sound(void) {
+    FRAME(0x18);
+    if (A1 == 0) {
+        s32 snd = door_sound_find(0x800A2F4Cu, A0, 0x80087B6Cu);
+        if (snd == -1) return;
+        GCALL4(0x800805F4u, 6, (u32)snd, 0x7F, 0x7F);
+    } else if (A1 == 1) {
+        s32 snd = door_sound_find(0x800A2FBCu, A0, 0x80087BFCu);
+        if (snd == -1) GCALL4(0x800805F4u, 0, 0xB, 0x7F, 0x7F);
+        else GCALL4(0x800805F4u, 6, (u32)snd, 0x7F, 0x7F);
+    }
+}
+
+#define TYPE_SLOTS      0x800BB020u           /* the enemy program slots: {s16 type, s16 used} */
+
+/* 80088D4C: a movie takes an enemy program slot's memory: slot A's
+ * (0x80010048) if no type uses it, else slot B's (0x8001004C) if that's
+ * free; 0x800BB4C0 its address, 0x800BB4C4 its size (0x8000, 0x10000 with
+ * both free); the slots taken (-1). */
+void n_scene_TakeSlot(void) {
+    const u32 s = TYPE_SLOTS;
+    if (GV(s16, s + 2) == 0) {
+        GV(u32, 0x800BB4C4) = 0x8000;
+        GV(u16, s) = 0xFFFF;
+        GV(u32, 0x800BB4C0) = GV(u32, 0x80010048);
+        if (GV(s16, s + 6) != 0) return;
+        GV(u32, 0x800BB4C4) = 0x10000;
+        GV(u16, s + 4) = 0xFFFF;
+    } else if (GV(s16, s + 6) == 0) {
+        GV(u32, 0x800BB4C4) = 0x8000;
+        GV(u16, s + 4) = 0xFFFF;
+        GV(u32, 0x800BB4C0) = GV(u32, 0x8001004C);
+    }
+}
+
+/* 80088DD4 (out, size): size bytes for a movie, after the room's file
+ * (0x800B3D54, up to the end of the rooms' memory: g_room_win_end, the
+ * PS1's 0x80150000 unless mods moved it), else from the heap (heap_Top,
+ * heap_Alloc) if it fits below the objects (0x800AB510); the address at
+ * out. 0, or 1 if there's no room. */
+void n_scene_Alloc(void) {
+    FRAME(0x20);
+    const u32 out = A0;
+    const s32 size = (s32)A1;
+    const u32 cur = GV(u32, 0x800B3D54);
+    if (!(g_room_win_end - cur < (u32)size)) {
+        GV(u32, out) = cur;
+        GV(u32, 0x800B3D54) += (u32)(size / 4 * 4);
+        V0 = 0;
+        return;
+    }
+    if (GV(u32, 0x800AB510) - GCALL0(0x800735A4u) < (u32)size) { V0 = 1; return; }
+    GV(u32, out) = GCALL0(0x800735A4u);
+    GCALL1(0x800735B4u, (u32)(size / 4));
+    V0 = 0;
+}
+
+/* 80088E90: the frame callback while a movie plays: the pad read. */
+void n_scene_FrameHook(void) {
+    FRAME(0x18);
+    GCALL0(0x80071584u);                       /* input_SampleFrame */
+    V0 = 0;
+}
+
+/* 80088EB0: a movie's memory: an enemy slot (scene_TakeSlot), two frame
+ * buffers (0x800C3E50, 0x800DB550), then 0x3000, 0x3000, 0xC000 and
+ * 0x11000 bytes (scene_Alloc) into 0x800BB4A8, 0x800BB4AC, 0x800BB4B0,
+ * 0x800BB49C. 0, or 1 if one doesn't fit. */
+void n_scene_Buffers(void) {
+    FRAME(0x18);
+    GCALL0(0x80088D4Cu);
+    GV(u32, 0x800BB4A0) = 0x800C3E50u;
+    GV(u32, 0x800BB4A4) = 0x800DB550u;
+    if (GCALL2(0x80088DD4u, 0x800BB4A8u, 0x3000)) { V0 = 1; return; }
+    if (GCALL2(0x80088DD4u, 0x800BB4ACu, 0x3000)) { V0 = 1; return; }
+    if (GCALL2(0x80088DD4u, 0x800BB4B0u, 0xC000)) { V0 = 1; return; }
+    V0 = GCALL2(0x80088DD4u, 0x800BB49Cu, 0x11000) != 0;
+}
+
+#define MOVIE_REC       0x800BB460u           /* movie_Play's record */
+#define MOVIES          0x800A3034u           /* 12 bytes each: sector, frames, ? */
+#define MOVIE_RECT      0x800BB1D0u
+
+/* 800889BC (thread): script op: a movie (pc[1] from the table at
+ * 0x800A3034; pc[2] the script block run with it, or negative): unless one
+ * is running (0x80014B14), the room's memory end and the heap's top kept,
+ * the movie's memory taken (scene_Buffers; if it doesn't fit, nothing);
+ * two blank frames, the volume (full, or half with 0x80062E20), the frame
+ * buffer cleared, the pad read every frame (scene_FrameHook), the movie
+ * played (movie_Play; skippable with 0x80062D1C clear), the display set
+ * back, the memory given back. Op done (pc + 6). The script runner (a
+ * native) calls it, so no save state can be made during the movie. */
+void n_op_Movie(void) {
+    FRAME(0x48);
+    const u32 th = A0;
+    const u32 pc = PC(th);
+    const u16 blk = GV(u16, pc + 4);
+    if (STEP(th) != 0) { V0 = 1; return; }
+    if (gcall_ra(0x80088A00u, 0x80014B14u, 0x40, A1, A2, A3) != 0) { V0 = 1; return; }
+    GV(u32, 0x800BB4B4) = GV(u32, 0x800B3D54);
+    GV(u32, 0x800BB4B8) = gcall_ra(0x80088A1Cu, 0x800735A4u, A0, A1, A2, A3);
+    if (gcall_ra(0x80088A28u, 0x80088EB0u, A0, A1, A2, A3) != 0) {
+        GV(u32, 0x800B3D54) = GV(u32, 0x800BB4B4);
+    } else {
+        for (int k = 0; k < 2; k++) {
+            gcall_ra(k ? 0x80088A68u : 0x80088A48u, 0x80035374u, 0, A1, A2, A3);   /* DrawSync */
+            gcall_ra(k ? 0x80088A70u : 0x80088A50u, 0x8006D068u, A0, A1, A2, A3);
+            GV(u32, 0x80062DF0) = 1;
+            gcall_ra(k ? 0x80088A7Cu : 0x80088A60u, 0x800255F8u, 0, A1, A2, A3);   /* VSync */
+        }
+        GV(u32, 0x800BB4BC) = 0;
+        if ((s16)blk >= 0) {
+            const u32 base = GV(u32, 0x800BBB6C);
+            const s32 h = GV(s16, base + (u32)((s32)(s16)blk * 4) + 4);
+            GV(u32, th + 0x1C) = base + (u32)(h / 2 * 2);
+        }
+        GV(u16, th + 0xA) = 0;
+        if (GV(u32, 0x80062E20) == 0) gcall_ra(0x80088B08u, 0x80015484u, 0xFF, 0, 0xFF, 0);
+        else gcall_ra(0x80088B08u, 0x80015484u, 0x80, 0x80, 0x80, 0x80);
+        const u32 r = MOVIE_RECT;
+        GV(u16, r) = 0;
+        GV(u16, r + 4) = 0x140;
+        GV(u16, r + 2) = 0;
+        GV(u16, r + 6) = 0x200;
+        gcall_ra(0x80088B38u, 0x800354F8u, r, 0, 0, 0);                     /* ClearImage */
+        gcall_ra(0x80088B44u, 0x80014124u, 0x80088E90u, A1, A2, A3);
+        gcall_ra(0x80088B54u, 0x80038E88u, GV(u32, 0x800BB49C), A1, A2, A3);
+        GV(u16, r) = 0;
+        GV(u16, r + 2) = 0;
+        GV(u16, r + 4) = 0;
+        GV(u16, r + 6) = 0x100;
+        for (u32 o = 0x10; o <= 0x20; o += 4) GS(u32, sp + o) = 0;
+        GS(u32, sp + 0x24) = 2;
+        gcall_ra(0x80088B94u, 0x80013DDCu, 0x140, 0xF0, r, 0);
+        const u32 m = MOVIE_REC;
+        u32 ent = MOVIES + (u32)((s32)ARG(PC(th), 1) * 12);
+        GV(u32, m + 8) = 1;
+        GV(u32, m) = GV(u32, ent);
+        GV(u16, m + 0x12) = 0x18;
+        GV(u32, m + 4) = 0x1C0;
+        GV(u32, m + 0x1C) = GV(u32, 0x800BB4B0);
+        GV(u16, m + 0x10) = 0;
+        GV(u32, m + 0x14) = 0;
+        GV(u32, m + 0x18) = 0x18;
+        GV(u32, m + 0x20) = GV(u32, 0x800BB49C);
+        GV(u32, m + 0x2C) = GV(u32, 0x800BB4A8);
+        GV(u32, m + 0x30) = GV(u32, 0x800BB4AC);
+        GV(u32, m + 0x24) = GV(u32, 0x800BB4A0);
+        GV(u32, m + 0xC) = GV(u32, MOVIES + (u32)((s32)ARG(PC(th), 1) * 12) + 4);
+        GV(u32, m + 0x28) = GV(u32, 0x800BB4A4);
+        gcall_ra(0x80088C60u, 0x8001D898u, 0, A1, A2, A3);
+        const u32 idx = (th - 0x800BB7E0u) / 0x58;
+        ent = MOVIES + (u32)((s32)ARG(PC(th), 1) * 12);
+        gcall_ra(0x80088CB0u, 0x80014134u, m, GV(u32, ent + 8), GV(u8, 0x80062D1C) == 0, idx);   /* movie_Play */
+        GV(u16, r) = 0;
+        GV(u16, r + 2) = 0;
+        GV(u16, r + 4) = 0;
+        GV(u16, r + 6) = 0x100;
+        for (u32 o = 0x10; o <= 0x20; o += 4) GS(u32, sp + o) = 0;
+        GS(u32, sp + 0x24) = GV(u8, 0x80062D1C) == 0;
+        gcall_ra(0x80088CF4u, 0x80013DDCu, 0x140, 0xF0, r, 0);
+        GV(u32, 0x800B3D54) = GV(u32, 0x800BB4B4);
+    }
+    gcall_ra(0x80088D14u, 0x800735E8u, GV(u32, 0x800BB4B8), A1, A2, A3);   /* heap_SetTop */
+    PC(th) += 6;
+    V0 = 0;
+}
+
+/* Is the item `item` carried (the inventory 0x800B4BE8: u8 slots of the
+ * item table 0x800AFA00, s16 count at +0x50)? Its slot, or -1. The loop
+ * polls at pc. */
+static s32 item_find(s32 item, u32 poll_pc) {
+    const u32 inv = 0x800B4BE8u;
+    if (GV(s16, inv + 0x50) <= 0) return -1;
+    for (s32 i = 0;;) {
+        if (GV(s16, 0x800AFA00u + (u32)GV(u8, inv + (u32)i) * 8) == item) return i;
+        i++;
+        if (!(i < GV(s16, inv + 0x50))) return -1;
+        LOOP_POLL(poll_pc);
+    }
+}
+
+/* 80088F5C (item): if it's carried, used up (item_RemoveC) unless its
+ * kind (0x800A09C8) has bit 2 (kept); 1, else 0. */
+void n_item_TakeKept(void) {
+    FRAME(0x18);
+    const s32 item = (s32)A0;
+    const s32 i = item_find(item, 0x80088FF4u);
+    if (i < 0) { V0 = 0; return; }
+    if (!(GV(u8, 0x800A09C8u + (u32)item * 8 + 6) & 4))
+        gcall(0x8008D7F0u, (u32)(s32)(s16)i, 0x800B4BE8u, (u32)item, 0x800AFA00u);
+    V0 = 1;
+}
+
+/* 80089010 (item): if it's carried, used up (item_RemoveC); 1, else 0. */
+void n_item_Take(void) {
+    FRAME(0x18);
+    const s32 item = (s32)A0;
+    const s32 i = item_find(item, 0x80089080u);
+    if (i < 0) { V0 = 0; return; }
+    gcall(0x8008D7F0u, (u32)(s32)(s16)i, 0x800AFA00u, (u32)item, A3);
+    V0 = 1;
+}
+
+/* 8008909C (thread): script op: if item pc[1] is carried (and used up
+ * unless kept, item_TakeKept), go to the block pc[2] (0x80086270); else
+ * on past the op (pc + 6). */
+void n_op_IfItem(void) {
+    FRAME(0x18);
+    const u32 th = A0;
+    if (GCALL1(0x80088F5Cu, (u32)(s32)ARG(PC(th), 1)) == 0) {
+        PC(th) += 6;
+        V0 = 0;
+        return;
+    }
+    PC(th) += 2;
+    GCALL1(0x80086270u, th);
+    V0 = 0;
+}
+
+/* 8008A2B8 (thread): script op: the view's angle (0x800BB564) from pc[1]. */
+void n_op_ViewAngle(void) {
+    const u32 th = A0;
+    GV(u16, 0x800BB564) = GV(u16, PC(th) + 2);
+    PC(th) += 4;
+    V0 = 2;
+}
+
+/* 8008C80C (thread): script op: the camera turns toward actor pc[1] for
+ * pc[2] frames, an eighth of the way a frame (its aim, 0x80089E6C into
+ * 0x800BB4C8, against the view's angles 0x800BB564 and 0x800BB516). On
+ * at once if there's no such actor. */
+void n_op_CameraTrack(void) {
+    FRAME(0x20);
+    const u32 th = A0;
+    const u32 objs = GV(u32, 0x800AB510);
+    const s32 i = (s32)GCALL1(0x800892D8u, (u32)(s32)ARG(PC(th), 1));
+    if (i >= 0) {
+        const u32 e = objs + (u32)i * 0x8C4;
+        const s16 step = STEP(th);
+        if (step == 0 || step == 1) {
+            if (step == 0) {
+                STEP_U(th) = (u16)(STEP_U(th) + 1);
+                GV(u16, th + 0xA) = GV(u16, PC(th) + 4);
+            }
+            GCALL3(0x80089E6Cu, GV(u32, e + 0x198), GV(u32, e + 0x19C), GV(u32, e + 0x1A0));
+            s32 d1 = (GV(s16, 0x800BB4C8) - GV(s16, 0x800BB564)) & 0xFFF;
+            if (d1 >= 0x800) d1 -= 0x1000;
+            s32 d2 = (GV(s16, 0x800BB4CA) - GV(s16, 0x800BB516)) & 0xFFF;
+            if (d2 >= 0x800) d2 -= 0x1000;
+            GV(u16, 0x800BB564) = (u16)((GV(u16, 0x800BB564) + d1 / 8) & 0xFFF);
+            GV(u16, 0x800BB516) = (u16)((GV(u16, 0x800BB516) + d2 / 8) & 0xFFF);
+            GV(u16, th + 0xA) = (u16)(GV(u16, th + 0xA) - 1);
+            if ((s16)GV(u16, th + 0xA) > 0) { V0 = 1; return; }
+        }
+    }
+    PC(th) += 6;
+    V0 = 2;
 }

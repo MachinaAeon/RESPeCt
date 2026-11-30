@@ -24,6 +24,7 @@ void n_snd_MusicCue(void);
 void n_music_Events(void);
 void n_snd_SeqEnd(void);
 void n_seq_Rewind(void);
+void n_snd_RoomGroup(void);
 
 #define SET_BUF          0x80108000u
 #define F_HIMEM_RESET    0x8008F670u
@@ -242,4 +243,12 @@ void n_seq_Rewind(void) {
         GV(u8, tr + 0xD) = 0x10;
     }
     V0 = 0;
+}
+
+/* 8008FB78 (stage, room): the room's music group (the second halfword of
+ * its entry in the stage's table), -2 for no stage. */
+void n_snd_RoomGroup(void) {
+    if (A0 >= 0x12) { V0 = (u32)-2; return; }
+    u32 tbl = GV(u32, 0x800A42ACu + A0 * 4);
+    V0 = (u32)(s32)GV(s16, tbl + A1 * 4 + 2);
 }

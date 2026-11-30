@@ -21,6 +21,9 @@ void n_model_PolyDriver(void);
 void n_model_DriverShared(void);
 void n_model_DriverCat1(void);
 void n_model_FindUnit(void);
+void n_model_DriverCat4(void);
+void n_model_MimeSetBuffer(void);
+void n_model_MimeBuffer(void);
 
 #define F_DRIVER_CAT1   0x8006EB04u
 #define F_DRIVER_CAT4   0x8006E984u
@@ -303,4 +306,36 @@ void n_model_FindUnit(void) {
         }
     }
     V0 = found;
+}
+
+/* 8006E984 (type): the MIMe drivers (types 0x4010020/21, 0x4010028/29). */
+void n_model_DriverCat4(void) {
+    switch (A0) {
+    case 0x4010020: V0 = 0x80031BA0u; break;
+    case 0x4010021: V0 = 0x80031BC4u; break;
+    case 0x4010028: V0 = 0x8002FD58u; break;
+    case 0x4010029: V0 = 0x8002FD9Cu; break;
+    default: V0 = 0xFFFFFFFFu; break;
+    }
+}
+
+/* 8007EB48 (buffer, size): the MIMe work buffer (0x800BAA10) and where
+ * the biggest size asked for is kept (0x800BAA14). */
+void n_model_MimeSetBuffer(void) {
+    GV(u32, 0x800BAA10) = A0;
+    GV(u32, 0x800BAA14) = A1;
+}
+
+/* 8007EB5C (type, header): a MIMe unit (types 0x4010020/21) gets the work
+ * buffer (+4, if it has none) and its size (+8) counts toward the biggest.
+ * For other types the game does the same on address 0 with size 0. */
+void n_model_MimeBuffer(void) {
+    u32 slot = 0, size = 0;
+    if (A0 >= 0x4010020u && A0 <= 0x4010021u) {
+        slot = A1 + 4;
+        size = GV(u32, A1 + 8);
+    }
+    if (GV(u32, slot) == 0) GV(u32, slot) = GV(u32, 0x800BAA10);
+    u32 m = GV(u32, 0x800BAA14);
+    if (GV(u32, m) < size) GV(u32, m) = size;
 }

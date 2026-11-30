@@ -110,6 +110,7 @@ void n_api_ExitCritical(void);
 void n_api_GetGp(void);
 void n_api_GetSp(void);
 void n_api_SetSp(void);
+void n_area_InQuad(void);
 void n_body_CirclePush(void);
 void n_camera_AimAt(void);
 void n_camera_LevelPitch(void);
@@ -412,6 +413,7 @@ void n_dim_Idle(void);
 void n_dim_Init(void);
 void n_display_Init(void);
 void n_door_FindKey(void);
+void n_door_Sound(void);
 void n_enemy_AddHit(void);
 void n_enemy_AdvanceParams(void);
 void n_enemy_AnimChangeStep(void);
@@ -559,6 +561,7 @@ void n_finalboss_Update_A(void);
 void n_finalboss_WalkAct(void);
 void n_finalboss_WalkAct_A(void);
 void n_fire_AtScreen(void);
+void n_flag_Clear(void);
 void n_flag_Set(void);
 void n_flag_Test(void);
 void n_flash_Draw(void);
@@ -615,6 +618,10 @@ void n_fx_Shot(void);
 void n_fx_SmokeSpawn(void);
 void n_fx_SmokeUpdate(void);
 void n_fx_Spark(void);
+void n_fx_Spit(void);
+void n_fx_SpitSplash(void);
+void n_fx_SpitUpdate(void);
+void n_fx_SplashUpdate(void);
 void n_fx_Splatter(void);
 void n_fx_StreamStageSet(void);
 void n_geom_Cross2D(void);
@@ -818,9 +825,11 @@ void n_gte_rcos(void);
 void n_gte_rsin(void);
 void n_gte_sin_1(void);
 void n_heap_Alloc(void);
+void n_heap_SetTop(void);
 void n_heap_Top(void);
 void n_himem_Alloc(void);
 void n_himem_Reset(void);
+void n_himem_SetTop(void);
 void n_hint_DrawIcon(void);
 void n_hint_LoadImage(void);
 void n_hint_Setup(void);
@@ -1121,6 +1130,8 @@ void n_item_InitListC(void);
 void n_item_RemoveB(void);
 void n_item_RemoveC(void);
 void n_item_RemoveCarried(void);
+void n_item_Take(void);
+void n_item_TakeKept(void);
 void n_kernel_Entry(void);
 void n_kernel_IdleThread(void);
 void n_kernel_LoadFile(void);
@@ -1496,8 +1507,11 @@ void n_line_FirstCrossing(void);
 void n_load_FindSave(void);
 void n_loader_Begin(void);
 void n_loader_BeginItems(void);
+void n_loader_BlockLists(void);
+void n_loader_BlockListsNext(void);
 void n_loader_CopyModelWork(void);
 void n_loader_EnemyRecord(void);
+void n_loader_ExtraModel(void);
 void n_loader_ExtraObject(void);
 void n_loader_Idle(void);
 void n_loader_ItemFileDone(void);
@@ -1506,6 +1520,7 @@ void n_loader_LoadSync(void);
 void n_loader_ModelRecord(void);
 void n_loader_NextEnemy(void);
 void n_loader_NextItem(void);
+void n_loader_PartsFirstFrame(void);
 void n_loader_Reload(void);
 void n_loader_RequestItemFile(void);
 void n_loader_RequestModel(void);
@@ -1534,9 +1549,12 @@ void n_model_Bind(void);
 void n_model_BindAnimDrivers(void);
 void n_model_DriverAnim(void);
 void n_model_DriverCat1(void);
+void n_model_DriverCat4(void);
 void n_model_DriverEnvelope(void);
 void n_model_DriverShared(void);
 void n_model_FindUnit(void);
+void n_model_MimeBuffer(void);
+void n_model_MimeSetBuffer(void);
 void n_model_PolyDriver(void);
 void n_moth_CrossedWall(void);
 void n_moth_CrossedWall_A(void);
@@ -1603,8 +1621,10 @@ void n_op_CameraMoveTurn(void);
 void n_op_CameraPan(void);
 void n_op_CameraPlace(void);
 void n_op_CameraRestore(void);
+void n_op_CameraTrack(void);
 void n_op_CameraWalk(void);
 void n_op_Caption(void);
+void n_op_Caption2(void);
 void n_op_CutsceneStart(void);
 void n_op_DimHold(void);
 void n_op_DimStart(void);
@@ -1613,9 +1633,11 @@ void n_op_DoorState(void);
 void n_op_Fade(void);
 void n_op_FlagOp(void);
 void n_op_IfFlag(void);
+void n_op_IfItem(void);
 void n_op_LoadFontPage(void);
 void n_op_LoadImage(void);
 void n_op_Message(void);
+void n_op_Movie(void);
 void n_op_Music(void);
 void n_op_Nop(void);
 void n_op_Nop0(void);
@@ -1632,10 +1654,13 @@ void n_op_Sparks(void);
 void n_op_StartThread(void);
 void n_op_StreamPlay(void);
 void n_op_ThreadEnd(void);
+void n_op_ViewAngle(void);
 void n_op_Wait(void);
+void n_op_WhiteFlash(void);
 void n_op_WhiteIn(void);
 void n_op_WhiteOut(void);
 void n_opening_SetupText(void);
+void n_opening_ShowLine(void);
 void n_option_AdjustScreen(void);
 void n_option_AllocSprite(void);
 void n_option_ArrowPair(void);
@@ -1770,6 +1795,7 @@ void n_room_FreeObjects(void);
 void n_room_InitModels(void);
 void n_room_Load(void);
 void n_room_LoadEvents(void);
+void n_room_LoadModelFile(void);
 void n_room_LoadObjects(void);
 void n_room_MusicChanges(void);
 void n_room_NoObjectFile(void);
@@ -1799,11 +1825,20 @@ void n_save_SlotSelect(void);
 void n_save_SlotsUsed(void);
 void n_save_Write(void);
 void n_save_WriteFile(void);
+void n_scene_Alloc(void);
+void n_scene_Buffers(void);
+void n_scene_FrameHook(void);
+void n_scene_TakeSlot(void);
+void n_scenery_Frame(void);
+void n_scenery_InArea(void);
+void n_scenery_Init(void);
+void n_scenery_Stream(void);
 void n_script_AllocThread(void);
 void n_script_BlockLength(void);
 void n_script_Fade(void);
 void n_script_FindActor(void);
 void n_script_Frame(void);
+void n_script_HoldBlock(void);
 void n_script_Init(void);
 void n_script_MusicLoad(void);
 void n_script_MusicStart(void);
@@ -1821,6 +1856,7 @@ void n_seq_Rewind(void);
 void n_shadow_Add(void);
 void n_shadow_Init(void);
 void n_shadow_Update(void);
+void n_shoot_AddObject(void);
 void n_shot_Blood(void);
 void n_shot_HitPause(void);
 void n_shot_Resolve(void);
@@ -1841,6 +1877,7 @@ void n_snd_PlayEx(void);
 void n_snd_PlayNote(void);
 void n_snd_QueueEnemyBanks(void);
 void n_snd_ReloadBankSix(void);
+void n_snd_RoomGroup(void);
 void n_snd_RoomSet(void);
 void n_snd_SeqEnd(void);
 void n_snd_SetStreamVolume(void);
@@ -2124,6 +2161,7 @@ void n_story_Reset(void);
 void n_story_SkipFade(void);
 void n_story_TextCode(void);
 void n_story_Typing(void);
+void n_stub_PartSever(void);
 void n_stub_ReturnZero(void);
 void n_test_DisplayReset(void);
 void n_test_InitState(void);
@@ -5159,7 +5197,7 @@ static const RtFunc tab_test[] = {
     {0x8006E304u, n_model_Bind, 0, &in_test[13]},
     {0x8006E890u, n_model_DriverEnvelope, 0, &in_test[14]},
     {0x8006E97Cu, 0, 0, &in_test[15]},
-    {0x8006E984u, 0, 0, &in_test[16]},
+    {0x8006E984u, n_model_DriverCat4, 0, &in_test[16]},
     {0x8006E9FCu, n_model_DriverAnim, 0, &in_test[17]},
     {0x8006EA18u, n_model_BindAnimDrivers, 0, &in_test[18]},
     {0x8006EB04u, n_model_DriverCat1, 0, &in_test[19]},
@@ -5206,7 +5244,7 @@ static const RtFunc tab_test[] = {
     {0x80073578u, 0, 0, &in_test[60]},
     {0x800735A4u, n_heap_Top, 0, &in_test[61]},
     {0x800735B4u, n_heap_Alloc, 0, &in_test[62]},
-    {0x800735E8u, 0, 0, &in_test[63]},
+    {0x800735E8u, n_heap_SetTop, 0, &in_test[63]},
     {0x800735F4u, n_stage_LoadTextures, 0, &in_test[64]},
     {0x80073758u, n_shadow_Init, 0, &in_test[65]},
     {0x80073C0Cu, 0, 0, &in_test[66]},
@@ -5242,10 +5280,10 @@ static const RtFunc tab_test[] = {
     {0x80076B14u, n_cd_RequestRead, 0, &in_test[96]},
     {0x80076B74u, n_cd_CancelRead, 0, &in_test[97]},
     {0x80076B80u, n_cd_Update, 0, &in_test[98]},
-    {0x80076C80u, 0, 0, &in_test[99]},
-    {0x80076D34u, 0, 0, &in_test[100]},
-    {0x80076D88u, 0, 0, &in_test[101]},
-    {0x80076FFCu, 0, 0, &in_test[102]},
+    {0x80076C80u, n_loader_PartsFirstFrame, 0, &in_test[99]},
+    {0x80076D34u, n_loader_BlockLists, 0, &in_test[100]},
+    {0x80076D88u, n_loader_ExtraModel, 0, &in_test[101]},
+    {0x80076FFCu, n_loader_BlockListsNext, 0, &in_test[102]},
     {0x80077044u, n_loader_ExtraObject, 0, &in_test[103]},
     {0x800771ACu, n_player_Control, 0, &in_test[104]},
     {0x80077690u, 0, 0, &in_test[105]},
@@ -5320,8 +5358,8 @@ static const RtFunc tab_test[] = {
     {0x8007E264u, n_anim_NextKey, 0, &in_test[174]},
     {0x8007E38Cu, n_anim_UpdateTracks, 0, &in_test[175]},
     {0x8007E724u, n_anim_InterpolateCoord, 0, &in_test[176]},
-    {0x8007EB48u, 0, 0, &in_test[177]},
-    {0x8007EB5Cu, 0, 0, &in_test[178]},
+    {0x8007EB48u, n_model_MimeSetBuffer, 0, &in_test[177]},
+    {0x8007EB5Cu, n_model_MimeBuffer, 0, &in_test[178]},
     {0x8007EBDCu, 0, 0, &in_test[179]},
     {0x8007EF44u, 0, 0, &in_test[180]},
     {0x8007EF50u, n_pad_CheckRemoved, 0, &in_test[181]},
@@ -5421,7 +5459,7 @@ static const RtFunc tab_test[] = {
     {0x80085F10u, n_white_Draw, 0, &in_test[275]},
     {0x80086054u, n_op_Nop0, 0, &in_test[276]},
     {0x8008606Cu, n_op_WhiteIn, 0, &in_test[277]},
-    {0x80086118u, 0, 0, &in_test[278]},
+    {0x80086118u, n_op_WhiteFlash, 0, &in_test[278]},
     {0x800861C8u, n_op_CutsceneStart, 0, &in_test[279]},
     {0x80086204u, n_op_ThreadEnd, 0, &in_test[280]},
     {0x80086270u, 0, 0, &in_test[281]},
@@ -5444,7 +5482,7 @@ static const RtFunc tab_test[] = {
     {0x80087A10u, 0, 0, &in_test[298]},
     {0x80087A18u, 0, 0, &in_test[299]},
     {0x80087A20u, n_door_FindKey, 0, &in_test[300]},
-    {0x80087AF0u, 0, 0, &in_test[301]},
+    {0x80087AF0u, n_door_Sound, 0, &in_test[301]},
     {0x80087C28u, n_op_Door, 0, &in_test[302]},
     {0x80088030u, n_op_DoorState, 0, &in_test[303]},
     {0x80088128u, 0, 0, &in_test[304]},
@@ -5464,15 +5502,15 @@ static const RtFunc tab_test[] = {
     {0x8008870Cu, 0, 0, &in_test[318]},
     {0x80088828u, n_op_Music, 0, &in_test[319]},
     {0x8008889Cu, 0, 0, &in_test[320]},
-    {0x800889BCu, 0, 0, &in_test[321]},
-    {0x80088D4Cu, 0, 0, &in_test[322]},
-    {0x80088DD4u, 0, 0, &in_test[323]},
-    {0x80088E90u, 0, 0, &in_test[324]},
-    {0x80088EB0u, 0, 0, &in_test[325]},
+    {0x800889BCu, n_op_Movie, 0, &in_test[321]},
+    {0x80088D4Cu, n_scene_TakeSlot, 0, &in_test[322]},
+    {0x80088DD4u, n_scene_Alloc, 0, &in_test[323]},
+    {0x80088E90u, n_scene_FrameHook, 0, &in_test[324]},
+    {0x80088EB0u, n_scene_Buffers, 0, &in_test[325]},
     {0x80088F54u, 0, 0, &in_test[326]},
-    {0x80088F5Cu, 0, 0, &in_test[327]},
-    {0x80089010u, 0, 0, &in_test[328]},
-    {0x8008909Cu, 0, 0, &in_test[329]},
+    {0x80088F5Cu, n_item_TakeKept, 0, &in_test[327]},
+    {0x80089010u, n_item_Take, 0, &in_test[328]},
+    {0x8008909Cu, n_op_IfItem, 0, &in_test[329]},
     {0x80089104u, 0, 0, &in_test[330]},
     {0x80089198u, 0, 0, &in_test[331]},
     {0x800891C0u, n_op_SceneSeq, 0, &in_test[332]},
@@ -5499,7 +5537,7 @@ static const RtFunc tab_test[] = {
     {0x8008A13Cu, 0, 0, &in_test[353]},
     {0x8008A194u, n_op_CameraPlace, 0, &in_test[354]},
     {0x8008A278u, 0, 0, &in_test[355]},
-    {0x8008A2B8u, 0, 0, &in_test[356]},
+    {0x8008A2B8u, n_op_ViewAngle, 0, &in_test[356]},
     {0x8008A2E4u, n_op_CameraMoveAim, 0, &in_test[357]},
     {0x8008A4E4u, n_op_CameraPan, 0, &in_test[358]},
     {0x8008A6A4u, n_op_CameraMoveTurn, 0, &in_test[359]},
@@ -5508,7 +5546,7 @@ static const RtFunc tab_test[] = {
     {0x8008ABACu, 0, 0, &in_test[362]},
     {0x8008AD38u, n_caption_Run, 0, &in_test[363]},
     {0x8008B038u, n_op_Caption, 0, &in_test[364]},
-    {0x8008B058u, 0, 0, &in_test[365]},
+    {0x8008B058u, n_op_Caption2, 0, &in_test[365]},
     {0x8008B078u, n_op_LoadImage, 0, &in_test[366]},
     {0x8008B0F0u, n_op_SceneStart, 0, &in_test[367]},
     {0x8008B194u, n_op_SceneEnd, 0, &in_test[368]},
@@ -5536,7 +5574,7 @@ static const RtFunc tab_test[] = {
     {0x8008C4E0u, n_script_MusicLoad, 0, &in_test[390]},
     {0x8008C600u, n_script_MusicStop, 0, &in_test[391]},
     {0x8008C680u, n_music_VolumeRamp, 0, &in_test[392]},
-    {0x8008C80Cu, 0, 0, &in_test[393]},
+    {0x8008C80Cu, n_op_CameraTrack, 0, &in_test[393]},
     {0x8008C980u, n_overlay_Init, 0, &in_test[394]},
     {0x8008CA90u, n_overlay_Draw, 0, &in_test[395]},
     {0x8008CD70u, n_script_Fade, 0, &in_test[396]},
@@ -5553,7 +5591,7 @@ static const RtFunc tab_test[] = {
     {0x8008D678u, n_item_RemoveCarried, 0, &in_test[407]},
     {0x8008D734u, n_item_RemoveB, 0, &in_test[408]},
     {0x8008D7F0u, n_item_RemoveC, 0, &in_test[409]},
-    {0x8008D8ACu, 0, 0, &in_test[410]},
+    {0x8008D8ACu, n_script_HoldBlock, 0, &in_test[410]},
     {0x8008D8F4u, 0, 0, &in_test[411]},
     {0x8008D934u, 0, 0, &in_test[412]},
     {0x8008D93Cu, n_script_TriggerEnemy, 0, &in_test[413]},
@@ -5577,20 +5615,20 @@ static const RtFunc tab_test[] = {
     {0x8008EB00u, n_enemy_TypeFlags, 0, &in_test[431]},
     {0x8008EB18u, n_enemy_RoomSpecials, 0, &in_test[432]},
     {0x8008F014u, n_enemy_ResetMarkers, 0, &in_test[433]},
-    {0x8008F044u, 0, 0, &in_test[434]},
+    {0x8008F044u, n_shoot_AddObject, 0, &in_test[434]},
     {0x8008F0E0u, n_reticle_LoadImage, 0, &in_test[435]},
     {0x8008F1A0u, n_hint_LoadImage, 0, &in_test[436]},
     {0x8008F1F0u, n_opening_SetupText, 0, &in_test[437]},
-    {0x8008F3BCu, 0, 0, &in_test[438]},
+    {0x8008F3BCu, n_opening_ShowLine, 0, &in_test[438]},
     {0x8008F5F8u, n_flag_Set, 0, &in_test[439]},
-    {0x8008F620u, 0, 0, &in_test[440]},
+    {0x8008F620u, n_flag_Clear, 0, &in_test[440]},
     {0x8008F64Cu, n_flag_Test, 0, &in_test[441]},
     {0x8008F670u, n_himem_Reset, 0, &in_test[442]},
     {0x8008F684u, n_himem_Alloc, 0, &in_test[443]},
-    {0x8008F69Cu, 0, 0, &in_test[444]},
+    {0x8008F69Cu, n_himem_SetTop, 0, &in_test[444]},
     {0x8008F6A8u, n_snd_LoadRoomSet, 0, &in_test[445]},
     {0x8008FB40u, n_snd_RoomSet, 0, &in_test[446]},
-    {0x8008FB78u, 0, 0, &in_test[447]},
+    {0x8008FB78u, n_snd_RoomGroup, 0, &in_test[447]},
     {0x8008FBB0u, n_snd_MusicCue, 0, &in_test[448]},
     {0x8008FBE4u, n_music_Events, 0, &in_test[449]},
     {0x8008FF94u, n_room_DecodeDestination, 0, &in_test[450]},
@@ -5607,15 +5645,15 @@ static const RtFunc tab_test[] = {
     {0x80090C5Cu, 0, 0, &in_test[461]},
     {0x80090C90u, n_fade_Step, 0, &in_test[462]},
     {0x80090D4Cu, n_fade_Draw, 0, &in_test[463]},
-    {0x80090DC4u, 0, 0, &in_test[464]},
-    {0x800911CCu, 0, 0, &in_test[465]},
+    {0x80090DC4u, n_scenery_Init, 0, &in_test[464]},
+    {0x800911CCu, n_scenery_Frame, 0, &in_test[465]},
     {0x80091368u, 0, 0, &in_test[466]},
-    {0x800914DCu, 0, 0, &in_test[467]},
+    {0x800914DCu, n_scenery_InArea, 0, &in_test[467]},
     {0x80091554u, 0, 0, &in_test[468]},
     {0x80091938u, 0, 0, &in_test[469]},
     {0x80091D08u, 0, 0, &in_test[470]},
     {0x80091D8Cu, 0, 0, &in_test[471]},
-    {0x80091E10u, 0, 0, &in_test[472]},
+    {0x80091E10u, n_scenery_Stream, 0, &in_test[472]},
     {0x80091F98u, 0, 0, &in_test[473]},
     {0x80092164u, n_room_ObjectFile, 0, &in_test[474]},
     {0x80092248u, n_room_LoadObjects, 0, &in_test[475]},
@@ -5624,7 +5662,7 @@ static const RtFunc tab_test[] = {
     {0x8009256Cu, n_room_AllocObject, 0, &in_test[478]},
     {0x800925C4u, n_seq_Rewind, 0, &in_test[479]},
     {0x80092654u, 0, 0, &in_test[480]},
-    {0x800926FCu, 0, 0, &in_test[481]},
+    {0x800926FCu, n_area_InQuad, 0, &in_test[481]},
     {0x800927D8u, n_room_InitModels, 0, &in_test[482]},
     {0x80092878u, n_hud_UnpackImages, 0, &in_test[483]},
     {0x8009293Cu, n_room_NoObjectFile, 0, &in_test[484]},
@@ -5635,7 +5673,7 @@ static const RtFunc tab_test[] = {
     {0x80092B18u, 0, 0, &in_test[489]},
     {0x80092C90u, 0, 0, &in_test[490]},
     {0x80092CB0u, n_room_StreamStep, 0, &in_test[491]},
-    {0x80092CF0u, 0, 0, &in_test[492]},
+    {0x80092CF0u, n_room_LoadModelFile, 0, &in_test[492]},
     {0x80092D44u, n_clut_CopyRow, 0, &in_test[493]},
     {0x80092D98u, n_snd_SeqEnd, 0, &in_test[494]},
     {0x80092DD0u, n_hud_ResetPanels, 0, &in_test[495]},
@@ -5743,10 +5781,10 @@ static const RtFunc tab_test[] = {
     {0x8009A310u, n_fx_ShardsAt, 0, &in_test[597]},
     {0x8009A4C0u, 0, 0, &in_test[598]},
     {0x8009A7D4u, n_fx_ShardUpdate, 0, &in_test[599]},
-    {0x8009A944u, 0, 0, &in_test[600]},
-    {0x8009AC90u, 0, 0, &in_test[601]},
-    {0x8009AF20u, 0, 0, &in_test[602]},
-    {0x8009B010u, 0, 0, &in_test[603]},
+    {0x8009A944u, n_fx_Spit, 0, &in_test[600]},
+    {0x8009AC90u, n_fx_SpitUpdate, 0, &in_test[601]},
+    {0x8009AF20u, n_fx_SpitSplash, 0, &in_test[602]},
+    {0x8009B010u, n_fx_SplashUpdate, 0, &in_test[603]},
     {0x8009B0CCu, n_fx_Feathers, 0, &in_test[604]},
     {0x8009B3F8u, n_fx_FeatherSway, 0, &in_test[605]},
     {0x8009B4DCu, n_fx_FeatherUpdate, 0, &in_test[606]},
@@ -5781,7 +5819,7 @@ static const RtFunc tab_test[] = {
     {0x8009FBF8u, n_fx_DropUpdate, 0, &in_test[635]},
     {0x8009FE14u, n_stub_ReturnZero, 0, &in_test[636]},
     {0x8009FE1Cu, 0, 0, &in_test[637]},
-    {0x8009FE24u, 0, 0, &in_test[638]},
+    {0x8009FE24u, n_stub_PartSever, 0, &in_test[638]},
     {0x8009FE2Cu, 0, 0, &in_test[639]},
     {0x8009FF1Cu, 0, 0, &in_test[640]},
     {0x8009FF90u, 0, 0, &in_test[641]},

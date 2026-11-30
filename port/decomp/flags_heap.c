@@ -13,6 +13,8 @@ void n_flag_Set(void);
 void n_flag_Test(void);
 void n_himem_Reset(void);
 void n_himem_Alloc(void);
+void n_flag_Clear(void);
+void n_himem_SetTop(void);
 
 #define g_himemTop GV(u32, 0x800BBCD0)
 
@@ -40,4 +42,15 @@ void n_himem_Reset(void) {
 void n_himem_Alloc(void) {
     g_himemTop -= A0;
     V0 = g_himemTop;
+}
+
+/* 8008F620 (set, flag): clear it. */
+void n_flag_Clear(void) {
+    u32 w = A0 + (A1 >> 5) * 4;
+    GS(u32, w) &= ~(0x80000000u >> (A1 & 0x1F));
+}
+
+/* 8008F69C (address): the top of the memory taken from the end. */
+void n_himem_SetTop(void) {
+    g_himemTop = A0;
 }

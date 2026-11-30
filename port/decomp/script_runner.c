@@ -36,6 +36,7 @@ void n_script_TriggerEnemy(void);
 void n_script_TriggerFlag(void);
 void n_script_TriggerZone(void);
 void n_room_LoadEvents(void);
+void n_script_HoldBlock(void);
 
 #define THREADS          0x800BB7E0u
 #define THREAD_SIZE      0x58u
@@ -309,4 +310,17 @@ void n_script_StageOp(void) {
     }
     GV(u32, A0) += 4;
     V0 = 0;
+}
+
+/* 8008D8AC (block, slot): block `block` of the room's object file (from
+ * g_room_win_base, 0x80108000 unless mods moved it): the word its pointer
+ * at +0x10 points to is kept in slot `slot` of 0x800BB780 and set to -1
+ * (held until the script puts it back). */
+void n_script_HoldBlock(void) {
+    const u32 base = g_room_win_base;
+    const u32 off = GV(u32, base + A0 * 4 + 8) & ~3u;
+    const u32 q = GV(u32, base + off + 0x10);
+    GV(u32, 0x800BB780u + A1 * 4) = GV(u32, q);
+    GV(u32, q) = 0xFFFFFFFFu;
+    V0 = 0xFFFFFFFFu;
 }

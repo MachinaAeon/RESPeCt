@@ -16,6 +16,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "game_vars.h"
+#include "poll.h"
 #include "modmem.h"
 #include "rt.h"
 #include "libgs.h"
@@ -30,6 +31,7 @@ void n_enemy_FileTable(void);
 void n_enemy_TypeFlags(void);
 void n_enemy_RoomSpecials(void);
 void n_enemy_ResetMarkers(void);
+void n_shoot_AddObject(void);
 
 #define SLOTS            0x800BBC18u   /* the room's enemies, 0x14 bytes */
 #define ENEMY_FILES      0x800A3EDCu
@@ -353,4 +355,22 @@ void n_enemy_RoomSpecials(void) {
         s32 dz = GV(s32, g_player + 0x20) - GV(s16, p + 0x18) * 16;
         GV(u32, m + 4) = GCALL1(F_SQRT, (u32)dx * (u32)dx + (u32)dz * (u32)dz);
     }
+}
+
+/* 8008F044 (effect, box): a breakable object (an effect record) in the
+ * first free one of the four slots (0x800BBC68): its effect index and its
+ * box (8 halfwords at +8). The slot, or -1. */
+void n_shoot_AddObject(void) {
+    for (s32 i = 0;;) {
+        const u32 m = 0x800BBC68u + (u32)i * 0x18;
+        if (GV(s32, m) < 0) {
+            GV(u32, m) = A0;
+            for (u32 k = 0; k < 0x10; k += 2) GV(u16, m + 8 + k) = GV(u16, A1 + k);
+            V0 = (u32)i;
+            return;
+        }
+        if (!(++i < 4)) break;
+        LOOP_POLL(0x8008F0D0u);
+    }
+    V0 = (u32)-1;
 }

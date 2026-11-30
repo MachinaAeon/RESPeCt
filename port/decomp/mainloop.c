@@ -25,6 +25,7 @@ void n_shot_HitPause(void);
 void n_pad_Rumble(void);
 void n_test_DisplayReset(void);
 void n_test_Main(void);
+void n_heap_SetTop(void);
 
 #define GAME_TYPE      GV(u8, 0x80062DF4)
 #define GAME_DEMO      3
@@ -634,4 +635,9 @@ void n_test_Main(void) {
         GV(u32, 0x800BB19Cu) = 0;
         SAVE_POLL(0x8006D060u);
     }
+}
+
+/* 800735E8 (address): the heap's top (0x800B4D78) set. */
+void n_heap_SetTop(void) {
+    HEAP_TOP = A0;
 }

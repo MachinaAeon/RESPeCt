@@ -47,6 +47,7 @@ void n_hint_DrawIcon(void);
 void n_hint_Setup(void);
 void n_msg_Update(void);
 void n_textwin_Draw(void);
+void n_op_Caption2(void);
 
 #define F_FILE_LOAD       0x800115C0u   /* (name, ?, table, file index, [dest]) */
 #define F_TEXTURE_UPLOAD  0x8006F370u
@@ -838,7 +839,7 @@ void n_caption_Run(void) {
     V0 = 1;
 }
 
-/* 8008B038 (thread): script op: caption, state 1. */
+/* 8008B038 (thread): script op: caption (caption state 1). */
 void n_op_Caption(void) {
     FRAME(0x18);
     V0 = GCALL2(F_CAPTION_RUN, A0, 0);
@@ -872,4 +873,10 @@ void n_hint_Setup(void) {
         GV(u16, s + 0x4) = (u16)-77;
         GV(u16, s + 0x6) = (u16)-8;
     }
+}
+
+/* 8008B058 (thread): script op: a caption (caption state 2). */
+void n_op_Caption2(void) {
+    FRAME(0x18);
+    V0 = GCALL2(F_CAPTION_RUN, A0, 1);
 }

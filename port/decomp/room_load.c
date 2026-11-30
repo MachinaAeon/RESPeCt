@@ -31,6 +31,8 @@ void n_room_StreamIdle(void);
 void n_room_StreamStart(void);
 void n_room_StreamWait(void);
 void n_room_StreamStep(void);
+void n_room_LoadModelFile(void);
+void n_area_InQuad(void);
 
 #define OBJECTS         0x800A89C0u
 #define OBJECT_SIZE     0x318
@@ -205,4 +207,28 @@ void n_room_StreamStep(void) {
     case 0x80092AD0u: n_room_StreamWait(); break;
     default: jalr_call(fn); break;
     }
+}
+
+/* 80092CF0 (file): model file `file` of the stage's file read to
+ * 0x800C3E50 and its models set up (room_InitModels, all). */
+void n_room_LoadModelFile(void) {
+    FRAME(0x20);
+    GS(u32, sp + 0x10) = 0x800C3E50u;          /* argument 5: destination */
+    GCALL4(F_LOAD_FILE, g_fileDir, g_fileName, g_fileSectors, A0);
+    GCALL2(0x800927D8u, 0x800C3E50u, (u32)-1);
+}
+
+/* 800926FC (x, z, quad): is (x, z) inside the quad (4 points of s32 x, z
+ * at quad), on the inner side of each edge in turn? 1 or 0. */
+void n_area_InQuad(void) {
+    const s32 x = (s32)A0, z = (s32)A1;
+    const u32 q = A2;
+    for (u32 k = 0; k < 4; k++) {
+        const s32 ax = GV(s32, q + k * 8), az = GV(s32, q + k * 8 + 4);
+        const u32 n = (k + 1) & 3;
+        const s32 bx = GV(s32, q + n * 8), bz = GV(s32, q + n * 8 + 4);
+        const s32 c = (s32)((u32)(bx - ax) * (u32)(z - az) - (u32)(x - ax) * (u32)(bz - az));
+        if (k < 3 ? c > 0 : !(c < 1)) { V0 = 0; return; }
+    }
+    V0 = 1;
 }

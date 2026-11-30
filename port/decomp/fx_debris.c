@@ -660,6 +660,11 @@ void n_fx_ShardUpdate(void) {
 void n_fx_Feathers(void);
 void n_fx_FeatherSway(void);
 void n_fx_FeatherUpdate(void);
+void n_stub_PartSever(void);
+void n_fx_Spit(void);
+void n_fx_SpitUpdate(void);
+void n_fx_SpitSplash(void);
+void n_fx_SplashUpdate(void);
 
 #define F_RSIN           0x80029FF8u
 #define F_RCOS           0x8002A0C8u
@@ -801,4 +806,174 @@ void n_fx_FeatherUpdate(void) {
     P16(p, 0x26) = (u16)pz;
     V0 = pz + (u32)div_pow2((s32)GS(u32, sway + 8), 4);
     P16(p, 0x18) = (u16)V0;
+}
+
+/* 8009FE24 (slot, a, b): whether a part is cut off: never (0). */
+void n_stub_PartSever(void) {
+    V0 = 0;
+}
+
+#define TYPE_SLOTS       0x800BB020u   /* the enemy program slots: {s16 type, s16 used} */
+#define F_PANEL_ALLOC    0x80092E3Cu   /* hud_AllocPanel */
+#define F_PANEL_SPRITE   0x800945B4u   /* hud_SetSprite (panel, sprite) */
+#define F_ISQRT          0x8002A3D8u
+#define F_ROT_Y          0x8002ACF8u   /* (angle, matrix) */
+#define F_LINE_HIT       0x800822C4u   /* (from, to): -1 if the room's walls don't stop it */
+
+/* Is the enemy's program type 0x13 or 0x14 (the bigger spitter)? */
+static int spitter_big(u32 e) {
+    return (u32)(GV(u16, TYPE_SLOTS + (u32)((s32)GV(s16, e + 0x84E) * 4)) - 0x13) < 2;
+}
+
+/* 8009A944 (enemy): a gob of spit from the enemy's mouth (a bone at
+ * +0x16C, +0x190 for types 0x13/0x14, else +0xF0, 200 ahead of it by its
+ * facing) thrown toward the player: its speed (+0x2E, +0x30, +0x32) a
+ * twentieth of the way, aimed 2666 (types 0x13/0x14) or 4000 ahead when
+ * the player is farther; up at most 0x78. Updated by fx_SpitUpdate. */
+void n_fx_Spit(void) {
+    FRAME(0x60);
+    const u32 e = A0;
+    const s16 idx = (s16)GCALL0(F_PANEL_ALLOC);
+    if (idx == -1) return;
+    u32 p = PANELS + (u32)((s32)idx * 0x44);
+    g_curPanel = p;
+    GCALL2(F_PANEL_SPRITE, p, 0x800A6FFCu);
+    if (GV(s16, TYPE_SLOTS + (u32)((s32)GV(s16, e + 0x84E) * 4)) != 0x13)
+        GV(u16, g_curPanel + 0xE) = (u16)(GV(u16, g_curPanel + 0xE) + 1);
+    p = g_curPanel;
+    GV(u16, p + 0x1C) |= 0x41C;
+    GV(u16, p + 2) |= 0x20;
+    const u32 bone = GV(u32, e + 0x16C) + (spitter_big(e) ? 0x190 : 0xF0);
+    const u32 m = sp + 0x10;
+    for (u32 k = 0; k < 0x20; k += 4) GS(u32, m + k) = GV(u32, 0x80065B90u + k);
+    GCALL2(F_ROT_Y, (u32)(s32)GV(s16, e + 0x1C6), m);
+    GS(u32, sp + 0x30) = 0;
+    GS(u16, sp + 0x34) = 0xC8;
+    GCALL3(F_APPLY_MATRIX, m, sp + 0x30, sp + 0x38);
+    p = g_curPanel;
+    GV(u16, p + 0x10) = (u16)((GV(s32, bone + 0x38) + GS(s32, sp + 0x38)) / 4);
+    GV(u16, p + 0x12) = GV(u16, bone + 0x3C);
+    GV(u16, p + 0x18) = (u16)((GV(s32, bone + 0x40) + GS(s32, sp + 0x40)) / 16);
+    GV(u32, p + 0x40) = e;
+    GCALL1(F_START_ANIM_A, 0x800A79F0u);
+    p = g_curPanel;
+    GV(u32, p + 0x3C) = 0x8009AC90u;           /* fx_SpitUpdate */
+    s32 dx = GV(s32, g_player + 0x18) - GV(s16, p + 0x10) * 4;
+    s32 dz = GV(s32, g_player + 0x20) - GV(s16, p + 0x18) * 16;
+    const s32 d = (s32)GCALL1(F_ISQRT, (u32)dx * (u32)dx + (u32)dz * (u32)dz);
+    const s32 reach = spitter_big(e) ? 0xA6A : 0xFA0;
+    if (reach + 1000 < d) {
+        dx = mips_div((s32)((u32)reach * (u32)dx), d);
+        dz = mips_div((s32)((u32)reach * (u32)dz), d);
+    }
+    p = g_curPanel;
+    GV(u16, p + 0x2E) = (u16)(dx / 20);
+    GV(u16, p + 0x30) = (u16)((-0xD48 - GV(s16, p + 0x12)) / 20);
+    if (GV(s16, p + 0x30) < -0x78) GV(u16, p + 0x30) = (u16)-0x78;
+    p = g_curPanel;
+    GV(u16, p + 0x34) = 0x180;
+    GV(u16, p + 0x32) = (u16)(dz / 20);
+}
+
+/* 8009AC90: a gob's frame: animated; it stops (+0x1C 1) where the room's
+ * walls stop its step; before its 13th frame it moves (falling 0xC more a
+ * frame, 0x30 more near the player); near the player and low enough (or
+ * on the floor) it ends: hitting the player (0x80084D84 attack 7,
+ * 0x8008445C) when it can be hit, and a splash (fx_SpitSplash). */
+void n_fx_SpitUpdate(void) {
+    FRAME(0x38);
+    GCALL0(F_ANIM_ONCE_A);
+    u32 p = g_curPanel;
+    if (GV(u16, p + 0x1C) & 1) return;
+    const u32 a = sp + 0x10, b = sp + 0x20;
+    GS(s32, a) = GV(s16, p + 0x10) * 4;
+    GS(s32, a + 4) = GV(s16, p + 0x12);
+    GS(s32, a + 8) = GV(s16, p + 0x18) * 16;
+    GS(s32, b) = GS(s32, a) + GV(s16, p + 0x2E);
+    GS(s32, b + 4) = GS(s32, a + 4) + GV(s16, p + 0x30);
+    GS(s32, b + 8) = GS(s32, a + 8) + GV(s16, p + 0x32);
+    if ((s32)GCALL2(F_LINE_HIT, a, b) != -1) {
+        GV(u16, g_curPanel + 0x1C) = 1;
+        return;
+    }
+    p = g_curPanel;
+    if (!(GV(s16, p + 0x1E) < 0xD)) return;
+    s32 t = GV(s16, p + 0x10) - GV(s16, p + 0x26);
+    u16 v = (u16)(GV(u16, p + 0x26) + GV(s16, p + 0x2E) / 4);
+    GV(u16, p + 0x26) = v;
+    GV(u16, p + 0x10) = (u16)(v + t);
+    t = GV(s16, p + 0x12) - GV(s16, p + 0x28);
+    const u16 vy = (u16)(GV(u16, p + 0x30) + 0xC);
+    GV(u16, p + 0x30) = vy;
+    v = (u16)(GV(u16, p + 0x28) + vy);
+    GV(u16, p + 0x28) = v;
+    GV(u16, p + 0x12) = (u16)(v + t);
+    t = GV(s16, p + 0x18) - GV(s16, p + 0x2A);
+    v = (u16)(GV(u16, p + 0x2A) + GV(s16, p + 0x32) / 16);
+    GV(u16, p + 0x2A) = v;
+    GV(u16, p + 0x18) = (u16)(v + t);
+    const s32 dx = GV(s32, g_player + 0x18) - GV(s16, p + 0x10) * 4;
+    const s32 dz = GV(s32, g_player + 0x20) - GV(s16, p + 0x18) * 16;
+    const int near = (s32)GCALL1(F_ISQRT, (u32)dx * (u32)dx + (u32)dz * (u32)dz) < 0x3E8;
+    if (near) GV(u16, g_curPanel + 0x30) = (u16)(GV(u16, g_curPanel + 0x30) + 0x30);
+    p = g_curPanel;
+    if (GV(s16, p + 0x12) < 0) {
+        if (!near) return;
+        if (GV(s16, p + 0x12) < -0x6A3) return;
+    }
+    GV(u16, p + 0x1E) = 0xC;
+    GV(u16, p + 0x1A) = 1;
+    if (near && !(GV(s16, p + 0x12) < -0x6A3) && GV(s32, 0x800BB19C) == 1 && GV(u32, 0x800A28D0) == 0) {
+        GCALL3(0x80084D84u, GV(u32, p + 0x40), 7, 0x4000);
+        GCALL1(0x8008445Cu, GV(u32, g_curPanel + 0x40));
+    }
+    p = g_curPanel;
+    GCALL3(0x8009AF20u, (u32)(GV(s16, p + 0x10) * 4 + 0x8C), (u32)(GV(s16, p + 0x12) + 0x14),
+           (u32)(GV(s16, p + 0x18) * 16));
+}
+
+/* 8009AF20 (x, y, z): a gob's splash at x, y, z (fx_SplashUpdate); the
+ * current panel kept. */
+void n_fx_SpitSplash(void) {
+    FRAME(0x28);
+    const s32 x = (s32)A0, z = (s32)A2;
+    const u32 y = A1;
+    const s16 idx = (s16)GCALL0(F_PANEL_ALLOC);
+    if (idx == -1) return;
+    const u32 p = PANELS + (u32)((s32)idx * 0x44);
+    const u32 keep = g_curPanel;
+    g_curPanel = p;
+    GV(u16, p + 0x1C) |= 0x41C;
+    GCALL2(F_PANEL_SPRITE, p, 0x800A6FACu);
+    u32 q = g_curPanel;
+    GV(u16, q + 0x10) = (u16)(x / 4);
+    GV(u16, q + 0x12) = (u16)y;
+    GV(u16, q + 0x18) = (u16)(z / 16);
+    GV(u16, q + 0x34) = 0xC0;
+    GCALL1(F_START_ANIM_A, 0x800A7A34u);
+    q = g_curPanel;
+    g_curPanel = keep;
+    GV(u32, q + 0x3C) = 0x8009B010u;           /* fx_SplashUpdate */
+}
+
+/* 8009B010: a splash's frame: animated, growing (+0x34 by 0x40 a frame:
+ * its drawn size from its base size), rising 100 a frame; from its third
+ * frame on, see-through (0x60). */
+void n_fx_SplashUpdate(void) {
+    FRAME(0x18);
+    GCALL0(F_ANIM_ONCE_A);
+    const u32 p = g_curPanel;
+    if (GV(u16, p + 0x1C) & 1) return;
+    const u16 s = (u16)(GV(u16, p + 0x34) + 0x40);
+    GV(u16, p + 0x34) = s;
+    const s32 w = (s32)((u32)GV(u16, p + 8) * s);
+    const s32 h = (s32)((u32)GV(u16, p + 0xA) * GV(u16, p + 0x34));
+    const s32 y0 = GV(s16, p + 0x28);
+    const u16 v = (u16)(GV(u16, p + 0x28) - 0x64);
+    const s32 t = GV(s16, p + 0x12) - y0;
+    GV(u16, p + 0x28) = v;
+    GV(u16, p + 0x12) = (u16)(v + t);
+    GV(u16, p + 0x14) = (u16)(w >> 8);
+    GV(u16, p + 0x16) = (u16)(h >> 8);
+    if (!(GV(s16, p + 0x1E) < 3)) GV(u16, p + 2) |= 0x60;
 }

@@ -113,6 +113,10 @@
 void n_cd_RequestRead(void);
 void n_loader_Reload(void);
 void n_room_LoadAll(void);
+void n_loader_PartsFirstFrame(void);
+void n_loader_BlockLists(void);
+void n_loader_ExtraModel(void);
+void n_loader_BlockListsNext(void);
 
 static u32 obj_addr(s32 i) { return g_objects + (u32)i * OBJ_SIZE; }
 static u32 model_addr(s32 i) { return MODELS + (u32)i * MODEL_SIZE; }
@@ -1506,4 +1510,117 @@ void n_room_LoadAll(void) {
 #undef MOD
     for (int i = 0; i < 8; i++) R[16 + i] = in_s[i];
     R[30] = in_fp;
+}
+
+/* 80076C80 (record): its model's parts shown (+8, +0xA 0xFFFF, +0xD 0x10)
+ * at the first frame of its animation (+0x860) from their tables (+0x274,
+ * set from each part: +0x18). */
+void n_loader_PartsFirstFrame(void) {
+    const u32 rec = A0;
+    const s32 n = GV(s32, rec + 0x1D0);
+    for (s32 j = 0; j < n;) {
+        const u32 pp = rec + 0x1D4 + (u32)j * 4, tp = rec + 0x274 + (u32)j * 4;
+        GV(u32, tp) = GV(u32, pp) + 0x18;
+        GV(u16, GV(u32, pp) + 0xA) = 0xFFFF;
+        GV(u16, GV(u32, pp) + 8) = 0xFFFF;
+        GV(u8, GV(u32, pp) + 0xD) = 0x10;
+        GV(u16, GV(u32, pp) + 0x16) = (u16)(GV(u16, GV(u32, tp) + (u32)((s32)GV(s16, rec + 0x860) * 4)) + 1);
+        GV(u8, GV(u32, pp) + 0xC) = GV(u8, GV(u32, tp) + (u32)((s32)GV(s16, rec + 0x860) * 4) + 2);
+        j++;
+        if (!(j < n)) break;
+        LOOP_POLL(0x80076D24);
+    }
+}
+
+/* 80076D34 (a, b, list, blocks; n on the stack): n entries of 16 bytes at
+ * list (a, b, 0, 0), each block of 0xA0 bytes cleared. */
+void n_loader_BlockLists(void) {
+    const s32 n = GS(s32, R[29] + 0x10);
+    u32 list = A2, blk = A3;
+    for (s32 i = 0; i < n;) {
+        GV(u32, list) = A0;
+        GV(u32, list + 4) = A1;
+        GV(u32, list + 8) = 0;
+        GV(u32, list + 0xC) = 0;
+        for (s32 k = 0x27;;) {
+            GV(u32, blk + (u32)k * 4) = 0;
+            if (--k < 0) break;
+            LOOP_POLL(0x80076D64);
+        }
+        blk += 0xA0;
+        list += 0x10;
+        if (!(++i < n)) break;
+        LOOP_POLL(0x80076D78);
+    }
+}
+
+#define BLOCK_TABLE      0x800BAA18u            /* the extra models' 0x680-byte blocks */
+#define g_blockCount     GV(u32, 0x800BAA30)
+
+/* 80076D88 (owner, file, out, a; on the stack: b, mime buffer, mime size,
+ * out2): an extra model for an enemy program (owner): an object record
+ * on the heap (the template) with model `file` of the stage's file after
+ * it, its parts at their first frame; owners of kind 0x16 and 0x17 get
+ * their first five parts shown and the scale 1. Then a 0x680-byte block
+ * (out) and 0x10400 bytes (out2), from the heap, or in stage 1's room 10
+ * from past the room's file (0x800B3D54); the block's 0x68 lists set
+ * (loader_BlockLists). Returns the record. */
+void n_loader_ExtraModel(void) {
+    modmem_require_fresh();
+    FRAME(0x38);
+    const u32 owner = A0, file = A1, out = A2, a = A3;
+    const u32 b = GS(u32, sp + 0x48), mime = GS(u32, sp + 0x4C), msize = GS(u32, sp + 0x50), out2 = GS(u32, sp + 0x54);
+    const u32 e = g_loadPtr;
+    if (modmem_active()) {
+        u32 bytes, parts[3];
+        if (!modfs_model_request_size(STAGE_FILE_TBL, (int)file, &bytes, parts)) rt_fatal("mods: missing extra-model size");
+        modmem_require(e, (uint64_t)0x2310 + bytes, "extra model");
+    }
+    g_loadPtr = e + 0x2310;
+    copy_record_polled(e, OBJ_TEMPLATE, 0x80076E00);
+    GV(u32, e + 0x890) = g_loadPtr;
+    GS(u32, sp + 0x10) = g_loadPtr;            /* argument 5: destination */
+    u32 words = GCALL4(F_LOAD_FILE, 0x8006C230, STAGE_FILE_NAME, STAGE_FILE_TBL, file);
+    g_loadPtr += words * 4;
+    GCALL2(0x8007EB48u, mime, msize);
+    GCALL3(F_MODEL_INIT, 0, GV(u32, e + 0x890), e);
+    GCALL1(0x80076C80u, e);
+    GV(u8, e + 0x29) = 1;
+    GV(u32, e + 0x358) = g_blockCount;
+    u8 kind = GV(u8, owner + 0x315);
+    if (kind < 0x18 && kind >= 0x16) {
+        for (s32 k = 4;;) {
+            GV(u8, e + (u32)k) = 1;
+            if (--k < 0) break;
+            LOOP_POLL(0x80076EBC);
+        }
+        GV(s32, e + 0x170) = 0x1000;
+        GV(s32, e + 0x174) = 0x1000;
+        GV(s32, e + 0x178) = 0x1000;
+        GV(u32, e + 0x1CC) = 0;
+    }
+    if (GV(s32, 0x800A866C) == 0x10 && D_800B3F08 == 10) {
+        GV(u32, out) = GV(u32, 0x800B3D54);
+        GV(u32, BLOCK_TABLE + g_blockCount * 4) = GV(u32, 0x800B3D54);
+        GV(u32, 0x800B3D54) += 0x680;
+        GV(u32, out2) = GV(u32, 0x800B3D54);
+        GV(u32, 0x800B3D54) += 0x10400;
+    } else {
+        GV(u32, out) = g_loadPtr;
+        GV(u32, BLOCK_TABLE + g_blockCount * 4) = g_loadPtr;
+        g_loadPtr += 0x680;
+        GV(u32, out2) = g_loadPtr;
+        g_loadPtr += 0x10400;
+    }
+    GS(u32, sp + 0x10) = 0x68;
+    GCALL4(0x80076D34u, a, b, GV(u32, BLOCK_TABLE + g_blockCount * 4), GV(u32, out2));
+    g_blockCount += 1;
+    V0 = e;
+}
+
+/* 80076FFC (a, b, out2, n): loader_BlockLists for the newest block. */
+void n_loader_BlockListsNext(void) {
+    FRAME(0x20);
+    GS(u32, sp + 0x10) = A3;
+    GCALL4(0x80076D34u, A0, A1, GV(u32, BLOCK_TABLE + g_blockCount * 4), GV(u32, A2));
 }

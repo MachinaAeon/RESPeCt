@@ -1908,6 +1908,46 @@ ovl30     800F363C  stage30_InReach
 ovl30     800F3844  stage30_TargetHit
 ovl30     800F3BAC  stage30_RoomFrame
 
+# (core engine, more: various files)
+test      800735E8  heap_SetTop
+test      8006E984  model_DriverCat4
+test      8007EB48  model_MimeSetBuffer
+test      8007EB5C  model_MimeBuffer
+test      80076C80  loader_PartsFirstFrame
+test      80076D34  loader_BlockLists
+test      80076D88  loader_ExtraModel
+test      80076FFC  loader_BlockListsNext
+test      8008F620  flag_Clear
+test      8008F69C  himem_SetTop
+test      8008FB78  snd_RoomGroup
+test      8009FE24  stub_PartSever
+test      80092CF0  room_LoadModelFile
+test      8008D8AC  script_HoldBlock
+test      80086118  op_WhiteFlash
+test      8008B058  op_Caption2
+test      80087AF0  door_Sound
+test      80088D4C  scene_TakeSlot
+test      80088DD4  scene_Alloc
+test      80088E90  scene_FrameHook
+test      80088EB0  scene_Buffers
+test      800889BC  op_Movie
+test      80088F5C  item_TakeKept
+test      80089010  item_Take
+test      8008909C  op_IfItem
+test      8008A2B8  op_ViewAngle
+test      8008F044  shoot_AddObject
+test      800926FC  area_InQuad
+test      8008C80C  op_CameraTrack
+test      8008F3BC  opening_ShowLine
+test      80090DC4  scenery_Init
+test      800911CC  scenery_Frame
+test      800914DC  scenery_InArea
+test      80091E10  scenery_Stream
+test      8009A944  fx_Spit
+test      8009AC90  fx_SpitUpdate
+test      8009AF20  fx_SpitSplash
+test      8009B010  fx_SplashUpdate
+
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall
 ovl48     800F8250  hypnos_WallAhead

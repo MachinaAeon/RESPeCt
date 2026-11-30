@@ -5,10 +5,12 @@
  * with tools/eq). */
 #include "game_vars.h"
 #include "libgs.h"
+#include "poll.h"
 
 void n_reticle_LoadImage(void);
 void n_opening_SetupText(void);
 void n_hint_LoadImage(void);
+void n_opening_ShowLine(void);
 
 #define ENEMY_FILES  0x800A3EDCu
 #define F_TIM_LOAD   0x8006F370u
@@ -89,4 +91,81 @@ void n_hint_LoadImage(void) {
     GS(u32, sp + 0x10) = buf;
     GCALL4(F_FILE_LOAD, 0x8006C6A8u, 0x8005855Cu, ENEMY_FILES, 0x52);
     GCALL1(F_TIM_LOAD, buf);
+}
+
+/* 8008F3BC (line, frames): one of the opening's lines shown: the text
+ * strip's row `line` (40 pixels a row) in two sprites (0x800BBBC0, one a
+ * buffer) at the screen offset (0x80062E18) + (0x50..0x150, 0xB4..0xDC);
+ * drawn into both buffers (the ordering table 0x800AFC88 by the buffer,
+ * 0x80062D1C), then held for the rest of `frames`. Its frame waits are
+ * save-state points (the caller uses gcall_ss): every call is gcall_ss
+ * with the frame and the s registers as the original keeps them. */
+void n_opening_ShowLine(void) {
+    FRAME(0x30);
+    static const u8 save_at[8] = { 0x10, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0 };
+    for (int i = 0; i < 7; i++) MEM_W32(sp + save_at[i], R[16 + i]);
+    MEM_W32(sp + 0x2C, R[31]);
+    u32 in_s[7];
+    for (int i = 0; i < 7; i++) in_s[i] = R[16 + i];
+    const u32 row = A0 * 40;
+    const u32 spr = 0x800BBBC0u, ot = 0x800AFC88u, off = 0x80062E18u;
+    for (s32 k = 0;;) {
+        const u32 v = spr + (u32)k * 0x28;
+        GV(u16, v + 0x08) = (u16)(GV(u16, off) + 0x50);
+        GV(u16, v + 0x0A) = (u16)(GV(u16, off + 2) + 0xB4);
+        GV(u16, v + 0x10) = (u16)(GV(u16, off) + 0x150);
+        GV(u16, v + 0x12) = (u16)(GV(u16, off + 2) + 0xB4);
+        GV(u16, v + 0x18) = (u16)(GV(u16, off) + 0x50);
+        GV(u16, v + 0x1A) = (u16)(GV(u16, off + 2) + 0xDC);
+        GV(u16, v + 0x20) = (u16)(GV(u16, off) + 0x150);
+        GV(u8, v + 0x0C) = 0;
+        GV(u8, v + 0x0D) = (u8)row;
+        GV(u8, v + 0x14) = 0xFF;
+        GV(u8, v + 0x15) = (u8)row;
+        GV(u8, v + 0x1C) = 0;
+        GV(u8, v + 0x1D) = (u8)(row + 40);
+        GV(u8, v + 0x24) = 0xFF;
+        GV(u8, v + 0x25) = (u8)(row + 40);
+        GV(u16, v + 0x22) = (u16)(GV(u16, off + 2) + 0xDC);
+        if (!(++k < 2)) break;
+        LOOP_POLL(0x8008F4B0u);
+    }
+    R[16] = 1;
+    R[17] = 0x80060000u;
+    R[18] = A1;                                /* frames */
+    R[19] = 0x80060000u;
+    R[20] = ot;
+    R[21] = 0x800C0000u;
+    R[22] = spr;
+    for (;;) {
+        gcall_ss(0x8008F4E0u, 0x8006D068u, A0, A1, A2, A3);
+        u32 b = GV(u8, 0x80062D1C);
+        gcall_ss(0x8008F508u, 0x800381E8u, GV(u32, ot + b * 20 + 0x10), spr + b * 40, A2, A3);
+        GV(u32, 0x800BBC10) = 1;
+        gcall_ss(0x8008F514u, 0x8002CDA8u, A0, A1, A2, A3);
+        u32 a0, a1, a2, a3;
+        if (GV(u8, 0x80062D1C) == 0) {
+            a0 = GV(u16, off); a1 = GV(u16, off + 2); a2 = 0; a3 = 0x100;
+        } else {
+            a0 = 0; a1 = 0; a2 = GV(u16, off); a3 = (GV(u16, off + 2) + 0x100) & 0xFFFF;
+        }
+        R[16] -= 1;
+        gcall_ss(0x8008F558u, 0x8002E218u, a0, a1, a2, a3);
+        b = GV(u8, 0x80062D1C);
+        gcall_ss(0x8008F57Cu, 0x8002CA50u, 0, 0, 0, ot + b * 20);
+        b = GV(u8, 0x80062D1C);
+        gcall_ss(0x8008F598u, 0x8002DEA8u, ot + b * 20, A1, A2, A3);
+        GV(u8, 0x80062D1C) = (u8)gcall_ss(0x8008F5A0u, 0x8002CB88u, A0, A1, A2, A3);
+        GV(u32, 0x800BBC10) = 0;
+        if (R[16] == 0xFFFFFFFFu) break;
+        LOOP_POLL(0x8008F5A8u);
+    }
+    R[18] -= 1;
+    while (R[18] != 0xFFFFFFFFu) {
+        gcall_ss(0x8008F5C4u, 0x800255F8u, 0, A1, A2, A3);   /* VSync */
+        R[18] -= 1;
+        if (R[18] == 0xFFFFFFFFu) break;
+        LOOP_POLL(0x8008F5C8u);
+    }
+    for (int i = 0; i < 7; i++) R[16 + i] = in_s[i];
 }
