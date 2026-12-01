@@ -232,8 +232,10 @@ void n_stage32_RoomEnter(void) {
     switch (g_room) {
     case 0:
         g_lightIdx = 0;
-        if (flag_test(EVENT_FLAGS, 0x74)) clut_anim(0x150, 0x1E0, 1);
-        GV(u8, 0x800A964B) = 1;
+        if (flag_test(EVENT_FLAGS, 0x74)) {   /* only then: its lights, and +0x964B */
+            clut_anim(0x150, 0x1E0, 1);
+            GV(u8, 0x800A964B) = 1;
+        }
         if (!flag_test(EVENT_FLAGS, 0xA7)) GV(u32, 0x800A8954) = 1;
         GCALL2(F_MESSAGE, 0, 2);
         break;
