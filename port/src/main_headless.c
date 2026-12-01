@@ -11,6 +11,7 @@
 #include "texpack.h"
 #include "savestate.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <zlib.h>

@@ -72,7 +72,8 @@ static void screenshot(HWND h) {
     GetClientRect(h, &r);
     ClientToScreen(h, &o);
     int w = r.right, ht = r.bottom;
-    if (w <= 0 || ht <= 0) return;
+    rt_log("screenshot: F12, window %dx%d", w, ht);
+    if (w <= 0 || ht <= 0) { show_toast("Couldn't take the screenshot: the window has no size"); return; }
     BITMAPINFO bi = {0};
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
     bi.bmiHeader.biWidth = w;
@@ -89,7 +90,7 @@ static void screenshot(HWND h) {
     ReleaseDC(NULL, screen);
     size_t row = (size_t)w * 3 + 1, raw = row * (size_t)ht;
     uint8_t *img = bits ? malloc(raw) : NULL;
-    if (!img) { DeleteObject(bmp); return; }
+    if (!img) { DeleteObject(bmp); rt_log("screenshot: couldn't capture the window"); show_toast("Couldn't take the screenshot"); return; }
     for (int y = 0; y < ht; y++) {
         const uint8_t *s = (const uint8_t *)bits + (size_t)y * w * 4;
         uint8_t *d = img + (size_t)y * row;
@@ -137,6 +138,7 @@ static void screenshot(HWND h) {
         png_chunk(f, "IDAT", z, (uint32_t)k);
         png_chunk(f, "IEND", NULL, 0);
         int ok = fclose(f) == 0;
+        rt_log("screenshot: %s %s", path, ok ? "saved" : "couldn't be written");
         show_toast(ok ? "Screenshot saved in the screenshots folder" : "Couldn't save the screenshot");
     }
     free(z);
