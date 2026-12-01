@@ -98,6 +98,14 @@ search, A OK/run, B cancel, X reload, LB/RB change weapon, L3 sprint. Hold Y
 to fast-forward cutscenes and doors. L3 + R3 opens the settings. Buttons can be changed
 in `resurv.ini`.
 
+**Light gun:** F1 > Light gun (or `light_gun = 1` in `resurv.ini`) makes the
+mouse a GunCon, as the European release plays it. Aim with the cursor and
+left click to shoot. Pulling the trigger off screen walks, so right click
+or forward walks (held, it runs; two quick pulls step back). Left and right
+are the gun's A and B buttons (turn, menus), Start is A+B (status screen)
+and Select is A+B with the trigger (map). Light gun sight off hides the
+cursor, as on the console or with a light gun that moves the cursor itself.
+
 The game's own memory card save (offered after dying) goes on a memory card file
 next to the exe.
 

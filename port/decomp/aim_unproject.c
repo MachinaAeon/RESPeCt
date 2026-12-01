@@ -77,8 +77,11 @@ static void unproject(void) {
     GS(s16, sp + 0x42) = (s16)mips_div((s32)((u32)dy * 1000u), (s16)sy);
     apply_from_camera(sp, out);
     if (refine == 0) return;
-    /* correct it: project the point found and move by the error */
-    s32 passes = GV(s16, CAM + 0x46) ? 8 : 4;
+    /* correct it: project the point found and move by the error. With
+     * the light gun until there's none left: with the port's field of
+     * view the game's passes left the impact a few pixels off the point. */
+    s32 gun = g_padTypeBit == 0x200000;
+    s32 passes = gun ? 32 : GV(s16, CAM + 0x46) ? 8 : 4;
     for (s32 i = 0; i < passes; i++) {
         GS(u32, sp + 0x80) = GS(u32, out);
         GS(u32, sp + 0x84) = GS(u32, out + 4);
@@ -107,6 +110,7 @@ static void unproject(void) {
         GS(u16, sp + 0x40) = nx;
         if (nx == 0) GS(s16, sp + 0x40) = -1;
         s32 ey = (s32)((u32)(GS(s32, sp + 0x104) - ((s16)GS(u16, sp + 0x62) + 0x3C)) * 1000u);
+        if (gun && ex == 0 && ey == 0) break;
         s32 qy = mips_div(ey, (s16)sy * 2);
         GS(s16, sp + 0x44) = (s16)-GS(s32, sp + 0x108);
         GS(u16, sp + 0x42) = (u16)(GS(u16, sp + 0x4A) + qy);
@@ -120,9 +124,11 @@ static void unproject(void) {
  * passes, 8 with the camera turned). It finds the screen scale by
  * projecting a test vector, so with the port's field of view setting it
  * would aim along a different line than the shot: it runs with the
- * game's own projection. */
+ * game's own projection. Not with the light gun: its reticle is a point
+ * of the picture as drawn, so the impact goes behind it as drawn. */
 void n_fov_Unproject(void) {
-    g_fov_hold++;
+    s32 hold = g_padTypeBit != 0x200000;
+    g_fov_hold += hold;
     unproject();
-    g_fov_hold--;
+    g_fov_hold -= hold;
 }

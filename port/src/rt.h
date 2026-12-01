@@ -140,8 +140,12 @@ typedef struct {
     int mouse_dx, mouse_dy;  /* accumulated since last poll */
     int mouse_left, mouse_right;
     int look_dx, look_dy;    /* the same motion, since the game's last player frame (FPS turning) */
+    int gun;                 /* light gun: port 1 answers as a GunCon */
+    int gun_x, gun_y;        /* where it points, in the game's 320x240 picture; -1: off screen */
+    int gun_trigger, gun_a, gun_b;
 } InputState;
 extern InputState g_input;
+void input_guncon(uint8_t out[8]);   /* sio.c: a GunCon's answer (type, then buttons, X, Y) */
 void input_take_look(int *dx, int *dy);
 void plat_rumble(int motor, int level);   /* the PC's controller: motor 0 small (on/off), 1 large (level 0-255; 0 stops) */   /* sio.c: the motion for this game frame */
 
