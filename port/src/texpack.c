@@ -683,14 +683,14 @@ static void made_trim(void) {
 /* A pack made from the USA game can leave out what that never shows, such
  * as the font's accented letters a translation uses. A missing piece: 4x4
  * texel blocks with ink in the original texture that the image leaves
- * see-through, starting from one with the image see-through over the
- * blocks round it too (not an edge the image draws otherwise) and along
- * its row a little way each side (not the end of a line of text the
- * image typed again narrower, like the files' pages), and the ones joined
- * to it. The original goes there, scaled up smoothly (colour
- * and cover between the texels' centres, drawn where at least half
- * covered). Once per image, the first time it's drawn (the part of the
- * upload still in VRAM). */
+ * see-through, except past the last it draws in a row where it draws a
+ * quarter of the original's ink or more (the end of a line of text the
+ * image typed again narrower, like the files' pages: the line is there,
+ * the original's longer one would show behind it), starting from one with the image see-through over the blocks round it
+ * too (not an edge the image draws otherwise), and the ones joined to it.
+ * The original goes there, scaled up smoothly (colour and cover between
+ * the texels' centres, drawn where at least half covered). Once per image,
+ * the first time it's drawn (the part of the upload still in VRAM). */
 static int texels_per_word(int depth) { return depth == 0 ? 4 : depth == 1 ? 2 : 1; }   /* 4, 8, 16 bits */
 
 static int gap_texel(const Tracked *t, int depth, int cx, int cy, int tx, int ty, uint16_t *c) {
@@ -713,7 +713,8 @@ static void fill_gaps(Entry *e, const Tracked *t, int depth, int cx, int cy, int
     uint8_t *blk = calloc((size_t)nbx * nby, 1);     /* 1 a gap, 2 to fill */
     int *todo = malloc(sizeof *todo * (size_t)nbx * nby), n = 0;
     if (!blk || !todo) { free(blk); free(todo); return; }
-    for (int j = 0; j < nby; j++)
+    for (int j = 0; j < nby; j++) {
+        int inked = 0, drawn = 0, last = -1;        /* the row's blocks with ink; of those, the image draws; its last */
         for (int i = 0; i < nbx; i++) {
             int ink = 0, live = 1;
             uint16_t c;
@@ -722,14 +723,17 @@ static void fill_gaps(Entry *e, const Tracked *t, int depth, int cx, int cy, int
                     live &= gap_texel(t, depth, cx, cy, i * 4 + x, j * 4 + y, &c);
                     ink |= c != 0;
                 }
-            if (!ink || !live || !gap_clear(e, i * 4 * kx, j * 4 * ky, (i + 1) * 4 * kx, (j + 1) * 4 * ky)) continue;
-            blk[j * nbx + i] = 1;
-            if (gap_clear(e, (i - 1) * 4 * kx, (j - 1) * 4 * ky, (i + 2) * 4 * kx, (j + 2) * 4 * ky) &&
-                gap_clear(e, (i - 6) * 4 * kx, j * 4 * ky, (i + 7) * 4 * kx, (j + 1) * 4 * ky)) {
-                blk[j * nbx + i] = 2;
-                todo[n++] = j * nbx + i;
-            }
+            if (!ink || !live) continue;
+            inked++;
+            if (!gap_clear(e, i * 4 * kx, j * 4 * ky, (i + 1) * 4 * kx, (j + 1) * 4 * ky)) { drawn++; last = i; continue; }
+            blk[j * nbx + i] = gap_clear(e, (i - 1) * 4 * kx, (j - 1) * 4 * ky, (i + 2) * 4 * kx, (j + 2) * 4 * ky) ? 2 : 1;
         }
+        for (int i = 0; i < nbx; i++) {
+            uint8_t *b = &blk[j * nbx + i];
+            if (*b && drawn * 4 >= inked && i > last) *b = 0;
+            if (*b == 2) todo[n++] = j * nbx + i;
+        }
+    }
     while (n) {                                     /* the gaps joined to those */
         int b = todo[--n], i = b % nbx, j = b / nbx;
         static const int d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
