@@ -1294,6 +1294,7 @@ title     800715D0  text_Shown
 title     80071604  text_Cursor
 title     800717BC  title_DrawWindow
 # save_screen.c
+title     80072CF8  load_BuildText
 title     8007AC54  card_OpenEvents
 title     8007AE08  card_State
 title     8007B340  load_FindSave
