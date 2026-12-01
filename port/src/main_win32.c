@@ -49,6 +49,100 @@ static void show_toast(const char *msg) {
     toast_until = GetTickCount() + 2500;
 }
 
+/* F12: the window as shown (the game's picture and the captions over it),
+ * as screenshots\RESPeCt_<date>_<time>.png next to the exe. The PNG is
+ * stored without compression (its zlib blocks kept as they are). */
+unsigned long mz_crc32(unsigned long crc, const unsigned char *ptr, size_t buf_len);
+unsigned long mz_adler32(unsigned long adler, const unsigned char *ptr, size_t buf_len);
+static void png_be32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+static void png_chunk(FILE *f, const char *type, const uint8_t *data, uint32_t n) {
+    uint8_t b[4];
+    png_be32(b, n);
+    fwrite(b, 1, 4, f);
+    fwrite(type, 1, 4, f);
+    if (n) fwrite(data, 1, n, f);
+    unsigned long crc = mz_crc32(0, (const uint8_t *)type, 4);
+    if (n) crc = mz_crc32(crc, data, n);
+    png_be32(b, (uint32_t)crc);
+    fwrite(b, 1, 4, f);
+}
+static void screenshot(HWND h) {
+    RECT r;
+    POINT o = {0, 0};
+    GetClientRect(h, &r);
+    ClientToScreen(h, &o);
+    int w = r.right, ht = r.bottom;
+    if (w <= 0 || ht <= 0) return;
+    BITMAPINFO bi = {0};
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -ht;                 /* top-down */
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    void *bits = NULL;
+    HDC screen = GetDC(NULL), mem = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    BitBlt(mem, 0, 0, w, ht, screen, o.x, o.y, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteDC(mem);
+    ReleaseDC(NULL, screen);
+    size_t row = (size_t)w * 3 + 1, raw = row * (size_t)ht;
+    uint8_t *img = bits ? malloc(raw) : NULL;
+    if (!img) { DeleteObject(bmp); return; }
+    for (int y = 0; y < ht; y++) {
+        const uint8_t *s = (const uint8_t *)bits + (size_t)y * w * 4;
+        uint8_t *d = img + (size_t)y * row;
+        *d++ = 0;                                /* no filter */
+        for (int x = 0; x < w; x++, s += 4) { *d++ = s[2]; *d++ = s[1]; *d++ = s[0]; }
+    }
+    DeleteObject(bmp);
+    size_t nblocks = (raw + 65534) / 65535, zn = 2 + raw + nblocks * 5 + 4;
+    uint8_t *z = malloc(zn);
+    char dir[MAX_PATH], path[MAX_PATH + 64];
+    GetModuleFileNameA(NULL, dir, MAX_PATH);
+    char *sl = strrchr(dir, '\\');
+    if (sl) sl[1] = 0;
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    snprintf(path, sizeof path, "%sscreenshots", dir);
+    CreateDirectoryA(path, NULL);
+    snprintf(path, sizeof path, "%sscreenshots\\RESPeCt_%04d-%02d-%02d_%02d-%02d-%02d.png", dir, st.wYear, st.wMonth, st.wDay,
+             st.wHour, st.wMinute, st.wSecond);
+    FILE *f = z ? fopen(path, "wb") : NULL;
+    if (f) {
+        size_t k = 0;
+        z[k++] = 0x78;
+        z[k++] = 0x01;
+        for (size_t at = 0; at < raw; at += 65535) {   /* stored blocks */
+            size_t n = raw - at < 65535 ? raw - at : 65535;
+            z[k++] = at + n >= raw;
+            z[k++] = (uint8_t)n;
+            z[k++] = (uint8_t)(n >> 8);
+            z[k++] = (uint8_t)~n;
+            z[k++] = (uint8_t)(~n >> 8);
+            memcpy(z + k, img + at, n);
+            k += n;
+        }
+        png_be32(z + k, (uint32_t)mz_adler32(1, img, raw));
+        k += 4;
+        static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        uint8_t ihdr[13] = {0};
+        png_be32(ihdr, (uint32_t)w);
+        png_be32(ihdr + 4, (uint32_t)ht);
+        ihdr[8] = 8;                             /* 8 bits, RGB */
+        ihdr[9] = 2;
+        fwrite(sig, 1, 8, f);
+        png_chunk(f, "IHDR", ihdr, 13);
+        png_chunk(f, "IDAT", z, (uint32_t)k);
+        png_chunk(f, "IEND", NULL, 0);
+        int ok = fclose(f) == 0;
+        show_toast(ok ? "Screenshot saved in the screenshots folder" : "Couldn't save the screenshot");
+    }
+    free(z);
+    free(img);
+}
+
 static void slot_path(int n, char *out, size_t size) {
     char dir[MAX_PATH];
     GetModuleFileNameA(NULL, dir, MAX_PATH);
@@ -653,6 +747,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_F7) step_slot(1);
         if (wp == VK_F9) quick_load();
         if (wp == VK_F2 && !(lp & (1 << 30))) toggle_hd_textures();
+        if (wp == VK_F12 && !(lp & (1 << 30))) screenshot(hwnd);
         break;
     case WM_MOUSEWHEEL:
         /* wheel up: previous weapon, down: next (as in most shooters) */
@@ -1235,7 +1330,9 @@ static void menu_build(void) {
              "Enemy models and animations bigger than the PS1's memory takes, in the extra memory. Next start.");
     add_item(6, IT_ACTION, "Open the mods folder", (void *)4, 0, 0, 0, "Opens the mods folder: one folder per mod.");
     add_item(6, IT_ACTION, "Build the Spanish mod from a PAL disc", (void *)6, 0, 0, 0,
-             "Have the Spanish PAL disc (SLES-02732)? Pick its .cue or .bin and its Spanish text is made into mods\\espanol, from your own disc. Next start.");
+             "Have the Spanish PAL disc (SLES-02732)? Pick its .cue, .bin or .chd and its Spanish text is made into mods\\espanol, from your own disc. Next start.");
+    add_item(6, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
+             "Have the French PAL disc (SLES-02744)? Pick its .cue, .bin or .chd and its French text and subtitled movies are made into mods\\francais, from your own disc. Next start.");
     add_item(6, IT_ACTION, "Write the originals", (void *)5, 0, 0, 0,
              "Makes an extract folder; on the next start every file a mod can replace is written there, named as a mod names it.");
     add_item(4, IT_SLOT, "Slot", &save_slot, 1, SAVE_SLOTS, 1,
@@ -1317,6 +1414,33 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
     }
 }
 
+/* Mods menu: a language mod made from the player's own PAL disc (.cue,
+ * .bin or .chd), picked in a file dialog, into mods\<folder>. */
+typedef int (*LanguageBuilder)(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_spanish_build(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_french_build(const char *disc, const char *out_dir, char *why, size_t wn);
+static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
+    extern char g_mods_dir[1024];
+    char disc[1024] = "", out[1100], title[160], why[256], m[400];
+    snprintf(title, sizeof title, "Choose your Resident Evil Survivor (%s) disc image", disc_name);
+    OPENFILENAMEA of = {0};
+    of.lStructSize = sizeof of;
+    of.hwndOwner = hwnd;
+    of.lpstrFilter = "Disc images (*.cue, *.bin, *.chd)\0*.cue;*.bin;*.chd\0All files\0*.*\0";
+    of.lpstrFile = disc;
+    of.nMaxFile = sizeof disc;
+    of.lpstrTitle = title;
+    of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameA(&of)) return;
+    CreateDirectoryA(g_mods_dir, NULL);
+    snprintf(out, sizeof out, "%s\\%s", g_mods_dir, folder);
+    if (build(disc, out, why, sizeof why))
+        snprintf(m, sizeof m, "%s mod made in mods\\%s: it applies on the next start", language, folder);
+    else
+        snprintf(m, sizeof m, "Couldn't make the %s mod: %s", language, why);
+    show_toast(m);
+}
+
 static void change(int i, int dir) {
     MenuItem *it = &items[i];
     switch (it->type) {
@@ -1342,28 +1466,9 @@ static void change(int i, int dir) {
             CreateDirectoryA(g_extract_dir, NULL);
             show_toast("The originals will be written to the extract folder on the next start");
         } else if ((intptr_t)it->val == 6) {
-            extern char g_mods_dir[1024];
-            int pal_spanish_build(const char *disc, const char *out_dir, char *why, size_t wn);
-            char disc[1024] = "", out[1100], why[256];
-            OPENFILENAMEA of = {0};
-            of.lStructSize = sizeof of;
-            of.hwndOwner = hwnd;
-            of.lpstrFilter = "Disc images (*.cue, *.bin)\0*.cue;*.bin\0All files\0*.*\0";
-            of.lpstrFile = disc;
-            of.nMaxFile = sizeof disc;
-            of.lpstrTitle = "Choose your Resident Evil Survivor (Spain, SLES-02732) disc image";
-            of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-            if (GetOpenFileNameA(&of)) {
-                CreateDirectoryA(g_mods_dir, NULL);
-                snprintf(out, sizeof out, "%s\\espanol", g_mods_dir);
-                if (pal_spanish_build(disc, out, why, sizeof why))
-                    show_toast("Spanish mod made in mods\\espanol: it applies on the next start");
-                else {
-                    char m[300];
-                    snprintf(m, sizeof m, "Couldn't make the Spanish mod: %s", why);
-                    show_toast(m);
-                }
-            }
+            build_language_mod(pal_spanish_build, "Spanish", "Spain, SLES-02732", "espanol");
+        } else if ((intptr_t)it->val == 7) {
+            build_language_mod(pal_french_build, "French", "France, SLES-02744", "francais");
         }
         else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
         else show_toast("Weapons can be given while you're playing");

@@ -150,6 +150,12 @@ void n_title_PointerUpdate(void) {
         SP_U16(s, 0x10) = 0x200;
         SP_U16(s, 4) = x;
         SP_U16(s, 6) = y;
+    } else if (modfs_french()) {   /* the French line: the picture's whole width */
+        SP_U16(s, 0x14) = 0xFF;
+        SP_U16(s, 8) = 0xFF;
+        SP_U16(s, 0x10) = 0x200;
+        SP_U16(s, 4) = SP_U16(s, 0x24);
+        SP_U16(s, 6) = (u16)(SP_U16(s, 0x26) + 0xE8);
     } else {
         SP_U16(s, 0x14) = 0xC0;
         SP_U16(s, 8) = 0xC0;

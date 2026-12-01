@@ -280,6 +280,59 @@ the game reads, in hex, end code included. `@FILE address` also repoints
 FILE's data words that hold the address, for strings reached through tables.
 RT_TEXTLOG=1 (headless) logs each string address the menus draw.
 
+### French text from the PAL disc
+
+The French release (SLES-02744) draws its text with the USA font, whose
+accents it uses, but packs its room messages tighter. F1 > Mods > "Build
+the French mod from a PAL disc" (or `tools/pal_french.py DISC OUT`, from a
+`.bin`) takes its `.cue`, `.bin` or `.chd` and writes into
+`mods/francais`: its room messages as `text/ROOMS.txt` (read through its
+own TEST.BIN's table of blocks: the same 462 messages as the USA one's),
+its item names as `text/GAME.txt`, its doors' messages, results' labels
+and the title's messages (the warnings, the memory card screens) into
+`text/SCREENS.txt`, its changed data files whole (the items'
+descriptions, CONFFILE.BIN, CONPAU.BIN with the status screen's and the
+HUD's words, AEX.DAT and its maps, `B/MAPTIM_F.BIN`, as `B/MAPTIM.BIN`),
+and the seven movies whose pictures carry its subtitles as raw sectors
+(see Movies). The option menus' words, laid out otherwise there, and the
+inventory's three labels are RESPeCt's own French.
+
+`text/LANGUAGE.txt` saying `french` does the rest as the French release
+does: the USA disc already has its French pictures, and RESPeCt loads them
+where it loads them (the title's and option menus' words, KEY CONFIG and
+ADJUST SCREEN, the story before a new game, the files' pages, the lines
+after the opening movie, the button hints, YOU DIED), lays them out as it
+does (the title, the continue screen, the hints, the pick-up and key
+messages), and shows the voices' subtitles, which the USA release hides.
+Everything else comes from the player's own disc.
+
+### HD texture packs and translations
+
+A mod can carry a `textures/` folder of images named as a pack names them
+(`<texture hash>-<palette hash>.png`, or `-index.png` below). When an HD
+texture pack is open, they go over it: a translation's text in HD, without
+touching the pack's own files. A mod's image wins over the pack's, and a
+later mod's over an earlier one's. Without a pack the folder isn't used. A
+mod with nothing else in it leaves quick saves as they are.
+
+An HD texture pack made for the USA game can leave out what it never
+shows, such as the font's accented letters: where a pack's image is
+see-through over a missing piece of the original texture, RESPeCt draws
+the original there, scaled up. A pack image that means to leave that
+piece out (a text typed again, shorter than the original) can give it an
+alpha of 1 there.
+
+A pack image can also be named `<texture hash>-index.png`: its red channel
+holds palette indices (alpha half up or more: drawn), and it is coloured
+with whatever palette the texture is drawn with. This suits textures whose
+palette the game changes as it goes, such as the maps (rooms seen, the
+room the player is in).
+
+A pack image drawn before it has loaded, when it's the only one loading, is
+waited for, so a picture the game draws once and keeps on screen (a text on
+a black screen) is in HD. A room's many images aren't: they come in over
+the next frames, the game and its sound not held up.
+
 ## Item pictures and HD replacements
 
 `BIGTIM/00.png` through the indices provided by `extract` replace the
@@ -613,6 +666,12 @@ to change it). RESPeCt uses FFmpeg for this: put its 64-bit DLLs (version
 6 or 7: avformat, avcodec, avutil, swscale and what they need) next to
 RESPeCt.exe. Classic Rebirth's are 32-bit and don't fit. Without them the
 log says so and the disc's movie shows.
+
+A whole stream can also be given as a disc image's raw sectors (2352
+bytes each, as many as the disc's file has): `M/OPENING.STR` cut from a
+translated disc, say, its subtitles in its pictures. It is read from the
+mod's file as it plays, picture, sound and all; the French builder makes
+its movies this way.
 
 To get the original frames, make a folder `movie_dump` next to
 `RESPeCt.exe` and play the movies: every frame shown is written there as

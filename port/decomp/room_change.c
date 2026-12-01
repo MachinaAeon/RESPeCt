@@ -444,7 +444,8 @@ void n_op_Door(void) {
             GV(u16, d) = 0xFF01;
             GV(u16, d + 2) = 0xFE00;
             GCALL2(F_DOOR_SOUND, door, 1);
-            s32 x = n >= 16 ? (s32)(s16)(u16)((0u - ((u32)(n / 2) << 19)) >> 16) : -0x38;
+            const int fr = modfs_french();   /* (the French release: from 20 glyphs, else further left) */
+            s32 x = n >= (fr ? 20 : 16) ? (s32)(s16)(u16)((0u - ((u32)(n / 2) << 19)) >> 16) : fr ? -0x48 : -0x38;
             GS(u32, sp + 0x10) = 2;
             GS(u32, sp + 0x14) = 0;
             GS(u32, sp + 0x18) = 0;

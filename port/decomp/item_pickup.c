@@ -275,15 +275,20 @@ void n_pickup_Step(void) {
         GV(u16, dst) = 0xFFFE; dst += 2;
         GV(u16, dst) = 0xFC01; dst += 2;
         src = GV(u32, 0x800A6D5Cu + (u32)(s32)GV(s16, GV(u32, th) + 2) * 4);
-        s32 n = 0;
+        s32 n = 0, line = 0, widest = 21;   /* (the French release's: its widest line before the last, 21 at least) */
         c = GV(u16, src);
         if (c != 0xFFFF) {
             for (;;) {
+                if (c == 0xFFFE) {
+                    if (widest < line) widest = line;
+                    line = 0;
+                }
                 src += 2;
                 GV(u16, dst) = c;
                 dst += 2;
                 c = GV(u16, src);
                 n++;
+                line++;
                 if (c == 0xFFFF) break;
                 LOOP_POLL(0x80087160);
             }
@@ -293,7 +298,10 @@ void n_pickup_Step(void) {
         GV(u16, dst) = 0xFE10; dst += 2;
         GV(u16, dst) = 0xFF01;
         GV(u16, dst + 2) = 0xFE00;
-        s32 x = n >= 15 ? (s32)(s16)(u16)((0u - ((u32)(n / 2) << 19)) >> 16) : -0x38;
+        /* centred on the item's name, as long as it's long (the French
+         * release: on its widest line, from further left) */
+        s32 x = modfs_french() ? (s32)(s16)(u16)((0u - ((u32)(widest / 2) << 19)) >> 16)
+              : n >= 15 ? (s32)(s16)(u16)((0u - ((u32)(n / 2) << 19)) >> 16) : -0x38;
         GS(u32, sp + 0x10) = 2;
         GS(u32, sp + 0x14) = 0;
         GS(u32, sp + 0x18) = 0;

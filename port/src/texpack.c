@@ -16,8 +16,13 @@
  * copy over one forgets it, a copy of one moves it along. A textured
  * primitive whose texels all lie in a remembered upload, drawn with a CLUT
  * the pack has an image for, is drawn from that image (render.c) at the
- * high resolution. Images load on a background thread (first sighting:
- * the original shows for a moment) and are kept up to a memory budget.
+ * high resolution. Images load on background threads as soon as their
+ * texture is uploaded (a lone one drawn before it is in is waited for) and are
+ * kept up to a memory budget.
+ *
+ * A mod's textures/ folder, its images named the same way, goes over the
+ * open pack (a translation's text in HD, say): its images win over the
+ * pack's, a later mod's over an earlier one's. Without a pack it's unused.
  *
  * Only the high-resolution picture changes: the PS1's own VRAM, and so
  * everything the game sees, stays the same. */
@@ -65,18 +70,32 @@ enum { E_NONE, E_QUEUED, E_READY, E_BAD };
 typedef struct Entry {
     uint64_t key;                           /* texture hash << 32 | palette hash */
     char *name;
+    const char *dir;                        /* its folder: NULL the pack's, or a mod's textures/ */
+    int rank;                               /* the same texture and palette twice: the higher wins (the pack 0, mods' folders after) */
     volatile int state;
     HdImg img;
     unsigned last_used;
     struct Entry *next_done;
     int mod;                                /* a mod's (texpack_add_image): in memory, never let go */
+    int filled;                             /* fill_gaps done */
+    /* "<hash>-index.png": palette indices (red) and cover (alpha, half up
+     * drawn), coloured with whatever palette the texture is drawn with
+     * (games change some palettes as they go: a map's rooms seen); the
+     * coloured ones, a few palettes at a time */
+    int indexed;
+    struct { uint32_t pal; unsigned used; HdImg img; } col[4];
 } Entry;
+
+#define PAL_INDEX 0xFFFFFFFFu                /* the key's palette for an index image */
+#define RANK_MOD_PICTURE 0x7FFFFFFF          /* a mod's picture (in memory) wins over any file */
 
 static char pack_dir[1024];
 static Entry *entries;
 static int nentries, entries_cap;
 static uint32_t *tex_hashes;               /* sorted, unique */
 static int ntex;
+static char *folders[64];                    /* mods' textures/ folders, in the mods' order */
+static int nfolders;
 
 /* uploads remembered (newest last): the part of the upload still in VRAM
  * (x, y, w, h; part of it can be overwritten by a later upload), and the
@@ -101,10 +120,11 @@ static int cmp_u32(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-static void add_name(const char *name) {
+static void add_name(const char *dir, int rank, const char *name) {
     unsigned h, p;
-    int n = 0;
-    if (sscanf(name, "%x-%x.%n", &h, &p, &n) != 2 || n == 0) {
+    int n = 0, indexed = 0;
+    if (sscanf(name, "%x-index.%n", &h, &n) == 1 && n) p = PAL_INDEX, indexed = 1;
+    else if (sscanf(name, "%x-%x.%n", &h, &p, &n) != 2 || n == 0) {
         p = 0;                                       /* "<hash>.png": a 16-bit texture (older dumps) */
         if (sscanf(name, "%x.%n", &h, &n) != 1 || n == 0) return;
     }
@@ -120,6 +140,29 @@ static void add_name(const char *name) {
     memset(e, 0, sizeof *e);
     e->key = (uint64_t)h << 32 | p;
     e->name = strdup(name);
+    e->dir = dir;
+    e->rank = rank;
+    e->indexed = indexed;
+}
+
+static void add_folder(const char *dir, int rank) {   /* its images (dir is kept, not copied) */
+#ifdef _WIN32
+    char pat[1100];
+    snprintf(pat, sizeof pat, "%s\\*", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) add_name(dir, rank, fd.cFileName);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *de;
+    while ((de = readdir(d))) add_name(dir, rank, de->d_name);
+    closedir(d);
+#endif
 }
 
 /* Images mods give (modfs.c), added to whatever pack is open. */
@@ -136,6 +179,7 @@ static void add_mod_images(void) {
         memset(e, 0, sizeof *e);
         e->key = mod_imgs[i].key;
         e->name = strdup("a mod's picture");
+        e->rank = RANK_MOD_PICTURE;
         e->img = mod_imgs[i].img;
         e->state = E_READY;
         e->mod = 1;
@@ -145,11 +189,11 @@ static void add_mod_images(void) {
 static void build_index(void) {
     add_mod_images();
     qsort(entries, (size_t)nentries, sizeof *entries, cmp_entry);
-    /* the same texture and palette in two formats: keep the first (png sorts before others by name? keep any) */
+    /* the same texture and palette twice (two formats, a mod's over the pack's): the higher rank, else either */
     int k = 0;
     for (int i = 0; i < nentries; i++) {
-        if (k && entries[k - 1].key == entries[i].key) {       /* (a mod's picture wins over a pack's) */
-            if (entries[i].mod) { free(entries[k - 1].name); entries[k - 1] = entries[i]; } else free(entries[i].name);
+        if (k && entries[k - 1].key == entries[i].key) {
+            if (entries[i].rank > entries[k - 1].rank) { free(entries[k - 1].name); entries[k - 1] = entries[i]; } else free(entries[i].name);
             continue;
         }
         entries[k++] = entries[i];
@@ -184,6 +228,7 @@ static Entry **lq;                          /* load requests (ring) */
 static int lq_head, lq_tail, lq_cap;
 static Entry *done_list;
 static int loader_started;
+static int nqueued;                        /* entries E_QUEUED (main thread) */
 #ifdef _WIN32
 static CRITICAL_SECTION mtx;
 static CONDITION_VARIABLE cv;
@@ -202,7 +247,7 @@ static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 
 static void load_one(Entry *e) {
     char path[1400];
-    snprintf(path, sizeof path, "%s/%s", pack_dir, e->name);
+    snprintf(path, sizeof path, "%s/%s", e->dir ? e->dir : pack_dir, e->name);
     FILE *f = fopen(path, "rb");
     uint8_t *data = NULL;
     long n = 0;
@@ -220,6 +265,17 @@ static void load_one(Entry *e) {
     e->img.w = w;
     e->img.h = h;
     e->img.px = (uint32_t *)px;
+}
+
+/* Main thread: a decoded image (or a failed one) ready to draw. */
+static void take_in(Entry *e) {
+    if (!e->img.px) {
+        rt_log("texpack: couldn't read %s: %s", e->name, stbi_failure_reason());
+        e->state = E_BAD;
+        return;
+    }
+    e->state = E_READY;
+    bytes_ready += (size_t)e->img.w * e->img.h * 4;
 }
 
 #ifdef _WIN32
@@ -289,6 +345,7 @@ static void request_at(Entry *e, int now) {
             lq_tail = (lq_tail + 1) % lq_cap;
         }
         e->state = E_QUEUED;
+        nqueued++;
         st.loads++;
         WAKE();
     }
@@ -302,26 +359,9 @@ static void request(Entry *e) { request_at(e, 0); }
 int texpack_open(const char *dir) {
     smooth_reset();                              /* (its images move) */
     nentries = 0;
-#ifdef _WIN32
-    char pat[1100];
-    snprintf(pat, sizeof pat, "%s\\*", dir);
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA(pat, &fd);
-    if (h != INVALID_HANDLE_VALUE) {
-        do {
-            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) add_name(fd.cFileName);
-        } while (FindNextFileA(h, &fd));
-        FindClose(h);
-    }
-#else
-    DIR *d = opendir(dir);
-    if (d) {
-        struct dirent *de;
-        while ((de = readdir(d))) add_name(de->d_name);
-        closedir(d);
-    }
-#endif
     snprintf(pack_dir, sizeof pack_dir, "%s", dir);
+    add_folder(pack_dir, 0);
+    for (int i = 0; i < nfolders; i++) add_folder(folders[i], i + 1);
     build_index();
     rt_log("texpack: %s: %d images for %d textures", dir, nentries, ntex);
     return nentries > 0;
@@ -334,7 +374,7 @@ int texpack_open_listing(const char *list, const char *dir) {
     char line[512];
     while (fgets(line, sizeof line, f)) {
         char name[256];
-        if (sscanf(line, "%255s", name) == 1) add_name(name);
+        if (sscanf(line, "%255s", name) == 1) add_name(NULL, 0, name);
     }
     fclose(f);
     snprintf(pack_dir, sizeof pack_dir, "%s", dir ? dir : ".");
@@ -344,6 +384,19 @@ int texpack_open_listing(const char *list, const char *dir) {
 }
 
 int texpack_loaded(void) { return nentries > 0; }
+
+/* The index again: the files' entries as they are, the mods' pictures added
+ * anew. (The entries move: mods come in at boot, before anything loads.) */
+static void reindex(void) {
+    int k = 0;
+    for (int i = 0; i < nentries; i++) {
+        if (entries[i].mod) { free(entries[i].name); continue; }
+        entries[k++] = entries[i];
+    }
+    nentries = k;
+    free(tex_hashes);
+    build_index();
+}
 
 /* A mod's picture for a texture (its upload's hash, its palette's): kept
  * in memory, whatever pack is open (or none). */
@@ -360,14 +413,18 @@ void texpack_add_image(uint32_t hash, uint32_t pal, int w, int h, uint32_t *px) 
     mod_imgs[nmod_imgs].key = (uint64_t)hash << 32 | pal;
     mod_imgs[nmod_imgs].img = (HdImg){w, h, px};
     nmod_imgs++;
-    int k = 0;                                   /* the index again, with the pack's entries as they are */
-    for (int i = 0; i < nentries; i++) {
-        if (entries[i].mod) { free(entries[i].name); continue; }
-        entries[k++] = entries[i];
-    }
-    nentries = k;
-    free(tex_hashes);
-    build_index();
+    reindex();
+}
+
+/* A mod's textures/ folder (modfs.c): over the pack, when one is open. */
+void texpack_add_folder(const char *dir) {
+    if (nfolders == (int)(sizeof folders / sizeof *folders)) return;
+    folders[nfolders++] = strdup(dir);
+    if (!pack_dir[0]) return;
+    int before = nentries;
+    add_folder(folders[nfolders - 1], nfolders);
+    rt_log("texpack: %s: %d images over the pack's", dir, nentries - before);
+    reindex();
 }
 
 /* ------------------------------------------------------------ VRAM writes */
@@ -623,6 +680,153 @@ static void made_trim(void) {
         }
 }
 
+/* A pack made from the USA game can leave out what that never shows, such
+ * as the font's accented letters a translation uses. A missing piece: 4x4
+ * texel blocks with ink in the original texture that the image leaves
+ * see-through, starting from one with the image see-through over the
+ * blocks round it too (not an edge the image draws otherwise), and the
+ * ones joined to it. The original goes there, scaled up smoothly (colour
+ * and cover between the texels' centres, drawn where at least half
+ * covered). Once per image, the first time it's drawn (the part of the
+ * upload still in VRAM). */
+static int texels_per_word(int depth) { return depth == 0 ? 4 : depth == 1 ? 2 : 1; }   /* 4, 8, 16 bits */
+
+static int gap_texel(const Tracked *t, int depth, int cx, int cy, int tx, int ty, uint16_t *c) {
+    int ppp = texels_per_word(depth), vx = t->ox + tx / ppp, vy = t->oy + ty;
+    *c = 0;
+    if (tx < 0 || ty < 0 || tx >= t->ow * ppp || ty >= t->oh) return 1;
+    if (vx < t->x || vx >= t->x + t->w || vy < t->y || vy >= t->y + t->h) return 0;   /* overwritten since */
+    uint16_t hw = g_vram[vy & 511][vx & 1023];
+    *c = depth == 2 ? hw : g_vram[cy & 511][(cx + (depth == 0 ? hw >> (4 * (tx & 3)) & 15 : hw >> (8 * (tx & 1)) & 255)) & 1023];
+    return 1;
+}
+static int gap_clear(const Entry *e, int x0, int y0, int x1, int y1) {   /* image pixels, see-through */
+    for (int y = y0 < 0 ? 0 : y0; y < y1 && y < e->img.h; y++)
+        for (int x = x0 < 0 ? 0 : x0; x < x1 && x < e->img.w; x++)
+            if (e->img.px[(size_t)y * e->img.w + x] >> 24) return 0;
+    return 1;
+}
+static void fill_gaps(Entry *e, const Tracked *t, int depth, int cx, int cy, int kx, int ky) {
+    int ppp = texels_per_word(depth), nbx = (t->ow * ppp + 3) / 4, nby = (t->oh + 3) / 4, filled = 0;
+    uint8_t *blk = calloc((size_t)nbx * nby, 1);     /* 1 a gap, 2 to fill */
+    int *todo = malloc(sizeof *todo * (size_t)nbx * nby), n = 0;
+    if (!blk || !todo) { free(blk); free(todo); return; }
+    for (int j = 0; j < nby; j++)
+        for (int i = 0; i < nbx; i++) {
+            int ink = 0, live = 1;
+            uint16_t c;
+            for (int y = 0; y < 4; y++)
+                for (int x = 0; x < 4; x++) {
+                    live &= gap_texel(t, depth, cx, cy, i * 4 + x, j * 4 + y, &c);
+                    ink |= c != 0;
+                }
+            if (!ink || !live || !gap_clear(e, i * 4 * kx, j * 4 * ky, (i + 1) * 4 * kx, (j + 1) * 4 * ky)) continue;
+            blk[j * nbx + i] = 1;
+            if (gap_clear(e, (i - 1) * 4 * kx, (j - 1) * 4 * ky, (i + 2) * 4 * kx, (j + 2) * 4 * ky)) {
+                blk[j * nbx + i] = 2;
+                todo[n++] = j * nbx + i;
+            }
+        }
+    while (n) {                                     /* the gaps joined to those */
+        int b = todo[--n], i = b % nbx, j = b / nbx;
+        static const int d[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int k = 0; k < 4; k++) {
+            int u = i + d[k][0], v = j + d[k][1];
+            if (u < 0 || v < 0 || u >= nbx || v >= nby || blk[v * nbx + u] != 1) continue;
+            blk[v * nbx + u] = 2;
+            todo[n++] = v * nbx + u;
+        }
+    }
+    for (int bj = 0; bj < nby; bj++)
+        for (int bi = 0; bi < nbx; bi++) {
+            if (blk[bj * nbx + bi] != 2) continue;
+            int bx = bi * 4, by = bj * 4;
+            uint16_t col[6][6];                     /* the block and the texels round it */
+            for (int j = 0; j < 6; j++)
+                for (int i = 0; i < 6; i++) gap_texel(t, depth, cx, cy, bx + i - 1, by + j - 1, &col[j][i]);
+            for (int y = by * ky; y < (by + 4) * ky && y < e->img.h; y++)
+                for (int x = bx * kx; x < (bx + 4) * kx && x < e->img.w; x++) {
+                    /* where it falls between the texels' centres (block texel 0 is col 1) */
+                    float fx = (x + 0.5f) / kx - 0.5f - bx + 1, fy = (y + 0.5f) / ky - 0.5f - by + 1;
+                    int i0 = (int)fx, j0 = (int)fy;
+                    float ax = fx - i0, ay = fy - j0, cover = 0, r = 0, g = 0, b = 0;
+                    for (int q = 0; q < 4; q++) {
+                        int i = i0 + (q & 1), j = j0 + (q >> 1);
+                        uint16_t c = col[j < 5 ? j : 5][i < 5 ? i : 5];
+                        float wgt = ((q & 1) ? ax : 1 - ax) * ((q >> 1) ? ay : 1 - ay);
+                        if (!c) continue;
+                        cover += wgt;
+                        r += wgt * (c & 31); g += wgt * (c >> 5 & 31); b += wgt * (c >> 10 & 31);
+                    }
+                    uint32_t out = 0;
+                    if (cover >= 0.5f) {
+                        uint32_t r8 = (uint32_t)(r / cover * 255 / 31 + 0.5f), g8 = (uint32_t)(g / cover * 255 / 31 + 0.5f),
+                                 b8 = (uint32_t)(b / cover * 255 / 31 + 0.5f);
+                        out = r8 | g8 << 8 | b8 << 16 | 0xFFu << 24;
+                    }
+                    e->img.px[(size_t)y * e->img.w + x] = out;
+                }
+            filled++;
+        }
+    free(blk);
+    free(todo);
+    if (filled) rt_log("texpack: %s: %d blocks of 4x4 texels it leaves out, filled from the original", e->name, filled);
+}
+
+/* An index image coloured with the palette p is drawn with: one made
+ * before for it, or made now in a place not drawn from lately (NULL if none
+ * is free: the original this time). PS1 colours: 0 see-through, the STP
+ * bit half alpha. */
+static const HdImg *coloured(Entry *e, uint32_t pal, const RPrim *p) {
+    int free_k = -1;
+    for (int k = 0; k < 4; k++) {
+        if (e->col[k].img.px && e->col[k].pal == pal) { e->col[k].used = g_frame; return &e->col[k].img; }
+        if (!e->col[k].img.px || (e->col[k].used + 2 < g_frame && !smooth_holds(&e->col[k].img)))
+            if (free_k < 0 || (e->col[free_k].img.px && !e->col[k].img.px)) free_k = k;
+    }
+    if (free_k < 0) return NULL;
+    int n = p->depth == 0 ? 16 : 256;
+    uint32_t rgba[256];
+    for (int i = 0; i < n; i++) {
+        uint16_t c = g_vram[p->clut_y & 511][(p->clut_x + i) & 1023];
+        uint32_t r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
+        rgba[i] = c ? (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2) << 16 | (c & 0x8000 ? 0x80u : 0xFFu) << 24 : 0;
+    }
+    size_t np = (size_t)e->img.w * e->img.h;
+    uint32_t *px = malloc(np * 4);
+    if (!px) return NULL;
+    for (size_t i = 0; i < np; i++) {
+        uint32_t s = e->img.px[i];
+        px[i] = s >> 24 >= 0x80 ? rgba[(s & 0xFF) % (uint32_t)n] : 0;
+    }
+    if (e->col[free_k].img.px) { free(e->col[free_k].img.px); freed_gen++; }
+    e->col[free_k].img = (HdImg){e->img.w, e->img.h, px};
+    e->col[free_k].pal = pal;
+    e->col[free_k].used = g_frame;
+    return &e->col[free_k].img;
+}
+
+static void nap(void) {                      /* a millisecond */
+#ifdef _WIN32
+    Sleep(1);
+#else
+    struct timespec ts = {0, 1000000};
+    nanosleep(&ts, NULL);
+#endif
+}
+
+/* Being drawn and not loaded yet: games often draw a still picture once
+ * (a text on a black screen) and keep it on screen, so drawing the original
+ * this time would keep it for good. When it's the only picture coming, wait
+ * for it a little; a room's many come in over the next frames instead,
+ * the game (and its sound) not held up. */
+static void draw_wait(Entry *e) {
+    for (int ms = 0; ms < 250 && nqueued == 1 && e->state == E_QUEUED; ms++) {
+        nap();
+        texpack_frame();
+    }
+}
+
 void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     p->hd = NULL;
     if (!g_hd_textures || !ntracked || !p->textured || p->twmx || p->twmy) return;
@@ -664,6 +868,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     }
     uint32_t pal = p->depth == 2 ? 0 : clut_hash(p->clut_x, p->clut_y, p->depth == 0 ? 16 : 256);
     Entry *e = find_entry(t->hash, pal);
+    if (!e && p->depth != 2) e = find_entry(t->hash, PAL_INDEX);
     if (!e) {
         HdImg *im = p->depth != 2 ? recoloured(t->hash, pal, p) : NULL;
         int ppp = p->depth == 0 ? 4 : 2, tw = t->ow * ppp, th = t->oh;
@@ -699,13 +904,13 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         if (e->state == E_QUEUED) texpack_wait();
         else {
             load_one(e);
-            if (e->img.px) { e->state = E_READY; bytes_ready += (size_t)e->img.w * e->img.h * 4; }
-            else e->state = E_BAD;
+            take_in(e);
         }
     }
     if (e->state == E_NONE) request_at(e, 1);
+    if (e->state == E_QUEUED) draw_wait(e);
     if (e->state != E_READY) return;
-    int ppp = p->depth == 0 ? 4 : p->depth == 1 ? 2 : 1;
+    int ppp = texels_per_word(p->depth);
     int tw = t->ow * ppp, th = t->oh;
     if (e->img.w % tw || e->img.h % th) {
         rt_log("texpack: %s is %dx%d, not a multiple of the texture's %dx%d: not used", e->name, e->img.w, e->img.h, tw, th);
@@ -715,8 +920,15 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         e->state = E_BAD;
         return;
     }
+    const HdImg *img = &e->img;
+    if (e->indexed) {
+        if (!(img = coloured(e, pal, p))) return;
+    } else if (!e->filled) {
+        fill_gaps(e, t, p->depth, p->clut_x, p->clut_y, e->img.w / tw, e->img.h / th);
+        e->filled = 1;
+    }
     float kx = (float)(e->img.w / tw), ky = (float)(e->img.h / th);
-    p->hd = &e->img;
+    p->hd = img;
     p->hd_kx = kx;
     p->hd_ky = ky;
     p->hd_ox = (float)((p->tx - t->ox) * ppp) * kx;
@@ -736,13 +948,8 @@ void texpack_frame(void) {
         UNLOCK();
     }
     for (; d; d = d->next_done) {
-        if (!d->img.px) {
-            rt_log("texpack: couldn't read %s: %s", d->name, stbi_failure_reason());
-            d->state = E_BAD;
-            continue;
-        }
-        d->state = E_READY;
-        bytes_ready += (size_t)d->img.w * d->img.h * 4;
+        nqueued--;
+        take_in(d);
     }
     while (bytes_ready > g_hd_budget) {
         Entry *old = NULL;
@@ -755,7 +962,9 @@ void texpack_frame(void) {
         stbi_image_free(old->img.px);
         old->img.px = NULL;
         freed_gen++;
+        for (int k = 0; k < 4; k++) { free(old->col[k].img.px); old->col[k].img.px = NULL; }
         old->state = E_NONE;
+        old->filled = 0;
         st.evicted++;
     }
     static unsigned last;
@@ -778,12 +987,7 @@ void texpack_wait(void) {
         int pending = 0;
         for (int i = 0; i < nentries; i++) pending |= entries[i].state == E_QUEUED;
         if (!pending && idle) break;
-#ifdef _WIN32
-        Sleep(1);
-#else
-        struct timespec ts = {0, 1000000};
-        nanosleep(&ts, NULL);
-#endif
+        nap();
         texpack_frame();
     }
     texpack_frame();

@@ -145,6 +145,11 @@ void n_title_MenuBuild(void) {
             SP_U16(s, 0x26) = v;
             if (g_padTypeBit == PAD_MOUSE) {
                 SP_U16(s, 0x10) = 0x200;
+            } else if (modfs_french()) {   /* the French line: the picture's whole width */
+                SP_U16(s, 0x14) = 0xFF;
+                SP_U16(s, 8) = 0xFF;
+                SP_U16(s, 0x10) = 0x200;
+                SP_U16(s, 6) = (u16)(SP_U16(s, 6) + 0xE8);
             } else {
                 SP_U16(s, 0x14) = 0xC0;
                 SP_U16(s, 8) = 0xC0;
@@ -183,16 +188,17 @@ void n_title_MenuBuild(void) {
         }
         s = take_sprite(0x8007F1D0u, 6);
         if (s) {
-            SP_U16(s, 0x16) = 0x18;
-            SP_U16(s, 0xA) = 0x18;
-            SP_U16(s, 0x12) = 0xCC0;
+            const int fr = modfs_french();   /* the French picture's copyright: its one line, lower */
+            SP_U16(s, 0x16) = fr ? 0x10 : 0x18;
+            SP_U16(s, 0xA) = fr ? 0x10 : 0x18;
+            SP_U16(s, 0x12) = fr ? 0xD00 : 0xCC0;
             SP_U16(s, 0x14) = 0xFF;
             SP_U16(s, 8) = 0xFF;
             SP_U16(s, 0x10) = 0x200;
             SP_U16(s, 0x18) = 1;
             u16 vv = SP_U16(s, 6);
             GV(u32, s + 0x34) = 0x8006F8D8u;
-            SP_U16(s, 6) = (u16)(vv + 0x58);
+            SP_U16(s, 6) = (u16)(vv + (fr ? 0x40 : 0x58));
         }
         u32 found = GCALL0(0x8007B340u);              /* a save on a card? */
         T_LOAD_FOUND = found;
@@ -219,7 +225,7 @@ void n_title_MenuBuild(void) {
                 SP_U16(s, 8) = 0xE;
                 SP_U16(s, 4) = (u16)(u + 0x1C);
                 SP_U16(s, 0x24) = cy;
-                SP_U16(s, 0x10) = i ? 0xD80 : 0x600;
+                SP_U16(s, 0x10) = modfs_french() ? (i ? 0xE00 : 0x580) : (i ? 0xD80 : 0x600);   /* (wider apart round the French words) */
                 SP_U16(s, 0x12) = 0x790;
                 SP_U16(s, 0x18) = 0;
                 GV(u32, s + 0x34) = 0x8006F7D0u;
@@ -240,7 +246,7 @@ void n_title_MenuBuild(void) {
                 SP_U16(s, 8) = 8;
                 SP_U16(s, 6) = (u16)(vv + 0xD0);
                 SP_U16(s, 0x24) = cy;
-                SP_U16(s, 0x10) = i ? 0xDB0 : 0x630;
+                SP_U16(s, 0x10) = modfs_french() ? (i ? 0xE30 : 0x5B0) : (i ? 0xDB0 : 0x630);
                 SP_U16(s, 0x12) = 0x710;
                 SP_U16(s, 0x18) = 0;
                 GV(u32, s + 0x34) = 0x8006E4B0u;
@@ -304,23 +310,26 @@ void n_title_MainMenu(void) {
         T_STATE = 0;
         T_STATE3 = 0x200;
         set_message(MSG_LOAD);
-        u32 tab = 0x8007F3D0u;
+        u32 tab = 0x8007F3D0u;   /* (u, v, width) of each word */
+        static const u16 tab_fr[9] = {144, 144, 48, 48, 144, 74, 96, 160, 62};   /* the French release's: QUITTER for EXIT */
+        const int fr = modfs_french();
         for (s32 i = 0; i < 3; i++) {
+#define TAB(o) (fr ? tab_fr[(i * 6 + (o)) / 2] : GV(u16, tab + (o)))
             s32 k = (s32)GCALL0(F_SPRITE_ALLOC);
             if (k != -1) {
                 u32 s = SPR(k);
                 SP_U16(s, 0x20) |= 0xC;
                 GCALL2(F_SPRITE_SET_IMAGE, s, 0x8007F1D0u);
-                SP_U16(s, 4) = (u16)(SP_U16(s, 4) + GV(u16, tab));
-                SP_U16(s, 6) = (u16)(SP_U16(s, 6) + GV(u16, tab + 2));
-                u16 w = GV(u16, tab + 4);
+                SP_U16(s, 4) = (u16)(SP_U16(s, 4) + TAB(0));
+                SP_U16(s, 6) = (u16)(SP_U16(s, 6) + TAB(2));
+                u16 w = TAB(4);
                 SP_U16(s, 0x16) = 0x10;
                 SP_U16(s, 0xA) = 0x10;
                 SP_U16(s, 0x12) = 0x780;
                 SP_U16(s, 0x18) = 1;
                 SP_U16(s, 0x14) = w;
                 SP_U16(s, 8) = w;
-                s16 ws = (s16)GV(u16, tab + 4);
+                s16 ws = (s16)TAB(4);
                 GV(u32, s + 0x34) = 0x8006EB60u;
                 SP_U16(s, 0x24) = (u16)((i << 8) - ws / 2 + 0xA4);
                 s32 k2 = (s32)GCALL0(F_SPRITE_ALLOC);
@@ -348,6 +357,7 @@ void n_title_MainMenu(void) {
             tab += 6;
             if (i + 1 < 3) LOOP_POLL(0x8006EA68);
         }
+#undef TAB
     } else if (item == 0x200) {                       /* NEW GAME */
         T_SCREEN = 0xF;
         T_SND_STEP = 0;

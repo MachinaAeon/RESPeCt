@@ -11,7 +11,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CODE = {"KERNEL.BIN", "TEST.BIN", "TITLE.BIN", "TYPEW.BIN", "SCORE.BIN", "STAFF.BIN", "OPTION.BIN",
-        "DEBUG.BIN", "ENEMPROG.BIN", "STAGPROG.BIN", "CONPAU.BIN", "SLUS_010.87", "SYSTEM.CNF"}
+        "DEBUG.BIN", "ENEMPROG.BIN", "STAGPROG.BIN", "SLUS_010.87", "SYSTEM.CNF"}
 
 
 def fnv64(b):

@@ -40,6 +40,10 @@ typedef int64_t s64;
  * a mod's bigger room: modfs.c). */
 extern uint32_t g_room_win_base, g_room_win_end;
 
+/* A mod's text/LANGUAGE.txt asks for the French release's ways: its
+ * pictures, laid out as it does (modfs_texts.inc). */
+int modfs_french(void);
+
 /* Game address -> host pointer: main RAM, or the scratchpad (1 KB of fast
  * RAM at 0x1F800000, where the game sometimes keeps its stack). */
 static inline void *gp(u32 addr) {

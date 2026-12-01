@@ -80,6 +80,10 @@ static void reload_by_hand(void) {
     s16 *sp = spare_for(w);
     if (!sp || *sp == 0) return;                  /* nothing to reload with */
     if (*sp > 0) *sp = (s16)(*sp + loaded);       /* rounds go back with the rest */
+    /* the game reloads from an empty row (80095CDC frees its panels): the
+     * rounds left in it would stay on screen for good */
+    GCALL0(0x80095CDCu);
+    GV(s16, 0x800C39C0) = 0;                      /* rounds shown */
     w[1] = 0;
     g_fireCooldown |= 0x8000;                     /* empty: the game reloads it */
 }
@@ -315,7 +319,7 @@ static void refill(s16 *w, s32 rounds) {
  * else): live round panels (flags 0x306, as 80097B48 makes them) that the
  * row no longer lists stay on screen for good, a full row of rounds over
  * the real one. When there are more of them than the row lists (allowing
- * for rounds still flying off after a shot), the HUD is built again. */
+ * for the magnum's spent round rising out of it), the HUD is built again. */
 static void heal_bullet_row(void) {
     if (!D_80062DEC || (g_fireCooldown & 0x8000) || GV(s16, 0x800B3D2C)) return;
     s16 *w = weapon();
@@ -323,7 +327,7 @@ static void heal_bullet_row(void) {
     s32 listed = 0, live = 0;
     for (int i = 0; i < 0x11; i++) if (GV(s16, 0x800C39C4u + (u32)i * 2) != -1) listed++;
     for (u32 i = 0; i < 0xB4; i++) if (GV(u16, 0x800C09D8u + i * 0x44 + 0x1C) == 0x306) live++;
-    if (live > listed + 4) hud_rebuild(w[0]);
+    if (live > listed + 1) hud_rebuild(w[0]);
 }
 
 /* Called at the start of every player_Update. */
