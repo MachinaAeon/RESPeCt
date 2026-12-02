@@ -306,7 +306,7 @@ void tri(int x, int y) {
     int core = (w0 + OI(GO_BIAS) >= 0 && w1 + OI(GO_BIAS + 1) >= 0 && w2 + OI(GO_BIAS + 2) >= 0) ? 1 : 0;
     double wz = (fl & GF_ZUSE) ? PLV(5, x, y) : 0;
     if (!core && (fl & GF_MARGIN) && w0 + OD(GO_MB) >= 0 && w1 + OD(GO_MB + 2) >= 0 && w2 + OD(GO_MB + 4) >= 0 &&
-        (!(fl & GF_GUARD) || margin_any || zv == 0 || 1.0f / zv - 1.0f / (float)wz > margin_depth))
+        (margin_any || zv == 0 || 1.0f / zv - 1.0f / (float)wz > ((fl & GF_GUARD) ? margin_depth : 0.0f)))
         core = 2;
     if (!core) return;
     bool persp = (fl & GF_PERSP) != 0, pcol = (fl & GF_PCOL) != 0, tex = (fl & GF_TEX) != 0;

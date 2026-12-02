@@ -1795,12 +1795,15 @@ static void menu_run(void) {
 }
 
 /* A movie, or a scene the player has no control in: TEST running
- * (0x8006C118 = 6), the player can't act (0x80062DEC), and the status
- * screen isn't open (0x80063B5C). */
+ * (0x8006C118 = 6), the player can't act (0x80062DEC), the status
+ * screen isn't open (0x80063B5C), and a scene's script is running
+ * (0x800BBB58 or 0x800BBB60). Being hit or grabbed also takes the
+ * player's control away (game mode 2), but runs no script: it isn't
+ * sped up, even with Space held as the action button. */
 static int in_cutscene(void) {
     return g_frame - g_mdec_frame < 8 ||
            (MEM_R32(0x8006C118) == 6 && MEM_R8(0x80062DEC) == 0 && MEM_R16(0x80063B5C) == 0 &&
-            MEM_R32(0x800BB19C) != 3);
+            MEM_R32(0x800BB19C) != 3 && (MEM_R32(0x800BBB58) || MEM_R32(0x800BBB60)));
 }
 
 /* Auto resolution: the game falling behind (most frames of the last few

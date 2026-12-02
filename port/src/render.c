@@ -611,8 +611,8 @@ static void raster_tri(const Target *t, int band0, int band1, const RPrim *p) {
                 __atomic_add_fetch(&g_margin_hist[bin], 1, __ATOMIC_RELAXED);
             }
             if (!core && margin > 0 && w[0] + mbias[0] >= 0 && w[1] + mbias[1] >= 0 && w[2] + mbias[2] >= 0 &&
-                (!guarded || g_margin_any || zrow[x] == 0 || 1.0f / zrow[x] - 1.0f / (float)wz > g_margin_depth))
-                core = 2;                                 /* margin, over something well behind */
+                (g_margin_any || zrow[x] == 0 || 1.0f / zrow[x] - 1.0f / (float)wz > (guarded ? g_margin_depth : 0.0f)))
+                core = 2;                                 /* margin, over something behind (guarded: well behind) */
             if (g_zp_on && x == g_zp_x && (y == g_zp_y || y == g_zp_y + 256 * s) && g_frame >= g_zp_f)
                 rt_log("zprobe: [pzt %d zb %d hr %d s %d] tp %d,%d clut %d,%d semi %d core %d zt %d z %.1f zs %.1f zwrite %d v (%.1f,%.1f %.0f) (%.1f,%.1f %.0f) (%.1f,%.1f %.0f)", p->zt, zbuf != NULL, t->buf == hires, s, p->tx, p->ty, p->clut_x, p->clut_y, p->semi, core, ztest,
                        zuse ? 1.0 / wz : 0.0, zuse && zrow[x] ? 1.0 / zrow[x] : 0.0, zwrite, v[0].x, v[0].y, v[0].z, v[1].x, v[1].y, v[1].z, v[2].x, v[2].y, v[2].z);
