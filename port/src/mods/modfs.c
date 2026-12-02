@@ -251,6 +251,12 @@ static uint64_t mod_hash(uint64_t h, const void *data, size_t n) {
  * and its bytes: all of them up to 1 MB; for a bigger one (a stream's
  * WAV, a whole archive) its time of change, the first and the last 64 KB
  * (reading every big file again took longer than the mods themselves). */
+static void mod_hash_add(uint64_t h) {
+    uint8_t digest[8];
+    for (int i = 0; i < 8; i++) digest[i] = (uint8_t)(h >> (i * 8));
+    mod_file_hash = mod_hash(mod_file_hash, digest, sizeof digest);
+    mod_file_count++;
+}
 static void mod_hash_file(const char *up, const char *path) {
     uint64_t h = mod_hash(UINT64_C(14695981039346656037), up, strlen(up) + 1);
     struct stat st;
@@ -270,10 +276,23 @@ static void mod_hash_file(const char *up, const char *path) {
         h = mod_hash(h, buf, n);
     }
     fclose(f);
-    uint8_t digest[8];
-    for (int i = 0; i < 8; i++) digest[i] = (uint8_t)(h >> (i * 8));
-    mod_file_hash = mod_hash(mod_file_hash, digest, sizeof digest);
-    mod_file_count++;
+    mod_hash_add(h);
+}
+
+/* A picture of PICTURES/<file>/ counts by its name only: it goes into its
+ * TIM's place, at the TIM's size, so it moves nothing a quick save holds,
+ * and touching pictures up (or saving them again: a big file counts by its
+ * time of change) kept refusing the saves. One inside a packed block
+ * (<block>-<part>/) counts whole: the block is packed again, its size
+ * changes with the picture. */
+static int is_picture(const char *ext);
+static int picture_in_place(const char *up) {
+    const char *dot = strrchr(up, '.'), *slash = strrchr(up, '/'), *dir = slash;
+    if (strncmp(up, "PICTURES/", 9) || !dot || !slash || dot < slash || !is_picture(dot)) return 0;
+    while (dir > up + 9 && dir[-1] != '/') dir--;   /* the picture's folder */
+    unsigned b, part;
+    char after;
+    return !(sscanf(dir, "%u-%u%c", &b, &part, &after) == 3 && after == '/');
 }
 uint64_t modfs_signature(void) { return nused ? (mod_signature ? mod_signature : 1) : 0; }
 
@@ -340,7 +359,8 @@ static void apply(const char *mod, const char *rel, const char *path) {
     }
     /* Keep the supplied name in state identity and manifest-source exclusion.
      * Only dispatch strips the PC installation's verified PSX_DATA wrapper. */
-    mod_hash_file(up, path);
+    if (picture_in_place(up)) mod_hash_add(mod_hash(UINT64_C(14695981039346656037), up, strlen(up) + 1));
+    else mod_hash_file(up, path);
     {   /* plugins/x.dll: native code, loaded after every file (modplug.c) */
         int modplug_add(const char *mod, const char *mod_dir, const char *up, const char *path), modplug_enabled(void);
         if (modplug_add(mod, NULL, up, path)) {

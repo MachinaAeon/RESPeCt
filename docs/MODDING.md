@@ -691,6 +691,10 @@ change it too. The identity also includes the actual order of files
 inside a mod. If filesystem enumeration changes that order, a quick save
 is conservatively refused even when the files are unchanged. Avoid
 multiple paths/formats targeting the same resource inside one mod.
+A picture of `PICTURES/<file>/` counts by its name only: it goes into its
+picture's place at that picture's size, so retouching it (or saving it
+again) keeps quick saves. One inside a packed block (`<block>-<part>/`)
+counts whole, as the block is packed again.
 
 A new quick save with no mods can still use the existing conditional RAM
 and VRAM reapplication when mods are added. Sounds and music follow too: in
