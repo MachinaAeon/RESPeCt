@@ -75,7 +75,7 @@ static u32 current_file(void) {
 
 /* 800C54B8: panel callback in mode 3: the file viewer takes over the
  * panel (and runs a frame); for a file read directly, the list cursor
- * goes to it (rows of 10). */
+ * goes to it (pages of 20). */
 void n_files_Start(void) {
     FRAME(0x18);
     SAVE_RA(0x10);
@@ -92,9 +92,9 @@ void n_files_Start(void) {
         if (!((s32)i < 60)) break;
         LOOP_POLL(0x800C5520);
     }
-    s32 q = (s32)i / 10;
+    s32 q = (s32)i / 20;
     GV(u16, 0x800CF988) = (u16)(2 - q);
-    V0 = i - (u32)q * 10 + 1;
+    V0 = i - (u32)q * 20 + 1;
     GV(u16, 0x800CF98A) = (u16)V0;
 }
 
