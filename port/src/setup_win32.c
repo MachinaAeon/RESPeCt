@@ -420,6 +420,12 @@ static int pack_images_in(const char *dir) {
     return n;
 }
 
+/* The exe's folders that hold no pack: the game's, and mods (a texture
+ * mod's images go over the pack; taken for it, the pack wasn't opened). */
+static int not_pack_folder(const char *name) {
+    return !_stricmp(name, "data") || !_stricmp(name, "saves") || !_stricmp(name, "disc") || !_stricmp(name, "mods");
+}
+
 /* The folder holding a pack's images: dir itself, or one in it (a few levels
  * down: archives often hold a folder or two around the images). */
 static int find_pack_dir(const char *dir, int depth, char *out, size_t n) {
@@ -433,8 +439,7 @@ static int find_pack_dir(const char *dir, int depth, char *out, size_t n) {
     int found = 0;
     do {
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
-        if (depth == 0 && (!_stricmp(fd.cFileName, "data") || !_stricmp(fd.cFileName, "saves") || !_stricmp(fd.cFileName, "disc")))
-            continue;
+        if (depth == 0 && not_pack_folder(fd.cFileName)) continue;
         char sub[MAX_PATH];
         snprintf(sub, sizeof sub, "%s\\%s", dir, fd.cFileName);
         found = find_pack_dir(sub, depth + 1, out, n);
@@ -606,7 +611,7 @@ int setup_texture_pack(HWND owner, const char *configured, char *out, size_t n) 
         if (h != INVALID_HANDLE_VALUE) {
             do {
                 if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
-                if (!_stricmp(fd.cFileName, "data") || !_stricmp(fd.cFileName, "saves") || !_stricmp(fd.cFileName, "disc")) continue;
+                if (not_pack_folder(fd.cFileName)) continue;
                 char sub[MAX_PATH];
                 snprintf(sub, sizeof sub, "%s\\%s", d, fd.cFileName);
                 found = find_pack_dir(sub, 1, out, n);
