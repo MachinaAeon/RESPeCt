@@ -101,7 +101,9 @@ void n_kernel_ReadWait(void) {
  * to follow. And the shot's steps that can follow each other run in the
  * same frame (the flash's still waits for its frame, 0x80062DF0): a step
  * a frame put the shot a few frames behind the trigger, far behind a
- * moving cursor. */
+ * moving cursor. The flash itself (the screen cleared white, for a CRT
+ * gun to see its spot) isn't drawn: the mouse needs none, and every
+ * click, a menu's or a walk's too, flashed. */
 #define k_gunButtons     GV(u32, 0x80062DC4)
 #define k_gunButtonsPrev GV(u32, 0x80062DA0)
 #define k_gunRaw         GV(u32, 0x80062DD8)
@@ -134,7 +136,10 @@ static void kernel_GunCon(void) {
     k_gunX = gun_point(sx - 64, k_gunCalX, k_gunOfsX);
     k_gunY = gun_point((s32)y - 16, k_gunCalY, k_gunOfsY);
     for (u32 was = k_gunShotPhase;;) {
-        JAL(0x80011288u, GS(u32, sp + 0x10 + was * 4), A0, A1, A2, A3);
+        if (was == 1) {   /* 8001133C without its white screen: a CRT gun's, no use to the mouse (and seen at every click) */
+            if (GV(u32, 0x80062DF0)) k_gunShotPhase++;
+        } else
+            JAL(0x80011288u, GS(u32, sp + 0x10 + was * 4), A0, A1, A2, A3);
         if (k_gunShotPhase == was || k_gunShotPhase >= 4) break;
         was = k_gunShotPhase;
     }
