@@ -343,6 +343,14 @@ int modfs_extract(void) {
             snprintf(rel, sizeof rel, "PICTURES/%s/%03d.png", nm, k);
             files += tim_pngs(rel, d + off[k]);
         }
+        static HmdPic hp[4096];                  /* then the rooms' models' (numbered on) */
+        int nh = d ? hmd_pictures(d, (disc_files[fi].size + 2047) / 2048 * 2048, hp, 4096) : 0;
+        for (int k = 0; k < nh; k++) {
+            uint8_t *tim = hmd_tim(d, &hp[k]);
+            snprintf(rel, sizeof rel, "PICTURES/%s/%03d.png", nm, count + k);
+            if (tim) files += tim_pngs(rel, tim);
+            free(tim);
+        }
         free(d);
     }
     static const char *const packed_files[] = {"OBJ.DAT", "EV_OBJ.DAT", "ITEMDAT.DAT"};   /* the pictures inside packed blocks */
