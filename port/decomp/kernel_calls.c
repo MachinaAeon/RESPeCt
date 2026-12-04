@@ -3110,3 +3110,112 @@ out:
 #undef VB
     R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7];
 }
+/* 80034910: FntFlush: a debug text stream's characters (tab 32, newline,
+ * ~cRGB colour, wrap at the right edge unless auto-sized) laid out as
+ * 8x8 sprites, with its background tile (sized to the text when +0x2C
+ * is set) drawn; the stream emptied. Its OT, or 0 when not open */
+void n_kc_80034910(void) {
+    FRAME(0x50);
+    const u32 sv[9] = { R[16], R[17], R[18], R[19], R[20], R[21], R[22], R[23], R[30] };
+    MEM_W32(sp + 0x1C, 0x80); MEM_W32(sp + 0x20, 0x80);
+    MEM_W32(sp + 0x4C, R[31]);
+    MEM_W32(sp + 0x48, sv[8]); MEM_W32(sp + 0x44, sv[7]); MEM_W32(sp + 0x40, sv[6]);
+    MEM_W32(sp + 0x3C, sv[5]); MEM_W32(sp + 0x38, sv[4]); MEM_W32(sp + 0x34, sv[3]);
+    MEM_W32(sp + 0x30, sv[2]); MEM_W32(sp + 0x2C, sv[1]); MEM_W32(sp + 0x28, sv[0]);
+    MEM_W32(sp + 0x14, 0);
+    MEM_W32(sp + 0x24, 0x80);
+    u32 id = A0;
+    if ((s32)id < 0 || !((s32)id < (s32)MEM_R32(0x80060EECu))) {
+        id = MEM_R32(0x80060EF0u);
+        if (MEM_R32(0x80060D90u + id * 48u) == 0) { V0 = 0; goto out; }
+    }
+    {
+        const u32 st = id * 48u + 0x80060D6Cu;
+        R[19] = st;
+        R[6] = st + 0x10;
+        MEM_W32(sp + 0x10, R[6]);
+        R[16] = MEM_R32(st + 0x24);
+        R[30] = MEM_R32(st + 0x1C);
+        R[17] = (u32)(s32)(s16)MEM_R16(st + 8);
+        R[21] = (u32)(s32)(s16)MEM_R16(st + 0xA);
+        R[2] = (u32)(s32)(s16)MEM_R16(st + 0xC);
+        MEM_W32(sp + 0x18, R[21] + (u32)(s32)(s16)MEM_R16(st + 0xE));
+        R[18] = MEM_R32(st + 0x20);
+        R[22] = MEM_R32(st + 0x2C);
+        R[23] = R[17] + R[2];
+        gcall_ra(0x800349F8u, 0x80038228u, MEM_R32(sp + 0x10), A1, R[6], A3);
+        for (;;) {
+            if ((s8)MEM_R8(R[16]) == 0) break;
+            R[3] = MEM_R8(R[16]);
+            if (R[30] == 0) break;
+            const s32 c = (s8)R[3];
+            R[20] = 0;
+            int glyph = 0, adv8 = 0;
+            if (c == 0x20) adv8 = 1;
+            else if (c < 33) {
+                if (c == 9) { R[17] += 0x20; goto wrapchk; }
+                else if (c == 0xA) { R[20] = 1; goto newline; }
+                else glyph = 1;
+            } else if (c != 0x7E) glyph = 1;
+            else {
+                R[16]++;
+                if ((s8)MEM_R8(R[16]) == 0x63) {
+                    R[16]++; const s32 r = (s8)MEM_R8(R[16]);
+                    R[16]++; const s32 g = (s8)MEM_R8(R[16]);
+                    R[16]++;
+                    MEM_W32(sp + 0x1C, (u32)(r - 0x30) << 4);
+                    const s32 b = (s8)MEM_R8(R[16]);
+                    MEM_W32(sp + 0x20, (u32)(g - 0x30) << 4);
+                    MEM_W32(sp + 0x24, (u32)(b - 0x30) << 4);
+                }
+                goto newline;
+            }
+            if (glyph) {
+                R[3] = MEM_R8(R[16]);
+                if (R[3] - 0x61 < 0x1A) R[3] = (u32)((s32)(s8)R[3] - 0x40);
+                else R[3] = (u32)((s32)(s8)R[3] - 0x20);
+                R[4] = (u32)((s32)((s32)R[3] >= 0 ? R[3] : R[3] + 0xF) >> 4);
+                MEM_W8(R[18] + 0xC, (R[3] - (R[4] << 4)) << 3);
+                MEM_W8(R[18] + 0xD, R[4] << 3);
+                MEM_W16(R[18] + 8, R[17]);
+                MEM_W16(R[18] + 0xA, R[21]);
+                MEM_W8(R[18] + 4, MEM_R8(sp + 0x1C));
+                MEM_W8(R[18] + 5, MEM_R8(sp + 0x20));
+                R[6] = MEM_R8(sp + 0x24);
+                MEM_W8(R[18] + 6, R[6]);
+                const u32 pr = R[18];
+                R[18] += 0x10;
+                gcall_ra(0x80034B30u, 0x800381E8u, MEM_R32(sp + 0x10), pr, R[6], R[7]);
+                adv8 = 1;
+            }
+            if (adv8) R[17] += 8;
+        wrapchk:
+            if (!((s32)R[17] < (s32)R[23]) && R[22] == 0) R[20] = 1;
+        newline:
+            if (R[20] != 0) {
+                if ((s32)MEM_R32(sp + 0x14) < (s32)R[17]) MEM_W32(sp + 0x14, R[17]);
+                R[21] += 8;
+                R[17] = (u32)(s32)(s16)MEM_R16(st + 8);
+                if (!((s32)R[21] < (s32)MEM_R32(sp + 0x18))) break;
+            }
+            R[16]++;
+            R[30]--;
+            if ((s8)MEM_R8(R[16]) == 0) break;
+            LOOP_POLL(0x80034B94u);
+        }
+        if (MEM_R8(st + 7) != 0) {
+            gcall_ra(0x80034BB8u, 0x800381E8u, MEM_R32(sp + 0x10), st, R[6], R[7]);
+            if (R[22] != 0) {
+                MEM_W16(st + 0xC, MEM_R32(sp + 0x14) - MEM_R16(st + 8));
+                MEM_W16(st + 0xE, R[21] - (MEM_R16(st + 0xA) - 8));
+            }
+        }
+        gcall_ra(0x80034BECu, 0x80035968u, MEM_R32(sp + 0x10), R[5], R[6], R[7]);
+        R[3] = MEM_R32(st + 0x24);
+        V0 = MEM_R32(sp + 0x10);
+        MEM_W32(st + 0x28, 0);
+        MEM_W8(R[3], 0);
+    }
+out:
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7]; R[30] = sv[8];
+}
