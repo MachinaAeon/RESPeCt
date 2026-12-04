@@ -2049,6 +2049,7 @@ void n_load_BuildText(void);
 void n_load_FindSave(void);
 void n_load_Frame(void);
 void n_load_MouseArrow(void);
+void n_load_MouseSetup(void);
 void n_load_Open(void);
 void n_load_PartUpdate(void);
 void n_load_PointerUpdate(void);
@@ -6866,7 +6867,7 @@ static const RtFunc tab_title[] = {
     {0x8007738Cu, 0, 0, &in_title[94]},
     {0x800774E4u, 0, 0, &in_title[95]},
     {0x80077674u, 0, 0, &in_title[96]},
-    {0x80077824u, 0, 0, &in_title[97]},
+    {0x80077824u, n_load_MouseSetup, 0, &in_title[97]},
     {0x80077F3Cu, n_load_MouseArrow, 0, &in_title[98]},
     {0x80078020u, 0, 0, &in_title[99]},
     {0x800792A0u, 0, 0, &in_title[100]},

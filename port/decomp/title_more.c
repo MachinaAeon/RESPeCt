@@ -1126,3 +1126,213 @@ out:
     for (int k = 0; k < 8; k++) R[16 + k] = sv[k];
     R[30] = sfp;
 }
+
+#define LD_SUB     GV(u32, 0x8008247Cu)
+#define LD_MSG     GV(u32, 0x80082480u)
+#define LD_AIMED   GV(u32, 0x800824CCu)
+#define MOUSE_X    GV(u32, 0x80062DDCu)
+#define MOUSE_Y    GV(u32, 0x80062DE0u)
+
+/* 80077824: the mouse set-up screen (LOAD GAME's step for a mouse):
+ * 0: on the third frame load its pictures (file 0x2B to 0x800F8000 once,
+ * each TIM uploaded), its texts, a white block and a CLUT (0x8006C1C8),
+ * two backdrop sprites (update 8007A7D0); 1: fade in, the arrow sprite
+ * (8007F750, update 80077F3C); 2: without a mouse, or with up and down
+ * held, done (sound 3); a click within 32 of the target (the window at
+ * 0x800824D0 doubled, against the mouse less 0xA0 / 0x84) keeps the
+ * window's position from it (0x800824DC, 0x80080618); 3: fade out, to
+ * screen 9 or back to the LOAD GAME menu. Each frame, once aimed, a
+ * line says whether the mouse is on screen. */
+void n_load_MouseSetup(void) {
+    FRAME(0x60);
+    MEM_W32(sp + 0x48, R[18]);
+    MEM_W32(sp + 0x40, R[16]);
+    MEM_W32(sp + 0x58, R[31]);
+    MEM_W32(sp + 0x54, R[21]);
+    MEM_W32(sp + 0x50, R[20]);
+    MEM_W32(sp + 0x4C, R[19]);
+    MEM_W32(sp + 0x44, R[17]);
+    u32 sv[6];
+    for (int k = 0; k < 6; k++) sv[k] = R[16 + k];
+    R[18] = 0x80080000u;
+    const u32 sub = LD_SUB;
+    R[16] = sub;
+#define P(ra, b) ((gcall_ra((ra), T_PRESSED, (u32)(s32)(s16)GV(u16, 0x800805CCu), T_PAD2, (b), R[7]) << 16) != 0)
+#define Q(ra, b) ((gcall_ra((ra), T_PRESSED, (u32)(s32)(s16)GV(u16, 0x80080E48u), T_PAD2_PREV, (b), R[7]) << 16) != 0)
+    if (sub == 0) {
+        const u32 c = LD_MSG + 1;
+        LD_MSG = c;
+        if (c != 3) goto tail;
+        if (GV(u32, 0x800824C8u) != 7) {
+            GV(u32, 0x800824C8u) = 7;
+            MEM_W32(sp + 0x10, 0x800F8000u);
+            gcall_ra(0x800778B0u, F_LOAD_FILE, 0x8006C1B4u, 0x8005854Cu, 0x8007FDCCu, 0x2B);
+            R[19] = 0x800F8000u;
+            R[18] = GV(u32, 0x800F8000u);
+            R[17] = 0;
+            if ((s32)R[16] < (s32)R[18]) {
+                R[16] = 0x800F8000u;
+                for (;;) {
+                    const u32 off = MEM_R32(R[16] + 4);
+                    R[16] += 4;
+                    R[17]++;
+                    gcall_ra(0x800778F0u, F_T_UPLOAD_TIM, R[19] + off, 0, R[6], R[7]);
+                    if (!((s32)R[17] < (s32)R[18])) break;
+                    LOOP_POLL(0x800778F4u);
+                }
+            }
+        }
+        LD_IMAGE = 0xA;
+        gcall_ra(0x80077920u, F_TEXT_SET, 0x8007FB0Cu, 0, 0x10, 0xB8);
+        R[17] = 0;
+        LD_MSG = 0xFFFFFFFFu;
+        T_FADE = T_FADE + 8;
+        gcall_ra(0x80077958u, F_TEXT_SET, 0x8007FC04u, 1, 0xC, 0x30);
+        R[16] = 0x140;
+        for (u32 k = 0; k < 0x20; k++) MEM_W8(sp + 0x20 + k, GV(u8, 0x8006C1C8u + k));
+        MEM_W16(sp + 0x1A, 0x18C);
+        MEM_W16(sp + 0x1C, 0x40);
+        MEM_W16(sp + 0x18, 0x140);
+        MEM_W16(sp + 0x1E, 0x2C);
+        gcall_ra(0x80077A14u, F_CLEAR_IMAGE, sp + 0x18, 0xFF, 0xFF, 0xFF);
+        MEM_W16(sp + 0x1A, 0x1B8);
+        MEM_W16(sp + 0x1C, 0x10);
+        MEM_W16(sp + 0x18, 0x140);
+        MEM_W16(sp + 0x1E, 1);
+        gcall_ra(0x80077A3Cu, F_LOAD_IMAGE, sp + 0x18, sp + 0x20, R[6], R[7]);
+        gcall_ra(0x80077A44u, F_DRAW_SYNC, 0, R[5], R[6], R[7]);
+        R[19] = SPRITES;
+        R[18] = 0x8007A7D0u;
+        for (;;) {
+            const u32 i = gcall_ra(0x80077A5Cu, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+            if (i != 0xFFFFFFFFu) {
+                const u32 s = SPR(i);
+                R[16] = s;
+                const u32 f = MEM_R16(s + 0x20);
+                MEM_W16(s + 2, 0x15);
+                MEM_W16(s + 6, 0x8C);
+                MEM_W16(s + 8, 0x100);
+                MEM_W16(s + 0, 0);
+                MEM_W16(s + 4, 0);
+                MEM_W16(s + 0x14, 0x12C);
+                MEM_W16(s + 0x20, f | 0xE);
+                if (R[17] == 0) { MEM_W16(s + 0x16, 0x2C); MEM_W16(s + 0xA, 0x2C); MEM_W16(s + 0x12, 0xB40); }
+                else { MEM_W16(s + 0x16, 0x22); MEM_W16(s + 0xA, 0x22); MEM_W16(s + 0x12, 0x2C0); }
+                MEM_W16(s + 0xC, 0x140);
+                MEM_W16(s + 0xE, 0x1B8);
+                MEM_W16(s + 0x10, 0xA0);
+                MEM_W16(s + 0x18, 3);
+                MEM_W32(s + 0x34, 0x8007A7D0u);
+            }
+            R[17]++;
+            if (!((s32)R[17] < 2)) break;
+            LOOP_POLL(0x80077B04u);
+        }
+        GV(u32, 0x80082484u) = 0;
+        MEM_W16(sp + 0x18, 0x17E);
+        MEM_W16(sp + 0x1A, 0x1E3);
+        MEM_W16(sp + 0x1C, 2);
+        MEM_W16(sp + 0x1E, 4);
+        LD_SUB = LD_SUB + 1;
+        gcall_ra(0x80077B54u, F_CLEAR_IMAGE, sp + 0x18, 0, 0, 0);
+        GV(u8, 0x80062DECu) = 1;
+        LD_AIMED = 0;
+        goto tail;
+    }
+    R[17] = 1;
+    if (sub == 1) {
+        const s32 f = T_FADE + 8;
+        T_FADE = f;
+        if (f < 128) goto tail;
+        T_FADE = 0x80;
+        const u32 i = gcall_ra(0x80077BA4u, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+        if (i != 0xFFFFFFFFu) {
+            const u32 s = SPR(i);
+            R[16] = s;
+            MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 4u);
+            gcall_ra(0x80077BE4u, F_SPRITE_SET_IMAGE, s, 0x8007F750u, R[6], R[7]);
+            MEM_W16(s + 0x14, 0xE);
+            MEM_W16(s + 8, 0xE);
+            MEM_W16(s + 0x16, 0xE);
+            MEM_W16(s + 0xA, 0xE);
+            MEM_W32(s + 0x34, 0x80077F3Cu);
+            const u32 a = MEM_R16(s + 4), b = MEM_R16(s + 0xE);
+            MEM_W16(s + 4, a + 0xB6);
+            MEM_W16(s + 0xE, b + 1);
+        }
+        LD_SUB = LD_SUB + 1;
+        goto tail;
+    }
+    if (sub == 2) {
+        int quit = 0;
+        if (GV(u32, 0x80062E38u) != 0x200000u) quit = 1;
+        else {
+            R[17] = 0x80080000u;
+            R[16] = 0x80080000u;
+            if (P(0x80077C64u, 0x800)) {
+                R[19] = 0x80060000u;
+                if (P(0x80077C80u, 0x40)) quit = 1;
+            }
+        }
+        if (quit) {
+            GV(u8, 0x80062DECu) = 0;
+            LD_SUB = LD_SUB + 1;
+            gcall_ra(0x80077CB0u, F_T_SOUND, 0, 3, 0x7F, 0x7F);
+            goto out;
+        }
+        R[19] = 0x80060000u;
+        if ((s32)MOUSE_X < 0) goto tail;
+        R[20] = 0x80060000u;
+        if ((s32)MOUSE_Y < 0) goto tail;
+        if (!P(0x80077CF0u, 0x20)) goto tail;
+        if (Q(0x80077D10u, 0x20)) goto tail;
+        R[18] = 0x80080000u;
+        R[21] = 0x800824D0u;
+        R[17] = ((u32)(s32)GV(s16, 0x800824D0u) << 1) - (MOUSE_X - 0xA0);
+        R[16] = ((u32)(s32)GV(s16, 0x800824D2u) << 1) - (MOUSE_Y - 0x84);
+        gcall_ra(0x80077D60u, F_T_SOUND, 0, 0xC, 0x7F, 0x7F);
+        const u32 d = gcall_ra(0x80077D80u, 0x8002A3D8u, R[17] * R[17] + R[16] * R[16], R[5], R[6], R[7]);
+        if (!((s32)d < 32)) goto tail;
+        gcall_ra(0x80077DA0u, F_TEXT_SET, 0x8007FB84u, 0, 0x10, 0xB8);
+        LD_AIMED = 1;
+        GV(u32, 0x80082484u) = 1;
+        GV(u16, 0x800824DCu) = GV(u16, 0x800824D0u) - (GV(u16, 0x80062DDCu) - 0xA0u);
+        GV(u16, 0x800824DEu) = GV(u16, 0x800824D2u) - (GV(u16, 0x80062DE0u) - 0x70u);
+        GV(u32, 0x80080618u) = GV(u32, 0x800824DCu);
+        goto tail;
+    }
+    {
+        const s32 f = T_FADE - 8;
+        T_FADE = f;
+        if (f > 0) goto tail;
+        T_FADE = 0;
+        if (T_SCREEN == 8) {
+            T_SCREEN = 9;
+            T_STATE2 = 0;
+            T_STATE = 0;
+        } else {
+            gcall_ra(0x80077E58u, F_TEXT_CLEAR, R[4], R[5], R[6], R[7]);
+            LD_MSG = 0;
+            LD_SUB = 0;
+            LD_STEP = R[17];
+        }
+    }
+tail:
+    if (T_FADE == 0 || LD_SUB == 3 || LD_AIMED == 0) goto out;
+    if ((s32)MOUSE_X < 0 || (s32)MOUSE_Y < 0) {
+        R[17] = 0x80080000u;
+        if (LD_MSG == 1) goto out;
+        R[16] = 1;
+        gcall_ra(0x80077EE8u, F_TEXT_SET, 0x8007FAB8u, 1, 0x20, 0x30);
+        LD_MSG = 1;
+    } else {
+        R[16] = 0x80080000u;
+        if (LD_MSG == 0) goto out;
+        gcall_ra(0x80077F14u, F_TEXT_SET, 0x8007FA8Cu, 1, 0x4C, 0x30);
+        LD_MSG = 0;
+    }
+#undef P
+#undef Q
+out:
+    for (int k = 0; k < 6; k++) R[16 + k] = sv[k];
+}
