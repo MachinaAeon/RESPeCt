@@ -2165,6 +2165,8 @@ title     80073CD8  save_Step
 title     800719C0  save_FirstCheck
 title     800718A4  save_Open
 title     800742A4  load_Open
+title     80075040  load_WheelItem
+title     80071AC4  save_Question
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End

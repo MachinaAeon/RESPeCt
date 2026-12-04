@@ -410,3 +410,90 @@ void n_load_Open(void) {
     }
     for (int k = 0; k < 4; k++) R[16 + k] = sv[k];
 }
+
+/* 80075040 (sprite update): a LOAD GAME wheel item: freed at black;
+ * shown, placed on the wheel by its angle (the wheel's 0x80082494 plus
+ * its +0x24, plus 0x400): height, slot and scale from the sine, x from
+ * the cosine less half its scaled width, dimmed to 2/3 away from the
+ * front. */
+void n_load_WheelItem(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, R[17]);
+    MEM_W32(sp + 0x10, R[16]);
+    const u32 s0v = R[16], s1v = R[17];
+    if (T_FADE == 0) { free_cur(); return; }
+    R[17] = 0x80080000u;
+    u32 s = T_CUR;
+    const u32 a = (T_SLOT_CHOSEN + (MEM_R16(s + 0x24) + 0x400u)) & 0xFFF;
+    R[16] = a;
+    MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 2u);
+    const u32 sn = gcall_ra(0x800750A4u, 0x80029FF8u, a, R[5], R[6], R[7]);
+    R[16] = (u32)((s32)(sn * 12) >> 12);
+    const u32 cs = gcall_ra(0x800750BCu, 0x8002A0C8u, a, R[5], R[6], R[7]);
+    const s32 t = (s32)((R[16] + 0xC) << 6);
+    const s32 hi = (s32)(((s64)t * 0x2AAAAAAB) >> 32);
+    const s32 scale = (hi >> 3) - (t >> 31) + 0xC0;
+    const u32 y = R[16] + 0x5E;
+    const u32 slot = 0x6C - y;
+    s = T_CUR;
+    MEM_W16(s + 0x12, y << 4);
+    MEM_W16(s + 0x18, slot);
+    MEM_W16(s + 0x22, (u32)scale);
+    const s32 prod = (s32)((MEM_R16(s + 8) + 0x1C) * ((u32)scale & 0xFFFF));
+    const s32 half = ((prod >> 8) + (s32)((u32)prod >> 31)) >> 1;
+    MEM_W16(s + 0x10, (u32)(((s32)(cs * 120) >> 12) + 0xA0 - half) << 4);
+    s32 b = 0x80 - ((s32)(s16)slot - 2) * 3;
+    if (b != 0x80) {
+        const s32 b2 = b * 2;
+        b = (s32)(((s64)b2 * 0x55555556) >> 32) - (b2 >> 31);
+    }
+    MEM_W16(s + 0x1E, (u32)b);
+    MEM_W16(s + 0x1C, (u32)b);
+    MEM_W16(s + 0x1A, (u32)b);
+    V0 = (u32)b;
+    R[16] = s0v;
+    R[17] = s1v;
+}
+
+#define T_PRESSED 0x8006EC1Cu
+
+/* 80071AC4: the save screen's question: first its text (0x800823C8, x
+ * 0x20 for the message at 0x8007F6CC, else 0x30; y 0xA8); then a newly
+ * pressed confirm button (0x20) or any other button (0x7FF) goes to step
+ * 4 with a sound (0, 3, 0x7F, 0x7F) and the port watch's top bit
+ * cleared; while it asks for a card (0x8007F6C0) and either port is
+ * empty, back to step 2. */
+void n_save_Question(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, R[17]);
+    MEM_W32(sp + 0x10, R[16]);
+    const u32 s0v = R[16], s1v = R[17];
+    if (T_STATE == 0) {
+        const u32 m = GV(u32, 0x800823C8u);
+        gcall_ra(0x80071B10u, F_TEXT_SET, m, 0, m == GV(u32, 0x8007F6CCu) ? 0x20 : 0x30, 0xA8);
+        T_STATE = T_STATE + 1;
+        return;
+    }
+    R[17] = 0x80080000u;
+    R[16] = 0x80080000u;
+#define PRESSED(ra, cur, b) ((gcall_ra((ra), T_PRESSED, (cur) ? (u32)(s32)(s16)GV(u16, 0x800805CCu) \
+        : (u32)(s32)(s16)GV(u16, 0x80080E48u), (cur) ? T_PAD2 : T_PAD2_PREV, (b), R[7]) << 16) != 0)
+    int go = 0;
+    if (PRESSED(0x80071B40u, 1, 0x20) && !PRESSED(0x80071B60u, 0, 0x20)) go = 1;
+    else if (PRESSED(0x80071B7Cu, 1, 0x7FF) && !PRESSED(0x80071B9Cu, 0, 0x7FF)) go = 1;
+#undef PRESSED
+    if (go) {
+        SV_STEP = 4;
+        T_STATE = 0;
+        gcall_ra(0x80071BD0u, F_T_SOUND, 0, 3, 0x7F, 0x7F);
+        SV_PORTS &= 0x7FFFFFFFu;
+    } else if (GV(u32, 0x800823C8u) == GV(u32, 0x8007F6C0u)) {
+        if (gcall_ra(0x80071C10u, 0x8007E570u, 0, R[5], R[6], R[7]) == 0
+            || gcall_ra(0x80071C20u, 0x8007E570u, 1, R[5], R[6], R[7]) == 0)
+            SV_STEP = 2;
+    }
+    R[16] = s0v;
+    R[17] = s1v;
+}

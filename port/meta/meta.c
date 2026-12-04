@@ -2052,6 +2052,7 @@ void n_load_PartUpdate(void);
 void n_load_PointerUpdate(void);
 void n_load_SlotFrame(void);
 void n_load_SlotText(void);
+void n_load_WheelItem(void);
 void n_loader_Begin(void);
 void n_loader_BeginItems(void);
 void n_loader_BlockLists(void);
@@ -2409,6 +2410,7 @@ void n_save_NoUpdate(void);
 void n_save_Open(void);
 void n_save_PointerUpdate(void);
 void n_save_Pressed(void);
+void n_save_Question(void);
 void n_save_ReadDir(void);
 void n_save_Reset(void);
 void n_save_SlotSelect(void);
@@ -6826,7 +6828,7 @@ static const RtFunc tab_title[] = {
     {0x800717BCu, n_title_DrawWindow, 0, &in_title[63]},
     {0x800718A4u, n_save_Open, 0, &in_title[64]},
     {0x800719C0u, n_save_FirstCheck, 0, &in_title[65]},
-    {0x80071AC4u, 0, 0, &in_title[66]},
+    {0x80071AC4u, n_save_Question, 0, &in_title[66]},
     {0x80071C44u, 0, 0, &in_title[67]},
     {0x80071E90u, 0, 0, &in_title[68]},
     {0x80072430u, 0, 0, &in_title[69]},
@@ -6848,7 +6850,7 @@ static const RtFunc tab_title[] = {
     {0x800742A4u, n_load_Open, 0, &in_title[85]},
     {0x800743E8u, 0, 0, &in_title[86]},
     {0x800745B4u, 0, 0, &in_title[87]},
-    {0x80075040u, 0, 0, &in_title[88]},
+    {0x80075040u, n_load_WheelItem, 0, &in_title[88]},
     {0x800751A4u, n_load_PartUpdate, 0, &in_title[89]},
     {0x80075274u, 0, 0, &in_title[90]},
     {0x80075508u, 0, 0, &in_title[91]},
