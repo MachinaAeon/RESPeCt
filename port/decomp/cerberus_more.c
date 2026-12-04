@@ -60,3 +60,49 @@ static void e51_face(u32 ra1, u32 ra2) {
 }
 void n_e51_801039F8(void) { e51_face(0x80103A18u, 0x80103A9Cu); }
 void n_e51_80103AAC(void) { e51_face(0x80103ACCu, 0x80103B50u); }
+/* the dog switched to a move (state byte 1, +0x31A / +0x860 = move,
+ * +0x85C = 1, +0x8B0 = 0x10, flags 0x800C cleared) */
+static void e51_set_move(u32 e, u32 mv) {
+    R[4] = 0xFFFF7FF3u;
+    MEM_W8(e, 1);
+    V0 = mv;
+    MEM_W16(e + 0x31A, V0);
+    MEM_W16(e + 0x860, V0);
+    V0 = 1;
+    MEM_W16(e + 0x85C, V0);
+    V0 = MEM_R32(e + 0x320);
+    R[3] = 0x10;
+    MEM_W32(e + 0x8B0, R[3]);
+    V0 &= R[4];
+    MEM_W32(e + 0x320, V0);
+}
+/* 80102070: the idle dog's checks: a sound at its 0x3C animation frame;
+ * unless paused or the player is dead, a near player (under 15000) with
+ * a noise bit (0x800B6080) or within 6000, or a gun aimed on screen,
+ * makes it react (moves 1 / 2) */
+void n_e51_80102070(void) {
+    V0 = MEM_R32(0x801043BCu);
+    FRAME(0x18);
+    const u32 s0 = R[16], e = A0;
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(sp + 0x14, R[31]);
+    R[3] = (u32)(s32)(s16)MEM_R16(V0 + 0x10);
+    R[16] = e;
+    if (R[3] == 0x3C) gcall_ra(0x8010209Cu, 0x80080718u, e, 6, A2, A3);
+    R[3] = MEM_R32(0x800BB19Cu);
+    V0 = 0x800B0000u;
+    if (R[3] == 3) goto out;
+    V0 = (u32)(s32)(s16)MEM_R16(0x800A8584u);
+    if ((s32)V0 <= 0) goto out;
+    R[3] = 0;
+    if (MEM_R32(e + 0x868) < 0x3A99) {
+        V0 = MEM_R32(0x800B6080u);
+        R[3] = (V0 & 1) | ((V0 >> 1) & 1);
+    }
+    if (R[3] != 0) e51_set_move(e, 1);
+    if (MEM_R8(0x80062E40u) != 0 && (s32)MEM_R32(0x80062DDCu) >= 0 && (s32)MEM_R32(0x80062DE0u) >= 0) V0 = 1;
+    else V0 = MEM_R32(e + 0x868) < 0x1771;
+    if (V0 != 0) e51_set_move(e, 2);
+out:
+    R[16] = s0;
+}

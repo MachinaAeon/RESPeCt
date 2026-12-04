@@ -790,6 +790,7 @@ ovl51     80103C08  e51_80103C08
 ovl51     80103C44  e51_80103C44
 ovl51     801039F8  e51_801039F8
 ovl51     80103AAC  e51_80103AAC
+ovl51     80102070  e51_80102070
 ovl54     801000AC  cockroach_CrossedEdge
 ovl54     80100254  cockroach_OntoWall
 ovl54     801003FC  cockroach_Steer
@@ -3028,6 +3029,7 @@ ovl35     800FB904  cerberus_Recover_A
 ovl35     800FBB80  cerberus_JointHook_A
 ovl35     800FBBCC  cerberus_StateActive_A
 # twin_cerberus_more_a.c
+ovl35     800FA070  e51_80102070_A
 ovl35     800FB8FC  e51_801038FC_A
 ovl35     800FB9F0  e51_801039F0_A
 ovl35     800FB9F8  e51_801039F8_A

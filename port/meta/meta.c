@@ -638,6 +638,8 @@ void n_e50_80104ADC(void);
 void n_e50_80104ADC_A(void);
 void n_e50_80105030(void);
 void n_e50_80105030_A(void);
+void n_e51_80102070(void);
+void n_e51_80102070_A(void);
 void n_e51_801038FC(void);
 void n_e51_801038FC_A(void);
 void n_e51_801039F0(void);
@@ -8011,7 +8013,7 @@ static const RtFunc tab_ovl35[] = {
     {0x800F976Cu, n_cerberus_RoamStep_A, 0, &in_ovl35[10]},
     {0x800F9ABCu, n_cerberus_ChaseStep_A, 0, &in_ovl35[11]},
     {0x800F9F58u, n_cerberus_RestAlert_A, 0, &in_ovl35[12]},
-    {0x800FA070u, 0, 0, &in_ovl35[13]},
+    {0x800FA070u, n_e51_80102070_A, 0, &in_ovl35[13]},
     {0x800FA1BCu, n_cerberus_KnockStep_A, 0, &in_ovl35[14]},
     {0x800FA2D4u, n_cerberus_LeapStep_A, 0, &in_ovl35[15]},
     {0x800FA65Cu, n_cerberus_BiteStep_A, 0, &in_ovl35[16]},
@@ -10360,7 +10362,7 @@ static const RtFunc tab_ovl51[] = {
     {0x8010176Cu, n_cerberus_RoamStep, 0, &in_ovl51[10]},
     {0x80101ABCu, n_cerberus_ChaseStep, 0, &in_ovl51[11]},
     {0x80101F58u, n_cerberus_RestAlert, 0, &in_ovl51[12]},
-    {0x80102070u, 0, 0, &in_ovl51[13]},
+    {0x80102070u, n_e51_80102070, 0, &in_ovl51[13]},
     {0x801021BCu, n_cerberus_KnockStep, 0, &in_ovl51[14]},
     {0x801022D4u, n_cerberus_LeapStep, 0, &in_ovl51[15]},
     {0x8010265Cu, n_cerberus_BiteStep, 0, &in_ovl51[16]},
