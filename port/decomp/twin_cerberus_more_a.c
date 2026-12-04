@@ -109,3 +109,42 @@ void n_e51_80102070_A(void) {
 out:
     R[16] = s0;
 }
+/* 80100EA4: 1 when an object lies inside the wedge behind the player
+ * (two rays 100 long at +-angle from the player's back, by
+ * geom_SideOfLine) */
+void n_e51_80100EA4_A(void) {
+    FRAME(0x50);
+    const u32 sv[5] = { R[16], R[17], R[18], R[19], R[20] };
+    const u32 o = A0, ang = A1;
+    MEM_W32(sp + 0x48, sv[4]); R[20] = o;
+    MEM_W32(sp + 0x3C, sv[1]); R[17] = ang;
+    MEM_W32(sp + 0x40, sv[2]); R[18] = sp + 0x30;
+    MEM_W32(sp + 0x44, sv[3]); R[19] = sp + 0x20;
+    MEM_W32(sp + 0x38, sv[0]); R[16] = 0x800A85C0u;
+    MEM_W32(sp + 0x4C, R[31]);
+    MEM_W16(sp + 0x30, MEM_R16(0x800A85C0u + 0x44));
+    V0 = MEM_R16(0x800A85C0u + 0x46) + 0x800;
+    R[3] = MEM_R16(0x800A85C0u + 0x48);
+    MEM_W16(sp + 0x32, V0);
+    V0 = (V0 + ang) & 0xFFF;
+    MEM_W16(sp + 0x34, R[3]);
+    MEM_W16(sp + 0x32, V0);
+    gcall_ra(0x800F8F10u, 0x8006F7A8u, sp + 0x30, sp + 0x20, 0x64, A3);
+    R[17] = (u32)((s32)(ang << 16) >> 15);
+    R[7] = MEM_R32(0x800A85C0u + 0x18);
+    R[8] = MEM_R32(0x800A85C0u + 0x20);
+    MEM_W32(sp + 0x20, MEM_R32(sp + 0x20) + R[7]);
+    MEM_W32(sp + 0x28, MEM_R32(sp + 0x28) + R[8]);
+    MEM_W16(sp + 0x32, MEM_R16(sp + 0x32) - R[17]);
+    gcall_ra(0x800F8F54u, 0x8006F7A8u, sp + 0x30, sp + 0x10, 0x64, R[7]);
+    R[17] = 0x800A85D8u;
+    MEM_W32(sp + 0x10, MEM_R32(sp + 0x10) + MEM_R32(0x800A85C0u + 0x18));
+    MEM_W32(sp + 0x18, MEM_R32(sp + 0x18) + MEM_R32(0x800A85C0u + 0x20));
+    V0 = gcall_ra(0x800F8F8Cu, 0x8007C04Cu, 0x800A85D8u, sp + 0x20, MEM_R32(o + 0x198), MEM_R32(o + 0x1A0));
+    if ((s32)V0 <= 0) V0 = 0;
+    else {
+        R[3] = gcall_ra(0x800F8FA4u, 0x8007C04Cu, 0x800A85D8u, sp + 0x10, MEM_R32(o + 0x198), MEM_R32(o + 0x1A0));
+        V0 = (s32)R[3] < 0 ? 1 : 0;
+    }
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4];
+}

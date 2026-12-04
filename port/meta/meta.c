@@ -638,6 +638,8 @@ void n_e50_80104ADC(void);
 void n_e50_80104ADC_A(void);
 void n_e50_80105030(void);
 void n_e50_80105030_A(void);
+void n_e51_80100EA4(void);
+void n_e51_80100EA4_A(void);
 void n_e51_80102070(void);
 void n_e51_80102070_A(void);
 void n_e51_801038FC(void);
@@ -8005,7 +8007,7 @@ static const RtFunc tab_ovl35[] = {
     {0x800F8454u, n_cerberus_AvoidWalls_A, 0, &in_ovl35[2]},
     {0x800F8870u, n_cerberus_Steer_A, 0, &in_ovl35[3]},
     {0x800F8C7Cu, n_cerberus_SteerTo_A, 0, &in_ovl35[4]},
-    {0x800F8EA4u, 0, 0, &in_ovl35[5]},
+    {0x800F8EA4u, n_e51_80100EA4_A, 0, &in_ovl35[5]},
     {0x800F8FD4u, n_cerberus_Circle_A, 0, &in_ovl35[6]},
     {0x800F9248u, n_cerberus_BlockedSides_A, 0, &in_ovl35[7]},
     {0x800F941Cu, n_cerberus_CanLeap_A, 0, &in_ovl35[8]},
@@ -10354,7 +10356,7 @@ static const RtFunc tab_ovl51[] = {
     {0x80100454u, n_cerberus_AvoidWalls, 0, &in_ovl51[2]},
     {0x80100870u, n_cerberus_Steer, 0, &in_ovl51[3]},
     {0x80100C7Cu, n_cerberus_SteerTo, 0, &in_ovl51[4]},
-    {0x80100EA4u, 0, 0, &in_ovl51[5]},
+    {0x80100EA4u, n_e51_80100EA4, 0, &in_ovl51[5]},
     {0x80100FD4u, n_cerberus_Circle, 0, &in_ovl51[6]},
     {0x80101248u, n_cerberus_BlockedSides, 0, &in_ovl51[7]},
     {0x8010141Cu, n_cerberus_CanLeap, 0, &in_ovl51[8]},
