@@ -1395,3 +1395,95 @@ void n_kl_8003D750(void) {
     }
     V0 = 0;
 }
+
+/* 8002F0F8 (args): the quad version of 8002EC48: Gouraud quads from
+ * pre-projected vertices lit per vertex through the colour's diagonal
+ * matrix (records of 0x14: colour, four vertex << 16 | normal words). A
+ * quad facing away is tried as the triangle (3, 1, 2), drawn only when
+ * that faces away too. $s0 / $s1 are kept in args +0x18 / +0x20. */
+static u32 kl_lit_vertex(u32 norms, u32 w) {
+    const u32 p = norms + ((w & 0xFFFF) << 3);
+    const u32 x = MEM_R32(p);
+    gte_write_data(9, x & 0xFFFF); gte_write_data(10, x >> 16); gte_write_data(11, MEM_R32(p + 4));
+    gte_command(0x049E012u);
+    u32 r = gte_read_data(9), g = gte_read_data(10), b = gte_read_data(11);
+    if (!((s32)r < 255)) r = 0xFF;
+    if (!((s32)g < 255)) g = 0xFF;
+    if (!((s32)b < 255)) b = 0xFF;
+    return r | (g << 8) | (b << 16);
+}
+static void kl_link(u32 a, u32 pk, u32 code) {
+    const u32 base = MEM_R32(MEM_R32(a + 4) + 4);
+    const u32 tag = ((((gte_read_data(7) - MEM_R32(a + 0xC)) >> (MEM_R32(a + 8) & 31)) & 0xFFFF) << 2) + base;
+    const u32 old = MEM_R32(tag);
+    MEM_W32(pk, code | ((old << 8) >> 8));
+    MEM_W32(tag, (((pk ^ old) << 8) >> 8) ^ old);
+}
+void n_kl_8002F0F8(void) {
+    const u32 a = A0;
+    MEM_W32(a + 0x18, R[16]);
+    MEM_W32(a + 0x20, R[17]);
+    const u32 hdr = MEM_R32(a);
+    u32 pk = MEM_R32(a + 0x10);
+    u32 n = MEM_R16(hdr + 2);
+    u32 rec = MEM_R32(a + 0x14) + (MEM_R32(hdr + 4) << 2);
+    const u32 pv = MEM_R32(a + 0x1C), norms = MEM_R32(a + 0x24);
+    if (n != 0) {
+        for (;;) {
+            const u32 w[4] = { MEM_R32(rec + 4), MEM_R32(rec + 8), MEM_R32(rec + 0xC), MEM_R32(rec + 0x10) };
+            u32 v[4];
+            int ok = 1;
+            for (int k = 0; k < 4 && ok; k++) {
+                v[k] = pv + ((w[k] >> 16) << 3);
+                const u32 sz = MEM_R32(v[k] + 4);
+                if (sz == 0xFFFFFFFFu) ok = 0;
+                else gte_write_data(16 + k, sz);
+            }
+            if (ok) {
+                const u32 s0 = MEM_R32(v[0]), s1 = MEM_R32(v[1]), s2 = MEM_R32(v[2]);
+                gte_write_data(12, s0); gte_write_data(13, s1); gte_write_data(14, s2);
+                const u32 s3 = MEM_R32(v[3]);
+                gte_command(0x1400006u);
+                MEM_W32(pk + 8, s0); MEM_W32(pk + 0x10, s1); MEM_W32(pk + 0x18, s2); MEM_W32(pk + 0x20, s3);
+                const u32 c = MEM_R32(rec);
+                if ((s32)gte_read_data(24) > 0) {
+                    gte_write_ctrl(0, c & 0xFF); gte_write_ctrl(1, 0);
+                    gte_write_ctrl(2, (c >> 8) & 0xFF); gte_write_ctrl(3, 0);
+                    gte_write_ctrl(4, (c >> 16) & 0xFF);
+                    MEM_W32(pk + 4, kl_lit_vertex(norms, w[0]) | 0x38000000u);
+                    LOOP_POLL(0x8002F484u);
+                    MEM_W32(pk + 0xC, kl_lit_vertex(norms, w[1]));
+                    LOOP_POLL(0x8002F494u);
+                    MEM_W32(pk + 0x14, kl_lit_vertex(norms, w[2]));
+                    LOOP_POLL(0x8002F4A4u);
+                    MEM_W32(pk + 0x1C, kl_lit_vertex(norms, w[3]));
+                    gte_command(0x168002Eu);
+                    kl_link(a, pk, 0x08000000u);
+                    pk += 0x24;
+                } else {
+                    gte_write_data(12, s3);
+                    gte_command(0x1400006u);
+                    MEM_W32(pk + 8, s3);
+                    if (!((s32)gte_read_data(24) > 0)) {
+                        gte_write_ctrl(0, c & 0xFF); gte_write_ctrl(1, 0);
+                        gte_write_ctrl(2, (c >> 8) & 0xFF); gte_write_ctrl(3, 0);
+                        gte_write_ctrl(4, (c >> 16) & 0xFF);
+                        MEM_W32(pk + 4, kl_lit_vertex(norms, w[3]) | 0x30000000u);
+                        LOOP_POLL(0x8002F314u);
+                        MEM_W32(pk + 0xC, kl_lit_vertex(norms, w[1]));
+                        LOOP_POLL(0x8002F324u);
+                        MEM_W32(pk + 0x14, kl_lit_vertex(norms, w[2]));
+                        gte_command(0x158002Du);
+                        kl_link(a, pk, 0x06000000u);
+                        pk += 0x1C;
+                    }
+                }
+            }
+            rec += 0x14;
+            if (--n == 0) break;
+            LOOP_POLL(0x8002F514u);
+        }
+    }
+    GV(u32, 0x80065C08u) = pk;
+    V0 = MEM_R32(a) + 8;
+}

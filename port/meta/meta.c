@@ -1648,6 +1648,7 @@ void n_kl_8002E298(void);
 void n_kl_8002E7B8(void);
 void n_kl_8002E948(void);
 void n_kl_8002EC48(void);
+void n_kl_8002F0F8(void);
 void n_kl_800301FC(void);
 void n_kl_800316CC(void);
 void n_kl_800317C0(void);
@@ -4969,7 +4970,7 @@ static const RtFunc tab_kernel[] = {
     {0x8002EC48u, n_kl_8002EC48, 0, &in_kernel[546]},
     {0x8002EC58u, n_gs_DriverSharedG3Lit, 0, &in_kernel[547]},
     {0x8002EEC8u, n_gs_SharedGT3, 0, &in_kernel[548]},
-    {0x8002F0F8u, 0, 0, &in_kernel[549]},
+    {0x8002F0F8u, n_kl_8002F0F8, 0, &in_kernel[549]},
     {0x8002F548u, n_gs_SharedGT4, 0, &in_kernel[550]},
     {0x8002F938u, n_gs_HmdNext, 0, &in_kernel[551]},
     {0x8002F9E0u, n_gs_HmdBlocks, 0, &in_kernel[552]},
