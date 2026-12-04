@@ -1295,3 +1295,103 @@ void n_kl_8003BADC(void) {
         MEM_W8(p + 0xEB, 0);
     }
 }
+
+/* 8003D750: the pad ports' frame step: restore the two card handlers
+ * borrowed last frame (+0x28, +0x34 saved at 0x8006BFF8 / 0x8006C008),
+ * collect which ports / multitap slots hold a card device (type 3; a
+ * multitap is type 8) into 0x80062B56, reset each slot's wait when that
+ * set (masked by 0x80062B54) changes, then for each slot whose wait has
+ * run out borrow its handler for the card callback 0x80062B60 */
+void n_kl_8003D750(void) {
+    FRAME(8);
+    MEM_W32(sp + 4, R[17]);
+    MEM_W32(sp + 0, R[16]);
+    for (u32 k = 0; k < 8; k += 4) {
+        if (MEM_R32(0x8006C000u + k) != 0) {
+            MEM_W32(MEM_R32(0x8006C000u + k) + 0x28, MEM_R32(0x8006BFF8u + k));
+            MEM_W8(MEM_R32(0x8006C000u + k) + 0x34, MEM_R8(0x8006C008u + k));
+            MEM_W32(0x8006C000u + k, 0);
+            MEM_W32(0x8006BFF8u + k, 0);
+        }
+    }
+    MEM_W8(0x80062B56u, 0);
+    u32 pt = MEM_R32(0x80062AA8u);
+    for (u32 i = 0;;) {
+        const u32 t = MEM_R8(pt + 0xE8);
+        if (t == 8) {
+            u32 s = MEM_R32(pt + 0xC);
+            for (u32 j = 0;;) {
+                if (MEM_R8(s + 0xE8) == 3) MEM_W8(0x80062B56u, MEM_R8(0x80062B56u) | (1u << ((j + (i << 2)) & 31)));
+                j++; s += 0xF0;
+                if (!(j < 4)) break;
+                LOOP_POLL(0x8003D864u);
+            }
+        } else if (t == 3) {
+            MEM_W8(0x80062B56u, MEM_R8(0x80062B56u) | (i ? 0x10 : 1));
+        }
+        pt += 0xF0;
+        i++;
+        if (!(i < 2)) break;
+        LOOP_POLL(0x8003D8ACu);
+    }
+    const u32 m = MEM_R8(0x80062B56u) & MEM_R8(0x80062B54u);
+    if (m != (MEM_R8(0x80062B57u) & MEM_R8(0x80062B55u))) {
+        MEM_W32(0x8006C010u, 0);
+        u32 bit = 1;
+        for (u32 i = 0;;) {
+            for (u32 j = 0;;) {
+                if (m & bit) {
+                    u32 c = MEM_R8(0x8006C010u);
+                    if (MEM_R8(MEM_R32(0x80062AA8u) + i * 0xF0 + 0xE8) == 8) c++;
+                    MEM_W8(0x8006BFF0u + (i << 2) + j, c);
+                    MEM_W32(0x8006C010u, MEM_R32(0x8006C010u) + 1);
+                }
+                j++; bit <<= 1;
+                if (!(j < 4)) break;
+                LOOP_POLL(0x8003D968u);
+            }
+            i++;
+            if (!(i < 2)) break;
+            LOOP_POLL(0x8003D97Cu);
+        }
+        MEM_W8(0x80062B57u, MEM_R8(0x80062B56u));
+        MEM_W8(0x80062B55u, MEM_R8(0x80062B54u));
+    }
+    u32 bit = 1;
+    for (u32 i = 0;;) {
+        u32 w = 0x8006BFF0u + (i << 2), slot = i << 4, off = 0;
+        for (u32 j = 0;;) {
+            if (m & bit) {
+                const u32 b = MEM_R8(w);
+                if (b != 0) MEM_W8(w, b - 1);
+                else {
+                    const u32 r3 = MEM_R32(0x80062AA8u);
+                    u32 h;
+                    if (MEM_R8(i * 0xF0 + r3 + 0xE8) == 8) {
+                        const u32 v = MEM_R32((i ? r3 + 0xF0 : r3) + 0xC);
+                        MEM_W32(0x80062B5Cu, slot);
+                        h = v + off;
+                        MEM_W32(0x8006C000u + (i << 2), h);
+                    } else {
+                        h = i ? r3 + 0xF0 : r3;
+                        MEM_W32(0x8006C000u + (i << 2), h);
+                        MEM_W32(0x80062B58u, slot);
+                    }
+                    MEM_W8(w, MEM_R8(0x8006C010u) - 1);
+                    MEM_W32(0x8006BFF8u + (i << 2), MEM_R32(h + 0x28));
+                    MEM_W32(0x8006C008u + (i << 2), MEM_R8(h + 0x34));
+                    MEM_W32(h + 0x28, 0x80062B60u);
+                    MEM_W8(h + 0x34, 1);
+                }
+            }
+            bit <<= 1; w++; slot++; off += 0xF0;
+            j++;
+            if (!(j < 4)) break;
+            LOOP_POLL(0x8003DABCu);
+        }
+        i++;
+        if (!(i < 2)) break;
+        LOOP_POLL(0x8003DADCu);
+    }
+    V0 = 0;
+}

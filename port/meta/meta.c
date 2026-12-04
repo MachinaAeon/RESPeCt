@@ -1684,6 +1684,7 @@ void n_kl_8003CE4C(void);
 void n_kl_8003D330(void);
 void n_kl_8003D4C0(void);
 void n_kl_8003D5DC(void);
+void n_kl_8003D750(void);
 void n_kl_8003DC9C(void);
 void n_kl_8003DCAC(void);
 void n_kl_8003DCDC(void);
@@ -5291,7 +5292,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003D5DCu, n_kl_8003D5DC, 0, &in_kernel[869]},
     {0x8003D618u, 0, 0, &in_kernel[870]},
     {0x8003D638u, 0, 0, &in_kernel[871]},
-    {0x8003D750u, 0, 0, &in_kernel[872]},
+    {0x8003D750u, n_kl_8003D750, 0, &in_kernel[872]},
     {0x8003DAF8u, n_libpad_TimerStart, 0, &in_kernel[873]},
     {0x8003DB18u, n_libpad_TimedOut, 0, &in_kernel[874]},
     {0x8003DBB8u, 0, 0, &in_kernel[875]},
