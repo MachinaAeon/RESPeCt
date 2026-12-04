@@ -58,6 +58,21 @@ void n_children_Update(void);
 #define FN_PART_UPDATE    0x800339E8u   /* (part, scratch) */
 #define FN_EN_DIST_UPD    0x8007F4F4u
 
+void n_children_ShadowNew(void);
+void n_children_HeightAt(void);
+void n_children_TrackSync(void);
+void n_children_TrackPut(void);
+void n_children_FollowA(void);
+void n_children_FollowB(void);
+void n_children_FindArea(void);
+void n_children_DuckB(void);
+void n_children_EventFrame(void);
+void n_children_ScriptEnd(void);
+void n_children_CallLott(void);
+void n_children_Reappear(void);
+void n_children_ScriptLift(void);
+void n_children_CatchUp2(void);
+
 static u32 children_call(void (*f)(void), u32 a0, u32 a1, u32 a2) {
     A0 = a0; A1 = a1; A2 = a2;
     f();
@@ -1799,4 +1814,309 @@ void n_children_Init(void) {
         }
         LOOP_POLL(0x80105C94u);
     }
+}
+
+/* ---- the rest the playthroughs reached ---- */
+#define CH_TRACK         0x800B3EA8u          /* 12-byte position-tracking records */
+#define g_stageNo        GV(s32, 0x800A866C)
+#define F_IN_AREA        0x80082CD0u          /* (x, z, area) */
+#define F_RANDOM         0x80011570u
+
+static s32 ch_mul(s32 a, s32 b) { return (s32)((u32)a * (u32)b); }
+static void ch_step_anim(u32 e, u32 a, u32 b) { children_call(n_children_StartAnim, e, a, b); }
+
+/* 80100004: a shadow effect (0x80 wide, 0x10 x 0x10, flags 0x8500);
+ * its index, or -1. */
+void n_children_ShadowNew(void) {
+    FRAME(0x18);
+    const s32 idx = (s16)GCALL0(F_EFFECT_ALLOC);
+    if (idx != -1) {
+        const u32 p = EFFECTS + (u32)idx * EFFECT_SIZE;
+        GV(u16, p + 0x28) = 0x80;
+        g_effectCur = p;
+        GV(u16, p + 0x2A) = 0x10;
+        GV(u16, p + 0x2C) = 0x10;
+        GV(u16, p + 0x1C) |= 0x8500;
+    }
+    V0 = (u32)idx;
+}
+
+/* 80100764 (e, x): its height on the slope (0x8010637C: x, y points, -1
+ * ends) at x: 0 before the first point, the player's past the last. */
+void n_children_HeightAt(void) {
+    const u32 e = A0;
+    const s32 x = (s32)A1;
+    u32 r = 0x8010637Cu;
+    if (x < GV(s32, r)) { GV(s32, e + 0x19C) = 0; return; }
+    s32 nx;
+    for (;; ) {
+        nx = GV(s32, r + 8);
+        if (nx == -1) {
+            LOOP_POLL(0x801007A8u);
+            GV(s32, e + 0x19C) = GV(s32, 0x800A8654);
+            return;
+        }
+        if (x < nx) break;
+        r += 8;
+        LOOP_POLL(0x801007B8u);
+    }
+    const s32 y0 = GV(s32, r + 4), x0 = GV(s32, r);
+    GV(s32, e + 0x19C) = ch_mul(GV(s32, r + 0xC) - y0, x - x0) / (nx - x0) + y0;
+}
+
+/* 801007FC (e): its tracking record (+0x354): a pending height taken
+ * (and cleared), then its place and facing written back. */
+void n_children_TrackSync(void) {
+    const u32 e = A0;
+    if (GV(s32, e + 0x354) < 0) return;
+    const u32 r = CH_TRACK + (u32)GV(s32, e + 0x354) * 12;
+    if (GV(s16, r) == 1) {
+        GV(s32, e + 0x19C) = GV(s16, r + 4);
+        GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12) = 0;
+    }
+    GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12 + 2) = GV(u16, e + 0x198);
+    GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12 + 6) = GV(u16, e + 0x1A0);
+    GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12 + 8) = GV(u16, e + 0x1C6);
+}
+
+/* 801008B8 (e): its place and facing into its tracking record, no height
+ * pending. */
+void n_children_TrackPut(void) {
+    const u32 e = A0;
+    GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12 + 2) = GV(u16, e + 0x198);
+    GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12 + 6) = GV(u16, e + 0x1A0);
+    GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12 + 8) = GV(u16, e + 0x1C6);
+    GV(u16, CH_TRACK + (u32)GV(s32, e + 0x354) * 12) = 0;
+}
+
+/* 8010093C (e): stage 5: children_TrackSync. */
+void n_children_FollowA(void) {
+    FRAME(0x18);
+    if (g_stageNo == 5) n_children_TrackSync();
+}
+
+/* 8010096C (e): stage 5: its area (+0x856) moved to the one it is in,
+ * looking from the one before to the one after. */
+void n_children_FollowB(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (g_stageNo != 5) return;
+    for (s32 i = GV(s16, e + 0x856) - 1;; ) {
+        if (GCALL3(F_IN_AREA, GV(u32, e + 0x198), GV(u32, e + 0x1A0), (u32)i) != 0) {
+            GV(u16, e + 0x856) = (u16)i;
+            return;
+        }
+        i++;
+        if (GV(s16, e + 0x856) + 1 < i) return;
+        LOOP_POLL(0x801009D8u);
+    }
+}
+
+/* 801009F4 (e): the area it is in (+0x854, +0x856), from the room's
+ * list (0x800A89B0: first +4, last +5). */
+void n_children_FindArea(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    s32 i = GV(u8, GV(u32, 0x800A89B0) + 4);
+    if ((s32)GV(u8, GV(u32, 0x800A89B0) + 5) < i) return;
+    for (;; ) {
+        if (GCALL3(F_IN_AREA, GV(u32, e + 0x198), GV(u32, e + 0x1A0), (u32)i) != 0) {
+            GV(u16, e + 0x854) = (u16)i;
+            GV(u16, e + 0x856) = (u16)i;
+            return;
+        }
+        i++;
+        if ((s32)GV(u8, GV(u32, 0x800A89B0) + 5) < i) return;
+        LOOP_POLL(0x80100A64u);
+    }
+}
+
+/* 80101EFC (e): action 14, ducking (animation 16 with flag 8, else 15). */
+void n_children_DuckB(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    GV(u16, e + 0x318) = 0xE;
+    ch_step_anim(e, (CHILD_FLAGS(e) & 8) ? 0x10 : 0xF, 0x10);
+}
+
+/* 801020F4 (e): action 18 (animation 2), a random turn (+0x35C) and the
+ * work's step 5. */
+void n_children_EventFrame(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    GV(u16, e + 0x318) = 0x12;
+    ch_step_anim(e, 2, 0x10);
+    const s32 r = (s32)GCALL0(F_RANDOM);
+    GV(s32, e + 0x35C) = ((r % 30) << 12) / 360 - 0xAA;
+    GV(u16, CH) = 5;
+}
+
+/* 8010219C (e): hidden up high (1000-1199 above), action 19 with a
+ * shadow, a random spin, a timer of 3000 and a wait (0-74). */
+void n_children_ScriptEnd(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    ch_step_anim(e, 0, 0x10);
+    const u32 m = GV(u32, e + 0x8BC);
+    GV(u8, e) = 0;
+    GV(u16, m + 0xD4) = 1;
+    GV(u16, e + 0x318) = 0x13;
+    s32 r = (s32)GCALL0(F_RANDOM);
+    GV(s32, e + 0x350) = 1;
+    GV(s32, e + 0x19C) = GV(s32, e + 0x19C) - 1000 - r % 200;
+    n_children_ShadowNew();
+    GV(u16, CH + 0xE) = (u16)V0;
+    r = (s32)GCALL0(F_RANDOM);
+    GV(u32, e + 0x360) = (u32)(r >> 2) & 0xFFF;
+    GV(u32, e + 0x364) = 0xBB8;
+    r = (s32)GCALL0(F_RANDOM);
+    GV(u16, CH + 2) = (u16)(r % 75);
+    GV(u32, e + 0x894) = 0;
+}
+
+/* 801022A4 (e): action 20, the work's wait 8. */
+void n_children_CallLott(void) {
+    const u32 e = A0;
+    GV(u16, e + 0x318) = 0x14;
+    GV(u16, CH + 2) = 8;
+}
+
+/* 801023A0 (e): back in play: full size, action 0 state 0, reset,
+ * standing, health from the type, shown (in stage 5 by its model). */
+void n_children_Reappear(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    GV(u32, e + 0x178) = 0x1000;
+    GV(u32, e + 0x174) = 0x1000;
+    GV(u32, e + 0x170) = 0x1000;
+    GV(u16, e + 0x318) = 0;
+    GV(u16, e + 0x316) = 0;
+    A0 = e;
+    n_children_Reset();
+    EN_FLAGS(e) &= 0xFFFE7FF8u;
+    ch_step_anim(e, 0, 0x10);
+    GV(u16, e + 0x31E) = 4;
+    GV(u16, e + 0x31E) = (u16)GCALL2(0x800829D8u, e, 2);
+    GCALL1(0x80073C0Cu, e);
+    if (g_stageNo == 5) {
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 1;
+    } else {
+        if (GV(u8, e + 0x28) != 0) {
+            for (s32 j = 0;; ) {
+                GV(u8, e + (u32)j) = 1;
+                j++;
+                if (!(j < (s32)GV(u8, e + 0x28))) break;
+                LOOP_POLL(0x8010244Cu);
+            }
+        }
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+    }
+    GV(u16, e + 0x316) = 0;
+    GV(u32, e + 0x8B4) = 0;
+}
+
+/* 80102484 (e): reappears (action 24) at one of five places on either
+ * side (x +-3000) at least 8000 from the player, if no other child is
+ * close; four tries. */
+void n_children_ScriptLift(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    s32 x = 0, z = 0;
+    s32 tries = 0;
+    for (;; ) {
+        s32 r = (s32)GCALL0(F_RANDOM);
+        z = GV(s16, 0x80106410u + (u32)(r % 5) * 2);
+        r = (s32)GCALL0(F_RANDOM);
+        if (r & 0x800) { x = -0xBB8; GV(u16, e + 0x1C6) = 0xC00; }
+        else { x = 0xBB8; GV(u16, e + 0x1C6) = 0x400; }
+        s32 d = z - PLAYER_PREV_Z;
+        if (d < 0) d = -d;
+        if (!(d < 8000)) {
+            u32 en = GV(u32, 0x800AB510);
+            s32 j = 0;
+            for (;; ) {
+                if (j != (s32)GV(u8, e + 0x314) && GV(u8, e + 0x315) == 0x1E && GV(u8, e + 1) != 0) {
+                    s32 dz = GV(s32, en + 0x1A0) - z;
+                    if (dz < 0) dz = -dz;
+                    if (dz < 3800) {
+                        s32 dx = GV(s32, en + 0x198) - x;
+                        if (dx < 0) dx = -dx;
+                        if (dx < 2500) break;
+                    }
+                }
+                j++;
+                en += 0x8C4;
+                if (!(j < 7)) break;
+                LOOP_POLL(0x801025D0u);
+            }
+            if (j == 7) break;
+        }
+        tries++;
+        if (!(tries < 4)) break;
+        LOOP_POLL(0x801025ECu);
+    }
+    if (tries == 4) return;
+    GV(s32, e + 0x198) = x;
+    GV(s32, e + 0x1A0) = z;
+    A0 = e;
+    n_children_Reappear();
+    GV(u16, e + 0x318) = 0x18;
+    ch_step_anim(e, 2, 0x10);
+}
+
+/* 8010267C (e): every 4th frame, catching up with the player: in the
+ * stretch past z 0x16B35 put somewhere along the far slope; else behind
+ * the player (70-79 steps back, turned up to 90 degrees off) with room
+ * to stand, past z 0x14C07. Then on again: seen, its area, one fewer
+ * left behind. */
+void n_children_CatchUp2(void) {
+    FRAME(0x38);
+    const u32 e = A0;
+    const u32 c = GV(u32, e + 0x364) + 1;
+    GV(u32, e + 0x364) = c;
+    if (c & 3) return;
+    if ((u32)(GV(s32, 0x800A8658) - 0x16B35) < 0x2935u) {
+        const s32 r = (s32)GCALL0(F_RANDOM);
+        const s32 m = r % 2194;
+        const s32 v = (m * 1471) / 2194;
+        GV(s32, e + 0x19C) = -0xCE4;
+        GV(s32, e + 0x198) = m + 0x2401;
+        GV(s32, e + 0x1A0) = 0x180E2 - v;
+        A0 = e;
+        n_children_Reappear();
+        CHILD_FLAGS(e) |= 0x400;
+    } else {
+        GV(u16, e + 0x1C8) = 0;
+        GV(u16, e + 0x1C4) = 0;
+        s32 r = (s32)GCALL0(F_RANDOM);
+        const u32 pl = 0x800A85C0u;
+        GV(u16, e + 0x1C6) = (u16)((GV(u16, pl + 0x46) + ((u32)(r >> 2) & 0x7FF) - 0x400) & 0xFFF);
+        GCALL3(F_ROT_STEP, EN_ROT(e), sp + 0x10, (u32)-100);
+        r = (s32)GCALL0(F_RANDOM);
+        const s32 k = r % 10 + 0x46;
+        GV(s32, e + 0x198) = ch_mul(GS(s32, sp + 0x10), k) + GV(s32, pl + 0x18);
+        GV(s32, e + 0x19C) = GV(s32, pl + 0x1C) - 500;
+        const s32 yaw = GV(s16, e + 0x1C6);
+        const s32 z = ch_mul(GS(s32, sp + 0x18), k) + GV(s32, pl + 0x20);
+        GV(s32, e + 0x1A0) = z;
+        if (!(0x14C07 < z)) return;
+        s32 t = 0;
+        for (;; ) {
+            if ((s32)children_call(n_children_WallAhead, e, 1, 0) != -1) break;
+            t++;
+            GV(u16, e + 0x1C6) = (u16)((GV(u16, e + 0x1C6) + 0x400) & 0xFFF);
+            if (!(t < 4)) break;
+            LOOP_POLL(0x80102878u);
+        }
+        if (t == 4) return;
+        if ((s32)children_call(n_children_CrossedWall, 0x800A85D8u, e + 0x198, 0) != -1) return;
+        GV(u16, e + 0x1C6) = (u16)((yaw + 0x800) & 0xFFF);
+        A0 = e;
+        n_children_Reappear();
+    }
+    EN_FLAGS(e) |= 0x8000;
+    GCALL1(0x8007F4F4u, e);
+    A0 = e;
+    n_children_FindArea();
+    GV(u16, 0x8010667C + 2) = (u16)(GV(u16, 0x8010667C + 2) - 1);
 }
