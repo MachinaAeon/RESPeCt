@@ -1649,6 +1649,7 @@ void n_kl_8002E7B8(void);
 void n_kl_8002E948(void);
 void n_kl_8002EC48(void);
 void n_kl_8002F0F8(void);
+void n_kl_8002FB0C(void);
 void n_kl_800301FC(void);
 void n_kl_800316CC(void);
 void n_kl_800317C0(void);
@@ -4975,7 +4976,7 @@ static const RtFunc tab_kernel[] = {
     {0x8002F938u, n_gs_HmdNext, 0, &in_kernel[551]},
     {0x8002F9E0u, n_gs_HmdBlocks, 0, &in_kernel[552]},
     {0x8002FA28u, n_model_MimeInitA, 0, &in_kernel[553]},
-    {0x8002FB0Cu, 0, 0, &in_kernel[554]},
+    {0x8002FB0Cu, n_kl_8002FB0C, 0, &in_kernel[554]},
     {0x8002FBF8u, n_gs_NextBlock, 0, &in_kernel[555]},
     {0x8002FC18u, n_gs_HmdLoadImages, 0, &in_kernel[556]},
     {0x8002FCA8u, n_gs_HmdLoadImagesClut, 0, &in_kernel[557]},

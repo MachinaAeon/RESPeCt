@@ -1487,3 +1487,43 @@ void n_kl_8002F0F8(void) {
     GV(u32, 0x80065C08u) = pk;
     V0 = MEM_R32(a) + 8;
 }
+
+/* 8002FB0C (header, model): copy the model's shared vertices: for each
+ * of the header's groups (+6 count, word offsets from +8) into the
+ * model's table (+8), each run (count at +2, runs of 0xC from +4: source
+ * index, destination index, +0xA length) copies 8-byte vertices from
+ * +0x14's array to +0xC's. $s0 kept in the frame. */
+void n_kl_8002FB0C(void) {
+    FRAME(8);
+    MEM_W32(sp, R[16]);
+    const u32 h = A0 + 4;
+    const u32 tab = MEM_R32(A1 + 8), dst = MEM_R32(A1 + 0xC), src = MEM_R32(A1 + 0x14);
+    const u32 n = MEM_R16(h + 2);
+    if (n == 0) return;
+    u32 e = h;
+    for (u32 i = 0;;) {
+        const u32 g = tab + (MEM_R32(e + 4) << 2);
+        if ((s32)(s16)MEM_R16(g + 2) > 0) {
+            u32 off = 4;
+            for (s32 j = 0;;) {
+                const u32 r = g + off;
+                if ((s32)(s16)MEM_R16(r + 0xA) > 0) {
+                    for (s32 k = 0;;) {
+                        const u32 d = ((MEM_R32(r + 4) + (u32)k) << 3) + dst, s = ((MEM_R32(r) + (u32)k) << 3) + src;
+                        for (u32 b = 0; b < 8; b++) MEM_W8(d + b, MEM_R8(s + b));
+                        k++;
+                        if (!(k < (s32)(s16)MEM_R16(r + 0xA))) break;
+                        LOOP_POLL(0x8002FBB8u);
+                    }
+                }
+                j++; off += 0xC;
+                if (!(j < (s32)(s16)MEM_R16(g + 2))) break;
+                LOOP_POLL(0x8002FBCCu);
+            }
+        }
+        i++; e += 4;
+        if (!(i < n)) break;
+        LOOP_POLL(0x8002FBDCu);
+    }
+    V0 = 0;
+}
