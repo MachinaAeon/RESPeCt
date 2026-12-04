@@ -2457,3 +2457,156 @@ void n_kc_80018000(void) {
     R[21] = MEM_R32(sp + 0x5C); R[20] = MEM_R32(sp + 0x58); R[19] = MEM_R32(sp + 0x54);
     R[18] = MEM_R32(sp + 0x50); R[17] = MEM_R32(sp + 0x4C); R[16] = MEM_R32(sp + 0x48);
 }
+/* 80020398: a VAG's attributes written back to the VAB's tone table (32
+ * bytes a tone, 16 tones a program); -1 when the VAB isn't open */
+void n_kc_80020398(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], tone = A2, at = A3;
+    MEM_W32(sp + 0x14, s1); R[17] = tone;
+    MEM_W32(sp + 0x10, s0);
+    const u32 a = (u32)(s32)(s16)A0;
+    MEM_W32(sp + 0x18, R[31]);
+    R[3] = MEM_R8(0x80065760u + a);
+    R[16] = at;
+    if (R[3] != 1) { V0 = 0xFFFFFFFFu; R[16] = s0; R[17] = s1; return; }
+    gcall_ra(0x800203E0u, 0x80023F78u, a, (u32)(s32)(s16)A1, A2, A3);
+    R[3] = (u32)(s32)(s8)MEM_R8(0x80065747u);
+    R[3] = (u32)((s32)((tone + (R[3] << 4)) << 16) >> 11);
+    static const u8 order[14] = { 0, 1, 2, 3, 4, 5, 7, 6, 8, 9, 0xA, 0xB, 0xC, 0xD };
+    for (int i = 0; i < 14; i++) {
+        R[4] = MEM_R8(at + order[i]);
+        MEM_W8(R[3] + MEM_R32(0x80065730u) + order[i], R[4]);
+    }
+    R[3] += MEM_R32(0x80065730u);
+    for (u32 o = 0x10; o <= 0x16; o += 2) { R[4] = MEM_R16(at + o); MEM_W16(R[3] + o, R[4]); }
+    V0 = 0;
+    R[16] = s0; R[17] = s1;
+}
+/* 800361C0: a draw environment's packet: clip area, offset, mode, texture
+ * window, and (when +0x18 is set) a fill of the area clipped to the
+ * screen in the environment's colour; its length in the tag byte */
+void n_kc_800361C0(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], pk = A0, e = A1;
+    MEM_W32(sp + 0x18, s0); R[16] = e;
+    MEM_W32(sp + 0x1C, s1); R[17] = pk;
+    MEM_W32(sp + 0x20, R[31]);
+    V0 = gcall_ra(0x800361E8u, 0x80036648u, (u32)(s32)(s16)MEM_R16(e), (u32)(s32)(s16)MEM_R16(e + 2), A2, A3);
+    MEM_W32(pk + 4, V0);
+    R[4] = (u32)(s32)(s16)(MEM_R16(e + 4) + MEM_R16(e) - 1);
+    R[5] = (u32)(s32)(s16)(MEM_R16(e + 2) + MEM_R16(e + 6) - 1);
+    V0 = gcall_ra(0x80036220u, 0x800366E0u, R[4], R[5], R[6], R[7]);
+    MEM_W32(pk + 8, V0);
+    V0 = gcall_ra(0x80036234u, 0x80036778u, (u32)(s32)(s16)MEM_R16(e + 8), (u32)(s32)(s16)MEM_R16(e + 0xA), R[6], R[7]);
+    MEM_W32(pk + 0xC, V0);
+    V0 = gcall_ra(0x8003624Cu, 0x80036628u, MEM_R8(e + 0x17), MEM_R8(e + 0x16), MEM_R16(e + 0x14), R[7]);
+    MEM_W32(pk + 0x10, V0);
+    V0 = gcall_ra(0x80036258u, 0x80036794u, e + 0xC, R[5], R[6], R[7]);
+    MEM_W32(pk + 0x14, V0);
+    MEM_W32(pk + 0x18, 0xE6000000u);
+    R[8] = 7;
+    if (MEM_R8(e + 0x18) != 0) {
+        MEM_W16(sp + 0x10, MEM_R16(e));
+        MEM_W16(sp + 0x12, MEM_R16(e + 2));
+        R[4] = MEM_R16(e + 4);
+        MEM_W16(sp + 0x14, R[4]);
+        MEM_W16(sp + 0x16, MEM_R16(e + 6));
+        R[3] = (u32)(s32)(s16)R[4];
+        if ((s32)R[3] < 0) V0 = 0;
+        else if ((s32)((u32)(s32)(s16)MEM_R16(0x80061950u) - 1) < (s32)R[3]) V0 = MEM_R16(0x80061950u) - 1;
+        else V0 = R[4];
+        R[3] = (u32)(s32)(s16)MEM_R16(sp + 0x16);
+        R[4] = MEM_R16(sp + 0x16);
+        MEM_W16(sp + 0x14, V0);
+        if ((s32)R[3] < 0) V0 = 0;
+        else if ((s32)((u32)(s32)(s16)MEM_R16(0x80061952u) - 1) < (s32)R[3]) V0 = MEM_R16(0x80061952u) - 1;
+        else V0 = R[4];
+        R[6] = 7 << 2; R[7] = 8 << 2; R[5] = 9 << 2; R[8] = 10;
+        MEM_W16(sp + 0x16, V0);
+        MEM_W16(sp + 0x10, MEM_R16(sp + 0x10) - MEM_R16(e + 8));
+        MEM_W16(sp + 0x12, MEM_R16(sp + 0x12) - MEM_R16(e + 0xA));
+        R[6] += pk;
+        R[4] = 0x60000000u;
+        V0 = (MEM_R8(e + 0x1B) << 16) | (MEM_R8(e + 0x1A) << 8) | R[4] | MEM_R8(e + 0x19);
+        MEM_W32(R[6], V0);
+        R[7] += pk;
+        MEM_W32(R[7], MEM_R32(sp + 0x10));
+        R[5] += pk;
+        MEM_W32(R[5], MEM_R32(sp + 0x14));
+    }
+    V0 = R[8] - 1;
+    MEM_W8(pk + 3, V0);
+    R[16] = s0; R[17] = s1;
+}
+/* 8001DED8: a sequence's volume fade step (+0x94 toward +0xAC every
+ * +0x4E ticks, or by -(+0x4E) a tick); tempo-scaled volume to +0x54, the
+ * fading bits (0x40, 0x80) cleared when done */
+void n_kc_8001DED8(void) {
+    R[9] = 0x80064678u + (u32)((s32)(A0 << 16) >> 14);
+    R[3] = (u32)(s32)(s16)A1;
+    R[8] = R[3] * 0xB0u;
+    R[6] = A0;
+    R[7] = MEM_R32(R[9]) + R[8];
+    V0 = MEM_R32(R[7] + 0xA8) - 1;
+    MEM_W32(R[7] + 0xA8, V0);
+    if ((s32)V0 < 0) {
+        R[3] = MEM_R32(R[9]) + R[8];
+        R[4] = 0xFFFFFFBFu;
+        MEM_W32(R[3] + 0x98, MEM_R32(R[3] + 0x98) & R[4]);
+        R[3] = MEM_R32(R[9]) + R[8];
+    } else {
+        R[4] = (u32)(s32)(s16)MEM_R16(R[7] + 0x4E);
+        if ((s32)R[4] > 0) {
+            rt_div(V0, R[4]);
+            V0 = HI;
+            if (V0 != 0) return;
+            R[3] = MEM_R32(R[7] + 0x94);
+            R[4] = MEM_R32(R[7] + 0xAC);
+            if (R[4] < R[3]) MEM_W32(R[7] + 0x94, R[3] - 1);
+            else if (R[3] < R[4]) MEM_W32(R[7] + 0x94, R[3] + 1);
+        } else {
+            R[3] = MEM_R32(R[7] + 0x94);
+            R[8] = MEM_R32(R[7] + 0xAC);
+            int clamp = 0;
+            if (R[8] < R[3]) {
+                V0 = R[3] + R[4];
+                MEM_W32(R[7] + 0x94, V0);
+                clamp = V0 < R[8];
+            } else if (R[3] < R[8]) {
+                V0 = R[3] - R[4];
+                R[8] = MEM_R32(R[7] + 0xAC);
+                MEM_W32(R[7] + 0x94, V0);
+                clamp = R[8] < V0;
+            }
+            if (clamp) MEM_W32(R[7] + 0x94, R[8]);
+        }
+        V0 = (u32)(s32)(s16)MEM_R16(R[7] + 0x50);
+        R[3] = MEM_R32(R[7] + 0x94);
+        int64_t p = (int64_t)(int32_t)V0 * (int32_t)R[3];
+        LO = (u32)p; HI = (u32)(p >> 32);
+        R[4] = MEM_R32(0x80064674u);
+        R[3] = LO * 10u;
+        V0 = R[4] * 60u;
+        rt_divu(R[3], V0);
+        if (V0 == 0) rt_break(0x8001E048u, 7168);
+        R[3] = LO;
+        MEM_W16(R[7] + 0x54, R[3]);
+        R[3] <<= 16;
+        if (!((s32)R[3] > 0)) MEM_W16(R[7] + 0x54, 1);
+        V0 = MEM_R32(R[7] + 0xA8);
+        if (V0 != 0) {
+            R[3] = MEM_R32(R[7] + 0x94);
+            V0 = MEM_R32(R[7] + 0xAC);
+            if (R[3] != V0) return;
+        }
+        R[6] = 0x80064678u + (u32)((s32)(R[6] << 16) >> 14);
+        R[3] = (u32)(s32)(s16)A1 * 0xB0u;
+        R[5] = R[3] + MEM_R32(R[6]);
+        R[4] = 0xFFFFFFBFu;
+        MEM_W32(R[5] + 0x98, MEM_R32(R[5] + 0x98) & R[4]);
+        R[3] += MEM_R32(R[6]);
+    }
+    R[4] = 0xFFFFFF7Fu;
+    V0 = MEM_R32(R[3] + 0x98) & R[4];
+    MEM_W32(R[3] + 0x98, V0);
+}

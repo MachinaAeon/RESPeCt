@@ -1631,10 +1631,12 @@ void n_kc_8001D664(void);
 void n_kc_8001D860(void);
 void n_kc_8001DD18(void);
 void n_kc_8001DE10(void);
+void n_kc_8001DED8(void);
 void n_kc_8001E938(void);
 void n_kc_8001F200(void);
 void n_kc_8001F718(void);
 void n_kc_80020318(void);
+void n_kc_80020398(void);
 void n_kc_80020568(void);
 void n_kc_80020608(void);
 void n_kc_80021F04(void);
@@ -1677,6 +1679,7 @@ void n_kc_8003609C(void);
 void n_kc_800360D0(void);
 void n_kc_80036100(void);
 void n_kc_80036180(void);
+void n_kc_800361C0(void);
 void n_kc_800370E8(void);
 void n_kc_80037AC0(void);
 void n_kc_80037BAC(void);
@@ -4841,7 +4844,7 @@ static const RtFunc tab_kernel[] = {
     {0x8001DDA8u, n_libsnd_SsSeqSetVol, 0, &in_kernel[245]},
     {0x8001DE10u, n_kc_8001DE10, 0, &in_kernel[246]},
     {0x8001DEA0u, n_libsnd_Wrap1DEA0, 0, &in_kernel[247]},
-    {0x8001DED8u, 0, 0, &in_kernel[248]},
+    {0x8001DED8u, n_kc_8001DED8, 0, &in_kernel[248]},
     {0x8001E0F8u, n_libsnd_SetReserved, 0, &in_kernel[249]},
     {0x8001E104u, n_kl_8001E104, 0, &in_kernel[250]},
     {0x8001E118u, n_libsnd_ResetVoices, 0, &in_kernel[251]},
@@ -4865,7 +4868,7 @@ static const RtFunc tab_kernel[] = {
     {0x80020318u, n_kc_80020318, 0, &in_kernel[269]},
     {0x80020358u, n_libsnd_Wrap20358, 0, &in_kernel[270]},
     {0x80020378u, n_libsnd_Wrap20378, 0, &in_kernel[271]},
-    {0x80020398u, 0, 0, &in_kernel[272]},
+    {0x80020398u, n_kc_80020398, 0, &in_kernel[272]},
     {0x80020568u, n_kc_80020568, 0, &in_kernel[273]},
     {0x800205A4u, n_kl_800205A4, 0, &in_kernel[274]},
     {0x80020608u, n_kc_80020608, 0, &in_kernel[275]},
@@ -5227,7 +5230,7 @@ static const RtFunc tab_kernel[] = {
     {0x800360D0u, n_kc_800360D0, 0, &in_kernel[631]},
     {0x80036100u, n_kc_80036100, 0, &in_kernel[632]},
     {0x80036180u, n_kc_80036180, 0, &in_kernel[633]},
-    {0x800361C0u, 0, 0, &in_kernel[634]},
+    {0x800361C0u, n_kc_800361C0, 0, &in_kernel[634]},
     {0x800363B8u, n_libgpu_SetDrawEnv, 0, &in_kernel[635]},
     {0x80036628u, n_libgpu_ModeCmd, 0, &in_kernel[636]},
     {0x80036648u, n_libgpu_ClipStartCmd, 0, &in_kernel[637]},
