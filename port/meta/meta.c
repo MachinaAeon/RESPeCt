@@ -2150,7 +2150,9 @@ void n_op_CameraMoveAim(void);
 void n_op_CameraMoveTurn(void);
 void n_op_CameraPan(void);
 void n_op_CameraPlace(void);
+void n_op_CameraPlayer(void);
 void n_op_CameraRestore(void);
+void n_op_CameraSet(void);
 void n_op_CameraTrack(void);
 void n_op_CameraWalk(void);
 void n_op_Caption(void);
@@ -2159,7 +2161,12 @@ void n_op_CutsceneStart(void);
 void n_op_DimHold(void);
 void n_op_DimStart(void);
 void n_op_Door(void);
+void n_op_DoorEnter1(void);
+void n_op_DoorEnter2(void);
 void n_op_DoorState(void);
+void n_op_Else(void);
+void n_op_EndIf(void);
+void n_op_EnemyAim(void);
 void n_op_Fade(void);
 void n_op_FlagOp(void);
 void n_op_IfFlag(void);
@@ -2172,6 +2179,8 @@ void n_op_Music(void);
 void n_op_Nop(void);
 void n_op_Nop0(void);
 void n_op_PickUp(void);
+void n_op_PlayerRestore(void);
+void n_op_PlayerRestore2(void);
 void n_op_SceneEnd(void);
 void n_op_SceneSeq(void);
 void n_op_SceneStart(void);
@@ -2185,6 +2194,8 @@ void n_op_StartThread(void);
 void n_op_StreamPlay(void);
 void n_op_ThreadEnd(void);
 void n_op_ViewAngle(void);
+void n_op_ViewSet(void);
+void n_op_VramCopy(void);
 void n_op_Wait(void);
 void n_op_WhiteFlash(void);
 void n_op_WhiteIn(void);
@@ -6165,7 +6176,7 @@ static const RtFunc tab_test[] = {
     {0x800865B8u, n_op_SoundNext, 0, &in_test[284]},
     {0x800865D8u, n_op_SoundFade, 0, &in_test[285]},
     {0x800867F8u, 0, 0, &in_test[286]},
-    {0x80086994u, 0, 0, &in_test[287]},
+    {0x80086994u, n_op_PlayerRestore, 0, &in_test[287]},
     {0x80086A40u, n_op_Fade, 0, &in_test[288]},
     {0x80086B50u, 0, 0, &in_test[289]},
     {0x80086BC0u, n_op_Wait, 0, &in_test[290]},
@@ -6182,13 +6193,13 @@ static const RtFunc tab_test[] = {
     {0x80087AF0u, n_door_Sound, 0, &in_test[301]},
     {0x80087C28u, n_op_Door, 0, &in_test[302]},
     {0x80088030u, n_op_DoorState, 0, &in_test[303]},
-    {0x80088128u, 0, 0, &in_test[304]},
-    {0x80088238u, 0, 0, &in_test[305]},
+    {0x80088128u, n_op_DoorEnter1, 0, &in_test[304]},
+    {0x80088238u, n_op_DoorEnter2, 0, &in_test[305]},
     {0x80088348u, 0, 0, &in_test[306]},
     {0x80088350u, n_script_BlockLength, 0, &in_test[307]},
     {0x80088510u, n_op_IfFlag, 0, &in_test[308]},
-    {0x80088594u, 0, 0, &in_test[309]},
-    {0x800885D4u, 0, 0, &in_test[310]},
+    {0x80088594u, n_op_Else, 0, &in_test[309]},
+    {0x800885D4u, n_op_EndIf, 0, &in_test[310]},
     {0x800885ECu, 0, 0, &in_test[311]},
     {0x800885F4u, 0, 0, &in_test[312]},
     {0x800885FCu, 0, 0, &in_test[313]},
@@ -6196,9 +6207,9 @@ static const RtFunc tab_test[] = {
     {0x8008860Cu, 0, 0, &in_test[315]},
     {0x80088614u, n_script_StageOp, 0, &in_test[316]},
     {0x80088678u, n_op_WhiteOut, 0, &in_test[317]},
-    {0x8008870Cu, 0, 0, &in_test[318]},
+    {0x8008870Cu, n_op_VramCopy, 0, &in_test[318]},
     {0x80088828u, n_op_Music, 0, &in_test[319]},
-    {0x8008889Cu, 0, 0, &in_test[320]},
+    {0x8008889Cu, n_op_EnemyAim, 0, &in_test[320]},
     {0x800889BCu, n_op_Movie, 0, &in_test[321]},
     {0x80088D4Cu, n_scene_TakeSlot, 0, &in_test[322]},
     {0x80088DD4u, n_scene_Alloc, 0, &in_test[323]},
@@ -6208,8 +6219,8 @@ static const RtFunc tab_test[] = {
     {0x80088F5Cu, n_item_TakeKept, 0, &in_test[327]},
     {0x80089010u, n_item_Take, 0, &in_test[328]},
     {0x8008909Cu, n_op_IfItem, 0, &in_test[329]},
-    {0x80089104u, 0, 0, &in_test[330]},
-    {0x80089198u, 0, 0, &in_test[331]},
+    {0x80089104u, n_op_CameraSet, 0, &in_test[330]},
+    {0x80089198u, n_op_CameraPlayer, 0, &in_test[331]},
     {0x800891C0u, n_op_SceneSeq, 0, &in_test[332]},
     {0x80089270u, 0, 0, &in_test[333]},
     {0x800892D8u, n_script_FindActor, 0, &in_test[334]},
@@ -6231,9 +6242,9 @@ static const RtFunc tab_test[] = {
     {0x80089F10u, n_op_CameraDetach, 0, &in_test[350]},
     {0x8008A040u, n_op_CameraRestore, 0, &in_test[351]},
     {0x8008A0E4u, 0, 0, &in_test[352]},
-    {0x8008A13Cu, 0, 0, &in_test[353]},
+    {0x8008A13Cu, n_op_PlayerRestore2, 0, &in_test[353]},
     {0x8008A194u, n_op_CameraPlace, 0, &in_test[354]},
-    {0x8008A278u, 0, 0, &in_test[355]},
+    {0x8008A278u, n_op_ViewSet, 0, &in_test[355]},
     {0x8008A2B8u, n_op_ViewAngle, 0, &in_test[356]},
     {0x8008A2E4u, n_op_CameraMoveAim, 0, &in_test[357]},
     {0x8008A4E4u, n_op_CameraPan, 0, &in_test[358]},

@@ -69,6 +69,22 @@ void n_op_SoundFade(void);
 void n_door_FindKey(void);
 void n_op_DoorState(void);
 void n_op_ActorWalk(void);
+void n_op_PlayerRestore(void);
+void n_op_DoorEnter1(void);
+void n_op_DoorEnter2(void);
+void n_op_Else(void);
+void n_op_EndIf(void);
+void n_op_VramCopy(void);
+void n_op_EnemyAim(void);
+void n_op_CameraSet(void);
+void n_op_CameraPlayer(void);
+void n_op_PlayerRestore2(void);
+void n_op_ViewSet(void);
+void n_flag_Set(void);
+void n_libgpu_MoveImage(void);
+void n_libgpu_DrawSync(void);
+void n_enemy_UpdateDistance(void);
+void n_qs_Target(void);
 
 #define PC(th)          GV(u32, (th))
 #define STEP(th)        GV(s16, (th) + 4)
@@ -1329,6 +1345,173 @@ void n_op_CameraTrack(void) {
             if ((s16)GV(u16, th + 0xA) > 0) { V0 = 1; return; }
         }
     }
+    PC(th) += 6;
+    V0 = 2;
+}
+
+#define PLAYER_REC      0x800A85C0u
+#define CAM_FIXED       0x800BB790u           /* a fixed camera record */
+#define PLAYER_CAM      0x800A8618u
+
+/* 80086994 (th): the player put back where the thread saved them (+0x2C
+ * place, +0x34 rotation) and the camera's state (+0x3C, 24 bytes into
+ * 0x800B3EE8). */
+void n_op_PlayerRestore(void) {
+    const u32 th = A0, pl = PLAYER_REC;
+    GV(s32, pl + 0x18) = GV(s16, th + 0x2C);
+    GV(s32, pl + 0x1C) = GV(s16, th + 0x2E);
+    GV(s32, pl + 0x20) = GV(s16, th + 0x30);
+    GV(u16, pl + 0x44) = GV(u16, th + 0x34);
+    GV(u16, pl + 0x46) = GV(u16, th + 0x36);
+    GV(u16, pl + 0x48) = GV(u16, th + 0x38);
+    for (u32 k = 0; k < 0x18; k += 4) GV(u32, 0x800B3EE8 + k) = GV(u32, th + 0x3C + k);
+    PC(th) += 2;
+    V0 = 0;
+}
+
+/* 80088128 / 80088238 (th): through door pc[1] (0x800B3D30, 24 bytes
+ * each) the first or second way: the HUD off, the five tracking records
+ * cleared, the door's flag (+0x10) set, the room change (0x800B3D28)
+ * asked for, the thread ended. */
+static void op_door_enter(u32 kind, u32 poll_pc) {
+    const u32 th = A0;
+    const u32 d = GV(u32, 0x800B3D30) + (u32)ARG(PC(th), 1) * 24;
+    if (STEP(th) != 0) { V0 = 0; return; }
+    g_hudFlags = 2;
+    for (s32 k = 4;; ) {
+        GV(u16, 0x800B3EA8 + (u32)k * 12) = 0xFFFF;
+        k--;
+        if (k < 0) break;
+        LOOP_POLL(poll_pc);
+    }
+    const u32 f = GV(u32, d + 0x10) & 0xFFFFFF;
+    if (f) { A0 = 0x80062FE0u; A1 = f; n_flag_Set(); }
+    const u32 r = 0x800B3D28u;
+    GV(u16, r + 4) = (u16)kind;
+    GV(u16, r + 6) = GV(u16, d + 4);
+    const u16 v = GV(u16, d + 2);
+    GV(u16, r + 0xC) = v;
+    if ((s16)v < 0) GV(u16, r + 0xC) = (u16)((0u - v) & 0xFF);
+    GV(u32, r + 8) = d;
+    GV(u16, th + 8) &= 0xFFFE;
+    g_threads -= 1;
+    V0 = 0;
+}
+void n_op_DoorEnter1(void) { FRAME(0x20); op_door_enter(1, 0x80088194u); }
+void n_op_DoorEnter2(void) { FRAME(0x20); op_door_enter(2, 0x800882A4u); }
+
+/* 80088594 (th): else: on past the end of the if. */
+void n_op_Else(void) {
+    FRAME(0x18);
+    const u32 th = A0;
+    const u32 n = GCALL2(F_BLOCK_LEN, PC(th), 0x19);
+    PC(th) += n * 2;
+    V0 = 0;
+}
+
+/* 800885D4 (th): end of an if. */
+void n_op_EndIf(void) {
+    PC(A0) += 2;
+    V0 = 0;
+}
+
+/* 8008870C (th): a VRAM rect (pc[1..4]) copied to (pc[5], pc[6]). */
+void n_op_VramCopy(void) {
+    FRAME(0x30);
+    const u32 th = A0;
+    for (u32 k = 0; k < 6; k++) GS(u16, sp + 0x18 + k * 2) = ARG_U(PC(th), 1 + k);
+    for (u32 k = 0; k < 4; k++) GS(u16, sp + 0x10 + k * 2) = ARG_U(PC(th), 1 + k);
+    const u32 pc = PC(th);
+    A0 = sp + 0x10; A1 = (u32)(s32)ARG(pc, 5); A2 = (u32)(s32)ARG(pc, 6);
+    n_libgpu_MoveImage();
+    A0 = 0;
+    n_libgpu_DrawSync();
+    PC(th) += 0xE;
+    V0 = 0;
+}
+
+/* 8008889C (th): actor pc[1] aims at the player (qs_Target), then the
+ * thread waits for 0x800A8670 to clear; no such actor, on at once. */
+void n_op_EnemyAim(void) {
+    FRAME(0x28);
+    const u32 th = A0;
+    u32 e = ENEMIES_A;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        s32 k = 0;
+        const s32 n = ENEMY_N;
+        W_U(th, 0xA) = 0xFFFF;
+        if (n > 0) {
+            const s32 id = ARG(PC(th), 1);
+            for (;; ) {
+                if (GV(s16, e + 0x850) == id) { LOOP_POLL(0x80088908u); W_U(th, 0xA) = (u16)k; break; }
+                k++;
+                if (!(k < n)) { e += 0x8C4; break; }
+                e += 0x8C4;
+                LOOP_POLL(0x80088918u);
+            }
+        }
+        if (W(th, 0xA) == -1) { PC(th) += 4; V0 = 0; return; }
+        A0 = e;
+        n_enemy_UpdateDistance();
+        GS(u32, sp + 0x10) = 1;
+        A0 = e; A1 = GV(u8, e + 0x2A) == 1 ? 0 : (u32)ENEMY_N; A2 = GV(u32, e + 0x868); A3 = 2;
+        n_qs_Target();
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        V0 = 1;
+        return;
+    }
+    if (st == 1) {
+        if (GV(u32, 0x800A8670) != 0) { V0 = 1; return; }
+        PC(th) += 4;
+        V0 = 0;
+        return;
+    }
+    V0 = 1;
+}
+
+/* 80089104 (th): the fixed camera put at pc[1..3] turned pc[4..6], and
+ * made the active one. */
+void n_op_CameraSet(void) {
+    const u32 th = A0, c = CAM_FIXED;
+    GV(s32, c + 0x18) = ARG(PC(th), 1);
+    GV(s32, c + 0x1C) = ARG(PC(th), 2);
+    GV(s32, c + 0x20) = ARG(PC(th), 3);
+    GV(u16, c + 0x44) = ARG_U(PC(th), 4);
+    GV(u16, c + 0x46) = ARG_U(PC(th), 5);
+    const u16 z = ARG_U(PC(th), 6);
+    g_activeCamera = c;
+    GV(u16, c + 0x48) = z;
+    PC(th) += 0xE;
+    V0 = 0;
+}
+
+/* 80089198 (th): back to the player's camera. */
+void n_op_CameraPlayer(void) {
+    g_activeCamera = PLAYER_CAM;
+    PC(A0) += 2;
+    V0 = 0;
+}
+
+/* 8008A13C (th): the player back at the thread's saved place (+0x2C)
+ * and facing (+0x36; +0x34 into 0x800A865C); on at once (2). */
+void n_op_PlayerRestore2(void) {
+    const u32 th = A0, pl = PLAYER_REC;
+    GV(s32, pl + 0x18) = GV(s16, th + 0x2C);
+    GV(s32, pl + 0x1C) = GV(s16, th + 0x2E);
+    GV(s32, pl + 0x20) = GV(s16, th + 0x30);
+    GV(u16, 0x800A865C) = GV(u16, th + 0x34);
+    GV(u16, pl + 0x46) = GV(u16, th + 0x36);
+    PC(th) += 2;
+    V0 = 2;
+}
+
+/* 8008A278 (th): the view's two settings (0x800BB564, 0x800BB516) from
+ * pc[1], pc[2]; on at once (2). */
+void n_op_ViewSet(void) {
+    const u32 th = A0;
+    GV(u16, 0x800BB564) = ARG_U(PC(th), 1);
+    GV(u16, 0x800BB516) = ARG_U(PC(th), 2);
     PC(th) += 6;
     V0 = 2;
 }

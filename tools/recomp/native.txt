@@ -2295,6 +2295,17 @@ test      8009A944  fx_Spit
 test      8009AC90  fx_SpitUpdate
 test      8009AF20  fx_SpitSplash
 test      8009B010  fx_SplashUpdate
+test      80086994  op_PlayerRestore
+test      80088128  op_DoorEnter1
+test      80088238  op_DoorEnter2
+test      80088594  op_Else
+test      800885D4  op_EndIf
+test      8008870C  op_VramCopy
+test      8008889C  op_EnemyAim
+test      80089104  op_CameraSet
+test      80089198  op_CameraPlayer
+test      8008A13C  op_PlayerRestore2
+test      8008A278  op_ViewSet
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall
