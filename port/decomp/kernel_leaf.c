@@ -283,3 +283,143 @@ void n_kl_8001ACE8(void) {
     MEM_W8(p + 0x21, 0);
     V0 = (u32)((s32)(s16)A1 * 0xB0);
 }
+
+/* ---- batch 4 ---- */
+
+#define SND_SEQ(seq, sep) (MEM_R32(0x80064678u + (u32)((s32)(s16)(seq) << 2)) + (u32)((s32)(s16)(sep) * 0xB0))
+
+void n_kl_8001AD28(void) { V0 = MEM_R8(SND_SEQ(A0, A1) + 0x14); }
+void n_kl_8001A658(void) {
+    const u32 off = (u32)((s32)(s16)A1 * 0xB0), t = 0x80064678u + (u32)((s32)(s16)A0 << 2);
+    MEM_W8(MEM_R32(t) + off + 0x14, 1);
+    V0 = off + MEM_R32(t);
+    MEM_W32(V0 + 0x98, MEM_R32(V0 + 0x98) & 0xFFFFFFF7u);
+}
+static void kl_seq_field(u32 o) {
+    MEM_W16(0x80065754u, A0);
+    const u32 sep = (u32)((s32)(A0 & 0xFF00) >> 8);
+    V0 = (u32)(s32)(s16)MEM_R16(MEM_R32(0x80064678u + ((A0 & 0xFF) << 2)) + sep * 0xB0 + o);
+}
+void n_kl_800237C8(void) { kl_seq_field(0x58); }
+void n_kl_80023810(void) { kl_seq_field(0x5A); }
+
+/* 80031BE8 (args): the far colour from the model's colour table (+0x14,
+ * index +6 of the header) into GTE RFC/GFC/BFC; the header + 8 */
+void n_kl_80031BE8(void) {
+    const u32 h = MEM_R32(A0);
+    const u32 c = MEM_R32(A0 + 0x14) + ((u32)MEM_R16(h + 6) << 2);
+    gte_write_ctrl(13, MEM_R8(c) << 4);
+    gte_write_ctrl(14, MEM_R8(c + 1) << 4);
+    gte_write_ctrl(15, MEM_R8(c + 2) << 4);
+    V0 = h + 8;
+}
+static void kl_rgba_or(u32 none) {
+    if (MEM_R8(A0) != 0) { V0 = none; return; }
+    V0 = (MEM_R8(A0 + 4) << 24) | (MEM_R8(A0 + 5) << 16) | (MEM_R8(A0 + 6) << 8) | MEM_R8(A0 + 7);
+}
+void n_kl_80013C38(void) { kl_rgba_or(0x80808080u); }
+void n_kl_80013CCC(void) { kl_rgba_or(0x80808080u); }
+
+void n_kl_80022788(void) {
+    const u32 v = (s32)A0 < 0 ? 0 : ((s32)A0 < 64 ? A0 : 0x3F);
+    const u32 p = MEM_R32(0x80059754u);
+    MEM_W16(p + 0x1AA, (MEM_R16(p + 0x1AA) & 0xC0FF) | ((v & 0x3F) << 8));
+    V0 = v;
+}
+void n_kl_8003A3E8(void) {
+    if (MEM_R32(0x80062AC0u) == 0) { V0 = 0; return; }
+    const u32 i = (u32)((s32)A0 >> 4);
+    V0 = (MEM_R8(i * 240 + MEM_R32(0x80062AA8u) + 0xE8) ^ 8) < 1;
+}
+void n_kl_80018FC8(void) {
+    const u32 p = MEM_R32(0x80059764u);
+    MEM_W32(p, MEM_R32(p) & 0xFFF8FFFFu);
+    V0 = MEM_R32(0x80059764u);
+    MEM_W32(V0, MEM_R32(V0) | (A0 ? 0x30000u : 0x50000u));
+}
+void n_kl_8003C0B8(void) {
+    const u32 c = MEM_R8(A0 + 0x46);
+    if (c == 2) {
+        MEM_W8(A0 + 0x37, 0x44); MEM_W32(A0 + 0x2C, A0 + 0x51); MEM_W8(A0 + 0x36, 2); V0 = A0 + 0x51;
+    } else if (c == 3) {
+        MEM_W8(A0 + 0x37, 0x4D); MEM_W32(A0 + 0x2C, A0 + 0x5D); MEM_W8(A0 + 0x36, 6); V0 = 6;
+    } else V0 = 0x4D;
+}
+/* 80041F8C (matrix, v, out): v by the matrix's first column words
+ * (OP with the rotation matrix's diagonal loaded from it), the rotation
+ * matrix's words 0, 2, 4 restored */
+void n_kl_80041F8C(void) {
+    const u32 r0 = gte_read_ctrl(0), r2 = gte_read_ctrl(2), r4 = gte_read_ctrl(4);
+    gte_write_ctrl(0, MEM_R32(A0)); gte_write_ctrl(2, MEM_R32(A0 + 4)); gte_write_ctrl(4, MEM_R32(A0 + 8));
+    gte_write_data(11, MEM_R32(A1 + 8)); gte_write_data(9, MEM_R32(A1)); gte_write_data(10, MEM_R32(A1 + 4));
+    gte_command(0x178000Cu);
+    gte_swc2(A2, 25); gte_swc2(A2 + 4, 26); gte_swc2(A2 + 8, 27);
+    gte_write_ctrl(0, r0); gte_write_ctrl(2, r2); gte_write_ctrl(4, r4);
+}
+/* (out, a, b): the midpoint of two s16 vectors (five copies) */
+static void kl_mid(void) {
+    for (u32 k = 0; k < 6; k += 2) {
+        const s32 s = (s32)(s16)MEM_R16(A1 + k) + (s32)(s16)MEM_R16(A2 + k);
+        V0 = (u32)((s + (s32)((u32)s >> 31)) >> 1);
+        MEM_W16(A0 + k, V0);
+    }
+}
+void n_kl_8003FC00(void) { kl_mid(); }
+void n_kl_80040604(void) { kl_mid(); }
+void n_kl_8004CEB4(void) { kl_mid(); }
+void n_kl_8004D88C(void) { kl_mid(); }
+void n_kl_80051228(void) { kl_mid(); }
+/* 8001BEC8 (adsr1, adsr2, out): an SPU envelope's fields */
+void n_kl_8001BEC8(void) {
+    const u32 a = A0, b = A1, o = A2;
+    MEM_W16(o + 0xA, a & 0x8000);
+    MEM_W16(o + 0xC, b & 0x8000);
+    MEM_W16(o + 0x10, b & 0x4000);
+    MEM_W16(o + 0xE, b & 0x20);
+    MEM_W16(o + 0, ((a & 0xFFFF) >> 8) & 0x7F);
+    MEM_W16(o + 2, ((a & 0xFFFF) >> 4) & 0xF);
+    MEM_W16(o + 4, a & 0xF);
+    V0 = (b >> 6) & 0x7F;
+    MEM_W16(o + 6, V0);
+    MEM_W16(o + 8, b & 0x1F);
+}
+/* 8003A16C: clear the card's +0xA, then a short count-down delay (kept
+ * in the frame) */
+void n_kl_8003A16C(void) {
+    FRAME(0x10);
+    MEM_W16(MEM_R32(0x80062A60u) + 0xA, 0);
+    MEM_W32(sp, 0xA);
+    MEM_W32(sp, MEM_R32(sp) - 1);
+    V0 = 0;
+    if (MEM_R32(sp) == 0xFFFFFFFFu) return;
+    for (;;) {
+        MEM_W32(sp, MEM_R32(sp) - 1);
+        if (MEM_R32(sp) == 0xFFFFFFFFu) break;
+        LOOP_POLL(0x8003A1C0u);
+    }
+}
+static u32 kl_s14(u32 v) { v &= 0xFFFF; return v < 0x4000 ? v : v - 0x8000; }
+void n_kl_80020738(void) {
+    const u32 p = MEM_R32(0x80059754u) + (A0 << 4);
+    const u32 a = MEM_R16(p), b = MEM_R16(p + 2);
+    MEM_W16(A1, kl_s14(a));
+    MEM_W16(A2, kl_s14(b));
+    V0 = b < 0x4000 ? 0x8000 : b - 0x8000;
+}
+void n_kl_800205A4(void) {
+    if ((A0 & 0xFFFF) >= 0x18) { V0 = 0xFFFFFFFFu; return; }
+    const u32 s = (u32)(s32)(s16)A0;
+    MEM_W16(0x80065472u + (s << 4), A2);
+    const u32 f = MEM_R8(0x80065450u + s);
+    MEM_W16(0x80065470u + (s << 4), A1);
+    MEM_W8(0x80065450u + s, f | 3);
+    V0 = 0;
+}
+void n_kl_80025580(void) {
+    V0 = 0xFFFFFFFFu;
+    if (A0 >= 0x18) return;
+    const u32 o = A0 * 56;
+    if ((u32)(s32)(s16)MEM_R16(0x80064F28u + o) != (u32)((s32)A1 >> 8)) return;
+    if ((u32)(s32)(s16)MEM_R16(0x80064F24u + o) != (A1 & 0xFF)) return;
+    if ((s16)MEM_R16(0x80064F1Eu + o) == (s16)A2) V0 = 0;
+}
