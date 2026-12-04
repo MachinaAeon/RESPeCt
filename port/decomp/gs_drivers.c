@@ -21,6 +21,8 @@
  * with tools/eq). */
 #include "libgs.h"
 #include "poll.h"
+void n_gs_DivF3(void);
+void n_gs_Midpoint3S(void);
 
 void n_gs_DriverGT4Lit(void);
 void n_gs_SortFastSprite(void);
@@ -3999,4 +4001,40 @@ void n_gs_GetTimInfo(void) {
         V0 = MEM_R16(q + 6);
     }
     MEM_W16(info + 0xA, MEM_R16(q + 6));
+}
+
+/* 800441D0 (v0, v1, v2, ctx): a flat triangle (its colour ctx+0x40)
+ * into the packet at ctx+0x14 and the order table, when on screen and
+ * facing. */
+void n_gs_DivF3(void) {
+    const u32 v0 = A0, v1 = A1, v2 = A2, c = A3;
+    gte_write_data(0, MEM_R32(v0)); gte_write_data(1, MEM_R32(v0 + 4));
+    gte_write_data(2, MEM_R32(v1)); gte_write_data(3, MEM_R32(v1 + 4));
+    gte_write_data(4, MEM_R32(v2)); gte_write_data(5, MEM_R32(v2 + 4));
+    gte_command(0x0280030u);
+    const u32 p = MEM_R32(c + 0x14);
+    MEM_W32(p + 4, MEM_R32(c + 0x40));
+    MEM_W8(p + 3, 4);
+    MEM_W8(p + 7, 0x20);
+    MEM_W32(c + 0x28, gte_read_ctrl(31));
+    if ((s32)MEM_R32(c + 0x28) < 0) return;
+    gte_command(0x1400006u);
+    if (gte_read_data(24) == 0) return;
+    gte_command(0x158002Du);
+    gte_swc2(p + 8, 12);
+    gte_swc2(p + 0xC, 13);
+    gte_swc2(p + 0x10, 14);
+    gte_swc2(c + 0x18, 7);
+    const u32 ot = MEM_R32(c + 0x10) + ((u32)((s32)MEM_R32(c + 0x18) >> (MEM_R32(c + 0xC) & 31)) << 2);
+    MEM_W32(c + 0x38, ot);
+    MEM_W32(p, (MEM_R32(ot) & 0xFFFFFF) | 0x04000000);
+    MEM_W32(MEM_R32(c + 0x38), p & 0xFFFFFF);
+    MEM_W32(c + 0x14, MEM_R32(c + 0x14) + 0x14);
+}
+
+/* 800442CC (out, a, b): the midpoint of two s16 vectors. */
+void n_gs_Midpoint3S(void) {
+    const u32 o = A0, a = A1, b = A2;
+    for (u32 k = 0; k < 6; k += 2)
+        MEM_W16(o + k, (u16)(((s32)(s16)MEM_R16(a + k) + (s32)(s16)MEM_R16(b + k)) / 2));
 }

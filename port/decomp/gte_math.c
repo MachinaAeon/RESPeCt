@@ -9,6 +9,12 @@
  * with tools/eq). */
 #include "libgs.h"
 #include "poll.h"
+void n_gte_MaxAbs6(void);
+void n_gte_ScaleDown6(void);
+void n_gs_BitWidth_80030FB0(void);
+void n_gte_SetFogNearFar(void);
+void n_gte_SetDQA(void);
+void n_gte_SetDQB(void);
 
 void n_gte_ApplyMatrixLV(void);
 void n_gte_MulMatrixA(void);
@@ -1737,4 +1743,60 @@ void n_gte_CordicAngle(void) {
         if (i < 11) LOOP_POLL(0x8002A334u);
     }
     V0 = (u32)a;
+}
+
+/* 8002A8C0 / 8002A8CC (v): the depth-cue coefficients (GTE control 27,
+ * 28). */
+void n_gte_SetDQA(void) { gte_write_ctrl(27, A0); }
+void n_gte_SetDQB(void) { gte_write_ctrl(28, A0); }
+
+/* 8002A168 (near, far, h): the fog from near to far at screen distance
+ * h; nothing when they are under 100 apart. */
+void n_gte_SetFogNearFar(void) {
+    FRAME(0x18);
+    const s32 a = (s32)A0, b = (s32)A1, h = (s32)A2;
+    const s32 d = b - a;
+    if (d < 100) return;
+    const s32 q1 = (s32)((u32)(0 - a) * (u32)b) / d;
+    const s32 q2 = (s32)((u32)b << 12) / d;
+    if (h == 0) rt_break(0x8002A208u, 7168);
+    s32 dqa = (s32)((u32)q1 << 8) / h;
+    if (dqa < -32768) dqa = -0x8000;
+    if (0x7FFF < dqa) dqa = 0x7FFF;
+    A0 = (u32)dqa;
+    n_gte_SetDQA();
+    A0 = (u32)q2 << 12;
+    n_gte_SetDQB();
+}
+
+/* 80030EE8 (a, b): the largest magnitude of a's and b's three words. */
+void n_gte_MaxAbs6(void) {
+    const u32 a = A0, b = A1;
+    s32 m = (s32)MEM_R32(a);
+    if (m < 0) m = -m;
+    const u32 src[5] = { a + 4, a + 8, b, b + 4, b + 8 };
+    for (int k = 0; k < 5; k++) {
+        s32 v = (s32)MEM_R32(src[k]);
+        if (v < 0) v = -v;
+        if (m < v) m = v;
+    }
+    V0 = (u32)m;
+}
+
+/* 80030DF0 (a, b, out): a's and b's three words into out, shifted down
+ * together so the largest fits 15 bits. */
+void n_gte_ScaleDown6(void) {
+    FRAME(0x20);
+    const u32 a = A0, b = A1, out = A2;
+    n_gte_MaxAbs6();
+    A0 = V0;
+    n_gs_BitWidth_80030FB0();
+    const s32 w = (s32)V0;
+    const u32 src[6] = { a, a + 4, a + 8, b, b + 4, b + 8 };
+    if (w < 16) {
+        for (int k = 0; k < 6; k++) MEM_W32(out + (u32)k * 4, MEM_R32(src[k]));
+    } else {
+        const u32 sh = (u32)(w - 15) & 31;
+        for (int k = 0; k < 6; k++) MEM_W32(out + (u32)k * 4, (u32)((s32)MEM_R32(src[k]) >> sh));
+    }
 }

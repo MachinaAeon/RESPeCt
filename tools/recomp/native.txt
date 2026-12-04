@@ -2211,6 +2211,15 @@ kernel    80026854  libcd_CdControlB
 kernel    80028C38  libcd_CdDiskReady
 kernel    8002E448  gs_DriverG4LitQ
 kernel    8002FA28  model_MimeInitA
+kernel    80013C84  pad_RawBits
+kernel    8002A168  gte_SetFogNearFar
+kernel    8002A8C0  gte_SetDQA
+kernel    8002A8CC  gte_SetDQB
+kernel    80038368  libgpu_SetLineF2
+kernel    80030EE8  gte_MaxAbs6
+kernel    80030DF0  gte_ScaleDown6
+kernel    800441D0  gs_DivF3
+kernel    800442CC  gs_Midpoint3S
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks

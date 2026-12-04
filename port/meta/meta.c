@@ -982,6 +982,7 @@ void n_gs_ClearOt(void);
 void n_gs_CopyRuns(void);
 void n_gs_DefDispBuff(void);
 void n_gs_DefDispBuff2(void);
+void n_gs_DivF3(void);
 void n_gs_DivMidpoint(void);
 void n_gs_DivMidpoint2(void);
 void n_gs_DivMidpoint3(void);
@@ -1066,6 +1067,7 @@ void n_gs_LerpCoordRT(void);
 void n_gs_LerpCoordYXZ(void);
 void n_gs_MaxAbs6(void);
 void n_gs_MaxAbs6At8(void);
+void n_gs_Midpoint3S(void);
 void n_gs_MidpointG(void);
 void n_gs_MimeBlock(void);
 void n_gs_NextBlock(void);
@@ -1123,6 +1125,7 @@ void n_gte_CompMatrix(void);
 void n_gte_CompMatrixLV(void);
 void n_gte_CordicAngle(void);
 void n_gte_InitGeom(void);
+void n_gte_MaxAbs6(void);
 void n_gte_MulMatrixA(void);
 void n_gte_MulMatrixB(void);
 void n_gte_OuterProduct0(void);
@@ -1139,12 +1142,16 @@ void n_gte_RotTrans(void);
 void n_gte_RotTransPers(void);
 void n_gte_RotTransPers3(void);
 void n_gte_RotTransPers4(void);
+void n_gte_ScaleDown6(void);
 void n_gte_ScaleMatrix(void);
 void n_gte_SetBackColor(void);
 void n_gte_SetBackColor2(void);
 void n_gte_SetColorMatrix(void);
 void n_gte_SetColorMatrixRaw(void);
+void n_gte_SetDQA(void);
+void n_gte_SetDQB(void);
 void n_gte_SetFlatLight(void);
+void n_gte_SetFogNearFar(void);
 void n_gte_SetGeomOffset(void);
 void n_gte_SetGeomScreen(void);
 void n_gte_SetLightMatrix(void);
@@ -1665,6 +1672,7 @@ void n_libgpu_SetDrawEnv(void);
 void n_libgpu_SetDrawMode(void);
 void n_libgpu_SetDrawMode2(void);
 void n_libgpu_SetDrawStp(void);
+void n_libgpu_SetLineF2(void);
 void n_libgpu_SetPolyF4(void);
 void n_libgpu_SetPolyFT4(void);
 void n_libgpu_SetPolyG4(void);
@@ -2265,6 +2273,7 @@ void n_pad_GetAxes(void);
 void n_pad_GetButtons(void);
 void n_pad_Init(void);
 void n_pad_MotorOff(void);
+void n_pad_RawBits(void);
 void n_pad_Rumble(void);
 void n_pad_TypeBit(void);
 void n_pad_Update(void);
@@ -4304,7 +4313,7 @@ static const RtFunc tab_kernel[] = {
     {0x80013BE8u, 0, 0, &in_kernel[81]},
     {0x80013C30u, n_pad_AxesNone, 0, &in_kernel[82]},
     {0x80013C38u, 0, 0, &in_kernel[83]},
-    {0x80013C84u, 0, 0, &in_kernel[84]},
+    {0x80013C84u, n_pad_RawBits, 0, &in_kernel[84]},
     {0x80013CCCu, 0, 0, &in_kernel[85]},
     {0x80013D18u, n_pad_GetAxes, 0, &in_kernel[86]},
     {0x80013D7Cu, 0, 0, &in_kernel[87]},
@@ -4669,7 +4678,7 @@ static const RtFunc tab_kernel[] = {
     {0x80029FF8u, n_gte_rsin, 0, &in_kernel[446]},
     {0x8002A034u, n_gte_sin_1, 0, &in_kernel[447]},
     {0x8002A0C8u, n_gte_rcos, 0, &in_kernel[448]},
-    {0x8002A168u, 0, 0, &in_kernel[449]},
+    {0x8002A168u, n_gte_SetFogNearFar, 0, &in_kernel[449]},
     {0x8002A278u, n_gte_CordicAngle, 0, &in_kernel[450]},
     {0x8002A350u, n_gte_InitGeom, 0, &in_kernel[451]},
     {0x8002A3D8u, n_gte_SquareRoot0, 0, &in_kernel[452]},
@@ -4693,8 +4702,8 @@ static const RtFunc tab_kernel[] = {
     {0x8002A88Cu, 0, 0, &in_kernel[470]},
     {0x8002A8A0u, 0, 0, &in_kernel[471]},
     {0x8002A8B4u, 0, 0, &in_kernel[472]},
-    {0x8002A8C0u, 0, 0, &in_kernel[473]},
-    {0x8002A8CCu, 0, 0, &in_kernel[474]},
+    {0x8002A8C0u, n_gte_SetDQA, 0, &in_kernel[473]},
+    {0x8002A8CCu, n_gte_SetDQB, 0, &in_kernel[474]},
     {0x8002A8D8u, n_gte_SetBackColor2, 0, &in_kernel[475]},
     {0x8002A8F8u, n_gte_SetGeomOffset, 0, &in_kernel[476]},
     {0x8002A918u, n_gte_SetGeomScreen, 0, &in_kernel[477]},
@@ -4792,8 +4801,8 @@ static const RtFunc tab_kernel[] = {
     {0x8003092Cu, n_gs_BitWidth_8003092C, 0, &in_kernel[569]},
     {0x80030948u, n_gte_TransposeMatrix, 0, &in_kernel[570]},
     {0x80030988u, 0, 0, &in_kernel[571]},
-    {0x80030DF0u, 0, 0, &in_kernel[572]},
-    {0x80030EE8u, 0, 0, &in_kernel[573]},
+    {0x80030DF0u, n_gte_ScaleDown6, 0, &in_kernel[572]},
+    {0x80030EE8u, n_gte_MaxAbs6, 0, &in_kernel[573]},
     {0x80030FB0u, n_gs_BitWidth_80030FB0, 0, &in_kernel[574]},
     {0x80030FD8u, 0, 0, &in_kernel[575]},
     {0x80031340u, 0, 0, &in_kernel[576]},
@@ -4901,7 +4910,7 @@ static const RtFunc tab_kernel[] = {
     {0x80038308u, 0, 0, &in_kernel[678]},
     {0x80038328u, n_libgpu_SetSprt, 0, &in_kernel[679]},
     {0x80038348u, n_libgpu_SetTile, 0, &in_kernel[680]},
-    {0x80038368u, 0, 0, &in_kernel[681]},
+    {0x80038368u, n_libgpu_SetLineF2, 0, &in_kernel[681]},
     {0x80038388u, n_libgpu_SetDrawMode2, 0, &in_kernel[682]},
     {0x800383B8u, n_libgpu_SetDrawStp, 0, &in_kernel[683]},
     {0x800383E8u, n_libgpu_SetDrawMode, 0, &in_kernel[684]},
@@ -5152,8 +5161,8 @@ static const RtFunc tab_kernel[] = {
     {0x80043758u, n_gs_DriverF4Div, 0, &in_kernel[929]},
     {0x80043BCCu, 0, 0, &in_kernel[930]},
     {0x80044010u, n_gs_DivOffscreenF4, 0, &in_kernel[931]},
-    {0x800441D0u, 0, 0, &in_kernel[932]},
-    {0x800442CCu, 0, 0, &in_kernel[933]},
+    {0x800441D0u, n_gs_DivF3, 0, &in_kernel[932]},
+    {0x800442CCu, n_gs_Midpoint3S, 0, &in_kernel[933]},
     {0x80044330u, n_gs_WaterFT4, 0, &in_kernel[934]},
     {0x8004535Cu, n_gs_DivQuadFT4, 0, &in_kernel[935]},
     {0x80045810u, n_gs_DivOffscreenF, 0, &in_kernel[936]},
