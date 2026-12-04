@@ -778,6 +778,18 @@ ovl51     80103878  cerberus_RestEnd
 ovl51     80103904  cerberus_Recover
 ovl51     8010288C  cerberus_EndStep
 ovl51     8010299C  cerberus_HowlEnd
+ovl51     801038FC  e51_801038FC
+ovl51     801039F0  e51_801039F0
+ovl51     80103B60  e51_80103B60
+ovl51     80103B68  e51_80103B68
+ovl51     80103B70  e51_80103B70
+ovl51     80103B78  e51_80103B78
+ovl51     80103BC4  e51_80103BC4
+ovl51     80103C80  e51_80103C80
+ovl51     80103C08  e51_80103C08
+ovl51     80103C44  e51_80103C44
+ovl51     801039F8  e51_801039F8
+ovl51     80103AAC  e51_80103AAC
 ovl54     801000AC  cockroach_CrossedEdge
 ovl54     80100254  cockroach_OntoWall
 ovl54     801003FC  cockroach_Steer
@@ -3015,6 +3027,19 @@ ovl35     800FB878  cerberus_RestEnd_A
 ovl35     800FB904  cerberus_Recover_A
 ovl35     800FBB80  cerberus_JointHook_A
 ovl35     800FBBCC  cerberus_StateActive_A
+# twin_cerberus_more_a.c
+ovl35     800FB8FC  e51_801038FC_A
+ovl35     800FB9F0  e51_801039F0_A
+ovl35     800FB9F8  e51_801039F8_A
+ovl35     800FBAAC  e51_80103AAC_A
+ovl35     800FBB60  e51_80103B60_A
+ovl35     800FBB68  e51_80103B68_A
+ovl35     800FBB70  e51_80103B70_A
+ovl35     800FBB78  e51_80103B78_A
+ovl35     800FBBC4  e51_80103BC4_A
+ovl35     800FBC08  e51_80103C08_A
+ovl35     800FBC44  e51_80103C44_A
+ovl35     800FBC80  e51_80103C80_A
 # twin_children_a.c
 ovl45     800F8004  children_ShadowNew_A
 ovl45     800F8074  children_SpawnMark_A

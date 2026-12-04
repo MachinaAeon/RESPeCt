@@ -638,6 +638,30 @@ void n_e50_80104ADC(void);
 void n_e50_80104ADC_A(void);
 void n_e50_80105030(void);
 void n_e50_80105030_A(void);
+void n_e51_801038FC(void);
+void n_e51_801038FC_A(void);
+void n_e51_801039F0(void);
+void n_e51_801039F0_A(void);
+void n_e51_801039F8(void);
+void n_e51_801039F8_A(void);
+void n_e51_80103AAC(void);
+void n_e51_80103AAC_A(void);
+void n_e51_80103B60(void);
+void n_e51_80103B60_A(void);
+void n_e51_80103B68(void);
+void n_e51_80103B68_A(void);
+void n_e51_80103B70(void);
+void n_e51_80103B70_A(void);
+void n_e51_80103B78(void);
+void n_e51_80103B78_A(void);
+void n_e51_80103BC4(void);
+void n_e51_80103BC4_A(void);
+void n_e51_80103C08(void);
+void n_e51_80103C08_A(void);
+void n_e51_80103C44(void);
+void n_e51_80103C44_A(void);
+void n_e51_80103C80(void);
+void n_e51_80103C80_A(void);
 void n_e57_Act0(void);
 void n_e57_Act0_A(void);
 void n_e57_Act1(void);
@@ -8005,21 +8029,21 @@ static const RtFunc tab_ovl35[] = {
     {0x800FB6FCu, n_cerberus_HowlStep_A, 0, &in_ovl35[28]},
     {0x800FB800u, n_cerberus_RunStep_A, 0, &in_ovl35[29]},
     {0x800FB878u, n_cerberus_RestEnd_A, 0, &in_ovl35[30]},
-    {0x800FB8FCu, 0, 0, &in_ovl35[31]},
+    {0x800FB8FCu, n_e51_801038FC_A, 0, &in_ovl35[31]},
     {0x800FB904u, n_cerberus_Recover_A, 0, &in_ovl35[32]},
-    {0x800FB9F0u, 0, 0, &in_ovl35[33]},
-    {0x800FB9F8u, 0, 0, &in_ovl35[34]},
-    {0x800FBAACu, 0, 0, &in_ovl35[35]},
-    {0x800FBB60u, 0, 0, &in_ovl35[36]},
-    {0x800FBB68u, 0, 0, &in_ovl35[37]},
-    {0x800FBB70u, 0, 0, &in_ovl35[38]},
-    {0x800FBB78u, 0, 0, &in_ovl35[39]},
+    {0x800FB9F0u, n_e51_801039F0_A, 0, &in_ovl35[33]},
+    {0x800FB9F8u, n_e51_801039F8_A, 0, &in_ovl35[34]},
+    {0x800FBAACu, n_e51_80103AAC_A, 0, &in_ovl35[35]},
+    {0x800FBB60u, n_e51_80103B60_A, 0, &in_ovl35[36]},
+    {0x800FBB68u, n_e51_80103B68_A, 0, &in_ovl35[37]},
+    {0x800FBB70u, n_e51_80103B70_A, 0, &in_ovl35[38]},
+    {0x800FBB78u, n_e51_80103B78_A, 0, &in_ovl35[39]},
     {0x800FBB80u, n_cerberus_JointHook_A, 0, &in_ovl35[40]},
-    {0x800FBBC4u, 0, 0, &in_ovl35[41]},
+    {0x800FBBC4u, n_e51_80103BC4_A, 0, &in_ovl35[41]},
     {0x800FBBCCu, n_cerberus_StateActive_A, 0, &in_ovl35[42]},
-    {0x800FBC08u, 0, 0, &in_ovl35[43]},
-    {0x800FBC44u, 0, 0, &in_ovl35[44]},
-    {0x800FBC80u, 0, 0, &in_ovl35[45]},
+    {0x800FBC08u, n_e51_80103C08_A, 0, &in_ovl35[43]},
+    {0x800FBC44u, n_e51_80103C44_A, 0, &in_ovl35[44]},
+    {0x800FBC80u, n_e51_80103C80_A, 0, &in_ovl35[45]},
 };
 static const uint32_t patch_ovl35[] = {0};
 
@@ -10354,21 +10378,21 @@ static const RtFunc tab_ovl51[] = {
     {0x801036FCu, n_cerberus_HowlStep, 0, &in_ovl51[28]},
     {0x80103800u, n_cerberus_RunStep, 0, &in_ovl51[29]},
     {0x80103878u, n_cerberus_RestEnd, 0, &in_ovl51[30]},
-    {0x801038FCu, 0, 0, &in_ovl51[31]},
+    {0x801038FCu, n_e51_801038FC, 0, &in_ovl51[31]},
     {0x80103904u, n_cerberus_Recover, 0, &in_ovl51[32]},
-    {0x801039F0u, 0, 0, &in_ovl51[33]},
-    {0x801039F8u, 0, 0, &in_ovl51[34]},
-    {0x80103AACu, 0, 0, &in_ovl51[35]},
-    {0x80103B60u, 0, 0, &in_ovl51[36]},
-    {0x80103B68u, 0, 0, &in_ovl51[37]},
-    {0x80103B70u, 0, 0, &in_ovl51[38]},
-    {0x80103B78u, 0, 0, &in_ovl51[39]},
+    {0x801039F0u, n_e51_801039F0, 0, &in_ovl51[33]},
+    {0x801039F8u, n_e51_801039F8, 0, &in_ovl51[34]},
+    {0x80103AACu, n_e51_80103AAC, 0, &in_ovl51[35]},
+    {0x80103B60u, n_e51_80103B60, 0, &in_ovl51[36]},
+    {0x80103B68u, n_e51_80103B68, 0, &in_ovl51[37]},
+    {0x80103B70u, n_e51_80103B70, 0, &in_ovl51[38]},
+    {0x80103B78u, n_e51_80103B78, 0, &in_ovl51[39]},
     {0x80103B80u, n_cerberus_JointHook, 0, &in_ovl51[40]},
-    {0x80103BC4u, 0, 0, &in_ovl51[41]},
+    {0x80103BC4u, n_e51_80103BC4, 0, &in_ovl51[41]},
     {0x80103BCCu, n_cerberus_StateActive, 0, &in_ovl51[42]},
-    {0x80103C08u, 0, 0, &in_ovl51[43]},
-    {0x80103C44u, 0, 0, &in_ovl51[44]},
-    {0x80103C80u, 0, 0, &in_ovl51[45]},
+    {0x80103C08u, n_e51_80103C08, 0, &in_ovl51[43]},
+    {0x80103C44u, n_e51_80103C44, 0, &in_ovl51[44]},
+    {0x80103C80u, n_e51_80103C80, 0, &in_ovl51[45]},
 };
 static const uint32_t patch_ovl51[] = {0};
 
