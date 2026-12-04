@@ -152,3 +152,43 @@ endalert:
 out:
     R[16] = s0; R[17] = s1; R[18] = s2;
 }
+/* 80102648: the zombie's turn-around: step 0 starts a half turn (0x800)
+ * left or right at random when flag 0x20 is set, else looks around
+ * (0x8008286C); steps 1 / 2 turn 0x2C a frame until done */
+void n_e50_80102648(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], e = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = e;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    R[3] = (u32)(s32)(s16)MEM_R16(e + 0x31C);
+    R[17] = 1;
+    if (R[3] == 0) {
+        V0 = MEM_R32(e + 0x320) & 0x20;
+        R[4] = e + 0x1C4;
+        if (V0 == 0) {
+            V0 = gcall_ra(0x801026FCu, 0x8008286Cu, R[4], e + 0x87C, (u32)(s32)(s16)MEM_R16(e + 0x866), A3);
+        } else {
+            V0 = gcall_ra(0x801026B4u, 0x80011570u, R[4], A1, A2, A3) & 1;
+            if (V0 == 0) { V0 = 0x800; MEM_W32(e + 0x350, V0); MEM_W16(e + 0x31C, R[17]); }
+            else if (V0 == R[17]) { V0 = 0x800; MEM_W32(e + 0x350, V0); V0 = 2; MEM_W16(e + 0x31C, V0); }
+        }
+    } else if (R[3] == 1 || R[3] == 2) {
+        const u32 st = R[3];
+        R[3] = MEM_R32(e + 0x350);
+        if (R[3] == 0) {
+            V0 = MEM_R32(e + 0x320);
+            R[3] = 0xFFFFFFDFu;
+            MEM_W16(e + 0x31C, 0);
+            V0 &= R[3];
+            MEM_W32(e + 0x320, V0);
+        } else {
+            V0 = MEM_R16(e + 0x1C6);
+            R[3] -= 0x2C;
+            MEM_W32(e + 0x350, R[3]);
+            V0 = st == 1 ? V0 + 0x2C : V0 - 0x2C;
+            MEM_W16(e + 0x1C6, V0);
+        }
+    } else V0 = (s32)R[3] < 2 ? 1 : 2;
+    R[16] = s0; R[17] = s1;
+}

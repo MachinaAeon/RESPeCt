@@ -620,6 +620,8 @@ void n_e50_801012C0(void);
 void n_e50_801012C0_A(void);
 void n_e50_80101D3C(void);
 void n_e50_80101D3C_A(void);
+void n_e50_80102648(void);
+void n_e50_80102648_A(void);
 void n_e50_80102770(void);
 void n_e50_80102770_A(void);
 void n_e50_80103498(void);
@@ -7876,7 +7878,7 @@ static const RtFunc tab_ovl34[] = {
     {0x800FA488u, n_zombie_IdleStep_A, 0, &in_ovl34[47]},
     {0x800FA490u, n_zombie_TurnPre_A, 0, &in_ovl34[48]},
     {0x800FA4BCu, n_zombie_TurnStep_A, 0, &in_ovl34[49]},
-    {0x800FA648u, 0, 0, &in_ovl34[50]},
+    {0x800FA648u, n_e50_80102648_A, 0, &in_ovl34[50]},
     {0x800FA770u, n_e50_80102770_A, 0, &in_ovl34[51]},
     {0x800FA7C0u, n_zombie_WalkPre_A, 0, &in_ovl34[52]},
     {0x800FA828u, n_zombie_WalkStep_A, 0, &in_ovl34[53]},
@@ -10225,7 +10227,7 @@ static const RtFunc tab_ovl50[] = {
     {0x80102488u, n_zombie_IdleStep, 0, &in_ovl50[47]},
     {0x80102490u, n_zombie_TurnPre, 0, &in_ovl50[48]},
     {0x801024BCu, n_zombie_TurnStep, 0, &in_ovl50[49]},
-    {0x80102648u, 0, 0, &in_ovl50[50]},
+    {0x80102648u, n_e50_80102648, 0, &in_ovl50[50]},
     {0x80102770u, n_e50_80102770, 0, &in_ovl50[51]},
     {0x801027C0u, n_zombie_WalkPre, 0, &in_ovl50[52]},
     {0x80102828u, n_zombie_WalkStep, 0, &in_ovl50[53]},
