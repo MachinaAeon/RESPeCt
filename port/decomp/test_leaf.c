@@ -163,3 +163,168 @@ void n_tl_8007D6A4(void) {
     V0 = 1;
     MEM_W32(0x800BA9F4u, V0);
 }
+
+/* 8006F44C: all of VRAM (1024x512) cleared to black (ClearImage, queued) */
+void n_tl_8006F44C(void) {
+    FRAME(0x20);
+    MEM_W16(sp + 0x14, 0x400);
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W16(sp + 0x10, 0);
+    MEM_W16(sp + 0x12, 0);
+    MEM_W16(sp + 0x16, 0x200);
+    V0 = gcall_ra(0x8006F480u, 0x800354F8u, sp + 0x10, 0, 0, 0x80);
+}
+/* 8007C4C4 / 8007C50C: byte +0xD of each of an object's parts (count
+ * +0x1D0, list +0x1D4) set to 0 / 0x10 */
+static void tl_parts_set(u32 val, u32 pc) {
+    V0 = (u32)(s32)(s16)MEM_R16(A0 + 0x1D0);
+    R[5] = 0;
+    if ((s32)V0 <= 0) return;
+    R[7] = val;
+    R[6] = V0;
+    for (;;) {
+        V0 = A0 + (u32)((s32)(R[5] << 16) >> 14);
+        R[3] = R[5] + 1;
+        R[5] = R[3];
+        R[3] = (s32)(s16)R[3] < (s32)R[6];
+        V0 = MEM_R32(V0 + 0x1D4);
+        MEM_W8(V0 + 0xD, val);
+        if (!R[3]) break;
+        LOOP_POLL(pc);
+    }
+}
+void n_tl_8007C4C4(void) { tl_parts_set(0, 0x8007C4FCu); }
+void n_tl_8007C50C(void) { tl_parts_set(0x10, 0x8007C548u); }
+/* 80073228: the debug font loaded at (0x200, 0) and a full-screen text
+ * stream opened and selected */
+void n_tl_80073228(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x18, R[31]);
+    gcall_ra(0x8007323Cu, 0x800345B8u, 0x200, 0, A2, A3);
+    MEM_W32(sp + 0x10, 0);
+    MEM_W32(sp + 0x14, 0x100);
+    V0 = gcall_ra(0x8007325Cu, 0x80034658u, 0xFFFFFF60u, 0xFFFFFFA0u, 0x140, 0xF0);
+    V0 = gcall_ra(0x80073264u, 0x80034578u, V0, R[5], R[6], R[7]);
+}
+/* 800844FC / 80084544: mode 2 with a value (7 into 0x800A28CC, or bit 0
+ * of 0x800BB070 set) */
+void n_tl_800844FC(void) {
+    FRAME(8);
+    MEM_W32(sp, R[30]);
+    MEM_W32(sp + 8, A0);
+    MEM_W32(0x800BB19Cu, 2);
+    V0 = 7;
+    MEM_W32(0x800A28CCu, V0);
+    V0 = MEM_R32(sp + 8);
+    MEM_W32(0x800BB198u, V0);
+}
+void n_tl_80084544(void) {
+    FRAME(8);
+    MEM_W32(sp, R[30]);
+    MEM_W32(sp + 8, A0);
+    MEM_W32(0x800BB19Cu, 2);
+    V0 = MEM_R32(0x800BB070u);
+    R[3] = V0 | 1;
+    MEM_W32(0x800BB070u, R[3]);
+    V0 = MEM_R32(sp + 8);
+    MEM_W32(0x800BB198u, V0);
+}
+/* 8008A0E4: the player's position and angle copied into a script
+ * object; its stream past a short; 2 */
+void n_tl_8008A0E4(void) {
+    R[3] = 0x800A85C0u;
+    MEM_W16(A0 + 0x2C, MEM_R16(R[3] + 0x18));
+    MEM_W16(A0 + 0x2E, MEM_R16(R[3] + 0x1C));
+    MEM_W16(A0 + 0x30, MEM_R16(R[3] + 0x20));
+    MEM_W16(A0 + 0x34, MEM_R16(0x800A865Cu));
+    V0 = MEM_R32(A0);
+    R[3] = MEM_R16(R[3] + 0x46);
+    MEM_W32(A0, V0 + 2);
+    V0 = 2;
+    MEM_W16(A0 + 0x36, R[3]);
+}
+/* 800826B0: a free slot (-1) of the five at 0x800B3EA8 claimed for an
+ * object (its +0x198 and +0x1A0); the slot, or -1 */
+void n_tl_800826B0(void) {
+    R[6] = 0; R[3] = 0xFFFFFFFFu; R[5] = 0x800B3EA8u;
+    for (;;) {
+        V0 = (u32)(s32)(s16)MEM_R16(R[5]);
+        if (V0 == R[3]) {
+            MEM_W16(R[5], 0);
+            MEM_W16(R[5] + 2, MEM_R16(A0 + 0x198));
+            R[3] = MEM_R16(A0 + 0x1A0);
+            V0 = R[6];
+            MEM_W16(R[5] + 6, R[3]);
+            return;
+        }
+        R[6]++;
+        V0 = (s32)R[6] < 5;
+        R[5] += 0xC;
+        if (!V0) break;
+        LOOP_POLL(0x800826F8u);
+    }
+    V0 = 0xFFFFFFFFu;
+}
+/* 8007CF84 / 8007CFDC: for each enemy (count 0x800AF530, records of 0x8C4
+ * at 0x800AB510) whose flag byte is 1, a short restored from its saved
+ * copy */
+static void tl_enemy_restore(u32 off, u32 flag, u32 src, u32 pc) {
+    R[3] = 0x800B0000u;
+    V0 = MEM_R32(0x800AF530u);
+    R[3] = MEM_R32(0x800AB510u);
+    R[4] = 0;
+    if ((s32)V0 <= 0) return;
+    R[6] = 1; R[5] = V0; R[3] += off;
+    for (;;) {
+        V0 = MEM_R8(R[3] + flag);
+        if (V0 == R[6]) { V0 = MEM_R16(R[3] + src); MEM_W16(R[3], V0); }
+        R[4]++;
+        V0 = (s32)R[4] < (s32)R[5];
+        R[3] += 0x8C4;
+        if (!V0) break;
+        LOOP_POLL(pc);
+    }
+}
+void n_tl_8007CF84(void) { tl_enemy_restore(0x858, 0xFFFFF7D2u, 0xFFFFFABEu, 0x8007CFCCu); }
+void n_tl_8007CFDC(void) { tl_enemy_restore(0x316, 0xFFFFFD14u, 0x542, 0x8007D024u); }
+/* 80089270: script op: when its short is 0, 0x800BBB64 set to -1 if the
+ * key is found (door_FindKey(0)); stream past six bytes; 0 */
+void n_tl_80089270(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], o = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = o;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    V0 = (u32)(s32)(s16)MEM_R16(MEM_R32(o) + 2);
+    R[17] = 0x800C0000u;
+    MEM_W32(0x800BBB64u, 0);
+    if (V0 == 0) {
+        V0 = gcall_ra(0x800892A4u, 0x80087A20u, 0, A1, A2, A3);
+        const u32 c = (s32)V0 < 0;
+        V0 = 0xFFFFFFFFu;
+        if (!c) MEM_W32(0x800BBB64u, V0);
+    }
+    R[3] = MEM_R32(o) + 6;
+    MEM_W32(o, R[3]);
+    V0 = 0;
+    R[16] = s0; R[17] = s1;
+}
+/* 800776D0: 1 when not in mode 3, state 2 in room 0xC and flag 0xF5 of
+ * 0x80062F60 clear; else 0 */
+void n_tl_800776D0(void) {
+    R[1] = MEM_R32(0x800BB19Cu);
+    R[3] = 3;
+    V0 = 0;
+    if (R[1] == R[3]) return;
+    R[1] = MEM_R32(0x800A866Cu);
+    R[3] = 2;
+    if (R[1] != R[3]) return;
+    R[1] = MEM_R32(0x800B3F08u);
+    R[3] = 0xC;
+    if (R[1] != R[3]) return;
+    FRAME(0x18);
+    MEM_W32(sp + 0x14, R[31]);
+    R[1] = 0x80060000u;
+    V0 = gcall_ra(0x80077724u, 0x8008F64Cu, 0x80062F60u, 0xF5, A2, A3);
+    V0 = V0 < 1;
+}

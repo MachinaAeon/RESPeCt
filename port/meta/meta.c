@@ -3285,17 +3285,27 @@ void n_tl_8006EB58(void);
 void n_tl_8006EB64(void);
 void n_tl_8006EB70(void);
 void n_tl_8006F1C0(void);
+void n_tl_8006F44C(void);
+void n_tl_80073228(void);
 void n_tl_8007652C(void);
 void n_tl_80077690(void);
+void n_tl_800776D0(void);
 void n_tl_80077968(void);
 void n_tl_8007804C(void);
 void n_tl_8007C0C4(void);
+void n_tl_8007C4C4(void);
+void n_tl_8007C50C(void);
+void n_tl_8007CF84(void);
+void n_tl_8007CFDC(void);
 void n_tl_8007D6A4(void);
 void n_tl_8007EF44(void);
 void n_tl_80080F74(void);
 void n_tl_8008214C(void);
+void n_tl_800826B0(void);
 void n_tl_800840F4(void);
 void n_tl_8008443C(void);
+void n_tl_800844FC(void);
+void n_tl_80084544(void);
 void n_tl_80084598(void);
 void n_tl_80087930(void);
 void n_tl_80087A00(void);
@@ -3309,7 +3319,9 @@ void n_tl_800885FC(void);
 void n_tl_80088604(void);
 void n_tl_8008860C(void);
 void n_tl_80088F54(void);
+void n_tl_80089270(void);
 void n_tl_800895E8(void);
+void n_tl_8008A0E4(void);
 void n_tl_8008D934(void);
 void n_tl_8008DC8C(void);
 void n_tl_80090C2C(void);
@@ -6364,7 +6376,7 @@ static const RtFunc tab_test[] = {
     {0x8006F1E4u, n_render_Flip, 0, &in_test[28]},
     {0x8006F370u, n_tim_Load, 0, &in_test[29]},
     {0x8006F40Cu, n_vram_Clear, 0, &in_test[30]},
-    {0x8006F44Cu, 0, 0, &in_test[31]},
+    {0x8006F44Cu, n_tl_8006F44C, 0, &in_test[31]},
     {0x8006F490u, n_gfx_InitLibGs, 0, &in_test[32]},
     {0x8006F4B0u, n_render_InitOts, 0, &in_test[33]},
     {0x8006F5D8u, n_shot_HitPause, 0, &in_test[34]},
@@ -6391,7 +6403,7 @@ static const RtFunc tab_test[] = {
     {0x80072DC8u, n_display_Init, 0, &in_test[55]},
     {0x80072F74u, n_test_DisplayReset, 0, &in_test[56]},
     {0x800731BCu, n_pad_Rumble, 0, &in_test[57]},
-    {0x80073228u, 0, 0, &in_test[58]},
+    {0x80073228u, n_tl_80073228, 0, &in_test[58]},
     {0x80073274u, 0, 0, &in_test[59]},
     {0x80073578u, 0, 0, &in_test[60]},
     {0x800735A4u, n_heap_Top, 0, &in_test[61]},
@@ -6439,7 +6451,7 @@ static const RtFunc tab_test[] = {
     {0x80077044u, n_loader_ExtraObject, 0, &in_test[103]},
     {0x800771ACu, n_player_Control, 0, &in_test[104]},
     {0x80077690u, n_tl_80077690, 0, &in_test[105]},
-    {0x800776D0u, 0, 0, &in_test[106]},
+    {0x800776D0u, n_tl_800776D0, 0, &in_test[106]},
     {0x80077738u, 0, 0, &in_test[107]},
     {0x80077968u, n_tl_80077968, 0, &in_test[108]},
     {0x800779DCu, n_player_AimMode, 0, &in_test[109]},
@@ -6486,8 +6498,8 @@ static const RtFunc tab_test[] = {
     {0x8007C0D4u, n_geom_SegmentsCross, 0, &in_test[150]},
     {0x8007C290u, n_geom_SegmentsCrossXZ, 0, &in_test[151]},
     {0x8007C44Cu, 0, 0, &in_test[152]},
-    {0x8007C4C4u, 0, 0, &in_test[153]},
-    {0x8007C50Cu, 0, 0, &in_test[154]},
+    {0x8007C4C4u, n_tl_8007C4C4, 0, &in_test[153]},
+    {0x8007C50Cu, n_tl_8007C50C, 0, &in_test[154]},
     {0x8007C558u, n_model_FindUnit, 0, &in_test[155]},
     {0x8007C60Cu, n_wall_PushOut, 0, &in_test[156]},
     {0x8007C7A0u, n_wall_CheckExtraLines, 0, &in_test[157]},
@@ -6498,8 +6510,8 @@ static const RtFunc tab_test[] = {
     {0x8007CE4Cu, n_msg_AddEntry, 0, &in_test[162]},
     {0x8007CEB8u, n_msg_StopEnemies, 0, &in_test[163]},
     {0x8007CF08u, n_enemy_ShowActive, 0, &in_test[164]},
-    {0x8007CF84u, 0, 0, &in_test[165]},
-    {0x8007CFDCu, 0, 0, &in_test[166]},
+    {0x8007CF84u, n_tl_8007CF84, 0, &in_test[165]},
+    {0x8007CFDCu, n_tl_8007CFDC, 0, &in_test[166]},
     {0x8007D034u, n_msg_Layout, 0, &in_test[167]},
     {0x8007D6A4u, n_tl_8007D6A4, 0, &in_test[168]},
     {0x8007D6E0u, n_msg_Show, 0, &in_test[169]},
@@ -6568,7 +6580,7 @@ static const RtFunc tab_test[] = {
     {0x800824B0u, n_enemy_CheckInFront, 0, &in_test[232]},
     {0x800825E4u, n_flash_Request, 0, &in_test[233]},
     {0x80082608u, n_flash_Draw, 0, &in_test[234]},
-    {0x800826B0u, 0, 0, &in_test[235]},
+    {0x800826B0u, n_tl_800826B0, 0, &in_test[235]},
     {0x80082708u, n_enemy_MarkAlertSlot, 0, &in_test[236]},
     {0x80082760u, n_coord_Update, 0, &in_test[237]},
     {0x8008286Cu, n_coord_RotToStep, 0, &in_test[238]},
@@ -6589,8 +6601,8 @@ static const RtFunc tab_test[] = {
     {0x80084114u, 0, 0, &in_test[253]},
     {0x8008443Cu, n_tl_8008443C, 0, &in_test[254]},
     {0x8008445Cu, n_flow_GrabStart, 0, &in_test[255]},
-    {0x800844FCu, 0, 0, &in_test[256]},
-    {0x80084544u, 0, 0, &in_test[257]},
+    {0x800844FCu, n_tl_800844FC, 0, &in_test[256]},
+    {0x80084544u, n_tl_80084544, 0, &in_test[257]},
     {0x80084598u, n_tl_80084598, 0, &in_test[258]},
     {0x800845D4u, 0, 0, &in_test[259]},
     {0x8008480Cu, n_flow_Frame, 0, &in_test[260]},
@@ -6666,7 +6678,7 @@ static const RtFunc tab_test[] = {
     {0x80089104u, n_op_CameraSet, 0, &in_test[330]},
     {0x80089198u, n_op_CameraPlayer, 0, &in_test[331]},
     {0x800891C0u, n_op_SceneSeq, 0, &in_test[332]},
-    {0x80089270u, 0, 0, &in_test[333]},
+    {0x80089270u, n_tl_80089270, 0, &in_test[333]},
     {0x800892D8u, n_script_FindActor, 0, &in_test[334]},
     {0x80089334u, n_op_Nop, 0, &in_test[335]},
     {0x8008934Cu, n_op_ActorHold, 0, &in_test[336]},
@@ -6685,7 +6697,7 @@ static const RtFunc tab_test[] = {
     {0x80089E6Cu, n_camera_AimAt, 0, &in_test[349]},
     {0x80089F10u, n_op_CameraDetach, 0, &in_test[350]},
     {0x8008A040u, n_op_CameraRestore, 0, &in_test[351]},
-    {0x8008A0E4u, 0, 0, &in_test[352]},
+    {0x8008A0E4u, n_tl_8008A0E4, 0, &in_test[352]},
     {0x8008A13Cu, n_op_PlayerRestore2, 0, &in_test[353]},
     {0x8008A194u, n_op_CameraPlace, 0, &in_test[354]},
     {0x8008A278u, n_op_ViewSet, 0, &in_test[355]},
