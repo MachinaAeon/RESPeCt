@@ -2135,6 +2135,14 @@ conpau_e  800C853C  status_UseSlideBack
 conpau_e  800C8880  status_DropSlideOut
 conpau_e  800C8924  status_DropSlideBack
 conpau_e  800C9CB0  status_ItemsSlideAway
+conpau_e  800CBAEC  status_ArrowSlide
+conpau_e  800CBC6C  status_Follow
+conpau_e  800CBCFC  status_Blink
+conpau_e  800CBE20  status_CountArrows
+conpau_e  800CDADC  status_MapModel
+conpau_e  800CE1A4  status_MapToggleIcon
+conpau_e  800CE200  status_MapInput
+conpau_e  800CE9F0  status_MapMarker
 test      80072F74  test_DisplayReset
 test      80088614  script_StageOp
 test      8006CAA0  test_Main
