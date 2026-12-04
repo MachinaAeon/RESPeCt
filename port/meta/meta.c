@@ -2055,6 +2055,7 @@ void n_load_PartUpdate(void);
 void n_load_PointerUpdate(void);
 void n_load_SlotFrame(void);
 void n_load_SlotText(void);
+void n_load_Wheel(void);
 void n_load_WheelItem(void);
 void n_loader_Begin(void);
 void n_loader_BeginItems(void);
@@ -6857,7 +6858,7 @@ static const RtFunc tab_title[] = {
     {0x800740DCu, n_load_Frame, 0, &in_title[84]},
     {0x800742A4u, n_load_Open, 0, &in_title[85]},
     {0x800743E8u, n_load_Backdrop, 0, &in_title[86]},
-    {0x800745B4u, 0, 0, &in_title[87]},
+    {0x800745B4u, n_load_Wheel, 0, &in_title[87]},
     {0x80075040u, n_load_WheelItem, 0, &in_title[88]},
     {0x800751A4u, n_load_PartUpdate, 0, &in_title[89]},
     {0x80075274u, 0, 0, &in_title[90]},

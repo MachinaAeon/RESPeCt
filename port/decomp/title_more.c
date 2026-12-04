@@ -1336,3 +1336,325 @@ tail:
 out:
     for (int k = 0; k < 6; k++) R[16 + k] = sv[k];
 }
+
+#define LD_ANGLE   GV(u32, 0x80082494u)
+#define LD_TARGET  GV(u32, 0x80082498u)
+#define LD_TURN    GV(u32, 0x800824A0u)
+#define LD_REPEAT  GV(u32, 0x80082484u)
+#define LD_CHOICE  GV(u32, 0x800824B0u)
+
+/* 800745B4: the LOAD GAME menu wheel: 0: after 16 frames load its
+ * pictures (file 0x27 to 0x800F8000 once), take the pad type, make the
+ * title (0x8007FEB0), the wheel's items (6, one a turn of 0x333, or 0x2AA
+ * with a mouse or DualShock when the fifth is shown: image 0x8007F764,
+ * update 80075040; their one or two lines of text from 0x8007FD34,
+ * update 800751A4, centred), the four arrows, and turn the wheel to the
+ * last choice; 1: fade in; 2: cancel picks the first item; left / right
+ * (0x800 / 0x40) turn it a step with a sound, repeating after 16 frames
+ * then every 0x80082484; confirm picks the item in front; while turning
+ * the wheel moves 0x80 a frame; 3: fade out to the item's step
+ * (0x8007FEC0; the fifth with a DualShock goes to 7); 4: fade out back. */
+void n_load_Wheel(void) {
+    FRAME(0x48);
+    MEM_W32(sp + 0x24, R[17]);
+    MEM_W32(sp + 0x20, R[16]);
+    MEM_W32(sp + 0x44, R[31]);
+    MEM_W32(sp + 0x40, R[30]);
+    MEM_W32(sp + 0x3C, R[23]);
+    MEM_W32(sp + 0x38, R[22]);
+    MEM_W32(sp + 0x34, R[21]);
+    MEM_W32(sp + 0x30, R[20]);
+    MEM_W32(sp + 0x2C, R[19]);
+    MEM_W32(sp + 0x28, R[18]);
+    u32 sv[8];
+    for (int k = 0; k < 8; k++) sv[k] = R[16 + k];
+    const u32 sfp = R[30];
+    R[17] = 0x80080000u;
+    const u32 sub = LD_SUB;
+    R[16] = sub;
+#define P(ra, b) ((gcall_ra((ra), T_PRESSED, (u32)(s32)(s16)GV(u16, 0x800805CCu), T_PAD2, (b), R[7]) << 16) != 0)
+#define Q(ra, b) ((gcall_ra((ra), T_PRESSED, (u32)(s32)(s16)GV(u16, 0x80080E48u), T_PAD2_PREV, (b), R[7]) << 16) != 0)
+#define WIDE() (T_MOUSE_SAVE == 0x400000u || T_MOUSE_SAVE == 0x200000u)
+    if (sub == 0) {
+        const u32 c = LD_MSG + 1;
+        LD_MSG = c;
+        if (c != 0x10) goto out;
+        if (GV(u32, 0x800824C8u) != 3) {
+            GV(u32, 0x800824C8u) = 3;
+            MEM_W32(sp + 0x10, 0x800F8000u);
+            gcall_ra(0x80074648u, F_LOAD_FILE, 0x8006C1B4u, 0x8005854Cu, 0x8007FDCCu, 0x27);
+            R[19] = 0x800F8000u;
+            R[18] = GV(u32, 0x800F8000u);
+            R[17] = 0;
+            if ((s32)R[16] < (s32)R[18]) {
+                R[16] = 0x800F8000u;
+                for (;;) {
+                    const u32 off = MEM_R32(R[16] + 4);
+                    R[16] += 4;
+                    R[17]++;
+                    gcall_ra(0x80074688u, F_T_UPLOAD_TIM, R[19] + off, 0, R[6], R[7]);
+                    if (!((s32)R[17] < (s32)R[18])) break;
+                    LOOP_POLL(0x8007468Cu);
+                }
+            }
+        }
+        LD_IMAGE = 0xFFFFFFFEu;
+        R[17] = 0x80080000u;
+        T_MOUSE_SAVE = GV(u32, 0x80062E38u);
+        if (GV(u32, 0x80062ED0u) & 0x3000) T_MOUSE_SAVE = 0x400000u;
+        LD_PAD_CNT = 0;
+        LD_PAD = T_MOUSE_SAVE;
+        R[18] = gcall_ra(0x800746E0u, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+        if (R[18] != 0xFFFFFFFFu) {
+            const u32 s = SPR(R[18]);
+            R[16] = s;
+            MEM_W16(s + 0x10, 0x760);
+            MEM_W16(s + 0x12, 0x200);
+            MEM_W16(s + 0x18, 1);
+            MEM_W32(s + 0x30, 0x8007FEB0u);
+            MEM_W32(s + 0x34, 0x8007A7D0u);
+            MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 0x22u);
+        }
+        R[20] = 0;
+        R[30] = WIDE() ? 0x2AA : 0x333;
+        R[18] = 0;
+        R[23] = 0xFFFFFFFFu;
+        R[22] = SPRITES;
+        R[21] = 0x8007FD34u;
+        for (;;) {
+            const u32 i = R[18];
+            if (i == 4 && !WIDE()) goto next_item;
+            R[17] = gcall_ra(0x800747A4u, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+            if (R[17] != R[23]) {
+                const u32 s = SPR(R[17]);
+                R[16] = s;
+                MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 4u);
+                gcall_ra(0x800747D8u, F_SPRITE_SET_IMAGE, s, 0x8007F764u, R[6], R[7]);
+                const u32 w = MEM_R16(s + 0x14);
+                MEM_W16(s + 0x24, R[20]);
+                MEM_W16(s + 0x26, i);
+                MEM_W32(s + 0x34, 0x80075040u);
+                MEM_W16(s + 0x14, w + 0x1C);
+            }
+            if (GV(u32, 0x8007FD34u + (i << 3)) != 0) {
+                const u32 j = gcall_ra(0x80074818u, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+                if (j != R[23]) {
+                    const u32 s = SPR(j);
+                    R[16] = s;
+                    u32 e = i;
+                    const u32 f = MEM_R16(s + 0x20);
+                    MEM_W16(s + 0xE, 1);
+                    MEM_W16(s + 0x24, R[17]);
+                    MEM_W16(s + 0x20, f | 0x20u);
+                    if (i == 4 && T_MOUSE_SAVE == 0x400000u) e = 6;
+                    const u32 txt = GV(u32, 0x8007FD34u + (e << 3));
+                    MEM_W32(s + 0x30, txt);
+                    u32 n = 0;
+                    if (MEM_R16(txt) != 0xFFFF) {
+                        u32 t = txt + 2;
+                        for (;;) {
+                            n++;
+                            const u32 c2 = MEM_R16(t);
+                            t += 2;
+                            if (c2 == 0xFFFF) break;
+                            LOOP_POLL(0x800748A4u);
+                        }
+                    }
+                    MEM_W16(s + 0x26, (u32)((s32)(0x8C - n * 14) >> 1));
+                    MEM_W16(s + 0x28, GV(u32, 0x8007FD34u + (e << 3) + 4) != 0 ? 9 : 0x11);
+                    R[19] = 0x8007FD34u + (e << 3);
+                    MEM_W32(s + 0x34, 0x800751A4u);
+                    if (MEM_R32(R[19] + 4) != 0) {
+                        const u32 k2 = gcall_ra(0x80074914u, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+                        if (k2 != R[23]) {
+                            const u32 s2 = SPR(k2);
+                            R[16] = s2;
+                            const u32 f2 = MEM_R16(s2 + 0x20);
+                            MEM_W16(s2 + 0xE, 1);
+                            MEM_W16(s2 + 0x24, R[17]);
+                            MEM_W16(s2 + 0x20, f2 | 0x20u);
+                            const u32 t2 = MEM_R32(R[19] + 4);
+                            MEM_W32(s2 + 0x30, t2);
+                            u32 m = 0;
+                            if (MEM_R16(t2) != 0xFFFF) {
+                                u32 t = t2 + 2;
+                                for (;;) {
+                                    m++;
+                                    const u32 c2 = MEM_R16(t);
+                                    t += 2;
+                                    if (c2 == 0xFFFF) break;
+                                    LOOP_POLL(0x80074974u);
+                                }
+                            }
+                            const u32 x = (u32)((s32)(0x8C - m * 14) >> 1);
+                            MEM_W16(s2 + 0x26, x);
+                            if (i == 3) MEM_W16(s2 + 0x26, x + 6);
+                            MEM_W16(s2 + 0x28, 0x1C);
+                            MEM_W32(s2 + 0x34, 0x800751A4u);
+                        }
+                    }
+                }
+            }
+            R[20] += R[30];
+        next_item:
+            R[18]++;
+            if (!((s32)R[18] < 6)) break;
+            LOOP_POLL(0x800749C8u);
+        }
+        R[18] = 0;
+        R[21] = 0xFFFFFFFFu;
+        R[20] = SPRITES;
+        R[19] = 8;
+        for (;;) {
+            R[17] = gcall_ra(0x800749ECu, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+            if (R[17] != R[21]) {
+                const u32 s = SPR(R[17]);
+                R[16] = s;
+                MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 6u);
+                gcall_ra(0x80074A20u, F_SPRITE_SET_IMAGE, s, 0x8007F750u, R[6], R[7]);
+                MEM_W16(s + 0x14, 0xE);
+                MEM_W16(s + 8, 0xE);
+                MEM_W16(s + 0x16, 0xE);
+                MEM_W16(s + 0xA, 0xE);
+                const u32 v6 = MEM_R16(s + 6), ve = MEM_R16(s + 0xE);
+                MEM_W16(s + 6, v6 + 0x1C);
+                MEM_W16(s + 0xE, ve + 1);
+                if (R[18] == 0) { MEM_W16(s + 0x10, 0x600); MEM_W16(s + 4, MEM_R16(s + 4) + 0xA8u); }
+                else { MEM_W16(s + 0x10, 0xD00); MEM_W16(s + 4, MEM_R16(s + 4) + 0xB6u); }
+                MEM_W16(s + 0x12, 0xA00);
+                MEM_W16(s + 0x18, 0);
+                MEM_W32(s + 0x34, 0x8007A7D0u);
+            }
+            R[17] = gcall_ra(0x80074A98u, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+            if (R[17] != R[21]) {
+                const u32 s = SPR(R[17]);
+                R[16] = s;
+                MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 6u);
+                gcall_ra(0x80074ACCu, F_SPRITE_SET_IMAGE, s, 0x8007F750u, R[6], R[7]);
+                if (R[18] == 0) { MEM_W16(s + 4, 8); MEM_W16(s + 0x10, 0x640); }
+                else { MEM_W16(s + 4, 0x10); MEM_W16(s + 0x10, 0xD40); }
+                MEM_W16(s + 6, 0xD0);
+                MEM_W16(s + 0x12, 0x940);
+                const u32 ve = MEM_R16(s + 0xE);
+                MEM_W16(s + 0x14, 8);
+                MEM_W16(s + 8, 8);
+                MEM_W16(s + 0x16, 8);
+                MEM_W16(s + 0xA, 8);
+                MEM_W16(s + 0x18, 0);
+                MEM_W32(s + 0x34, 0x8007A7F8u);
+                MEM_W16(s + 0xE, ve + 1);
+            }
+            R[18]++;
+            R[16] = 0x80080000u;
+            if (!((s32)R[18] < 2)) break;
+            LOOP_POLL(0x80074B30u);
+        }
+        R[17] = 0x200000u;
+        if (T_MOUSE_SAVE == 0x200000u)
+            gcall_ra(0x80074B60u, F_TEXT_SET, 0x8007FC44u, 0, 0x10, 0xB8);
+        u32 a = LD_CHOICE;
+        if (!((s32)a < 3) && T_MOUSE_SAVE != 0x400000u && T_MOUSE_SAVE != 0x200000u) a = a - 1;
+        else a = LD_CHOICE;
+        LD_ANGLE = a * R[30];
+        LD_SUB = LD_SUB + 1;
+        T_FADE = T_FADE + 8;
+        goto out;
+    }
+    if (sub == 1) {
+        const s32 f = T_FADE + 0x40;
+        T_FADE = f;
+        if (f < 128) goto out;
+        T_FADE = 0x80;
+        LD_SUB = 2;
+        LD_MSG = 0;
+        LD_REPEAT = 0x10;
+        GV(u32, 0x80082488u) = R[16];
+        goto out;
+    }
+    if (sub == 2) {
+        if (WIDE()) { R[20] = 0x2AA; R[18] = 0xFFC; }
+        else { R[20] = 0x333; R[18] = 0xFFF; }
+        const s32 step = (s32)R[20], full = (s32)R[18];
+        R[17] = 0x80080000u;
+        R[16] = 0x80080000u;
+        if (P(0x80074C74u, 0x7FF) && !Q(0x80074C94u, 0x7FF)) {
+            LD_TARGET = 0;
+            goto pick;
+        }
+        R[19] = 0x80080000u;
+        {
+            const u32 ang = LD_ANGLE;
+            if ((s32)ang % step != 0) {
+                const u32 na = (ang + LD_TURN) & 0xFFF;
+                const u32 tgt = LD_TARGET;
+                LD_ANGLE = na;
+                if ((s32)((tgt - na + 0x40) & 0xFFF) < 129) LD_ANGLE = tgt;
+                goto out;
+            }
+        }
+        if (P(0x80074CD0u, 0x800) || P(0x80074CECu, 0x40)) {
+            const s32 m = (s32)LD_MSG;
+            if (m > 0) { LD_MSG = (u32)(m - 1); goto out; }
+            R[17] = 0x80080000u;
+            R[16] = 0x80080000u;
+            if (P(0x80074D38u, 0x800) && P(0x80074D54u, 0x40)) goto out;
+            if (P(0x80074D70u, 0x800)) {
+                LD_TURN = 0x80;
+                const s32 t = (s32)LD_ANGLE + step;
+                LD_TARGET = (u32)t;
+                if (!(t < full)) LD_TARGET = 0;
+            } else {
+                LD_TURN = 0xFFFFFF80u;
+                const s32 t = (s32)LD_ANGLE - step;
+                LD_TARGET = (u32)t;
+                if (t < 0) LD_TARGET = (u32)(full - step);
+            }
+            R[16] = 0x80080000u;
+            if (LD_TURN != 0) gcall_ra(0x80074DF8u, F_T_SOUND, 0, 1, 0x7F, 0x7F);
+            LD_ANGLE = (LD_ANGLE + LD_TURN) & 0xFFF;
+            LD_MSG = LD_REPEAT;
+            goto out;
+        }
+        LD_MSG = 0;
+        LD_REPEAT = 0x10;
+        GV(u32, 0x80082488u) = 0;
+        if (!P(0x80074E54u, 0x20)) goto out;
+        if (Q(0x80074E74u, 0x20)) goto out;
+        {
+            const s32 q = (s32)LD_ANGLE / step;
+            LD_TARGET = (u32)q;
+            if (!(q < 2) && !WIDE()) LD_TARGET = (u32)(q + 1);
+        }
+    pick:
+        LD_SUB = LD_SUB + 1;
+        gcall_ra(0x80074EFCu, F_T_SOUND, 0, LD_TARGET != 0 ? 2 : 3, 0x7F, 0x7F);
+        goto out;
+    }
+    if (sub == 3) {
+        const s32 f = T_FADE - 0x40;
+        T_FADE = f;
+        if (f > 0) goto out;
+        T_FADE = 0;
+        gcall_ra(0x80074F60u, F_TEXT_CLEAR, R[4], R[5], R[6], R[7]);
+        if (GV(s16, 0x8007FEC0u + (LD_TARGET << 1)) == 5 && T_MOUSE_SAVE == 0x400000u) LD_STEP = 7;
+        else LD_STEP = (u32)(s32)GV(s16, 0x8007FEC0u + (LD_TARGET << 1));
+        LD_MSG = 0;
+        LD_SUB = 0;
+        LD_CHOICE = LD_TARGET;
+        goto out;
+    }
+    {
+        const s32 f = T_FADE - 8;
+        T_FADE = f;
+        if (f > 0) goto out;
+        T_FADE = 0;
+        gcall_ra(0x8007500Cu, F_TEXT_CLEAR, R[4], R[5], R[6], R[7]);
+        LD_SUB = 0;
+    }
+#undef P
+#undef Q
+#undef WIDE
+out:
+    for (int k = 0; k < 8; k++) R[16 + k] = sv[k];
+    R[30] = sfp;
+}
