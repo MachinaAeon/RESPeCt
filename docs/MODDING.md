@@ -63,7 +63,7 @@ mods/
 | 2D screens: maps, results, title and menus, fonts | `map/MAP00_1.png`, `RESULT/RANK_A.png`, `RESOURCE/TITLE10.png`... (BMP works too) | `extract`, `PSX_DATA`, `Resource` |
 | Room messages, item names/descriptions, three inventory labels and character mappings | `text/ROOMS.txt`, `GAME.txt`, `ITEMS.txt`, `UI.txt`, `LIST.txt`, `CHARS.txt` | `extract` |
 | A PS1 diary page | `diary/00/01.png` (document 0, page 1) | `extract` |
-| An enemy's skin | `nab/ENEMnn.png`, nn its type (00 to 30) | `extract` |
+| An enemy's skin | `nab/ENEMnn.png`, nn its type (00 to 30); 2x or more is also its HD version | `extract` |
 | An enemy's shape, textures and animations, the PC's way | `nab/ENEMnn.NAB`, `nab/ENEMnn.NAC` | the PC's `nab` |
 | Streamed music, voices, a movie's sound | `X/BGM_32.STR/05.wav`: a channel of a stream; or the PC's name, `wav/Scene05_1.wav` | `extract`, the PC's `PSX_DATA/wav` |
 | Sound effects (and the instruments of the rooms' music) | `NOISE/012/03.wav`: sound 3 of the bank in block 12 | `extract` |
@@ -350,6 +350,12 @@ This uses the existing **F2 / HD textures** setting and resolution 2x or
 higher on either CPU or GPU. Native TIM data is still converted normally;
 HD registration does not change game logic or native VRAM dimensions.
 
+A picture bigger than the PS1's is made the PS1's size block by block:
+a block mostly see-through (or about black where the original is
+see-through: an upscale's soft edges and ringing) stays see-through, and
+the others take the average of their pixels that aren't, so an HD font's
+soft edges don't turn into boxes round its letters.
+
 Indexed TIMs with several CLUT rows now receive a separate HD image for
 each distinct palette. Author the replacement using the first palette:
 high-resolution colours are assigned to its indices, then recoloured
@@ -402,8 +408,9 @@ Use the names from `extract/diary`: there are 13 documents and 90 pages
 in the supported USA disc. They include the title pages. Pages are TIMs
 compressed inside `CONFFILE.BIN` (two Fs). A replacement keeps its TIM
 layout, the document's page count and the archive's original block size.
-The block is rebuilt and committed only after it fits; failure preserves
-the original. Larger images can also supply HD detail as described above.
+The block is rebuilt and committed only after it fits. When it doesn't
+(an HD page's PS1 version, made anew, often packs bigger), the disc's page
+stays and a picture at 2x or more is still used as its HD version.
 
 PC `diary/file00/FILE00_1.BMP` is **not** an alias for PS1 page 1: the
 editions differ in page order and how text is split between pages. Adapt

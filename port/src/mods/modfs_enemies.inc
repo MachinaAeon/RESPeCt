@@ -1772,14 +1772,15 @@ static void enemies_done(void) {
             const char *how = "";
             why = !tim ? "the disc's textures couldn't be unpacked" : !img ? "couldn't read it as a picture"
                                                                           : tim_from_picture(tim, img, (uint32_t)w, (uint32_t)h, &how);
+            int hd = !why && modfs_hd_add(tim, img, (uint32_t)w, (uint32_t)h);   /* 2x or more: its HD too */
             stbi_image_free(img);
             if (why) { note("mods: %s: %s: not used", e->what[2], why); nused--; }
             else {
                 uint32_t tw = 0, th = 0;
                 tim_size(tim, &tw, &th);
                 packed_note(p, 0, e->what[2]);
-                note("mods: %s: enemy type %d's texture (%ux%u%s)", e->what[2], e->type, tw, th,
-                       (uint32_t)w != tw || (uint32_t)h != th ? ", scaled to the PS1's size" : "");
+                note("mods: %s: enemy type %d's texture (%ux%u%s%s)", e->what[2], e->type, tw, th,
+                       (uint32_t)w != tw || (uint32_t)h != th ? ", scaled to the PS1's size" : "", hd ? ", with an HD replacement" : "");
             }
         }
         if (e->data[1]) {

@@ -79,6 +79,7 @@ static int diary_apply_picture(const char *mod, const char *rel, unsigned doc, u
     const char *how = "", *why = tim_from_picture(tim, img, (uint32_t)w, (uint32_t)h, &how);
     uint8_t *packed = NULL, *out = NULL;
     uint32_t pn = 0;
+    int kept = 0;                                /* the disc's page kept, the picture its HD only */
     if (!why && memcmp(before, tim, n)) {
         packed = lz_pack(tim, n, &pn);
         uint32_t last_n = 0, consumed = 0;
@@ -90,7 +91,9 @@ static int diary_apply_picture(const char *mod, const char *rel, unsigned doc, u
             uint32_t z = i == slot ? pn : i + 1 == count ? consumed : off[i + 1] - off[i];
             need += ((uint64_t)z + 3) & ~UINT64_C(3);
         }
-        if (!packed || !last_ok || need > len) why = "the changed page doesn't fit the original packed block";
+        /* An HD page's PS1 version, made anew, often packs bigger than the
+         * disc's: the disc's page stays, and the picture is its HD. */
+        if (!packed || !last_ok || need > len) kept = 1;
         else if (!(out = calloc(1, len))) why = "couldn't allocate the changed block";
         else {
             memcpy(out, t->data + at, off[0]);
@@ -103,8 +106,14 @@ static int diary_apply_picture(const char *mod, const char *rel, unsigned doc, u
             }
         }
     }
+    if (!why && kept && !modfs_hd_add(before, img, (uint32_t)w, (uint32_t)h))
+        why = "the changed page doesn't fit the original packed block (at 2x or more, it would be used as the page's HD)";
     if (why) note("mods: %s/%s: %s: not used", mod, rel, why);
-    else {
+    else if (kept) {
+        note("mods: %s/%s: PS1 diary %u page %u (HD only: the PS1 page stays as on the disc, the changed one doesn't fit its packed block)", mod, rel, doc, page);
+        pc_diary_disable(doc);
+        nused++;
+    } else {
         if (out) memcpy(t->data + at, out, len);   /* commit only after the complete block fits */
         vram_fix_add(before, tim);
         int hd = modfs_hd_add(tim, img, (uint32_t)w, (uint32_t)h);
