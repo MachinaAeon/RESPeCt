@@ -1706,6 +1706,7 @@ void n_kl_80041F68(void);
 void n_kl_80041F8C(void);
 void n_kl_8004203C(void);
 void n_kl_8004AE64(void);
+void n_kl_8004B034(void);
 void n_kl_8004CBF8(void);
 void n_kl_8004CDB8(void);
 void n_kl_8004CEB4(void);
@@ -5382,7 +5383,7 @@ static const RtFunc tab_kernel[] = {
     {0x8004ABBCu, n_gs_DivOffscreen_8004ABBC, 0, &in_kernel[963]},
     {0x8004AD7Cu, n_gs_DivMidpoint3, 0, &in_kernel[964]},
     {0x8004AE64u, n_kl_8004AE64, 0, &in_kernel[965]},
-    {0x8004B034u, 0, 0, &in_kernel[966]},
+    {0x8004B034u, n_kl_8004B034, 0, &in_kernel[966]},
     {0x8004B24Cu, n_gs_DriverG3LitDQ, 0, &in_kernel[967]},
     {0x8004B500u, n_gs_FogGT3Lit, 0, &in_kernel[968]},
     {0x8004B810u, 0, 0, &in_kernel[969]},
