@@ -600,6 +600,36 @@ void n_dim_Init(void);
 void n_display_Init(void);
 void n_door_FindKey(void);
 void n_door_Sound(void);
+void n_e50_80101268(void);
+void n_e50_80101268_A(void);
+void n_e50_80101274(void);
+void n_e50_80101274_A(void);
+void n_e50_8010127C(void);
+void n_e50_8010127C_A(void);
+void n_e50_80101298(void);
+void n_e50_80101298_A(void);
+void n_e50_801012A0(void);
+void n_e50_801012A0_A(void);
+void n_e50_801012A8(void);
+void n_e50_801012A8_A(void);
+void n_e50_801012B0(void);
+void n_e50_801012B0_A(void);
+void n_e50_801012B8(void);
+void n_e50_801012B8_A(void);
+void n_e50_801012C0(void);
+void n_e50_801012C0_A(void);
+void n_e50_80101D3C(void);
+void n_e50_80101D3C_A(void);
+void n_e50_80102770(void);
+void n_e50_80102770_A(void);
+void n_e50_80103498(void);
+void n_e50_80103498_A(void);
+void n_e50_80103F6C(void);
+void n_e50_80103F6C_A(void);
+void n_e50_80103F74(void);
+void n_e50_80103F74_A(void);
+void n_e50_801040FC(void);
+void n_e50_801040FC_A(void);
 void n_e57_Act0(void);
 void n_e57_Act0_A(void);
 void n_e57_Act1(void);
@@ -7811,15 +7841,15 @@ static const RtFunc tab_ovl34[] = {
     {0x800F90ECu, n_zombie_EaseSway_A, 0, &in_ovl34[18]},
     {0x800F9130u, n_zombie_SwayToPlayer_A, 0, &in_ovl34[19]},
     {0x800F922Cu, n_zombie_WalkAnimFor_A, 0, &in_ovl34[20]},
-    {0x800F9268u, 0, 0, &in_ovl34[21]},
-    {0x800F9274u, 0, 0, &in_ovl34[22]},
-    {0x800F927Cu, 0, 0, &in_ovl34[23]},
-    {0x800F9298u, 0, 0, &in_ovl34[24]},
-    {0x800F92A0u, 0, 0, &in_ovl34[25]},
-    {0x800F92A8u, 0, 0, &in_ovl34[26]},
-    {0x800F92B0u, 0, 0, &in_ovl34[27]},
-    {0x800F92B8u, 0, 0, &in_ovl34[28]},
-    {0x800F92C0u, 0, 0, &in_ovl34[29]},
+    {0x800F9268u, n_e50_80101268_A, 0, &in_ovl34[21]},
+    {0x800F9274u, n_e50_80101274_A, 0, &in_ovl34[22]},
+    {0x800F927Cu, n_e50_8010127C_A, 0, &in_ovl34[23]},
+    {0x800F9298u, n_e50_80101298_A, 0, &in_ovl34[24]},
+    {0x800F92A0u, n_e50_801012A0_A, 0, &in_ovl34[25]},
+    {0x800F92A8u, n_e50_801012A8_A, 0, &in_ovl34[26]},
+    {0x800F92B0u, n_e50_801012B0_A, 0, &in_ovl34[27]},
+    {0x800F92B8u, n_e50_801012B8_A, 0, &in_ovl34[28]},
+    {0x800F92C0u, n_e50_801012C0_A, 0, &in_ovl34[29]},
     {0x800F92CCu, n_zombie_OnHit_A, 0, &in_ovl34[30]},
     {0x800F9428u, 0, 0, &in_ovl34[31]},
     {0x800F9438u, 0, 0, &in_ovl34[32]},
@@ -7830,7 +7860,7 @@ static const RtFunc tab_ovl34[] = {
     {0x800F9948u, n_zombie_TryGrab_A, 0, &in_ovl34[37]},
     {0x800F99F0u, n_zombie_IdleThink_A, 0, &in_ovl34[38]},
     {0x800F9CE4u, n_zombie_WalkAnim_A, 0, &in_ovl34[39]},
-    {0x800F9D3Cu, 0, 0, &in_ovl34[40]},
+    {0x800F9D3Cu, n_e50_80101D3C_A, 0, &in_ovl34[40]},
     {0x800F9D44u, n_zombie_WalkThink_A, 0, &in_ovl34[41]},
     {0x800F9F88u, n_zombie_DropLimb_A, 0, &in_ovl34[42]},
     {0x800FA054u, n_zombie_LoseLimbs_A, 0, &in_ovl34[43]},
@@ -7841,7 +7871,7 @@ static const RtFunc tab_ovl34[] = {
     {0x800FA490u, n_zombie_TurnPre_A, 0, &in_ovl34[48]},
     {0x800FA4BCu, n_zombie_TurnStep_A, 0, &in_ovl34[49]},
     {0x800FA648u, 0, 0, &in_ovl34[50]},
-    {0x800FA770u, 0, 0, &in_ovl34[51]},
+    {0x800FA770u, n_e50_80102770_A, 0, &in_ovl34[51]},
     {0x800FA7C0u, n_zombie_WalkPre_A, 0, &in_ovl34[52]},
     {0x800FA828u, n_zombie_WalkStep_A, 0, &in_ovl34[53]},
     {0x800FAC30u, n_zombie_GrabPre_A, 0, &in_ovl34[54]},
@@ -7850,7 +7880,7 @@ static const RtFunc tab_ovl34[] = {
     {0x800FAD74u, n_zombie_KnockStep_A, 0, &in_ovl34[57]},
     {0x800FB2ACu, n_zombie_DiePre_A, 0, &in_ovl34[58]},
     {0x800FB2CCu, n_zombie_DieStep_A, 0, &in_ovl34[59]},
-    {0x800FB498u, 0, 0, &in_ovl34[60]},
+    {0x800FB498u, n_e50_80103498_A, 0, &in_ovl34[60]},
     {0x800FB4A0u, 0, 0, &in_ovl34[61]},
     {0x800FB510u, n_zombie_CollapsePre_A, 0, &in_ovl34[62]},
     {0x800FB518u, n_zombie_CollapseStep_A, 0, &in_ovl34[63]},
@@ -7860,11 +7890,11 @@ static const RtFunc tab_ovl34[] = {
     {0x800FB868u, n_zombie_LungeStep_A, 0, &in_ovl34[67]},
     {0x800FBC64u, n_zombie_PounceBackPre_A, 0, &in_ovl34[68]},
     {0x800FBC6Cu, n_zombie_PounceBackStep_A, 0, &in_ovl34[69]},
-    {0x800FBF6Cu, 0, 0, &in_ovl34[70]},
-    {0x800FBF74u, 0, 0, &in_ovl34[71]},
+    {0x800FBF6Cu, n_e50_80103F6C_A, 0, &in_ovl34[70]},
+    {0x800FBF74u, n_e50_80103F74_A, 0, &in_ovl34[71]},
     {0x800FBF9Cu, n_zombie_BitePre_A, 0, &in_ovl34[72]},
     {0x800FBFA4u, n_zombie_BiteStep_A, 0, &in_ovl34[73]},
-    {0x800FC0FCu, 0, 0, &in_ovl34[74]},
+    {0x800FC0FCu, n_e50_801040FC_A, 0, &in_ovl34[74]},
     {0x800FC108u, n_zombie_StateActive_A, 0, &in_ovl34[75]},
     {0x800FC2E0u, n_zombie_StateHit_A, 0, &in_ovl34[76]},
     {0x800FC398u, n_zombie_StateDying_A, 0, &in_ovl34[77]},
@@ -10160,15 +10190,15 @@ static const RtFunc tab_ovl50[] = {
     {0x801010ECu, n_zombie_EaseSway, 0, &in_ovl50[18]},
     {0x80101130u, n_zombie_SwayToPlayer, 0, &in_ovl50[19]},
     {0x8010122Cu, n_zombie_WalkAnimFor, 0, &in_ovl50[20]},
-    {0x80101268u, 0, 0, &in_ovl50[21]},
-    {0x80101274u, 0, 0, &in_ovl50[22]},
-    {0x8010127Cu, 0, 0, &in_ovl50[23]},
-    {0x80101298u, 0, 0, &in_ovl50[24]},
-    {0x801012A0u, 0, 0, &in_ovl50[25]},
-    {0x801012A8u, 0, 0, &in_ovl50[26]},
-    {0x801012B0u, 0, 0, &in_ovl50[27]},
-    {0x801012B8u, 0, 0, &in_ovl50[28]},
-    {0x801012C0u, 0, 0, &in_ovl50[29]},
+    {0x80101268u, n_e50_80101268, 0, &in_ovl50[21]},
+    {0x80101274u, n_e50_80101274, 0, &in_ovl50[22]},
+    {0x8010127Cu, n_e50_8010127C, 0, &in_ovl50[23]},
+    {0x80101298u, n_e50_80101298, 0, &in_ovl50[24]},
+    {0x801012A0u, n_e50_801012A0, 0, &in_ovl50[25]},
+    {0x801012A8u, n_e50_801012A8, 0, &in_ovl50[26]},
+    {0x801012B0u, n_e50_801012B0, 0, &in_ovl50[27]},
+    {0x801012B8u, n_e50_801012B8, 0, &in_ovl50[28]},
+    {0x801012C0u, n_e50_801012C0, 0, &in_ovl50[29]},
     {0x801012CCu, n_zombie_OnHit, 0, &in_ovl50[30]},
     {0x80101428u, 0, 0, &in_ovl50[31]},
     {0x80101438u, 0, 0, &in_ovl50[32]},
@@ -10179,7 +10209,7 @@ static const RtFunc tab_ovl50[] = {
     {0x80101948u, n_zombie_TryGrab, 0, &in_ovl50[37]},
     {0x801019F0u, n_zombie_IdleThink, 0, &in_ovl50[38]},
     {0x80101CE4u, n_zombie_WalkAnim, 0, &in_ovl50[39]},
-    {0x80101D3Cu, 0, 0, &in_ovl50[40]},
+    {0x80101D3Cu, n_e50_80101D3C, 0, &in_ovl50[40]},
     {0x80101D44u, n_zombie_WalkThink, 0, &in_ovl50[41]},
     {0x80101F88u, n_zombie_DropLimb, 0, &in_ovl50[42]},
     {0x80102054u, n_zombie_LoseLimbs, 0, &in_ovl50[43]},
@@ -10190,7 +10220,7 @@ static const RtFunc tab_ovl50[] = {
     {0x80102490u, n_zombie_TurnPre, 0, &in_ovl50[48]},
     {0x801024BCu, n_zombie_TurnStep, 0, &in_ovl50[49]},
     {0x80102648u, 0, 0, &in_ovl50[50]},
-    {0x80102770u, 0, 0, &in_ovl50[51]},
+    {0x80102770u, n_e50_80102770, 0, &in_ovl50[51]},
     {0x801027C0u, n_zombie_WalkPre, 0, &in_ovl50[52]},
     {0x80102828u, n_zombie_WalkStep, 0, &in_ovl50[53]},
     {0x80102C30u, n_zombie_GrabPre, 0, &in_ovl50[54]},
@@ -10199,7 +10229,7 @@ static const RtFunc tab_ovl50[] = {
     {0x80102D74u, n_zombie_KnockStep, 0, &in_ovl50[57]},
     {0x801032ACu, n_zombie_DiePre, 0, &in_ovl50[58]},
     {0x801032CCu, n_zombie_DieStep, 0, &in_ovl50[59]},
-    {0x80103498u, 0, 0, &in_ovl50[60]},
+    {0x80103498u, n_e50_80103498, 0, &in_ovl50[60]},
     {0x801034A0u, 0, 0, &in_ovl50[61]},
     {0x80103510u, n_zombie_CollapsePre, 0, &in_ovl50[62]},
     {0x80103518u, n_zombie_CollapseStep, 0, &in_ovl50[63]},
@@ -10209,11 +10239,11 @@ static const RtFunc tab_ovl50[] = {
     {0x80103868u, n_zombie_LungeStep, 0, &in_ovl50[67]},
     {0x80103C64u, n_zombie_PounceBackPre, 0, &in_ovl50[68]},
     {0x80103C6Cu, n_zombie_PounceBackStep, 0, &in_ovl50[69]},
-    {0x80103F6Cu, 0, 0, &in_ovl50[70]},
-    {0x80103F74u, 0, 0, &in_ovl50[71]},
+    {0x80103F6Cu, n_e50_80103F6C, 0, &in_ovl50[70]},
+    {0x80103F74u, n_e50_80103F74, 0, &in_ovl50[71]},
     {0x80103F9Cu, n_zombie_BitePre, 0, &in_ovl50[72]},
     {0x80103FA4u, n_zombie_BiteStep, 0, &in_ovl50[73]},
-    {0x801040FCu, 0, 0, &in_ovl50[74]},
+    {0x801040FCu, n_e50_801040FC, 0, &in_ovl50[74]},
     {0x80104108u, n_zombie_StateActive, 0, &in_ovl50[75]},
     {0x801042E0u, n_zombie_StateHit, 0, &in_ovl50[76]},
     {0x80104398u, n_zombie_StateDying, 0, &in_ovl50[77]},
