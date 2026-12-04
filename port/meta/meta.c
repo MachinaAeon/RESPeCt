@@ -488,7 +488,15 @@ void n_e57_Act0(void);
 void n_e57_Act0_A(void);
 void n_e57_Act1(void);
 void n_e57_Act1_A(void);
+void n_e57_ActDie(void);
+void n_e57_ActDie_A(void);
+void n_e57_ActLunge(void);
+void n_e57_ActLunge_A(void);
+void n_e57_ActStrike(void);
+void n_e57_ActStrike_A(void);
 void n_e57_Anim(void);
+void n_e57_AnimDir(void);
+void n_e57_AnimDir_A(void);
 void n_e57_Anim_A(void);
 void n_e57_CheckFar(void);
 void n_e57_CheckFar_A(void);
@@ -500,6 +508,8 @@ void n_e57_CloseInStep(void);
 void n_e57_CloseInStep_A(void);
 void n_e57_CrossedWall(void);
 void n_e57_CrossedWall_A(void);
+void n_e57_GrabStep(void);
+void n_e57_GrabStep_A(void);
 void n_e57_MorphFilter(void);
 void n_e57_MorphFilter_A(void);
 void n_e57_MorphPick(void);
@@ -508,6 +518,10 @@ void n_e57_MorphPush(void);
 void n_e57_MorphPush_A(void);
 void n_e57_NotFacing(void);
 void n_e57_NotFacing_A(void);
+void n_e57_OnHit(void);
+void n_e57_OnHit_A(void);
+void n_e57_PartsSet(void);
+void n_e57_PartsSet_A(void);
 void n_e57_PlayerFiring(void);
 void n_e57_PlayerFiring_A(void);
 void n_e57_PlayerInCone(void);
@@ -516,6 +530,10 @@ void n_e57_RearStep(void);
 void n_e57_RearStep_A(void);
 void n_e57_RestStep(void);
 void n_e57_RestStep_A(void);
+void n_e57_Room13(void);
+void n_e57_Room13_A(void);
+void n_e57_Room6(void);
+void n_e57_Room6_A(void);
 void n_e57_RoomCheck(void);
 void n_e57_RoomCheck_A(void);
 void n_e57_Setup(void);
@@ -534,6 +552,8 @@ void n_e57_Update(void);
 void n_e57_Update_A(void);
 void n_e57_WallAhead(void);
 void n_e57_WallAhead_A(void);
+void n_e57_WallDist(void);
+void n_e57_WallDist_A(void);
 void n_e57_WallToPlayer(void);
 void n_e57_WallToPlayer_A(void);
 void n_e57_Wander(void);
@@ -2363,6 +2383,7 @@ void n_stage19_RoomFrame(void);
 void n_stage19_RoomTable(void);
 void n_stage20_InitHooks(void);
 void n_stage20_LineDraw(void);
+void n_stage20_RoomFrame(void);
 void n_stage20_RoomTable(void);
 void n_stage21_InitHooks(void);
 void n_stage21_MusicCheck(void);
@@ -7989,17 +8010,17 @@ static const RtFunc tab_ovl41[] = {
     {0x800F81B0u, n_e57_MorphPush_A, 0, &in_ovl41[1]},
     {0x800F825Cu, n_e57_MorphPick_A, 0, &in_ovl41[2]},
     {0x800F832Cu, n_e57_PlayerFiring_A, 0, &in_ovl41[3]},
-    {0x800F8454u, 0, 0, &in_ovl41[4]},
+    {0x800F8454u, n_e57_GrabStep_A, 0, &in_ovl41[4]},
     {0x800F84B8u, n_e57_PlayerInCone_A, 0, &in_ovl41[5]},
-    {0x800F85CCu, 0, 0, &in_ovl41[6]},
+    {0x800F85CCu, n_e57_WallDist_A, 0, &in_ovl41[6]},
     {0x800F8628u, n_e57_CrossedWall_A, 0, &in_ovl41[7]},
     {0x800F87D0u, n_e57_WallAhead_A, 0, &in_ovl41[8]},
     {0x800F88ACu, n_e57_Wander_A, 0, &in_ovl41[9]},
     {0x800F8AD0u, n_e57_TurnTo_A, 0, &in_ovl41[10]},
     {0x800F8C28u, n_e57_NotFacing_A, 0, &in_ovl41[11]},
     {0x800F8C5Cu, n_e57_WallToPlayer_A, 0, &in_ovl41[12]},
-    {0x800F8C88u, 0, 0, &in_ovl41[13]},
-    {0x800F8CCCu, 0, 0, &in_ovl41[14]},
+    {0x800F8C88u, n_e57_PartsSet_A, 0, &in_ovl41[13]},
+    {0x800F8CCCu, n_e57_AnimDir_A, 0, &in_ovl41[14]},
     {0x800F8D30u, n_e57_Anim_A, 0, &in_ovl41[15]},
     {0x800F8D70u, 0, 0, &in_ovl41[16]},
     {0x800F8E78u, n_e57_CheckNear_A, 0, &in_ovl41[17]},
@@ -8013,24 +8034,24 @@ static const RtFunc tab_ovl41[] = {
     {0x800F9204u, n_e57_RearStep_A, 0, &in_ovl41[25]},
     {0x800F92B8u, n_e57_Act0_A, 0, &in_ovl41[26]},
     {0x800F93ACu, n_e57_Act1_A, 0, &in_ovl41[27]},
-    {0x800F94D0u, 0, 0, &in_ovl41[28]},
+    {0x800F94D0u, n_e57_ActStrike_A, 0, &in_ovl41[28]},
     {0x800F9604u, 0, 0, &in_ovl41[29]},
     {0x800F960Cu, 0, 0, &in_ovl41[30]},
     {0x800F96B8u, 0, 0, &in_ovl41[31]},
-    {0x800F9718u, 0, 0, &in_ovl41[32]},
+    {0x800F9718u, n_e57_ActDie_A, 0, &in_ovl41[32]},
     {0x800F989Cu, 0, 0, &in_ovl41[33]},
     {0x800F98A4u, 0, 0, &in_ovl41[34]},
-    {0x800F98E0u, 0, 0, &in_ovl41[35]},
+    {0x800F98E0u, n_e57_ActLunge_A, 0, &in_ovl41[35]},
     {0x800F99C4u, 0, 0, &in_ovl41[36]},
-    {0x800F9A00u, 0, 0, &in_ovl41[37]},
+    {0x800F9A00u, n_e57_OnHit_A, 0, &in_ovl41[37]},
     {0x800F9B34u, 0, 0, &in_ovl41[38]},
     {0x800F9BA4u, 0, 0, &in_ovl41[39]},
     {0x800F9BB0u, n_e57_StateActive_A, 0, &in_ovl41[40]},
     {0x800F9BECu, 0, 0, &in_ovl41[41]},
     {0x800F9C28u, 0, 0, &in_ovl41[42]},
     {0x800F9C64u, 0, 0, &in_ovl41[43]},
-    {0x800F9C6Cu, 0, 0, &in_ovl41[44]},
-    {0x800F9CC8u, 0, 0, &in_ovl41[45]},
+    {0x800F9C6Cu, n_e57_Room6_A, 0, &in_ovl41[44]},
+    {0x800F9CC8u, n_e57_Room13_A, 0, &in_ovl41[45]},
     {0x800F9D24u, n_e57_RoomCheck_A, 0, &in_ovl41[46]},
     {0x800F9D78u, n_e57_StageCheck_A, 0, &in_ovl41[47]},
     {0x800F9DB0u, n_e57_Setup_A, 0, &in_ovl41[48]},
@@ -10338,17 +10359,17 @@ static const RtFunc tab_ovl57[] = {
     {0x801001B0u, n_e57_MorphPush, 0, &in_ovl57[1]},
     {0x8010025Cu, n_e57_MorphPick, 0, &in_ovl57[2]},
     {0x8010032Cu, n_e57_PlayerFiring, 0, &in_ovl57[3]},
-    {0x80100454u, 0, 0, &in_ovl57[4]},
+    {0x80100454u, n_e57_GrabStep, 0, &in_ovl57[4]},
     {0x801004B8u, n_e57_PlayerInCone, 0, &in_ovl57[5]},
-    {0x801005CCu, 0, 0, &in_ovl57[6]},
+    {0x801005CCu, n_e57_WallDist, 0, &in_ovl57[6]},
     {0x80100628u, n_e57_CrossedWall, 0, &in_ovl57[7]},
     {0x801007D0u, n_e57_WallAhead, 0, &in_ovl57[8]},
     {0x801008ACu, n_e57_Wander, 0, &in_ovl57[9]},
     {0x80100AD0u, n_e57_TurnTo, 0, &in_ovl57[10]},
     {0x80100C28u, n_e57_NotFacing, 0, &in_ovl57[11]},
     {0x80100C5Cu, n_e57_WallToPlayer, 0, &in_ovl57[12]},
-    {0x80100C88u, 0, 0, &in_ovl57[13]},
-    {0x80100CCCu, 0, 0, &in_ovl57[14]},
+    {0x80100C88u, n_e57_PartsSet, 0, &in_ovl57[13]},
+    {0x80100CCCu, n_e57_AnimDir, 0, &in_ovl57[14]},
     {0x80100D30u, n_e57_Anim, 0, &in_ovl57[15]},
     {0x80100D70u, 0, 0, &in_ovl57[16]},
     {0x80100E78u, n_e57_CheckNear, 0, &in_ovl57[17]},
@@ -10362,24 +10383,24 @@ static const RtFunc tab_ovl57[] = {
     {0x80101204u, n_e57_RearStep, 0, &in_ovl57[25]},
     {0x801012B8u, n_e57_Act0, 0, &in_ovl57[26]},
     {0x801013ACu, n_e57_Act1, 0, &in_ovl57[27]},
-    {0x801014D0u, 0, 0, &in_ovl57[28]},
+    {0x801014D0u, n_e57_ActStrike, 0, &in_ovl57[28]},
     {0x80101604u, 0, 0, &in_ovl57[29]},
     {0x8010160Cu, 0, 0, &in_ovl57[30]},
     {0x801016B8u, 0, 0, &in_ovl57[31]},
-    {0x80101718u, 0, 0, &in_ovl57[32]},
+    {0x80101718u, n_e57_ActDie, 0, &in_ovl57[32]},
     {0x8010189Cu, 0, 0, &in_ovl57[33]},
     {0x801018A4u, 0, 0, &in_ovl57[34]},
-    {0x801018E0u, 0, 0, &in_ovl57[35]},
+    {0x801018E0u, n_e57_ActLunge, 0, &in_ovl57[35]},
     {0x801019C4u, 0, 0, &in_ovl57[36]},
-    {0x80101A00u, 0, 0, &in_ovl57[37]},
+    {0x80101A00u, n_e57_OnHit, 0, &in_ovl57[37]},
     {0x80101B34u, 0, 0, &in_ovl57[38]},
     {0x80101BA4u, 0, 0, &in_ovl57[39]},
     {0x80101BB0u, n_e57_StateActive, 0, &in_ovl57[40]},
     {0x80101BECu, 0, 0, &in_ovl57[41]},
     {0x80101C28u, 0, 0, &in_ovl57[42]},
     {0x80101C64u, 0, 0, &in_ovl57[43]},
-    {0x80101C6Cu, 0, 0, &in_ovl57[44]},
-    {0x80101CC8u, 0, 0, &in_ovl57[45]},
+    {0x80101C6Cu, n_e57_Room6, 0, &in_ovl57[44]},
+    {0x80101CC8u, n_e57_Room13, 0, &in_ovl57[45]},
     {0x80101D24u, n_e57_RoomCheck, 0, &in_ovl57[46]},
     {0x80101D78u, n_e57_StageCheck, 0, &in_ovl57[47]},
     {0x80101DB0u, n_e57_Setup, 0, &in_ovl57[48]},
@@ -11855,7 +11876,7 @@ static const RtFunc tab_ovl20[] = {
     {0x800F2C78u, n_stage20_RoomTable, 0, &in_ovl20[1]},
     {0x800F2D40u, 0, 0, &in_ovl20[2]},
     {0x800F2D60u, 0, 0, &in_ovl20[3]},
-    {0x800F2DC8u, 0, 0, &in_ovl20[4]},
+    {0x800F2DC8u, n_stage20_RoomFrame, 0, &in_ovl20[4]},
     {0x800F2DE8u, n_stage20_LineDraw, 0, &in_ovl20[5]},
 };
 static const uint32_t patch_ovl20[] = {0};

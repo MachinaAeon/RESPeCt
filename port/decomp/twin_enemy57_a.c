@@ -55,6 +55,16 @@ void n_e57_CloseInStep_A(void);
 void n_e57_RearStep_A(void);
 void n_e57_Act0_A(void);
 void n_e57_Act1_A(void);
+void n_e57_GrabStep_A(void);
+void n_e57_WallDist_A(void);
+void n_e57_PartsSet_A(void);
+void n_e57_AnimDir_A(void);
+void n_e57_ActStrike_A(void);
+void n_e57_ActDie_A(void);
+void n_e57_ActLunge_A(void);
+void n_e57_OnHit_A(void);
+void n_e57_Room6_A(void);
+void n_e57_Room13_A(void);
 void n_e57_StateActive_A(void);
 void n_e57_RoomCheck_A(void);
 void n_e57_StageCheck_A(void);
@@ -100,11 +110,11 @@ void n_e57_Update_A(void);
 #define g_room           GV(s32, 0x800B3F08)
 #define FN_EN_ANIM_SOUND 0x8008127Cu          /* (e, bank, sound) */
 #define FN_EN_SET_SPEED  0x80080718u          /* (e, k) */
-/* translated (not reached by the scenarios) */
+#define g_gameMode       GV(s32, 0x800BB19C)
+#define g_threads        GV(s32, 0x800BBB58)  /* running script threads */
+#define g_actLock        GV(s32, 0x800A28D0)  /* frames until the player can act */
+#define E57_WALLS        GV(u32, 0x800B60CC)  /* 16 bytes each: x0, z0, x1, z1 */
 #define FN_E57_WALL_DIST 0x800F85CCu          /* (e, wall) */
-#define FN_E57_ON_HIT    0x800F9A00u
-#define FN_E57_ROOM6     0x800F9C6Cu
-#define FN_E57_ROOM13    0x800F9CC8u
 
 static u32 e57_call(void (*f)(void), u32 a0, u32 a1, u32 a2) {
     A0 = a0; A1 = a1; A2 = a2;
@@ -469,6 +479,194 @@ void n_e57_Act1_A(void) {
     e57_call(n_e57_MorphPick_A, e, 0, 0);
 }
 
+/* 80100454 (e, kind): grab the player (kind + 6) when the game allows it. */
+void n_e57_GrabStep_A(void) {
+    FRAME(0x18);
+    u32 e = A0, k = A1;
+    if (g_gameMode != 1 || g_threads != 0) return;
+    if (g_actLock == 0) GCALL3(FN_EN_GRAB_PLAYER, e, k + 6, 0);
+    GCALL1(FN_EN_GRAB_START, e);
+}
+
+/* 801005CC (e, wall): its distance from the wall's line. */
+void n_e57_WallDist_A(void) {
+    FRAME(0x38);
+    u32 w = E57_WALLS + (A1 << 4);
+    GS(u32, sp + 0x10) = GV(u32, w + 0x0);
+    GS(u32, sp + 0x18) = GV(u32, w + 0x4);
+    GS(u32, sp + 0x20) = GV(u32, w + 0x8);
+    GS(u32, sp + 0x28) = GV(u32, w + 0xC);
+    V0 = gcall(FN_LINE_DIST, sp + 0x10, sp + 0x20, EN_POS(A0), 0);
+}
+
+/* 80100C88 (e, v): every animated part's mode to v, its time to 0. */
+void n_e57_PartsSet_A(void) {
+    u32 e = A0;
+    u8 v = (u8)A1;
+    s32 n = EN_NPARTS(e);
+    if (n <= 0) return;
+    for (s32 i = 0;; ) {
+        u32 p = EN_ANIMPART(e, i);
+        GV(u8, p + 0xD) = v;
+        GV(u16, EN_ANIMPART(e, i) + 0x10) = 0;
+        i++;
+        if (!(i < n)) break;
+        LOOP_POLL(0x800F8CBC);
+    }
+}
+
+/* 80100CCC (e, part, k): the sign bit of the part's animation entry k
+ * frames on (backwards when it plays in reverse). */
+void n_e57_AnimDir_A(void) {
+    u32 e = A0, k = A2;
+    u32 p = EN_ANIMPART(e, A1);
+    u32 d = GV(u32, EN_ANIMDATA(e) + 8) + 4;
+    if (GV(s8, p + 0xD) >= 0)
+        V0 = GV(u32, d + (u32)GV(u16, p + 0x16) * 4 + k * 4) >> 31;
+    else
+        V0 = GV(u32, d + (u32)GV(u16, p + 0x14) * 4 - k * 4) >> 31;
+}
+
+static u32 e57_anim_dir(u32 e) { return e57_call(n_e57_AnimDir_A, e, 2, 1); }
+
+/* 801014D0 (e): striking: at frame 57 on at speed 6; from frame 58 to 66
+ * it grabs the player (kind 1) when it can (+0x40), within 3000 and faced;
+ * past that the step moves on; back to moving when the animation turns. */
+void n_e57_ActStrike_A(void) {
+    FRAME(0x18);
+    u32 e = A0;
+    u32 an = EN_ANIMSTATE(e);
+    if (GV(u16, an + 0x14) == GV(u16, an + 0xE)) { V0 = 1; return; }
+    s32 st = EN_STEP(e);
+    if (st == 0 || st == 1) {
+        if (st == 0 && EW_FRAME == 0x39) {
+            GCALL2(FN_EN_SET_SPEED, e, 6);
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+        s32 fr = EW_FRAME;
+        if (fr >= 58) {
+            if (fr < 67) {
+                if (!(EN_FLAGS(e) & 0x40) || !((u32)EN_DIST(e) < 0xBB8u)) goto dir;
+                if (e57_call(n_e57_NotFacing_A, e, 0, 0) != 0) goto dir;
+                e57_call(n_e57_GrabStep_A, e, 1, 0);
+            }
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+    }
+dir:
+    if (e57_anim_dir(e)) e57_anim(e, 1, 0x80);
+    e57_call(n_e57_MorphPick_A, e, 0, 0);
+}
+
+/* 80101718 (e): dying: its samples (from 20); at speed 5, then shrinking
+ * (weapon 1, down to 20) or swelling (weapon 2, up to 240) by 10 a frame;
+ * when the animation turns, its parts stopped and it is done (0x10006). */
+void n_e57_ActDie_A(void) {
+    FRAME(0x20);
+    u32 e = A0;
+    e57_sample(e, 0x14);
+    u32 an = EN_ANIMSTATE(e);
+    if (GV(u16, an + 0x14) == GV(u16, an + 0xE)) { V0 = GV(u16, an + 0xE); return; }
+    s32 st = EN_STEP(e);
+    if (st == 0) {
+        GCALL2(FN_EN_SET_SPEED, e, 5);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+    } else if (st == 1) {
+        u32 w = EW;
+        u32 c = GV(u32, w + 0x28);
+        if (EW_WEAPON == 1) {
+            if (!(c < 0x15)) {
+                GV(u32, w + 0x28) = c - 10;
+                GV(u32, w + 0x2C) -= 10;
+                GV(u32, w + 0x30) -= 10;
+                EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+            }
+        } else if (EW_WEAPON == 2) {
+            if (c < 0xF0) {
+                GV(u32, w + 0x28) = c + 10;
+                GV(u32, w + 0x2C) += 10;
+                GV(u32, w + 0x30) -= 10;
+                EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+            }
+        }
+    }
+    if (e57_anim_dir(e)) {
+        e57_call(n_e57_PartsSet_A, e, 0, 0);
+        EN_FLAGS(e) |= 0x10006;
+    }
+    e57_call(n_e57_MorphPick_A, e, 0, 0);
+}
+
+/* 801018E0 (e): lunging: grabs the player (kind 2) at speed 3; standing
+ * again at frame 53 or (step 2) when the animation turns. */
+void n_e57_ActLunge_A(void) {
+    FRAME(0x18);
+    u32 e = A0;
+    u32 an = EN_ANIMSTATE(e);
+    if (GV(u16, an + 0x14) == GV(u16, an + 0xE)) { V0 = 1; return; }
+    s32 st = EN_STEP(e);
+    if (st == 0) {
+        e57_call(n_e57_GrabStep_A, e, 2, 0);
+        GCALL2(FN_EN_SET_SPEED, e, 3);
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        st = 1;
+    }
+    if (st == 1) {
+        if (EW_FRAME == 0x35) e57_anim(e, 0, 0x80);
+    } else if (st == 2) {
+        if (e57_anim_dir(e)) e57_anim(e, 0, 0x80);
+    }
+    e57_call(n_e57_MorphPick_A, e, 0, 0);
+}
+
+/* 80101A00 (e): shot: the hits' damage (at most 200) off its health; a
+ * hit under 200 slows it (speed 4); dead, mode 12 and the death
+ * animation; else 100 or more makes it recoil (facing the player or not);
+ * dead, the room's kill noted. */
+void n_e57_OnHit_A(void) {
+    FRAME(0x20);
+    u32 e = A0;
+    EN_FLAGS(e) &= ~0x10u;
+    if (EN_HP(e) > 0) {
+        s32 dmg = 0;
+        s32 n = EN_NHITS(e);
+        if (n >= 0) {
+            for (s32 i = 0;; ) {
+                dmg += EN_HIT_DMG(e, i);
+                i++;
+                if (n < i) break;
+                LOOP_POLL(0x800F9A58);
+            }
+        }
+        if (dmg < 201) GCALL2(FN_EN_SET_SPEED, e, 4);
+        else dmg = 200;
+        GV(u16, e + 0x31E) = (u16)(GV(u16, e + 0x31E) - (u32)dmg);
+        if (EN_HP(e) <= 0) {
+            EW_MODE = 0xC;
+            GV(u16, EW_MODELS + 0x1C8) = 0;
+            e57_anim(e, 6, 0x20);
+        } else if (!(dmg < 100)) {
+            e57_anim(e, e57_call(n_e57_NotFacing_A, e, 0, 0) != 0 ? 4 : 5, 0x20);
+        }
+        if (EN_HP(e) <= 0) GCALL2(FN_EN_KILLED, e, (u32)(s32)EN_ROOMID(e));
+    }
+    EN_NHITS(e) = -1;
+    GCALL1(FN_EN_HIT_PRE, e);
+}
+
+/* 80101C6C / 80101CC8: stage 2's rooms 6 and 13: with the room's flag
+ * (0x68, 0x6E) it rests and the check is done, else it waits (mode 15). */
+static void e57_room(u32 flag) {
+    if (GCALL2(FN_FLAG_TEST, 0x80062FC0u, flag)) {
+        EW_MODE = 0;
+        EW_STAGE_DONE = 1;
+    } else {
+        EW_MODE = 0xF;
+    }
+}
+void n_e57_Room6_A(void)  { FRAME(0x18); e57_room(0x68); }
+void n_e57_Room13_A(void) { FRAME(0x18); e57_room(0x6E); }
+
 /* 80101BB0 (e): state 1, active: the action's handler. */
 void n_e57_StateActive_A(void) {
     FRAME(0x18);
@@ -479,8 +677,8 @@ void n_e57_StateActive_A(void) {
 /* 80101D24: stage 2's rooms 6 and 13 (their checks). */
 void n_e57_RoomCheck_A(void) {
     FRAME(0x18);
-    if (g_room == 6) GCALL0(FN_E57_ROOM6);
-    else if (g_room == 0xD) GCALL0(FN_E57_ROOM13);
+    if (g_room == 6) n_e57_Room6_A();
+    else if (g_room == 0xD) n_e57_Room13_A();
 }
 
 /* 80101D78 (e): the stage's check (stage 2 only). */
@@ -612,7 +810,8 @@ void n_e57_Update_A(void) {
         n_e57_MorphFilter_A();
         EW_TICK += 1;
         if (EN_FLAGS(e) & 0x10) {
-            GCALL1(FN_E57_ON_HIT, e);
+            A0 = e;
+            n_e57_OnHit_A();
             GCALL1(FN_EN_HIT_POST, e);
         }
     }
