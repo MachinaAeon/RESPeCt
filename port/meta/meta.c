@@ -3306,6 +3306,7 @@ void n_tl_8007EF44(void);
 void n_tl_8007FCCC(void);
 void n_tl_80080F74(void);
 void n_tl_8008214C(void);
+void n_tl_80082200(void);
 void n_tl_800826B0(void);
 void n_tl_800840F4(void);
 void n_tl_8008443C(void);
@@ -3330,8 +3331,10 @@ void n_tl_80089270(void);
 void n_tl_80089510(void);
 void n_tl_800895E8(void);
 void n_tl_8008A0E4(void);
+void n_tl_8008A924(void);
 void n_tl_8008B53C(void);
 void n_tl_8008C35C(void);
+void n_tl_8008D420(void);
 void n_tl_8008D934(void);
 void n_tl_8008DC8C(void);
 void n_tl_80090C2C(void);
@@ -6590,7 +6593,7 @@ static const RtFunc tab_test[] = {
     {0x80081FF0u, n_body_CirclePush, 0, &in_test[226]},
     {0x8008214Cu, n_tl_8008214C, 0, &in_test[227]},
     {0x8008216Cu, n_enemy_HitSide, 0, &in_test[228]},
-    {0x80082200u, 0, 0, &in_test[229]},
+    {0x80082200u, n_tl_80082200, 0, &in_test[229]},
     {0x800822BCu, n_line_Blocks, 0, &in_test[230]},
     {0x800822C4u, n_line_FirstCrossing, 0, &in_test[231]},
     {0x800824B0u, n_enemy_CheckInFront, 0, &in_test[232]},
@@ -6721,7 +6724,7 @@ static const RtFunc tab_test[] = {
     {0x8008A2E4u, n_op_CameraMoveAim, 0, &in_test[357]},
     {0x8008A4E4u, n_op_CameraPan, 0, &in_test[358]},
     {0x8008A6A4u, n_op_CameraMoveTurn, 0, &in_test[359]},
-    {0x8008A924u, 0, 0, &in_test[360]},
+    {0x8008A924u, n_tl_8008A924, 0, &in_test[360]},
     {0x8008A9E0u, 0, 0, &in_test[361]},
     {0x8008ABACu, 0, 0, &in_test[362]},
     {0x8008AD38u, n_caption_Run, 0, &in_test[363]},
@@ -6763,7 +6766,7 @@ static const RtFunc tab_test[] = {
     {0x8008D03Cu, n_script_RunThreads, 0, &in_test[399]},
     {0x8008D2E4u, n_script_Init, 0, &in_test[400]},
     {0x8008D390u, n_script_Start, 0, &in_test[401]},
-    {0x8008D420u, 0, 0, &in_test[402]},
+    {0x8008D420u, n_tl_8008D420, 0, &in_test[402]},
     {0x8008D4BCu, n_script_StartPc, 0, &in_test[403]},
     {0x8008D51Cu, n_script_StartAt, 0, &in_test[404]},
     {0x8008D588u, n_script_AllocThread, 0, &in_test[405]},

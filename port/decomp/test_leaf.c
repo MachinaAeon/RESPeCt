@@ -684,3 +684,85 @@ void n_tl_8006C9FC(void) {
 out:
     R[16] = s0;
 }
+/* 8008D420: a script thread started (script_AllocThread) at an entry of
+ * the script table with an argument; 1, or 0 when none is free */
+void n_tl_8008D420(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], idx = A1, arg = A2;
+    MEM_W32(sp + 0x10, s0); R[16] = idx;
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x18, R[31]);
+    R[17] = arg;
+    R[7] = gcall_ra(0x8008D43Cu, 0x8008D588u, A0, A1, A2, A3);
+    V0 = 1;
+    if ((s32)R[7] < 0) { V0 = 0; goto out; }
+    R[6] = MEM_R32(0x800BBB6Cu);
+    R[4] = R[7] * 0x58u + 0x800BB7E0u;
+    R[5] = MEM_R16((idx << 2) + R[6] + 4);
+    MEM_W32(R[4] + 0x1C, arg);
+    R[5] <<= 16;
+    R[3] = (u32)((s32)R[5] >> 16);
+    R[5] >>= 31;
+    R[3] = (u32)((s32)(R[3] + R[5]) >> 1) << 1;
+    R[6] += R[3];
+    MEM_W32(R[4], R[6]);
+out:
+    R[16] = s0; R[17] = s1;
+}
+/* 8008A924: script op: the camera turned by the stream's angles each
+ * frame for its count (set on the first call); 1 while running, then
+ * stream past eight bytes and 2 */
+void n_tl_8008A924(void) {
+    R[5] = A0;
+    R[3] = (u32)(s32)(s16)MEM_R16(R[5] + 4);
+    V0 = 1;
+    if (R[3] == 0) {
+        V0 = MEM_R32(R[5]);
+        R[3] = MEM_R16(R[5] + 4) + 1;
+        V0 = MEM_R16(V0 + 6);
+        MEM_W16(R[5] + 4, R[3]);
+        MEM_W16(R[5] + 0xA, V0);
+    } else if (R[3] != V0) goto done;
+    R[4] = 0x800BB520u;
+    MEM_W16(R[4] + 0x44, (MEM_R16(R[4] + 0x44) + MEM_R16(MEM_R32(R[5]) + 2)) & 0xFFF);
+    R[4] = 0x800BB4D0u;
+    R[3] = MEM_R16(MEM_R32(R[5]) + 4);
+    V0 = (MEM_R16(R[4] + 0x46) + R[3]) & 0xFFF;
+    MEM_W16(R[4] + 0x46, V0);
+    V0 = MEM_R16(R[5] + 0xA) - 1;
+    MEM_W16(R[5] + 0xA, V0);
+    V0 <<= 16;
+    if ((s32)V0 > 0) { V0 = 1; return; }
+done:
+    R[3] = MEM_R32(R[5]) + 8;
+    V0 = 2;
+    MEM_W32(R[5], R[3]);
+}
+/* 80082200: which side of the player's sideways line (0x50 to each side)
+ * an object stands on (geom_SideOfLine) */
+void n_tl_80082200(void) {
+    FRAME(0x58);
+    const u32 s0 = R[16], s1 = R[17], o = A0;
+    MEM_W32(sp + 0x4C, s1); R[17] = o;
+    MEM_W32(sp + 0x48, s0); R[16] = 0x800A85C0u;
+    MEM_W32(sp + 0x50, R[31]);
+    V0 = MEM_R16(0x800A85C0u + 0x46);
+    R[3] = MEM_R16(0x800A85C0u + 0x44);
+    MEM_W16(sp + 0x10, R[3]);
+    R[3] = MEM_R16(0x800A85C0u + 0x48);
+    MEM_W16(sp + 0x12, (V0 - 0x400) & 0xFFF);
+    MEM_W16(sp + 0x14, R[3]);
+    gcall_ra(0x8008224Cu, 0x8006F7A8u, sp + 0x10, sp + 0x18, 0xFFFFFFB0u, A3);
+    R[6] = MEM_R32(0x800A85C0u + 0x18);
+    R[9] = MEM_R32(sp + 0x18); R[7] = MEM_R32(sp + 0x1C); R[8] = MEM_R32(sp + 0x20);
+    MEM_W32(sp + 0x28, R[6] + R[9]);
+    R[3] = MEM_R32(0x800A85C0u + 0x1C);
+    R[5] = MEM_R32(0x800A85C0u + 0x20);
+    MEM_W32(sp + 0x38, R[6] - R[9]);
+    MEM_W32(sp + 0x2C, R[3] + R[7]);
+    MEM_W32(sp + 0x30, R[5] + R[8]);
+    MEM_W32(sp + 0x3C, R[3] - R[7]);
+    MEM_W32(sp + 0x40, R[5] - R[8]);
+    V0 = gcall_ra(0x800822A8u, 0x8007C04Cu, sp + 0x28, sp + 0x38, MEM_R32(o + 0x198), MEM_R32(o + 0x1A0));
+    R[16] = s0; R[17] = s1;
+}
