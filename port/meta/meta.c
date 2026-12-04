@@ -2597,6 +2597,9 @@ void n_status_Close(void);
 void n_status_Combine(void);
 void n_status_CombineStart(void);
 void n_status_CountSlot(void);
+void n_status_Digit(void);
+void n_status_DropSlideBack(void);
+void n_status_DropSlideOut(void);
 void n_status_Equip(void);
 void n_status_Frame(void);
 void n_status_FreeCount(void);
@@ -2606,6 +2609,7 @@ void n_status_ItemCount(void);
 void n_status_ItemIcon(void);
 void n_status_ItemNames(void);
 void n_status_ItemsInput(void);
+void n_status_ItemsSlideAway(void);
 void n_status_ItemsSlideIn(void);
 void n_status_ListItems(void);
 void n_status_Load(void);
@@ -2625,6 +2629,8 @@ void n_status_SetState4(void);
 void n_status_SetView(void);
 void n_status_SortObjects(void);
 void n_status_StartLoad(void);
+void n_status_UseSlideBack(void);
+void n_status_UseSlideOut(void);
 void n_status_Wait(void);
 void n_story_CheckSkip(void);
 void n_story_DrawFrame(void);
@@ -12566,7 +12572,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C61DCu, 0, 0, &in_conpau_e[29]},
     {0x800C6214u, 0, 0, &in_conpau_e[30]},
     {0x800C6228u, 0, 0, &in_conpau_e[31]},
-    {0x800C6378u, 0, 0, &in_conpau_e[32]},
+    {0x800C6378u, n_status_Digit, 0, &in_conpau_e[32]},
     {0x800C650Cu, 0, 0, &in_conpau_e[33]},
     {0x800C6594u, n_files_Open, 0, &in_conpau_e[34]},
     {0x800C6A08u, n_files_LoadPage, 0, &in_conpau_e[35]},
@@ -12584,11 +12590,11 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C7888u, n_status_Equip, 0, &in_conpau_e[47]},
     {0x800C7998u, n_status_CombineStart, 0, &in_conpau_e[48]},
     {0x800C7AE0u, n_status_Combine, 0, &in_conpau_e[49]},
-    {0x800C8340u, 0, 0, &in_conpau_e[50]},
-    {0x800C853Cu, 0, 0, &in_conpau_e[51]},
+    {0x800C8340u, n_status_UseSlideOut, 0, &in_conpau_e[50]},
+    {0x800C853Cu, n_status_UseSlideBack, 0, &in_conpau_e[51]},
     {0x800C860Cu, 0, 0, &in_conpau_e[52]},
-    {0x800C8880u, 0, 0, &in_conpau_e[53]},
-    {0x800C8924u, 0, 0, &in_conpau_e[54]},
+    {0x800C8880u, n_status_DropSlideOut, 0, &in_conpau_e[53]},
+    {0x800C8924u, n_status_DropSlideBack, 0, &in_conpau_e[54]},
     {0x800C8A98u, 0, 0, &in_conpau_e[55]},
     {0x800C8BCCu, n_status_CheckOpen, 0, &in_conpau_e[56]},
     {0x800C8D70u, n_status_CheckZoomIn, 0, &in_conpau_e[57]},
@@ -12602,7 +12608,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C964Cu, n_status_ListItems, 0, &in_conpau_e[65]},
     {0x800C98D0u, n_status_ItemNames, 0, &in_conpau_e[66]},
     {0x800C9B74u, n_status_ItemsSlideIn, 0, &in_conpau_e[67]},
-    {0x800C9CB0u, 0, 0, &in_conpau_e[68]},
+    {0x800C9CB0u, n_status_ItemsSlideAway, 0, &in_conpau_e[68]},
     {0x800C9E80u, n_status_ItemsInput, 0, &in_conpau_e[69]},
     {0x800CA66Cu, n_status_MarkerRow, 0, &in_conpau_e[70]},
     {0x800CA6E0u, n_status_ScrollUp, 0, &in_conpau_e[71]},

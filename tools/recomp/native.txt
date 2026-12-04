@@ -2129,6 +2129,12 @@ ovl15     800F4758  stage15_OpClearObjs
 ovl15     800F47B4  stage15_OpTrainArrive
 ovl15     800F48DC  stage15_OpPlaceEnemies
 conpau_e  800C3F58  status_Main
+conpau_e  800C6378  status_Digit
+conpau_e  800C8340  status_UseSlideOut
+conpau_e  800C853C  status_UseSlideBack
+conpau_e  800C8880  status_DropSlideOut
+conpau_e  800C8924  status_DropSlideBack
+conpau_e  800C9CB0  status_ItemsSlideAway
 test      80072F74  test_DisplayReset
 test      80088614  script_StageOp
 test      8006CAA0  test_Main

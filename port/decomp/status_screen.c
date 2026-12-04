@@ -1526,3 +1526,210 @@ void n_status_Main(void) {
         LOOP_POLL(0x800C3FA8u);
     }
 }
+
+/* ---- effect callbacks of the item screen (each works on the current
+ * effect record, 0x800C39A8) ---- */
+#define ST_EFCUR        GV(u32, 0x800C39A8)
+#define ST_EFFECT(i)    (0x800C09D8u + (u32)(i) * 0x44)
+#define ST_SCREEN       GV(s32, 0x800CF8C0)   /* the screen's step */
+#define ST_PANELS       0x800CF6A8u          /* 9 effect indices (0xFF none): 6 the item, 7 its count */
+#define ST_FADE         0x800A8678u          /* +0x1AB fade level, +0x1A4 */
+void n_status_Digit(void);
+void n_status_UseSlideOut(void);
+void n_status_UseSlideBack(void);
+void n_status_DropSlideOut(void);
+void n_status_DropSlideBack(void);
+void n_status_ItemsSlideAway(void);
+
+static void st_call2(void (*f)(void), u32 a0, u32 a1) { A0 = a0; A1 = a1; f(); }
+
+/* 800C6378: a count digit (record +0x22: 0 tens, 1 units; 12 blank):
+ * hidden in state 6, shown in 7; in state 12 its slot (0x800CF998) freed
+ * and it ends. Its picture: the count (0x800CF98A, at least 1; one past
+ * 0x800CF98C shows 0x800CF98C) as a cell of an 18-wide sheet. */
+void n_status_Digit(void) {
+    if (ST_SCREEN == 7) GV(u16, ST_EFCUR + 0x1C) &= 0xFFFB;
+    if (ST_SCREEN == 6) GV(u16, ST_EFCUR + 0x1C) |= 4;
+    if (ST_SCREEN == 0xC) {
+        const u32 p = ST_EFCUR;
+        GV(u16, 0x800CF998 + (u32)(GV(s16, p + 0x22) + 0xB) * 2) = 0xFFFF;
+        GV(u16, p + 0x1C) = 1;
+        return;
+    }
+    s32 n = GV(s16, 0x800CF98A);
+    if (n == 0) n = 1;
+    const s32 top = GV(s16, 0x800CF98C);
+    if (n == top + 1) n = top;
+    const s32 k = GV(s16, ST_EFCUR + 0x22);
+    if (!(k < 2)) return;
+    s32 v;
+    if (k == 0) {
+        v = n / 10 + 0xC;
+        if (v == 0xC) v = 0;
+    } else {
+        v = n % 10 + 0xC;
+    }
+    const u32 p = ST_EFCUR;
+    const s32 q = v / 18;
+    GV(u16, p + 0x4) = (u16)((v - q * 18) << 3);
+    GV(u16, p + 0x6) = (u16)(q * 14);
+}
+
+/* 800C8340: the used item's panel slides out (8 frames, the fade down by
+ * +0x22); then the next item's icon and count put up (with the second
+ * count, +0x20 1), the names, and the slide back (status_UseSlideBack). */
+void n_status_UseSlideOut(void) {
+    FRAME(0x38);
+    u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) - GV(u8, p + 0x22));
+        const u32 q = ST_EFFECT(GV(s16, p + 0x26));
+        GV(u16, q + 0x12) = (u16)(GV(u16, q + 0x12) + GV(u16, q + 0x30));
+        return;
+    }
+    GV(u16, ST_EFFECT(GV(s16, p + 0x26)) + 0x1C) = 1;
+    u32 a = ST_EFFECT(GV(u8, ST_PANELS + 6));
+    st_call2(n_status_FreeCount, a, 0);
+    GV(u16, a + 0x1C) = 1;
+    A0 = GV(u8, 0x800CF6B8 + (u32)GV(s16, 0x800CF6B8 + 0xE2)); A1 = 0x500; A2 = 0x40; A3 = 6;
+    n_status_ItemIcon();
+    const u32 v = V0;
+    GV(u8, ST_PANELS + 6) = (u8)v;
+    st_call2(n_status_PlaceCount, ST_EFFECT(v & 0xFF), 0x40);
+    if (GV(s16, ST_EFCUR + 0x20) == 1) {
+        const u32 b = ST_EFFECT(GV(u8, ST_PANELS + 7));
+        st_call2(n_status_FreeCount, b, 0);
+        GCALL2(0x800945B4u, b, 0x800A5BF0u + (u32)GV(s16, b + 0x28) * 20);
+        GS(u32, sp + 0x10) = 6;
+        A0 = b; A1 = (u32)-1; A2 = 0x500; A3 = (u32)-0x2C0;
+        n_status_ItemCount();
+        st_call2(n_status_PlaceCount, b, (u32)-0x2C0);
+    }
+    GV(u8, 0x800A8823) = 0;
+    st_call2(n_status_ItemNames, (u32)-0x76, (u32)-0x46);
+    p = ST_EFCUR;
+    GV(u16, p + 0x1A) = 8;
+    GV(u16, p + 0x22) = 0xA;
+    GV(u32, p + 0x3C) = 0x800C853Cu;
+}
+
+/* 800C853C: the slide back (8 frames, the fade up by +0x22); then the
+ * count panel freed, the fade full, the menu as it was. */
+void n_status_UseSlideBack(void) {
+    FRAME(0x18);
+    const u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) + GV(u8, p + 0x22));
+        return;
+    }
+    GV(u16, ST_EFFECT(GV(u8, ST_PANELS + 7)) + 0x1C) = 1;
+    st_call2(n_status_FreeCount, ST_EFFECT(GV(u8, ST_PANELS + 7)), 0);
+    GV(u8, ST_FADE + 0x1AB) = 0x80;
+    GV(u32, ST_FADE + 0x1A4) = 0;
+    if (GV(u8, 0x800CF669) != 0) GV(u8, 0x800CF669) = 0;
+    n_status_MenuReset();
+}
+
+/* 800C8880: the dropped item's panel slides out (8 frames); then the
+ * names and the slide back (status_DropSlideBack, 80 a frame). */
+void n_status_DropSlideOut(void) {
+    FRAME(0x20);
+    u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) - GV(u8, p + 0x22));
+        return;
+    }
+    GV(u8, 0x800A8823) = 0;
+    st_call2(n_status_ItemNames, (u32)-0x76, (u32)-0x46);
+    p = ST_EFCUR;
+    GV(u16, p + 0x1A) = 8;
+    const s32 q = 0x280 / GV(s16, p + 0x1A);
+    GV(u16, p + 0x22) = 0xA;
+    GV(u32, p + 0x3C) = 0x800C8924u;
+    GV(u16, p + 0x24) = (u16)q;
+}
+
+/* 800C8924: sliding the item panel back by +0x24 a frame (8 frames, the
+ * fade up); then put in place and the fade full, on to the menu input
+ * (0x800C50A8) or the menu as it was. */
+void n_status_DropSlideBack(void) {
+    FRAME(0x20);
+    const u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        const u16 d = GV(u16, p + 0x24);
+        if (GV(u8, ST_PANELS + 6) != 0xFF) {
+            const u32 a = ST_EFFECT(GV(u8, ST_PANELS + 6));
+            GV(u16, a + 0x26) = (u16)(GV(u16, a + 0x26) - d);
+            A0 = a; A1 = (u32)-0x100; A2 = 0x180;
+            n_status_ClipPanel();
+            A0 = a; A1 = (u32)(s32)(s16)(u16)(0u - d); A2 = 1;
+            n_status_MoveCount();
+        }
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) + GV(u8, ST_EFCUR + 0x22));
+        return;
+    }
+    GV(u8, ST_FADE + 0x1AB) = 0x80;
+    GV(u32, ST_FADE + 0x1A4) = 0;
+    const u8 i6 = GV(u8, ST_PANELS + 6);
+    if (i6 != 0xFF) {
+        const u32 a = ST_EFFECT(i6);
+        const u16 w = GV(u16, a + 0x22);
+        GV(u16, a + 0xA) = w;
+        const u16 y = (u16)(0x40 - ((u32)w << 3));
+        GV(u16, a + 0x12) = y;
+        GV(u16, a + 0x26) = y;
+        st_call2(n_status_PlaceCount, a, 0x40);
+    }
+    if (GV(u8, 0x800CF669) != 0) {
+        GV(u8, 0x800CF669) = 0;
+        GV(u32, ST_EFCUR + 0x3C) = 0x800C50A8u;
+    } else {
+        n_status_MenuReset();
+    }
+}
+
+/* 800C9CB0: the item list slides away (right, speeding up by a 16th);
+ * once off (x 2560) its panels end and it hands over to the menu input
+ * (0x800C50A8). */
+void n_status_ItemsSlideAway(void) {
+    FRAME(0x18);
+    const u32 p = ST_EFCUR;
+    const u16 v = GV(u16, p + 0x2E);
+    if (!((s32)GV(s16, p + 0x10) + (s32)(s16)v < 2560)) {
+        GV(u32, p + 0x3C) = 0x800C50A8u;
+        GV(u8, 0x800A8822) = 0;
+        for (s32 k = 0;; ) {
+            const u8 i = GV(u8, ST_PANELS + (u32)k);
+            if (i != 0xFF) GV(u16, ST_EFFECT(i) + 0x1C) = 1;
+            k++;
+            if (!(k < 7)) break;
+            LOOP_POLL(0x800C9D54u);
+        }
+        if (GV(u8, ST_PANELS + 6) != 0xFF) st_call2(n_status_FreeCount, ST_EFFECT(GV(u8, ST_PANELS + 6)), 0);
+        return;
+    }
+    const u16 nx = (u16)(GV(u16, p + 0x10) + v);
+    GV(u16, p + 0x10) = nx;
+    GV(u16, 0x800A8832) = (u16)(((s32)(s16)nx >> 4) + 0xA);
+    for (s32 k = 0;; ) {
+        const u8 i = GV(u8, ST_PANELS + (u32)k);
+        if (i != 0xFF) GV(u16, ST_EFFECT(i) + 0x10) = (u16)(GV(u16, ST_EFFECT(i) + 0x10) + v);
+        k++;
+        if (!(k < 7)) break;
+        LOOP_POLL(0x800C9E10u);
+    }
+    if (GV(u8, ST_PANELS + 6) != 0xFF) {
+        A0 = ST_EFFECT(GV(u8, ST_PANELS + 6)); A1 = (u32)(s32)(s16)v; A2 = 0;
+        n_status_MoveCount();
+    }
+    const u32 q = ST_EFCUR;
+    GV(u16, q + 0x2E) = (u16)(GV(u16, q + 0x2E) + (u32)((s32)(s16)v >> 4));
+}
