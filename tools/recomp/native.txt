@@ -331,6 +331,10 @@ ovl31     800F2D4C  stage31_RoomEnter
 ovl31     800F34CC  stage31_MusicCheck
 ovl31     800F3728  stage31_InReach
 ovl31     800F3930  stage31_TargetHit
+ovl31     800F40D8  stage31_OpCamera
+ovl31     800F41C4  stage31_OpLiftA
+ovl31     800F42CC  stage31_OpLiftB
+ovl31     800F4420  stage31_OpWaitFlag
 ovl32     800F2F80  stage32_RoomFrame
 ovl53     801001CC  licker_TryDrop
 ovl53     801003CC  licker_StepSound
@@ -1152,6 +1156,10 @@ ovl19     800F2C54  stage19_InitHooks
 ovl19     800F2C78  stage19_RoomTable
 ovl19     800F2CD8  stage19_RoomEnter
 ovl19     800F3070  stage19_MusicCheck
+ovl19     800F3234  stage19_DebrisMove
+ovl19     800F32B8  stage19_SparkMove
+ovl19     800F331C  stage19_SparkEmit
+ovl19     800F3584  stage19_Room5Burst
 ovl26     800F3570  stage26_Room4Leap
 ovl26     800F2C90  stage26_InitHooks
 ovl26     800F3AF0  stage26_Room3Frame

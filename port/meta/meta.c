@@ -2392,11 +2392,15 @@ void n_stage18_RoomEnter(void);
 void n_stage18_RoomFrame(void);
 void n_stage18_RoomTable(void);
 void n_stage18_SeqWait(void);
+void n_stage19_DebrisMove(void);
 void n_stage19_InitHooks(void);
 void n_stage19_MusicCheck(void);
+void n_stage19_Room5Burst(void);
 void n_stage19_RoomEnter(void);
 void n_stage19_RoomFrame(void);
 void n_stage19_RoomTable(void);
+void n_stage19_SparkEmit(void);
+void n_stage19_SparkMove(void);
 void n_stage20_InitHooks(void);
 void n_stage20_LineDraw(void);
 void n_stage20_RoomFrame(void);
@@ -2504,6 +2508,10 @@ void n_stage30_TargetHit(void);
 void n_stage31_InReach(void);
 void n_stage31_InitHooks(void);
 void n_stage31_MusicCheck(void);
+void n_stage31_OpCamera(void);
+void n_stage31_OpLiftA(void);
+void n_stage31_OpLiftB(void);
+void n_stage31_OpWaitFlag(void);
 void n_stage31_RoomEnter(void);
 void n_stage31_RoomFrame(void);
 void n_stage31_RoomTable(void);
@@ -11876,10 +11884,10 @@ static const RtFunc tab_ovl19[] = {
     {0x800F2CD8u, n_stage19_RoomEnter, 0, &in_ovl19[2]},
     {0x800F3070u, n_stage19_MusicCheck, 0, &in_ovl19[3]},
     {0x800F30D4u, n_stage19_RoomFrame, 0, &in_ovl19[4]},
-    {0x800F3234u, 0, 0, &in_ovl19[5]},
-    {0x800F32B8u, 0, 0, &in_ovl19[6]},
-    {0x800F331Cu, 0, 0, &in_ovl19[7]},
-    {0x800F3584u, 0, 0, &in_ovl19[8]},
+    {0x800F3234u, n_stage19_DebrisMove, 0, &in_ovl19[5]},
+    {0x800F32B8u, n_stage19_SparkMove, 0, &in_ovl19[6]},
+    {0x800F331Cu, n_stage19_SparkEmit, 0, &in_ovl19[7]},
+    {0x800F3584u, n_stage19_Room5Burst, 0, &in_ovl19[8]},
 };
 static const uint32_t patch_ovl19[] = {0};
 
@@ -12294,12 +12302,12 @@ static const RtFunc tab_ovl31[] = {
     {0x800F3728u, n_stage31_InReach, 0, &in_ovl31[5]},
     {0x800F3930u, n_stage31_TargetHit, 0, &in_ovl31[6]},
     {0x800F3C04u, n_stage31_RoomFrame, 0, &in_ovl31[7]},
-    {0x800F40D8u, 0, 0, &in_ovl31[8]},
+    {0x800F40D8u, n_stage31_OpCamera, 0, &in_ovl31[8]},
     {0x800F41A4u, 0, 0, &in_ovl31[9]},
-    {0x800F41C4u, 0, 0, &in_ovl31[10]},
-    {0x800F42CCu, 0, 0, &in_ovl31[11]},
+    {0x800F41C4u, n_stage31_OpLiftA, 0, &in_ovl31[10]},
+    {0x800F42CCu, n_stage31_OpLiftB, 0, &in_ovl31[11]},
     {0x800F43CCu, 0, 0, &in_ovl31[12]},
-    {0x800F4420u, 0, 0, &in_ovl31[13]},
+    {0x800F4420u, n_stage31_OpWaitFlag, 0, &in_ovl31[13]},
 };
 static const uint32_t patch_ovl31[] = {0};
 

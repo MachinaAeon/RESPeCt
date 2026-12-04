@@ -11,6 +11,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "stagprog.h"
+#include "libgs.h"
 #include "poll.h"
 
 void n_stage31_RoomFrame(void);
@@ -20,6 +21,10 @@ void n_stage31_RoomEnter(void);
 void n_stage31_MusicCheck(void);
 void n_stage31_InReach(void);
 void n_stage31_TargetHit(void);
+void n_stage31_OpCamera(void);
+void n_stage31_OpLiftA(void);
+void n_stage31_OpLiftB(void);
+void n_stage31_OpWaitFlag(void);
 
 #define g_msgTimer      GV(s32, 0x800F4C00)
 #define g_room7Script   GV(s32, 0x800F4DA8)
@@ -302,3 +307,131 @@ void n_stage31_InReach(void) { stage_InReach(); }
 /* 800F3930 (target, id): did the shot reach the breakable thing
  * (stage_TargetHit; its room 5 test 0x800F3530)? */
 void n_stage31_TargetHit(void) { stage_TargetHit(0x800F3728u, 0x800F3530u, 0x800F3930u); }
+
+/* ---- script ops (thread: +0 pc, +4 step); each returns 1 while it runs
+ * and 0 with the pc past it when it's done ---- */
+#define CAM_REC         0x800BB790u           /* a fixed camera record */
+#define g_camDist       GV(s32, 0x800B3EF8)
+#define g_camTarget     GV(u32, 0x800B3F04)   /* the record the camera follows */
+#define PLAYER_CAM      0x800A8618u           /* the player's (the usual one) */
+#define g_playerFree    GV(u32, 0x800A8610)   /* 1: the player can move */
+#define ENEMY_COUNT_    GV(s32, 0x800AF530)
+#define LIFT_A          0x800A9620u           /* scene models */
+#define LIFT_B          0x800A9308u
+#define g_liftBStep     GV(u8, 0x800F4C28)
+#define F_MODEL_START   0x800925C4u           /* (model) */
+
+/* Back to the player's camera, from 500 away. */
+static void stage31_player_camera(void) {
+    g_camDist = 500;
+    g_camTarget = PLAYER_CAM;
+}
+
+/* 800F40D8 (thread): a fixed camera (1182, -1800, -3468, facing -520,
+ * from 700 closer) until every enemy is gone, then the player's. */
+void n_stage31_OpCamera(void) {
+    u32 t = A0;
+    switch (GV(s16, t + 4)) {
+    case 0: {
+        u32 c = CAM_REC;
+        GV(s32, c + 0x18) = 0x49E;
+        GV(s32, c + 0x1C) = -0x708;
+        GV(s32, c + 0x20) = -0xD8C;
+        GV(u16, c + 0x46) = 0xFDF8;
+        GV(u16, c + 0x44) = 0;
+        GV(u16, c + 0x48) = 0;
+        g_camDist = -700;
+        g_camTarget = c;
+        GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        V0 = 1;
+        return;
+    }
+    case 1:
+        if (ENEMY_COUNT_ != 0) { V0 = 1; return; }
+        stage31_player_camera();
+        GV(u32, t) += 4;
+        V0 = 0;
+        return;
+    }
+    V0 = 1;
+}
+
+/* 800F41C4 (thread): model LIFT_A's animation started with a rumble; at
+ * its 9th frame on; then the rumble stopped, the player free, 0x80092D98
+ * (4), done. */
+void n_stage31_OpLiftA(void) {
+    FRAME(0x20);
+    u32 t = A0;
+    switch (GV(s16, t + 4)) {
+    case 0:
+        gcall_ra(0x800F4234u, F_PAD_RUMBLE, 0, 0x85, 0, 0xFFFF);
+        gcall_ra(0x800F423Cu, F_MODEL_START, LIFT_A, A1, A2, A3);
+        GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        V0 = 1;
+        return;
+    case 1:
+        if (GV(u16, GV(u32, LIFT_A + 0x1D4) + 0x16) < 9) { V0 = 1; return; }
+        GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        V0 = 1;
+        return;
+    case 2:
+        gcall_ra(0x800F428Cu, F_PAD_RUMBLE, 0, 0x85, 0, 0);
+        g_playerFree = 1;
+        gcall_ra(0x800F429Cu, 0x80092D98u, 4, A1, A2, A3);
+        GV(u32, t) += 4;
+        V0 = 0;
+        return;
+    }
+    V0 = 1;
+}
+
+/* 800F42CC (thread): model LIFT_B's animation started with a rumble (its
+ * own step at g_liftBStep); at frame 270 the rumble stops; then LIFT_B
+ * shown (+0x2B = 1), the model before it no longer hidden (+0x2B bit 2),
+ * the player free, done. */
+void n_stage31_OpLiftB(void) {
+    FRAME(0x20);
+    u32 t = A0;
+    switch (g_liftBStep) {
+    case 0:
+        gcall_ra(0x800F4338u, F_PAD_RUMBLE, 0, 0x85, 0, 0xFFFF);
+        gcall_ra(0x800F4340u, F_MODEL_START, LIFT_B, A1, A2, A3);
+        g_liftBStep = 1;
+        V0 = 1;
+        return;
+    case 1:
+        if (GV(u16, GV(u32, LIFT_B + 0x1D4) + 0x16) >= 0x10E) {
+            g_liftBStep = 2;
+            gcall_ra(0x800F4384u, F_PAD_RUMBLE, 0, 0x85, 0, 0);
+        }
+        V0 = 1;
+        return;
+    case 2:
+        GV(u8, LIFT_B + 0x2B) = 1;
+        g_playerFree = 1;
+        GV(u8, LIFT_B - 0x318 + 0x2B) &= 0xFB;
+        break;
+    }
+    GV(u32, t) += 4;
+    V0 = 0;
+}
+
+/* 800F4420 (thread): a frame, then wait for event 0x6B: the player's
+ * camera again, done. */
+void n_stage31_OpWaitFlag(void) {
+    FRAME(0x18);
+    u32 t = A0;
+    switch (GV(s16, t + 4)) {
+    case 0:
+        GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        V0 = 1;
+        return;
+    case 1:
+        if (!flag_test(EVENT_FLAGS, 0x6B)) { V0 = 1; return; }
+        stage31_player_camera();
+        GV(u32, t) += 4;
+        V0 = 0;
+        return;
+    }
+    V0 = 1;
+}
