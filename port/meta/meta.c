@@ -2889,6 +2889,7 @@ void n_thread_Set(void);
 void n_tim_Load(void);
 void n_title_ArrowUpdate(void);
 void n_title_BigText(void);
+void n_title_CodeText(void);
 void n_title_ConfirmFlash(void);
 void n_title_Draw(void);
 void n_title_DrawSprites(void);
@@ -6820,7 +6821,7 @@ static const RtFunc tab_title[] = {
     {0x8006FB00u, n_sprite_Alloc, 0, &in_title[49]},
     {0x8006FB64u, n_title_DrawSprites, 0, &in_title[50]},
     {0x80070148u, n_title_DrawText, 0, &in_title[51]},
-    {0x80070254u, 0, 0, &in_title[52]},
+    {0x80070254u, n_title_CodeText, 0, &in_title[52]},
     {0x800707C0u, n_title_BigText, 0, &in_title[53]},
     {0x80070A7Cu, n_title_Text, 0, &in_title[54]},
     {0x80071078u, n_title_Glyph, 0, &in_title[55]},

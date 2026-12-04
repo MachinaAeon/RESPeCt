@@ -2173,6 +2173,7 @@ title     8007CEF0  save_YesNo
 title     800707C0  title_BigText
 title     80072430  save_ReadCard
 title     800727AC  save_SlotList
+title     80070254  title_CodeText
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End

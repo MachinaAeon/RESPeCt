@@ -1005,3 +1005,124 @@ void n_save_SlotList(void) {
 out:
     for (int k = 0; k < 4; k++) R[16 + k] = sv[k];
 }
+
+/* 80070254 (text, brightness, x, y; on the stack: packet pointer,
+ * ordering-table slot, mode, size): the save and load screens' text,
+ * 16-bit codes: 0xFFFF end, 0xFFFE new line (the line height times the
+ * size / 256), 0xFF00 nothing, 0xFCnn colour, 0xFAnn x move, 0xF9nn
+ * brightness, 0xF8nn line height, 0xF7nn y move (signed); other codes
+ * with the top bit a space, else a 14 x 14 glyph (18 a row; from 0x120
+ * the second texture page) as a textured quad of size * 14 / 256: CLUT
+ * row 0x1E3 + colour (mode 1: 0x3FD4), semi-transparent unless at full
+ * brightness or mode 2 (mode 0 additive, else subtractive), shaded by
+ * brightness * fade * the code's brightness. Returns past the end. */
+void n_title_CodeText(void) {
+    FRAME(0x48);
+    MEM_W32(sp + 0x24, R[17]);
+    MEM_W32(sp + 0x40, R[30]);
+    MEM_W32(sp + 0x28, R[18]);
+    MEM_W32(sp + 0x30, R[20]);
+    MEM_W32(sp + 0x34, R[21]);
+    MEM_W32(sp + 0x38, R[22]);
+    MEM_W32(sp + 0x3C, R[23]);
+    MEM_W32(sp + 0x44, R[31]);
+    MEM_W32(sp + 0x2C, R[19]);
+    MEM_W32(sp + 0x20, R[16]);
+    u32 sv[8];
+    for (int k = 0; k < 8; k++) sv[k] = R[16 + k];
+    const u32 sfp = R[30];
+    R[17] = MEM_R32(sp + 0x58);
+    R[30] = MEM_R32(sp + 0x60);
+    const u32 size = MEM_R32(sp + 0x64);
+    R[18] = A0;
+    R[20] = A1;
+    R[21] = 0x80;
+    R[22] = 0x80080000u;
+    R[23] = 0x80080610u;
+    MEM_W32(sp + 0x50, A2);
+    MEM_W16(sp + 0x12, A3);
+    MEM_W32(sp + 0x18, size << 3);
+    const u32 mode = R[30], br = R[20];
+    for (;;) {
+        if (MEM_R16(R[18]) == 0xFFFF) { V0 = R[18] + 2; goto out; }
+        MEM_W16(sp + 0x10, MEM_R16(sp + 0x50));
+        R[19] = (u32)((s32)((MEM_R32(sp + 0x18) - MEM_R32(sp + 0x64)) << 1) >> 8);
+        const u32 st = R[19];
+        for (;;) {
+            const u32 c = MEM_R16(R[18]);
+            R[16] = c;
+            R[18] += 2;
+            if (c == 0xFFFF) { V0 = R[18]; goto out; }
+            if (c == 0xFFFE) {
+                MEM_W16(sp + 0x12, MEM_R16(sp + 0x12)
+                        + (u32)((s32)((u32)T_LINE_H * MEM_R32(sp + 0x64)) >> 8));
+                LOOP_POLL(0x80070784u);
+                break;
+            }
+            if (c == 0xFF00) { LOOP_POLL(0x80070300u); continue; }
+            const u32 hi = c & 0xFF00, lo = c & 0xFF;
+            if (hi == 0xFC00) { GV(u32, 0x80080EF8u) = lo; LOOP_POLL(0x8007031Cu); continue; }
+            if (hi == 0xFA00) { MEM_W16(sp + 0x10, MEM_R16(sp + 0x10) + lo); LOOP_POLL(0x80070338u); continue; }
+            if (hi == 0xF900) { R[21] = lo; LOOP_POLL(0x80070348u); continue; }
+            if (hi == 0xF800) { GV(u32, 0x800823A4u) = lo; LOOP_POLL(0x80070360u); continue; }
+            if (hi == 0xF700) {
+                MEM_W16(sp + 0x12, MEM_R16(sp + 0x12) + (lo < 0x80 ? lo : lo + 0xFF00u));
+                LOOP_POLL(0x80070398u);
+                continue;
+            }
+            if (!(c & 0x8000)) {
+                gcall_ra(0x800703B4u, F_SET_POLY_FT4, MEM_R32(R[17]), R[5], R[6], R[7]);
+                const u32 p = MEM_R32(R[17]);
+                MEM_W16(p + 0xE, mode == 1 ? 0x3FD4u : (((GV(u16, 0x80080EF8u) + 0x1E3u) << 6) | 0x17));
+                const u32 x = MEM_R16(sp + 0x10) + ((u32)(s32)T_OFS_X << 1);
+                const u32 y = MEM_R16(sp + 0x12) + ((u32)(s32)T_OFS_Y << 1);
+                MEM_W16(p + 8, x);
+                MEM_W16(p + 0xA, y);
+                MEM_W16(p + 0x10, x + st);
+                MEM_W16(p + 0x12, y);
+                MEM_W16(p + 0x18, x);
+                MEM_W16(p + 0x1A, y + st);
+                MEM_W16(p + 0x20, x + st);
+                MEM_W16(p + 0x22, y + st);
+                const u32 g = c < 0x120 ? c : ((c - 0x120) & 0xFFFF);
+                const u32 tx = c < 0x120 ? 0x140 : 0x180;
+                const u32 q = g / 18, r = (g - q * 18) & 0xFFFF;
+                const u32 u = r * 14, v = (q & 0xFFFF) * 14;
+                MEM_W8(p + 0xC, u);
+                MEM_W8(p + 0xD, v);
+                MEM_W8(p + 0x14, u + 14);
+                MEM_W8(p + 0x15, v);
+                MEM_W8(p + 0x1C, u);
+                MEM_W8(p + 0x1D, v + 14);
+                MEM_W8(p + 0x24, u + 14);
+                MEM_W8(p + 0x25, v + 14);
+                u32 semi;
+                if (br == 0x80 || mode == 2) {
+                    MEM_W16(p + 0x16, (tx >> 6) | 0x10);
+                    semi = 0;
+                } else {
+                    MEM_W16(p + 0x16, (tx >> 6) | (mode != 0 ? 0x50 : 0x30));
+                    semi = 1;
+                }
+                gcall_ra(0x8007065Cu, F_SET_SEMI, MEM_R32(R[17]), semi, R[6], R[7]);
+                if (br == 0x80 && (u32)T_FADE == br && R[21] == br) {
+                    gcall_ra(0x8007068Cu, F_SET_SHADE_TEX, MEM_R32(R[17]), 1, R[6], R[7]);
+                } else {
+                    gcall_ra(0x800706A0u, F_SET_SHADE_TEX, MEM_R32(R[17]), 0, R[6], R[7]);
+                    const u32 col = (u32)((s32)(br * (u32)T_FADE * R[21]) >> 14);
+                    MEM_W8(MEM_R32(R[17]) + 4, col);
+                    MEM_W8(MEM_R32(R[17]) + 5, col);
+                    MEM_W8(MEM_R32(R[17]) + 6, col);
+                }
+                gcall_ra(0x8007073Cu, F_ADD_PRIM, ((u32)BUF << 10) + (MEM_R32(sp + 0x5C) << 2) + OT_PRIMS,
+                         MEM_R32(R[17]), R[6], R[7]);
+                MEM_W32(R[17], MEM_R32(R[17]) + 0x28);
+            }
+            MEM_W16(sp + 0x10, MEM_R16(sp + 0x10) + st);
+            LOOP_POLL(0x80070758u);
+        }
+    }
+out:
+    for (int k = 0; k < 8; k++) R[16 + k] = sv[k];
+    R[30] = sfp;
+}
