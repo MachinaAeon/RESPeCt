@@ -37,3 +37,45 @@ void n_kc_8001C6D8(void) {
     MEM_W32(sp + 0x24, A3);
     V0 = gcall_ra(0x8001C6ECu, 0x80020198u, t, A1, A2, A3);
 }
+
+/* sound effect wrappers taking the effect number from the caller's sixth
+ * argument word (fourth argument's home slot written first) */
+static void kc_from_arg6(u32 ra, u32 f) {
+    FRAME(0x18);
+    const u32 t = MEM_R8(sp + 0x48);
+    MEM_W32(sp + 0x10, R[31]);
+    MEM_W32(sp + 0x24, A3);
+    V0 = gcall_ra(ra, f, t, A1, A2, A3);
+}
+void n_kc_8001C738(void) { kc_from_arg6(0x8001C74Cu, 0x80020318u); }
+void n_kc_8001C768(void) { kc_from_arg6(0x8001C77Cu, 0x8001F718u); }
+void n_kc_8001C798(void) { kc_from_arg6(0x8001C7ACu, 0x8001F718u); }
+
+/* event enables (B0 07, class 0xF0000003) */
+void n_kc_800263B4(void) { WRAP(0x800263CCu, 0x80039938u, 0xF0000003u, 0x20, A2, A3); }
+void n_kc_800263DC(void) { WRAP(0x800263F4u, 0x80039938u, 0xF0000003u, 0x40, A2, A3); }
+void n_kc_80026404(void) { WRAP(0x8002641Cu, 0x80039938u, 0xF0000003u, 0x40, A2, A3); }
+/* 80037ED8: the GPU DMA callback (channel 2) set to 800373BC */
+void n_kc_80037ED8(void) { WRAP(0x80037EF0u, 0x80025868u, 2, 0x800373BCu, A2, A3); }
+/* 8001D860 (seq, sep): stop a sequence */
+void n_kc_8001D860(void) { WRAP(0x8001D87Cu, 0x8001D6B8u, (u32)(s32)(s16)A0, (u32)(s32)(s16)A1, A2, A3); }
+/* 80039110: two card calls, then 0 */
+void n_kc_80039110(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    gcall_ra(0x80039120u, 0x80039158u, A0, A1, A2, A3);
+    gcall_ra(0x80039128u, 0x80039388u, R[4], R[5], R[6], R[7]);
+    V0 = 0;
+}
+/* libetc's interrupt-table hooks (0x8005B2BC: +0x10, +0x14, +0x18) and
+ * libgpu's (0x80061944 +0x38, the sign bit of its result) */
+static void kc_hook(u32 ra, u32 tab, u32 o) {
+    const u32 f = MEM_R32(MEM_R32(tab) + o);
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    V0 = gcall_ra(ra, f, A0, A1, A2, A3);
+}
+void n_kc_800258CC(void) { kc_hook(0x800258ECu, 0x8005B2BCu, 0x14); }
+void n_kc_800258FC(void) { kc_hook(0x8002591Cu, 0x8005B2BCu, 0x10); }
+void n_kc_8002592C(void) { kc_hook(0x8002594Cu, 0x8005B2BCu, 0x18); }
+void n_kc_800360D0(void) { kc_hook(0x800360F0u, 0x80061944u, 0x38); V0 >>= 31; }

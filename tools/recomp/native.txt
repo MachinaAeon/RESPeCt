@@ -2445,6 +2445,19 @@ kernel    8003A218  api_B0_12
 kernel    8003A228  api_B0_13
 kernel    8003A238  api_B0_14
 kernel    8003A248  api_B0_15
+kernel    8001C738  kc_8001C738
+kernel    8001C768  kc_8001C768
+kernel    8001C798  kc_8001C798
+kernel    800263B4  kc_800263B4
+kernel    800263DC  kc_800263DC
+kernel    80026404  kc_80026404
+kernel    80037ED8  kc_80037ED8
+kernel    8001D860  kc_8001D860
+kernel    80039110  kc_80039110
+kernel    800258CC  kc_800258CC
+kernel    800258FC  kc_800258FC
+kernel    8002592C  kc_8002592C
+kernel    800360D0  kc_800360D0
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks
