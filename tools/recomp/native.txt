@@ -2393,6 +2393,10 @@ kernel    8004D790  kl_8004D790
 kernel    800316CC  kl_800316CC
 kernel    800537B4  kl_800537B4
 kernel    800301FC  kl_800301FC
+kernel    8003BF58  kl_8003BF58
+kernel    8001E868  kl_8001E868
+kernel    8001A558  kl_8001A558
+kernel    8002D238  kl_8002D238
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks

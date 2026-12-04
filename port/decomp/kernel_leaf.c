@@ -665,3 +665,105 @@ void n_kl_800301FC(void) {
     }
     V0 = r;
 }
+
+/* ---- batch 7 ---- */
+
+/* 8003BF58 (p): per group (+0xE9 of them), the slots of the 6 at +0x20
+ * that belong to it marked 0xFF up to the group's limit (+4 table, +2,
+ * 0 counting as 1) and the rest given the group number, into +0x5D */
+void n_kl_8003BF58(void) {
+    const u32 p = A0;
+    u32 i = 0, r10 = 0;
+    if (MEM_R8(p + 0xE9) != 0) {
+        for (;;) {
+            u32 s = MEM_R32(p + 0x20);
+            s32 cnt = 0;
+            for (s32 k = 5;;) {
+                if (MEM_R8(s) == i) cnt++;
+                s++; k--;
+                if (k < 0) break;
+                LOOP_POLL(0x8003BF94u);
+            }
+            s32 lim = (s32)MEM_R8(MEM_R32(p + 4) + r10 + 2);
+            if (lim == 0) lim = 1;
+            s = MEM_R32(p + 0x20);
+            for (s32 j = 0;;) {
+                if (MEM_R8(s) == i) {
+                    if (cnt < lim) { MEM_W8(p + 0x5D + (u32)j, 0xFF); cnt--; }
+                    else MEM_W8(p + 0x5D + (u32)j, i);
+                }
+                s++; j++;
+                if (!(j < 6)) break;
+                LOOP_POLL(0x8003BFF4u);
+            }
+            i++; r10 += 5;
+            if (!((s32)i < (s32)MEM_R8(p + 0xE9))) break;
+            LOOP_POLL(0x8003C008u);
+        }
+    }
+    MEM_W8(p + 0x46, 0xFE);
+    V0 = 0;
+}
+/* 8001E868 (centre note, note, centre fine?, fine): an SPU pitch from
+ * the octave / semitone tables (0x80059CC4, 0x80059CDC) */
+void n_kl_8001E868(void) {
+    const u32 r3a = (A3 + A1) & 0xFFFF;
+    const u32 r6 = (A2 + (r3a >> 7) - A0) << 16;
+    const s32 n = (s32)r6 >> 16;
+    const s32 hi = (s32)(((s64)n * 0x2AAAAAAB) >> 32);
+    const s32 oct = (hi >> 1) - ((s32)r6 >> 31);
+    s32 sh = oct - 2;
+    s32 semi = n - oct * 12;
+    s32 r3 = semi;
+    if ((s32)((u32)semi << 16) < 0) { r3 = semi + 12; sh = oct - 3; }
+    const u32 t1 = MEM_R16(0x80059CC4u + (u32)((s32)((u32)r3 << 16) >> 15));
+    const u32 t2 = MEM_R16(0x80059CDCu + ((r3a & 0x7F) << 1));
+    u32 r5 = (u32)((s32)(t1 * t2) >> 16);
+    const s32 s = (s16)sh;
+    if (s < 0) {
+        const u32 k = (u32)-s;
+        r5 = (r5 + (1u << ((k - 1) & 31))) >> (k & 31);
+    } else r5 = 0x3FFF;
+    V0 = r5 & 0xFFFF;
+}
+/* 8001A558 (seq, sep): a sequence back to its start: one play, the play,
+ * pause, mute and stop flags cleared (0x100, 8, 2, 4, 0x200), the read
+ * pointer at the start, playing (1) */
+void n_kl_8001A558(void) {
+    const u32 t = 0x80064678u + (u32)((s32)(s16)A0 << 2), off = (u32)((s32)(s16)A1 * 0xB0);
+    const u32 s = MEM_R32(t) + off;
+    MEM_W8(s + 0x20, 1);
+    MEM_W8(s + 0x21, 0);
+    static const u32 clr[5] = { 0xFFFFFEFFu, 0xFFFFFFF7u, 0xFFFFFFFDu, 0xFFFFFFFBu, 0xFFFFFDFFu };
+    for (int k = 0; k < 5; k++) { const u32 f = MEM_R32(t) + off + 0x98; MEM_W32(f, MEM_R32(f) & clr[k]); }
+    const u32 st = MEM_R32(s + 4);
+    MEM_W8(s + 0x14, 1);
+    MEM_W32(s, st);
+    const u32 f = off + MEM_R32(t) + 0x98;
+    V0 = MEM_R32(f) | 1;
+    MEM_W32(f, V0);
+}
+/* 8002D238 (m, v, out): out = m times the 3x3 s16 matrix v, column by
+ * column (MVMVA with the rotation matrix set from m) */
+void n_kl_8002D238(void) {
+    for (int k = 0; k < 5; k++) gte_write_ctrl(k, MEM_R32(A0 + (u32)k * 4));
+    const u32 v = A1, o = A2;
+    gte_write_data(0, MEM_R16(v) | (MEM_R32(v + 4) & 0xFFFF0000u));
+    gte_write_data(1, MEM_R32(v + 0xC));
+    gte_command(0x0486012u);
+    const u32 c0x = gte_read_data(9), c0y = gte_read_data(10), c0z = gte_read_data(11);
+    gte_write_data(0, MEM_R16(v + 2) | (MEM_R32(v + 8) << 16));
+    gte_write_data(1, (u32)(s32)(s16)MEM_R16(v + 0xE));
+    gte_command(0x0486012u);
+    const u32 c1x = gte_read_data(9), c1y = gte_read_data(10), c1z = gte_read_data(11);
+    gte_write_data(0, MEM_R16(v + 4) | (MEM_R32(v + 8) & 0xFFFF0000u));
+    gte_write_data(1, MEM_R32(v + 0x10));
+    gte_command(0x0486012u);
+    MEM_W32(o, (c1x << 16) | (c0x & 0xFFFF));
+    MEM_W32(o + 0xC, (c1z << 16) | (c0z & 0xFFFF));
+    const u32 c2x = gte_read_data(9), c2y = gte_read_data(10);
+    MEM_W32(o + 4, (c2x & 0xFFFF) | (c0y << 16));
+    MEM_W32(o + 8, (c1y & 0xFFFF) | (c2y << 16));
+    gte_swc2(o + 0x10, 11);
+    V0 = o;
+}
