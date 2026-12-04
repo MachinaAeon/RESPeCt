@@ -1643,6 +1643,7 @@ void n_kc_80020568(void);
 void n_kc_80020608(void);
 void n_kc_80021F04(void);
 void n_kc_80021FF0(void);
+void n_kc_80022218(void);
 void n_kc_80023078(void);
 void n_kc_800230E8(void);
 void n_kc_80023138(void);
@@ -4909,7 +4910,7 @@ static const RtFunc tab_kernel[] = {
     {0x80022038u, n_libsnd_ToneBasePitch, 0, &in_kernel[299]},
     {0x80022084u, n_libsnd_NotePitch, 0, &in_kernel[300]},
     {0x800220ECu, n_libsnd_Pitch, 0, &in_kernel[301]},
-    {0x80022218u, 0, 0, &in_kernel[302]},
+    {0x80022218u, n_kc_80022218, 0, &in_kernel[302]},
     {0x80022788u, n_kl_80022788, 0, &in_kernel[303]},
     {0x800227D8u, n_libsnd_VoiceClear, 0, &in_kernel[304]},
     {0x80022818u, n_libsnd_VoiceOff, 0, &in_kernel[305]},

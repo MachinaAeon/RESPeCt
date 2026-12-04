@@ -3591,3 +3591,138 @@ r16:
 out:
     R[16] = s0; R[17] = s1;
 }
+static inline void kc_mul(u32 a, u32 b) { const int64_t p = (int64_t)(int32_t)a * (int32_t)b; LO = (u32)p; HI = (u32)(p >> 32); }
+static inline void kc_mulu(u32 a, u32 b) { const uint64_t p = (uint64_t)a * b; LO = (u32)p; HI = (u32)(p >> 32); }
+/* x * k / 127 (the compiler's multiply-high form) */
+static inline u32 kc_div127(u32 x) { kc_mulu(x, 0x04104105u); return (HI + ((x - HI) >> 1)) >> 5; }
+/* 80022218: a voice keyed on: its volume from the master, sequence, VAB,
+ * program and tone volumes (sequences other than 0x21 scaled by their own
+ * left / right), panned by the program, tone and channel pans, mono when
+ * set, squared unless 0x21; pitch through 80022788; the voice's
+ * registers and key-on / reverb masks updated */
+void n_kc_80022218(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], v = A0;
+    MEM_W32(sp + 0x1C, s3); R[19] = v;
+    R[8] = 0x80065754u;
+    MEM_W32(sp + 0x20, R[31]);
+    MEM_W32(sp + 0x18, s2); MEM_W32(sp + 0x14, s1); MEM_W32(sp + 0x10, s0);
+    R[4] = MEM_R8(MEM_R32(0x8006572Cu) + 0x18);
+    R[3] = (u32)(s32)(s8)MEM_R8(0x80065744u);
+    kc_mul(R[3], (R[4] << 14) - R[4]);
+    R[3] = LO;
+    kc_mul(R[3], 0x82061029u);
+    R[4] = (u32)(s32)(s8)MEM_R8(0x8006574Au);
+    R[5] = HI;
+    R[7] = (u32)((s32)(R[5] + R[3]) >> 13) - (u32)((s32)R[3] >> 31);
+    kc_mul(R[7], R[4]);
+    R[3] = LO;
+    kc_mul(R[3], (u32)(s32)(s8)MEM_R8(0x8006574Du));
+    R[2] = LO;
+    kc_mulu(R[2], 0x040C2051u);
+    R[4] = MEM_R16(R[8]);
+    R[5] = (R[4] & 0xFF) << 2;
+    R[4] = (u32)(s32)(s16)R[4];
+    R[3] = HI;
+    R[3] += (R[2] - R[3]) >> 1;
+    R[6] = R[3] >> 13;
+    R[3] = (u32)((s32)(R[4] & 0xFF00) >> 8);
+    R[3] = MEM_R32(0x80064678u + R[5]) + R[3] * 0xB0u;
+    R[7] = R[6];
+    if (R[4] != 0x21) {
+        kc_mul(R[6], MEM_R16(R[3] + 0x58)); R[2] = LO;
+        kc_mul(R[6], MEM_R16(R[3] + 0x5A)); R[3] = LO;
+        R[4] = 0x02040811u;
+        kc_mulu(R[2], R[4]); R[5] = HI;
+        kc_mulu(R[3], R[4]);
+        R[5] += (R[2] - R[5]) >> 1;
+        R[7] = R[5] >> 6;
+        R[4] = HI;
+        R[4] += (R[3] - R[4]) >> 1;
+        R[6] = R[4] >> 6;
+    }
+    /* program pan (0x8006574E), tone pan (0x8006574B), channel pan (0x80065745) */
+    R[4] = (u32)(s32)(s8)MEM_R8(0x8006574Eu);
+    kc_mul(R[6], R[4]);
+    if (R[4] < 0x40) { R[2] = LO; R[18] = R[7]; R[17] = kc_div127(R[2]); }
+    else { kc_mul(R[7], 0x7F - R[4]); R[2] = LO; R[17] = R[6]; R[18] = kc_div127(R[2]); }
+    R[4] = (u32)(s32)(s8)MEM_R8(0x8006574Bu);
+    kc_mul(R[17], R[4]);
+    if (R[4] < 0x40) { R[2] = LO; R[17] = kc_div127(R[2]); }
+    else { kc_mul(R[18], 0x7F - R[4]); R[2] = LO; R[18] = kc_div127(R[2]); }
+    R[4] = (u32)(s32)(s8)MEM_R8(0x80065745u);
+    kc_mul(R[4], R[17]);
+    if (R[4] < 0x40) { R[2] = LO; R[17] = kc_div127(R[2]); }
+    else { kc_mul(R[18], 0x7F - R[4]); R[2] = LO; R[18] = kc_div127(R[2]); }
+    R[3] = (u32)(s32)(s16)MEM_R16(0x80065720u);
+    R[2] = R[18] < R[17];
+    if (R[3] == 1) { if (R[2]) R[18] = R[17]; else R[17] = R[18]; }
+    R[6] = 0x80065754u;
+    R[3] = (u32)(s32)(s16)MEM_R16(R[6]);
+    kc_mul(R[18], R[18]);
+    if (R[3] != 0x21) {
+        R[4] = LO;
+        kc_mul(R[17], R[17]); R[5] = LO;
+        R[2] = 0x00040011u;
+        kc_mulu(R[4], R[2]); R[3] = HI;
+        kc_mulu(R[5], R[2]);
+        R[3] += (R[4] - R[3]) >> 1;
+        R[18] = R[3] >> 13;
+        R[2] = HI;
+        R[2] += (R[5] - R[2]) >> 1;
+        R[17] = R[2] >> 13;
+    }
+    R[4] = ((u32)(s32)(s8)MEM_R8(0x80065742u) - (u32)(s32)(s8)MEM_R8(0x80065750u)) & 0x3F;
+    gcall_ra(0x80022568u, 0x80022788u, R[4], R[5], R[6], R[7]);
+    R[16] = v & 0xFF;
+    R[3] = R[16] << 4;
+    MEM_W16(0x80065472u + R[3], R[17]);
+    R[2] = MEM_R8(0x80065450u + R[16]);
+    MEM_W16(0x80065470u + R[3], R[18]);
+    MEM_W8(0x80065450u + R[16], R[2] | 3);
+    if (R[16] < 0x10) { R[7] = 1u << (R[16] & 31); R[6] = 0; }
+    else { R[7] = 0; R[3] = R[16] - 0x10; R[6] = 1u << (R[3] & 31); }
+    R[2] = (v & 0xFF) * 56u;
+    R[4] = (u32)(s32)(s8)MEM_R8(0x80065734u);
+    MEM_W16(0x80064F14u + R[2], 0xA);
+    R[5] = 0;
+    if ((s32)R[4] > 0) {
+        R[8] = 1;
+        for (;;) {
+            R[4] = (u32)(s32)(s16)R[5];
+            if ((MEM_R32(0x80059874u) & (R[8] << (R[4] & 31))) == 0) {
+                R[3] = R[4] * 56u;
+                MEM_W8(0x80064F2Du + R[3], MEM_R8(0x80064F2Du + R[3]) & 1);
+            }
+            R[5]++;
+            if (!((s32)(s16)R[5] < (s32)(s8)MEM_R8(0x80065734u))) break;
+            LOOP_POLL(0x80022664u);
+        }
+    }
+    MEM_W8(0x80064F2Du + (v & 0xFF) * 56u, 2);
+    R[3] = MEM_R16(0x80064F00u) | R[7];
+    R[4] = MEM_R16(0x80064F02u) | R[6];
+    R[2] = MEM_R16(0x80065638u);
+    MEM_W16(0x80064F00u, R[3]);
+    R[2] &= ~R[3];
+    MEM_W16(0x80064F02u, R[4]);
+    MEM_W16(0x80065638u, R[2]);
+    R[2] = MEM_R16(0x8006563Au) & ~R[4];
+    R[3] = MEM_R8(0x80065752u) & 4;
+    MEM_W16(0x8006563Au, R[2]);
+    if (R[3] != 0) {
+        R[2] = MEM_R16(0x80064F04u) | R[7];
+        R[3] = MEM_R16(0x80064F06u) | R[6];
+        MEM_W16(0x80064F04u, R[2]);
+        MEM_W16(0x80064F06u, R[3]);
+    } else {
+        R[3] = ~R[7];
+        MEM_W16(0x80064F04u, MEM_R16(0x80064F04u) & R[3]);
+        R[3] = ~R[6];
+        R[2] = MEM_R16(0x80064F06u) & R[3];
+        MEM_W16(0x80064F06u, R[2]);
+    }
+    MEM_W16(0x80064F08u, R[7]);
+    MEM_W16(0x80064F0Au, R[6]);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
