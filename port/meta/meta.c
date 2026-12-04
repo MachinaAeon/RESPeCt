@@ -2437,12 +2437,18 @@ void n_stage26_HumUpdate(void);
 void n_stage26_InReach(void);
 void n_stage26_InitHooks(void);
 void n_stage26_NotFiring(void);
+void n_stage26_OpEventOff(void);
+void n_stage26_OpEventOn(void);
 void n_stage26_PlayerSide(void);
+void n_stage26_Room2Start(void);
 void n_stage26_Room3Frame(void);
+void n_stage26_Room3Start(void);
 void n_stage26_Room4Leap(void);
 void n_stage26_RoomFrame(void);
 void n_stage26_RoomStart(void);
 void n_stage26_RoomTable(void);
+void n_stage26_SparkEmit(void);
+void n_stage26_SparkMove(void);
 void n_stage26_TargetHit(void);
 void n_stage27_InReach(void);
 void n_stage27_InitHooks(void);
@@ -12098,20 +12104,20 @@ static const RtFunc tab_ovl26[] = {
     {0x800F350Cu, 0, 0, &in_ovl26[12]},
     {0x800F3570u, n_stage26_Room4Leap, 0, &in_ovl26[13]},
     {0x800F3860u, n_stage26_PlayerSide, 0, &in_ovl26[14]},
-    {0x800F38B4u, 0, 0, &in_ovl26[15]},
+    {0x800F38B4u, n_stage26_Room2Start, 0, &in_ovl26[15]},
     {0x800F38FCu, n_stage26_HumUpdate, 0, &in_ovl26[16]},
-    {0x800F3AB0u, 0, 0, &in_ovl26[17]},
+    {0x800F3AB0u, n_stage26_Room3Start, 0, &in_ovl26[17]},
     {0x800F3AF0u, n_stage26_Room3Frame, 0, &in_ovl26[18]},
     {0x800F3BB0u, 0, 0, &in_ovl26[19]},
     {0x800F3DA8u, n_stage26_InReach, 0, &in_ovl26[20]},
     {0x800F3FB0u, n_stage26_TargetHit, 0, &in_ovl26[21]},
     {0x800F4274u, n_stage26_NotFiring, 0, &in_ovl26[22]},
     {0x800F4380u, n_stage26_RoomFrame, 0, &in_ovl26[23]},
-    {0x800F4D4Cu, 0, 0, &in_ovl26[24]},
-    {0x800F4D8Cu, 0, 0, &in_ovl26[25]},
+    {0x800F4D4Cu, n_stage26_OpEventOn, 0, &in_ovl26[24]},
+    {0x800F4D8Cu, n_stage26_OpEventOff, 0, &in_ovl26[25]},
     {0x800F4DCCu, 0, 0, &in_ovl26[26]},
-    {0x800F4E3Cu, 0, 0, &in_ovl26[27]},
-    {0x800F50B8u, 0, 0, &in_ovl26[28]},
+    {0x800F4E3Cu, n_stage26_SparkEmit, 0, &in_ovl26[27]},
+    {0x800F50B8u, n_stage26_SparkMove, 0, &in_ovl26[28]},
 };
 static const uint32_t patch_ovl26[] = {0};
 

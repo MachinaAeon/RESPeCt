@@ -29,6 +29,12 @@ void n_stage26_Room3Frame(void);
 void n_stage26_InReach(void);
 void n_stage26_TargetHit(void);
 void n_stage22_MusicCheck(void);
+void n_stage26_Room2Start(void);
+void n_stage26_Room3Start(void);
+void n_stage26_OpEventOn(void);
+void n_stage26_OpEventOff(void);
+void n_stage26_SparkEmit(void);
+void n_stage26_SparkMove(void);
 
 #define g_lightIdx      GV(u16, 0x800F5DC2)   /* s16 */
 #define g_musicState    GV(s32, 0x800F57A0)   /* 0 track 1 playing, 1 back to 0, 2 waiting for the event */
@@ -45,8 +51,8 @@ void n_stage22_MusicCheck(void);
 #define TARGET_TEMPLATE 0x80065B90u           /* 0x20 bytes copied to +0x10 */
 #define F_TARGET_HIT    0x800F3FB0u           /* stage26_TargetHit (target, range) */
 #define F_HUM_SOUND     0x80080670u           /* (sound, bank, left, right, 5th on the stack) */
-#define F_ROOM2_START   0x800F38B4u           /* ovl26, not decompiled */
-#define F_ROOM3_START   0x800F3AB0u
+#define F_ROOM2_START   0x800F38B4u           /* stage26_Room2Start */
+#define F_ROOM3_START   0x800F3AB0u           /* stage26_Room3Start */
 #define F_ROOM3_FRAME   0x800F3AF0u
 #define F_ROOM4_LAMP    0x800F3570u           /* stage26_Room4Leap (0 start, 1 step) */
 #define F_ROOM4_EVENT   0x800F4DCCu
@@ -596,4 +602,97 @@ void n_stage26_TargetHit(void) {
     if (GCALL1(0x800F3DA8u, t) == 0) { V0 = 0; return; }
     if (GCALL1(0x800F3BB0u, t) == 0) { V0 = 0; return; }
     V0 = stage_ReticleOnBox(sp, t, 0x800F40D0u);
+}
+
+#define g_prevStage     GV(s32, 0x800B3D4C)
+#define g_prevRoom      GV(s32, 0x800B3CB8)
+#define g_room3Seen     GV(s32, 0x800F5DCC)   /* event 0x61 was set at room start */
+#define g_effectCur     GV(u32, 0x800C39A8)
+#define EFFECTS         0x800C09D8u           /* 0x44-byte records */
+#define EFFECT_SIZE     0x44
+#define F_EFFECT_ALLOC  0x80092E3Cu           /* (): a free record's index, or -1 */
+#define F_EFFECT_MOVE   0x8009414Cu
+#define F_RANDOM_BYTE   0x80011570u           /* kernel_Random */
+
+/* 800F38B4: room 2's start: the hum free; it starts on the near side
+ * (0) when coming from stage 11's room 7, else unknown (-1). */
+void n_stage26_Room2Start(void) {
+    g_humBlock = 0;
+    g_humSide = (g_prevStage == 0xB && g_prevRoom == 7) ? 0 : -1;
+}
+
+/* 800F3AB0: room 3's start: is event 0x61 set? */
+void n_stage26_Room3Start(void) {
+    FRAME(0x18);
+    g_room3Seen = 0;
+    if (flag_test(EVENT_FLAGS, 0x61)) g_room3Seen = 1;
+}
+
+/* 800F4D4C / 800F4D8C (pc): script ops: 0x8008D8AC / 0x8008D8F4 (5, 0),
+ * then on to the next op. */
+void n_stage26_OpEventOn(void) {
+    FRAME(0x18);
+    u32 pc = A0;
+    GCALL2(0x8008D8ACu, 5, 0);
+    GV(u32, pc) += 4;
+    V0 = 0;
+}
+void n_stage26_OpEventOff(void) {
+    FRAME(0x18);
+    u32 pc = A0;
+    GCALL2(0x8008D8F4u, 5, 0);
+    GV(u32, pc) += 4;
+    V0 = 0;
+}
+
+/* 800F4E3C: the current effect (an emitter) throws 5-7 sparks round
+ * itself, each with a random offset, rise, size and fall speed and
+ * stage26_SparkMove to move it; the emitter's count goes down and at 0
+ * it is done. */
+void n_stage26_SparkEmit(void) {
+    FRAME(0x20);
+    s32 n = (s32)GCALL0(0x800398A8u) % 3 + 5;
+    u32 src = g_effectCur;
+    for (; n > 0; ) {
+        s32 idx = (s16)GCALL0(F_EFFECT_ALLOC);
+        if (idx != -1) {
+            u32 p = EFFECTS + (u32)idx * EFFECT_SIZE;
+            g_effectCur = p;
+            GV(u16, p + 0x1C) |= 0x41C;
+            GCALL2(0x800945B4u, p, 0x800A6FACu);
+            s32 r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x10) = (u16)(GV(u16, src + 0x10) + (u32)((r % 3000 - 1500) / 4));
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x12) = (u16)(20 - r % 2200);
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x18) = (u16)(GV(u16, src + 0x18) - (u32)((r % 180) / 16));
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x34) = (u16)(r % 64 + 0xE0);
+            GCALL2(0x800947D4u, 0x800A7BE0u, g_effectCur);
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            u32 q = g_effectCur;
+            GV(u32, q + 0x3C) = 0x800F50B8u;
+            GV(u16, q + 0x30) = (u16)-(r % 20 + 20);
+        }
+        n--;
+        if (!(n > 0)) break;
+        LOOP_POLL(0x800F5074);
+    }
+    g_effectCur = src;
+    u16 left = (u16)(GV(u16, src + 0x22) - 1);
+    GV(u16, src + 0x22) = left;
+    if ((s16)left <= 0) GV(u16, src + 0x1C) = 1;
+}
+
+/* 800F50B8: a spark's move: the common step, then unless it is done its
+ * fall speed into +0x28 and its height by as much. */
+void n_stage26_SparkMove(void) {
+    FRAME(0x18);
+    GCALL0(F_EFFECT_MOVE);
+    u32 p = g_effectCur;
+    if (GV(u16, p + 0x1C) & 1) return;
+    s32 dy = (s32)GV(s16, p + 0x12) - (s32)GV(s16, p + 0x28);
+    u16 v = (u16)(GV(u16, p + 0x28) + GV(u16, p + 0x30));
+    GV(u16, p + 0x28) = v;
+    GV(u16, p + 0x12) = (u16)(v + (u32)dy);
 }

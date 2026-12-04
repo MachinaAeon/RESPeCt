@@ -1149,6 +1149,12 @@ ovl26     800F2C90  stage26_InitHooks
 ovl26     800F3AF0  stage26_Room3Frame
 ovl26     800F3DA8  stage26_InReach
 ovl26     800F3FB0  stage26_TargetHit
+ovl26     800F38B4  stage26_Room2Start
+ovl26     800F3AB0  stage26_Room3Start
+ovl26     800F4D4C  stage26_OpEventOn
+ovl26     800F4D8C  stage26_OpEventOff
+ovl26     800F4E3C  stage26_SparkEmit
+ovl26     800F50B8  stage26_SparkMove
 ovl27     800F37E4  stage27_Room5Clear
 ovl27     800F39DC  stage27_InReach
 ovl27     800F3BE4  stage27_TargetHit
