@@ -90,6 +90,20 @@ static int nearest(const uint16_t *pal, int n, uint16_t v) {
     return best;
 }
 
+/* An HD picture's pixel that's about black where the original is
+ * see-through: see-through too (an upscaled picture's soft edges and
+ * ringing leave the black round a letter a little lit). */
+static int near_black(const uint8_t *p) { return p[0] <= 24 && p[1] <= 24 && p[2] <= 24; }
+
+static uint32_t index_at(const uint8_t *px, uint32_t bpp, size_t k) {   /* a 4/8-bit TIM's texel k (px: its pixel data) */
+    return bpp == 8 ? px[k] : (px[k / 2] >> (k & 1) * 4) & 15;
+}
+
+static int dist15(uint16_t a, uint16_t b) {     /* as nearest weighs it */
+    int dr = (int)(a & 31) - (b & 31), dg = (int)((a >> 5) & 31) - ((b >> 5) & 31), db = (int)((a >> 10) & 31) - ((b >> 10) & 31);
+    return dr * dr * 3 + dg * dg * 4 + db * db * 2;
+}
+
 /* A picture (RGBA, w x h) into a TIM in the TIM's own format and size;
  * NULL, or why not. */
 static void tim_size(const uint8_t *tim, uint32_t *w, uint32_t *h) {
@@ -109,29 +123,37 @@ static const char *tim_from_picture(uint8_t *tim, const uint8_t *img, uint32_t w
     uint32_t tw = rd16(pix + 8) * 16 / bpp, th = rd16(pix + 10);
     uint8_t *px = pix + 12;
     if (bpp == 24 || (bpp < 16 && (!clut || cw < (1u << bpp)))) return "the TIM's format isn't one this writes";
-    /* the picture at the TIM's size (nearest pixel when it's the same) */
-    uint32_t *rgba = malloc((size_t)tw * th * 4);
-    for (uint32_t y = 0; y < th; y++)
-        for (uint32_t x = 0; x < tw; x++) {
-            uint32_t x0 = x * (uint32_t)w / tw, x1 = (x + 1) * (uint32_t)w / tw, y0 = y * (uint32_t)h / th, y1 = (y + 1) * (uint32_t)h / th;
-            if (x1 <= x0) x1 = x0 + 1;
-            if (y1 <= y0) y1 = y0 + 1;
-            uint32_t s[4] = {0, 0, 0, 0}, m = 0;
-            for (uint32_t yy = y0; yy < y1; yy++)
-                for (uint32_t xx = x0; xx < x1; xx++, m++)
-                    for (int k = 0; k < 4; k++) s[k] += img[((size_t)yy * w + xx) * 4 + k];
-            rgba[y * tw + x] = (s[0] / m) | (s[1] / m) << 8 | (s[2] / m) << 16 | (s[3] / m) << 24;
-        }
     /* what the original shows at each pixel (its 15-bit colour; 0: see-through) */
     uint8_t *row0 = clut ? clut + 12 : NULL;
     uint16_t *was = malloc((size_t)tw * th * 2);
     for (uint32_t k = 0; k < tw * th; k++) {
         uint32_t v;
         if (bpp == 16) v = rd16(px + k * 2);
-        else if (bpp == 8) v = rd16(row0 + px[k] * 2);
-        else v = rd16(row0 + ((px[k / 2] >> (k & 1) * 4) & 15) * 2);
+        else v = rd16(row0 + index_at(px, bpp, k) * 2);
         was[k] = (uint16_t)v;
     }
+    /* the picture at the TIM's size (nearest pixel when it's the same). A
+     * bigger one's block of pixels: see-through when most of it is (alpha
+     * under half, or about black where the original is see-through), else the average of its other pixels, so
+     * an HD picture's soft edges neither cover the see-through round a
+     * letter nor darken the letter's own edge. */
+    uint32_t *rgba = malloc((size_t)tw * th * 4);
+    for (uint32_t y = 0; y < th; y++)
+        for (uint32_t x = 0; x < tw; x++) {
+            uint32_t x0 = x * (uint32_t)w / tw, x1 = (x + 1) * (uint32_t)w / tw, y0 = y * (uint32_t)h / th, y1 = (y + 1) * (uint32_t)h / th;
+            if (x1 <= x0) x1 = x0 + 1;
+            if (y1 <= y0) y1 = y0 + 1;
+            uint32_t s[4] = {0, 0, 0, 0}, m = 0, clear = 0, all = 0;
+            int native_clear = was[y * tw + x] == 0;
+            int big = (x1 - x0) * (y1 - y0) > 1;    /* an HD picture's block: about black counts (a picture at the TIM's size: black) */
+            for (uint32_t yy = y0; yy < y1; yy++)
+                for (uint32_t xx = x0; xx < x1; xx++, all++) {
+                    const uint8_t *p = img + ((size_t)yy * w + xx) * 4;
+                    if (p[3] < 128 || (native_clear && (big ? near_black(p) : !p[0] && !p[1] && !p[2]))) clear++;
+                    else { for (int k = 0; k < 4; k++) s[k] += p[k]; m++; }
+                }
+            rgba[y * tw + x] = clear * 2 > all || !m ? 0 : (s[0] / m) | (s[1] / m) << 8 | (s[2] / m) << 16 | (s[3] / m) << 24;
+        }
     uint16_t *col = malloc((size_t)tw * th * 2);  /* the new picture, 15-bit; 0 see-through */
     size_t opaque = 0;
     int same = 1;
@@ -172,24 +194,40 @@ static const char *tim_from_picture(uint8_t *tim, const uint8_t *img, uint32_t w
     } else {
         int ncol = 1 << bpp;
         uint16_t pal[256];
-        if (chs == 1 && !tim_keep_palette) {     /* a palette for this picture: entry 0 see-through */
-            uint16_t *list = malloc((opaque ? opaque : 1) * 2);
+        /* the original's see-through indices (by how much it uses each): a
+         * game may draw the picture again through another palette where
+         * only those are clear (the continue screen's second pass), so the
+         * new picture's see-through stays on them */
+        uint32_t uses[256] = {0};
+        for (uint32_t k = 0; k < tw * th; k++)
+            if (!(was[k] & 0x7FFF)) uses[index_at(px, bpp, k)]++;
+        if (chs == 1 && !tim_keep_palette) {     /* a palette for this picture: entry 0 and those see-through */
+            uint16_t *list = malloc((opaque ? opaque : 1) * 2), got_pal[256];
             size_t m = 0;
             for (uint32_t k = 0; k < tw * th; k++) if (col[k]) list[m++] = col[k];
-            int got = m ? median_cut(list, m, pal + 1, ncol - 1) : 0;
+            int slots = 0;
+            for (int k = 1; k < ncol; k++) if (!uses[k]) slots++;
+            int got = m && slots ? median_cut(list, m, got_pal, slots) : 0;
             free(list);
-            pal[0] = 0;
-            for (int k = 1 + got; k < ncol; k++) pal[k] = 0;
+            for (int k = 0, g = 0; k < ncol; k++) pal[k] = k && !uses[k] && g < got ? got_pal[g++] : 0;
             for (int k = 0; k < ncol; k++) wr16(row0 + k * 2, pal[k] ? (uint16_t)(pal[k] | stp) : 0);
             *how = bpp == 8 ? "256 colours" : "16 colours";
         } else {                                 /* the TIM's own palettes kept */
             for (int k = 0; k < ncol; k++) pal[k] = rd16(row0 + k * 2) & 0x7FFF;
             *how = "its own palettes";
         }
-        int clear = -1;
+        int clear = -1;                          /* see-through elsewhere: the one the original uses most, or the first */
+        for (int k = 0; k < ncol; k++)
+            if (uses[k] && !pal[k] && (clear < 0 || uses[k] > uses[clear])) clear = k;
         for (int k = 0; k < ncol && clear < 0; k++) if (!pal[k]) clear = k;
+        int own = !(chs == 1 && !tim_keep_palette);  /* the disc's palettes: its indices mean something in the others */
         for (uint32_t k = 0; k < tw * th; k++) {
-            int ix = col[k] ? nearest(pal, ncol, col[k]) : (clear >= 0 ? clear : nearest(pal, ncol, 0x0400));
+            int old = (int)index_at(px, bpp, k);
+            int ix = col[k] ? nearest(pal, ncol, col[k])
+                   : !(was[k] & 0x7FFF) && !pal[old] ? old : (clear >= 0 ? clear : nearest(pal, ncol, 0x0400));
+            /* the original's index, when its colour is about as near (another with the same colour here
+             * differs in the others) */
+            if (own && col[k] && old != ix && pal[old] && dist15(pal[old], col[k]) <= dist15(pal[ix], col[k]) + 12) ix = old;
             if (bpp == 8) px[k] = (uint8_t)ix;
             else px[k / 2] = (uint8_t)((px[k / 2] & (k & 1 ? 0x0F : 0xF0)) | ix << (k & 1) * 4);
         }
@@ -464,7 +502,8 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
  * CLUT rows, the authored picture represents row zero: retain its palette
  * indices at high resolution and map them through each original row.
  * A green/red UI font must not reuse the row-zero colour image. */
-static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t npal, uint32_t own_rows, const uint8_t *extra, uint32_t colors);
+static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t npal, uint32_t own_rows, const uint8_t *extra, uint32_t colors,
+                            const int16_t *imap, uint32_t k);
 static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w, uint32_t h, const uint8_t *extra, uint32_t extra_rows) {
     uint32_t flag = rd32(tim + 4), bpp = (uint32_t[]){4, 8, 16, 24}[flag & 3];
     const uint8_t *clut = flag & 8 ? tim + 8 : NULL;
@@ -487,6 +526,41 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
     if (!images || !keys) { free(images); free(keys); return 0; }
     uint16_t source_pal[256];
     if (bpp < 16) for (uint32_t i = 0; i < colors; i++) source_pal[i] = rd16(clut + 12 + i * 2);
+    /* Several palettes: each HD pixel's index, the same through every one.
+     * Match the native converter's transparency rule (STP black is
+     * opaque). An unchanged native index is kept, and so is the original's
+     * when its colour is about as near (two colours alike in row zero may
+     * differ in another row); else the nearest of the indices the texels
+     * round it use (a soft edge between a letter and its outline stays in
+     * the letter's ramp: elsewhere in row zero, colours that aren't the
+     * letter's in other rows), or of any where those are all see-through
+     * (something drawn anew). */
+    int16_t *imap = npal > 1 ? malloc((size_t)W * H * sizeof *imap) : NULL;
+    if (npal > 1 && !imap) { free(images); free(keys); return 0; }
+    for (uint32_t yy = 0; npal > 1 && yy < H; yy++) for (uint32_t xx = 0; xx < W; xx++) {
+        uint32_t sx = (uint32_t)((uint64_t)xx * w / W), sy = (uint32_t)((uint64_t)yy * h / H), tx = xx / k, ty = yy / k;
+        const uint8_t *p = img + ((size_t)sy * w + sx) * 4;
+        uint32_t rgba = p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16;
+        uint32_t ni = index_at(pix + 12, bpp, (size_t)ty * tw + tx);
+        uint16_t native = source_pal[ni], colour = to15(rgba);
+        int index;
+        if (p[3] < 128 || (!native && near_black(p))) index = -1;
+        else if (colour == (native & 0x7FFF) || (!rgba && native == 0x8000)) index = (int)ni;
+        else {
+            int best = -1, bd = 0;
+            for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                int x2 = (int)tx + dx, y2 = (int)ty + dy;
+                if (x2 < 0 || y2 < 0 || x2 >= (int)tw || y2 >= (int)th) continue;
+                uint32_t c = index_at(pix + 12, bpp, (size_t)y2 * tw + (uint32_t)x2);
+                if (!source_pal[c]) continue;
+                int d = dist15(source_pal[c], colour);
+                if (best < 0 || d < bd) { best = (int)c; bd = d; }
+            }
+            index = best >= 0 ? best : nearest(source_pal, (int)colors, colour);
+            if (index != (int)ni && native && dist15(native, colour) <= dist15(source_pal[index], colour) + 12) index = (int)ni;
+        }
+        imap[(size_t)yy * W + xx] = (int16_t)index;
+    }
     for (uint32_t row = 0; row < npal; row++) {
         const uint8_t *pal = bpp < 16 ? (row < own_rows ? tim_palette(tim, row, NULL) : extra + (size_t)(row - own_rows) * colors * 2) : NULL;
         keys[row] = pal ? (uint32_t)mz_crc32(0, pal, (size_t)colors * 2) : 0;
@@ -494,33 +568,25 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
         for (uint32_t j = 0; j < row; j++) if (keys[j] == keys[row]) duplicate = 1;
         if (duplicate) continue;
         uint32_t *px = images[row] = malloc((size_t)W * H * 4);
-        if (!px) { for (uint32_t j = 0; j < row; j++) free(images[j]); free(images); free(keys); return 0; }
+        if (!px) { for (uint32_t j = 0; j < row; j++) free(images[j]); free(images); free(keys); free(imap); return 0; }
         for (uint32_t yy = 0; yy < H; yy++) for (uint32_t xx = 0; xx < W; xx++) {
             uint32_t sx = (uint32_t)((uint64_t)xx * w / W), sy = (uint32_t)((uint64_t)yy * h / H), tx = xx / k, ty = yy / k, v;
             const uint8_t *p = img + ((size_t)sy * w + sx) * 4;
             uint32_t rgba = p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16;
             if (npal > 1) {
-                uint32_t ni = bpp == 8 ? pix[12 + (size_t)ty * tw + tx]
-                    : (pix[12 + ((size_t)ty * tw + tx) / 2] >> (tx & 1) * 4) & 15;
-                uint16_t native = source_pal[ni], colour = to15(rgba);
-                /* Match the native converter's transparency rule. Keep an
-                 * unchanged native index: two equal colours in row zero may
-                 * have different colours in another row. STP black is opaque. */
-                int clear = p[3] < 128 || (!rgba && !native);
-                int index = colour == (native & 0x7FFF) || (!rgba && native == 0x8000)
-                    ? (int)ni : nearest(source_pal, (int)colors, colour);
-                v = clear ? 0 : rd16(pal + index * 2);
+                int index = imap[(size_t)yy * W + xx];
+                v = index < 0 ? 0 : rd16(pal + index * 2);
                 uint32_t r = (v & 31) << 3, g = ((v >> 5) & 31) << 3, b = ((v >> 10) & 31) << 3;
                 rgba = (r | r >> 5) | (g | g >> 5) << 8 | (b | b >> 5) << 16;
             } else if (bpp == 16) v = rd16(pix + 12 + 2 * ((size_t)ty * tw + tx));
-            else if (bpp == 8) v = rd16(pal + 2 * pix[12 + (size_t)ty * tw + tx]);
-            else v = rd16(pal + 2 * ((pix[12 + ((size_t)ty * tw + tx) / 2] >> (tx & 1) * 4) & 15));
+            else v = rd16(pal + 2 * index_at(pix + 12, bpp, (size_t)ty * tw + tx));
             px[(size_t)yy * W + xx] = rgba | (!v ? 0 : (uint32_t)p[3] << 24);
         }
     }
     int ok = modfs_hd_register(tim, W, H, keys, images, npal);
     if (!ok) for (uint32_t row = 0; row < npal; row++) free(images[row]);
-    else if (bpp < 16) hd_recolour_add(tim, keys, npal, own_rows, extra, colors);
+    else if (bpp < 16) hd_recolour_add(tim, keys, npal, own_rows, extra, colors, imap, k);
+    free(imap);
     free(images); free(keys);
     return ok;
 }
@@ -528,7 +594,12 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
 /* For palettes the game sets as it plays: every palette the picture was
  * made through, and the disc's own (with the disc's indices) when the
  * picture's were made anew. */
-static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t npal, uint32_t own_rows, const uint8_t *extra, uint32_t colors) {
+/* imap: several palettes' HD pixels' indices (k times the TIM's size; -1
+ * see-through): then recoloured pixel by pixel through their own index,
+ * not the texel's (an edge pixel in the outline's colour inside a letter's
+ * texel would take the letter's change). */
+static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t npal, uint32_t own_rows, const uint8_t *extra, uint32_t colors,
+                            const int16_t *imap, uint32_t k) {
     const uint8_t *pix = tim + 8 + rd32(tim + 8);
     uint32_t bpp = colors == 16 ? 4 : 8, ww = rd16(pix + 8), tw = ww * 16 / bpp, th = rd16(pix + 10);
     const uint8_t *opix = NULL;
@@ -541,8 +612,8 @@ static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t n
     uint8_t *ni = malloc((size_t)tw * th), *oni = opix ? malloc((size_t)tw * th) : NULL;
     if (!pals || !ni || (opix && !oni)) { free(pals); free(ni); free(oni); return; }
     for (uint32_t i = 0; i < tw * th; i++) {
-        ni[i] = bpp == 8 ? pix[12 + i] : (pix[12 + i / 2] >> (i & 1) * 4) & 15;
-        if (oni) oni[i] = bpp == 8 ? opix[12 + i] : (opix[12 + i / 2] >> (i & 1) * 4) & 15;
+        ni[i] = (uint8_t)index_at(pix + 12, bpp, i);
+        if (oni) oni[i] = (uint8_t)index_at(opix + 12, bpp, i);
     }
     int n = 0;
     for (uint32_t row = 0; row < npal; row++) {
@@ -564,7 +635,21 @@ static void hd_recolour_add(const uint8_t *tim, const uint32_t *keys, uint32_t n
         for (int j = 0; j < n && !known; j++) known = !memcmp(pals[j].pal, c->pal, colors * 2);
         if (!known) n++;
     }
-    texpack_add_recolour((uint32_t)mz_crc32(0, pix + 12, (size_t)ww * th * 2), (int)colors, (int)tw, (int)th, ni, differs ? oni : NULL, n, pals);
+    uint32_t mw = tw, mh = th;
+    if (imap) {                                  /* the HD pixels' own indices (see-through ones: their texel's) */
+        mw = tw * k; mh = th * k;
+        uint8_t *hni = malloc((size_t)mw * mh), *honi = differs ? malloc((size_t)mw * mh) : NULL;
+        if (!hni || (differs && !honi)) { free(hni); free(honi); free(pals); free(ni); free(oni); return; }
+        for (uint32_t y = 0; y < mh; y++)
+            for (uint32_t x = 0; x < mw; x++) {
+                size_t i = (size_t)y * mw + x, t = (size_t)(y / k) * tw + x / k;
+                hni[i] = imap[i] >= 0 ? (uint8_t)imap[i] : ni[t];
+                if (honi) honi[i] = oni[t];
+            }
+        free(ni); free(oni);
+        ni = hni; oni = honi;
+    }
+    texpack_add_recolour((uint32_t)mz_crc32(0, pix + 12, (size_t)ww * th * 2), (int)colors, (int)mw, (int)mh, ni, differs ? oni : NULL, n, pals);
     free(pals); free(ni); free(oni);
 }
 

@@ -808,6 +808,81 @@ static int drawn_hit(int x, int y, int w, int h) {
     return 0;
 }
 
+/* VRAM last drawn into (not uploaded since), in 16x16 blocks: a 16-bit
+ * texture read from there is a picture the game drew, the screen itself
+ * often (a fade draws the last frame again, darker), so it's read from the
+ * high-resolution VRAM instead of the PS1's, a snapshot of the area as it
+ * is when the primitive comes (hi_view; when the card draws, read back from
+ * it first). */
+static uint8_t drawn_hi[32][64];
+
+static struct { int x, y, w, h; unsigned frame; int stale; HdImg img; } hi_views[4];
+/* The card draws (render_gpu.c): an area read back once a frame, till
+ * something's drawn into it again (hi_mark forgets). */
+static struct { int x, y, w, h; unsigned frame; } hi_reads[4];
+static int hi_nread;
+
+static int hi_read_done(int x, int y, int w, int h) {
+    for (int i = 0; i < hi_nread; i++)
+        if (hi_reads[i].frame == g_frame && hi_reads[i].x <= x && hi_reads[i].y <= y &&
+            hi_reads[i].x + hi_reads[i].w >= x + w && hi_reads[i].y + hi_reads[i].h >= y + h) return 1;
+    int k = hi_nread < 4 ? hi_nread++ : (int)(g_frame % 4);
+    hi_reads[k].x = x; hi_reads[k].y = y; hi_reads[k].w = w; hi_reads[k].h = h; hi_reads[k].frame = g_frame;
+    return 0;
+}
+
+static int meet(int x, int y, int w, int h, int x2, int y2, int w2, int h2) {   /* two areas overlap */
+    return x < x2 + w2 && x2 < x + w && y < y2 + h2 && y2 < y + h;
+}
+
+static void hi_mark(int x, int y, int w, int h, int on) {
+    if (w <= 0 || h <= 0) return;
+    for (int i = 0; i < hi_nread; i++)              /* drawn into since it was read back: read again */
+        if (meet(x, y, w, h, hi_reads[i].x, hi_reads[i].y, hi_reads[i].w, hi_reads[i].h)) hi_reads[i].frame = 0;
+    for (int i = 0; i < 4; i++)                     /* (and its picture made then: a new one; this one kept while drawn from) */
+        if (meet(x, y, w, h, hi_views[i].x, hi_views[i].y, hi_views[i].w, hi_views[i].h)) hi_views[i].stale = 1;
+    for (int by = y >> 4; by <= ((y + h - 1) >> 4); by++)
+        for (int bx = x >> 4; bx <= ((x + w - 1) >> 4); bx++)
+            drawn_hi[by & 31][bx & 63] = (uint8_t)on;
+}
+
+static int hi_all(int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > 1024 || y + h > 512) return 0;
+    for (int by = y >> 4; by <= ((y + h - 1) >> 4); by++)
+        for (int bx = x >> 4; bx <= ((x + w - 1) >> 4); bx++)
+            if (!drawn_hi[by][bx]) return 0;
+    return 1;
+}
+
+
+static const HdImg *hi_view(int x, int y, int w, int h) {
+    int k = -1;
+    for (int i = 0; i < 4; i++) {
+        if (hi_views[i].img.px && hi_views[i].frame == g_frame && !hi_views[i].stale && hi_views[i].x == x && hi_views[i].y == y &&
+            hi_views[i].w == w && hi_views[i].h == h)
+            return &hi_views[i].img;
+        if (!hi_views[i].img.px || (hi_views[i].frame + 2 < g_frame && !smooth_holds(&hi_views[i].img)))
+            if (k < 0 || hi_views[k].img.px) k = i;
+    }
+    if (k < 0) return NULL;
+    int W = w * S, H = h * S;
+    uint32_t *px = malloc((size_t)W * H * 4);
+    if (!px) return NULL;
+    for (int j = 0; j < H; j++) {
+        const uint16_t *src = hires + (size_t)(y * S + j) * hires_t.stride + (size_t)x * S;
+        for (int i = 0; i < W; i++) {
+            uint16_t c = src[i];
+            uint32_t r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
+            px[(size_t)j * W + i] = c ? (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2) << 16 |
+                                            (c & 0x8000 ? 0x80u : 0xFFu) << 24 : 0;
+        }
+    }
+    free(hi_views[k].img.px);
+    hi_views[k].x = x; hi_views[k].y = y; hi_views[k].w = w; hi_views[k].h = h; hi_views[k].frame = g_frame; hi_views[k].stale = 0;
+    hi_views[k].img = (HdImg){W, H, px};
+    return &hi_views[k].img;
+}
+
 static Op *push_op(void) {
     if (nq == capq) {
         capq = capq ? capq * 2 : 4096;
@@ -1414,6 +1489,10 @@ void render_prim(const RPrim *p) {
             if (drawn_hit(ax, ay, aw, ah) ||
                 (p->depth < 2 && drawn_hit(p->clut_x, p->clut_y, p->depth == 0 ? 16 : 256, 1)))
                 render_sync();
+            if (gpu_on && p->depth == 2 && hi_all(ax, ay, aw, ah) && !hi_read_done(ax, ay, aw, ah)) {
+                render_sync();                       /* the card's picture of it, to the CPU's copy (hi_view) */
+                rgpu_read(ax * S, ay * S, aw * S, ah * S, hires, low, bare, zbuf);
+            }
         }
         drawn_mark(x, y, w, h);
     }
@@ -1456,6 +1535,20 @@ void render_prim(const RPrim *p) {
                 }
             }
             texpack_attach(&o->prim, ax, ay, aw, ah);
+            if (!o->prim.hd && q.depth == 2 && hi_all(ax, ay, aw, ah)) {
+                const HdImg *im = hi_view(ax, ay, aw, ah);
+                if (im) {
+                    o->prim.hd = im;
+                    o->prim.hd_kx = o->prim.hd_ky = (float)S;
+                    o->prim.hd_ox = (float)((q.tx - ax) * S);
+                    o->prim.hd_oy = (float)((q.ty - ay) * S);
+                }
+            }
+        }
+        {
+            int x, y, w, h;
+            prim_box(p, &x, &y, &w, &h);
+            hi_mark(x & 1023, y & 511, w, h, 1);
         }
         smooth_prim(&o->prim);
         static int sync_each = -1;
@@ -1477,6 +1570,7 @@ void render_fill(int x, int y, int w, int h, uint16_t color) {
         for (int i = 0; i < w; i++) g_vram[(y + j) & 511][(x + i) & 1023] = g_fill_mark && S == 1 && w >= 256 ? 0x7C1F : color;
     if (S > 1) {
         drawn_mark(x & 1023, y & 511, w, h);
+        hi_mark(x & 1023, y & 511, w, h, 1);
         Op *o = push_op();
         o->op = OP_FILL;
         o->x = x; o->y = y; o->w = w; o->h = h; o->color = color;
@@ -1498,6 +1592,7 @@ void render_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int
             *d = tmp[i] | (mask_set ? 0x8000 : 0);
         }
     }
+    if (S > 1) hi_mark(dx & 1023, dy & 511, w, h, hi_all(sx & 1023, sy & 511, w, h));   /* a drawn picture copied stays one */
     if (S > 1 && gpu_on) {
         rgpu_copy(sx, sy, dx, dy, w, h, mask_set, mask_check);
         gpu_dirty = 1;
@@ -1543,6 +1638,7 @@ void render_uploaded(int x, int y, int w, int h) {
     if (S == 1) return;
     smooth_taint(x, y, w, h);
     drawn_mark(x & 1023, y & 511, w, h);
+    hi_mark(x & 1023, y & 511, w, h, 0);
     Op *o = push_op();
     o->op = OP_UPLOAD;
     o->x = x; o->y = y; o->w = w; o->h = h;
