@@ -476,3 +476,131 @@ void n_kc_80038018(void) {
     V0 = gcall_ra(0x80038064u, 0x800381C8u, x, y, R[6], R[7]) & 0xFFFFu;
     R[16] = s0; R[17] = s1;
 }
+
+/* 80039388 / 8003DBB8 / 8003A2A0: patches to the BIOS's C0 / B0 tables
+ * (from B0 56 / B0 57) inside a critical section; $ra kept in a global */
+static u32 kc_bios_table(u32 ra, u32 fn) {
+    R[9] = fn; R[10] = 0xB0;
+    R[31] = ra;
+    rt_call(0xB0u);
+    return V0;
+}
+static void kc_copy_code(u32 t, u32 off, u32 from, u32 to, u32 pc) {
+    R[10] = from; R[9] = to; R[2] = t;
+    for (;;) {
+        R[3] = MEM_R32(R[10]);
+        MEM_W32(R[2] + off, R[3]);
+        R[10] += 4;
+        R[2] += 4;
+        if (R[10] == R[9]) break;
+        LOOP_POLL(pc);
+    }
+}
+/* 80039388: three words of 800393F8 into the C0 table's handler (+0x70) */
+void n_kc_80039388(void) {
+    MEM_W32(0x8006BA20u, R[31]);
+    gcall_ra(0x80039398u, 0x80039A08u, A0, A1, A2, A3);
+    const u32 t = MEM_R32(kc_bios_table(0x800393A8u, 0x56) + 0x18);
+    kc_copy_code(t, 0x70, 0x800393F8u, 0x80039404u, 0x800393CCu);
+    gcall_ra(0x800393DCu, 0x800398E8u, R[4], R[5], R[6], R[7]);
+    gcall_ra(0x800393E4u, 0x80039A18u, R[4], R[5], R[6], R[7]);
+    R[31] = MEM_R32(0x8006BA20u);
+}
+/* 8003DBB8: four words of 8003DCB8 (+0x80), arguments kept */
+void n_kc_8003DBB8(void) {
+    MEM_W32(0x8006C100u, R[31]);
+    MEM_W32(0x8006C0FCu, A0);
+    MEM_W32(0x8006C104u, A1);
+    gcall_ra(0x8003DBD4u, 0x80039A08u, A0, A1, A2, A3);
+    const u32 t = MEM_R32(kc_bios_table(0x8003DBE4u, 0x56) + 0x18);
+    kc_copy_code(t, 0x80, 0x8003DCB8u, 0x8003DCC8u, 0x8003DC08u);
+    gcall_ra(0x8003DC18u, 0x800398E8u, R[4], R[5], R[6], R[7]);
+    R[31] = MEM_R32(0x8006C100u);
+}
+/* 8003A2A0: the card hooks (B0 table + 0x16C: +0x884, +0x894) found and
+ * eleven state words (+0x594) cleared */
+void n_kc_8003A2A0(void) {
+    MEM_W32(0x8006BD30u, R[31]);
+    gcall_ra(0x8003A2B0u, 0x80039A08u, A0, A1, A2, A3);
+    R[2] = MEM_R32(kc_bios_table(0x8003A2C0u, 0x57) + 0x16C);
+    R[9] = 0xB;
+    R[3] = R[2] + 0x884; MEM_W32(0x8006BD38u, R[3]);
+    R[3] = R[2] + 0x894; MEM_W32(0x8006BD3Cu, R[3]);
+    for (;;) {
+        MEM_W32(R[2] + 0x594, 0);
+        R[2] += 4;
+        if (--R[9] == 0) break;
+        LOOP_POLL(0x8003A2ECu);
+    }
+    gcall_ra(0x8003A2FCu, 0x800398E8u, R[4], R[5], R[6], R[7]);
+    R[31] = MEM_R32(0x8006BD30u);
+}
+/* 8003BED4: a card port started (when the 0x80062A90 hook accepts) */
+void n_kc_8003BED4(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], p = A0, b = A1;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = p;
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x18, R[31]);
+    R[17] = b;
+    if (gcall_ra(0x8003BEF8u, MEM_R32(0x80062A90u), A0, A1, A2, A3) != 0) V0 = 0;
+    else {
+        V0 = 1;
+        MEM_W8(p + 0x46, 1);
+        MEM_W32(p + 0x14, 0x8003BF3Cu);
+        MEM_W32(p + 0x20, b);
+        MEM_W32(p + 0x18, 0x8003BF58u);
+    }
+    R[16] = s0; R[17] = s1;
+}
+/* 8001BA08 / 8001BA78: a sequence's left / right volume byte, then the
+ * delta recomputed */
+static void kc_seqvol(u32 ra, u32 off) {
+    FRAME(0x18);
+    const u32 s0 = R[16], a = (u32)(s32)(s16)A0, b = (u32)(s32)(s16)A1;
+    MEM_W32(sp + 0x14, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    const u32 q = MEM_R32(0x80064678u + (a << 2)) + b * 0xB0u;
+    R[16] = q;
+    const u32 n = MEM_R8(q + 0x1E);
+    MEM_W8(q + off, A2);
+    MEM_W8(q + 0x1E, n + 1);
+    V0 = gcall_ra(ra, 0x8001A4A8u, a, b, A2, A3);
+    MEM_W32(q + 0x90, V0);
+    R[16] = s0;
+}
+void n_kc_8001BA08(void) { kc_seqvol(0x8001BA60u, 0x18); }
+void n_kc_8001BA78(void) { kc_seqvol(0x8001BAD0u, 0x19); }
+/* 80023078 / 80023138: a byte of the selected program's record set (+1 /
+ * +4); its new value, or -1 */
+static void kc_progset(u32 ra, u32 off) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], v = A2, p = (u32)(s32)(s16)A1;
+    MEM_W32(sp + 0x14, s1);
+    R[17] = v;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = p;
+    MEM_W32(sp + 0x18, R[31]);
+    if (gcall_ra(ra, 0x80023F78u, (u32)(s32)(s16)A0, p, A2, A3) != 0) V0 = 0xFFFFFFFFu;
+    else {
+        MEM_W8((p << 4) + MEM_R32(0x80065724u) + off, v);
+        R[3] = (p << 4) + MEM_R32(0x80065724u);
+        V0 = MEM_R8(R[3] + off);
+    }
+    R[16] = s0; R[17] = s1;
+}
+void n_kc_80023078(void) { kc_progset(0x800230A4u, 1); }
+void n_kc_80023138(void) { kc_progset(0x80023164u, 4); }
+/* 8001133C: with the flag set, reset the GPU, clear the buffer to the
+ * background colour and count the frame */
+void n_kc_8001133C(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    if (MEM_R32(0x80062DF0u) == 0) { V0 = 0; return; }
+    gcall_ra(0x80011358u, 0x80034FF8u, 1, A1, A2, A3);
+    gcall_ra(0x8001138Cu, 0x800354F8u, 0x800637B0u + ((u32)MEM_R8(0x80062D1Cu) << 3),
+             MEM_R8(0x80062D36u), MEM_R8(0x80062D38u), MEM_R8(0x80062D3Au));
+    V0 = MEM_R8(0x80062E2Cu) + 1;
+    MEM_W8(0x80062E2Cu, V0);
+}
