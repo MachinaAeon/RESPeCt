@@ -1590,8 +1590,13 @@ void n_kc_8001B738(void);
 void n_kc_8001BA08(void);
 void n_kc_8001BA78(void);
 void n_kc_8001BBA8(void);
+void n_kc_8001BC38(void);
 void n_kc_8001BCF8(void);
 void n_kc_8001BD88(void);
+void n_kc_8001BE18(void);
+void n_kc_8001C088(void);
+void n_kc_8001C138(void);
+void n_kc_8001C1E8(void);
 void n_kc_8001C408(void);
 void n_kc_8001C598(void);
 void n_kc_8001C638(void);
@@ -1611,6 +1616,7 @@ void n_kc_8001DE10(void);
 void n_kc_8001F718(void);
 void n_kc_80020318(void);
 void n_kc_80020568(void);
+void n_kc_80020608(void);
 void n_kc_80021FF0(void);
 void n_kc_80023078(void);
 void n_kc_800230E8(void);
@@ -4749,16 +4755,16 @@ static const RtFunc tab_kernel[] = {
     {0x8001BA78u, n_kc_8001BA78, 0, &in_kernel[197]},
     {0x8001BAE8u, 0, 0, &in_kernel[198]},
     {0x8001BBA8u, n_kc_8001BBA8, 0, &in_kernel[199]},
-    {0x8001BC38u, 0, 0, &in_kernel[200]},
+    {0x8001BC38u, n_kc_8001BC38, 0, &in_kernel[200]},
     {0x8001BCF8u, n_kc_8001BCF8, 0, &in_kernel[201]},
     {0x8001BD88u, n_kc_8001BD88, 0, &in_kernel[202]},
-    {0x8001BE18u, 0, 0, &in_kernel[203]},
+    {0x8001BE18u, n_kc_8001BE18, 0, &in_kernel[203]},
     {0x8001BEC8u, n_kl_8001BEC8, 0, &in_kernel[204]},
     {0x8001BF24u, n_kl_8001BF24, 0, &in_kernel[205]},
     {0x8001BFC8u, 0, 0, &in_kernel[206]},
-    {0x8001C088u, 0, 0, &in_kernel[207]},
-    {0x8001C138u, 0, 0, &in_kernel[208]},
-    {0x8001C1E8u, 0, 0, &in_kernel[209]},
+    {0x8001C088u, n_kc_8001C088, 0, &in_kernel[207]},
+    {0x8001C138u, n_kc_8001C138, 0, &in_kernel[208]},
+    {0x8001C1E8u, n_kc_8001C1E8, 0, &in_kernel[209]},
     {0x8001C298u, 0, 0, &in_kernel[210]},
     {0x8001C358u, 0, 0, &in_kernel[211]},
     {0x8001C408u, n_kc_8001C408, 0, &in_kernel[212]},
@@ -4824,7 +4830,7 @@ static const RtFunc tab_kernel[] = {
     {0x80020398u, 0, 0, &in_kernel[272]},
     {0x80020568u, n_kc_80020568, 0, &in_kernel[273]},
     {0x800205A4u, n_kl_800205A4, 0, &in_kernel[274]},
-    {0x80020608u, 0, 0, &in_kernel[275]},
+    {0x80020608u, n_kc_80020608, 0, &in_kernel[275]},
     {0x800206B4u, n_libsnd_SetVoiceVol, 0, &in_kernel[276]},
     {0x80020738u, n_kl_80020738, 0, &in_kernel[277]},
     {0x80020798u, n_libsnd_VoiceAlloc, 0, &in_kernel[278]},

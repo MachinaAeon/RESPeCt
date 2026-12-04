@@ -1215,3 +1215,85 @@ void n_kc_8001B688(void) {
     MEM_W32(q + 0x90, V0);
     R[16] = s0; R[17] = s1; R[18] = s2;
 }
+
+/* 8001BE18 / 8001C088 / 8001C138 / 8001C1E8: a VAG's ADSR field set from
+ * the ninth argument: attributes read, the envelope unpacked (8001BEC8),
+ * one field (+0x10 / +0x12 / +0x14 / +0x16; +0x1A / +0x1C cleared first
+ * where set) changed, packed back (8001BF24) and written */
+static void kc_vagadsr(u32 base, u32 fld, u32 zero) {
+    FRAME(0x40);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20];
+    const u32 a = (u32)(s32)(s16)A0, b = (u32)(s32)(s16)A1, c = (u32)(s32)(s16)A2;
+    MEM_W32(sp + 0x30, s2); R[18] = a;
+    MEM_W32(sp + 0x2C, s1); R[17] = b;
+    MEM_W32(sp + 0x28, s0); R[16] = c;
+    MEM_W32(sp + 0x34, s3);
+    const u32 v = MEM_R8(sp + 0x70);
+    R[19] = v;
+    MEM_W32(sp + 0x38, s4);
+    const u32 at = sp + 0x4C;
+    R[20] = at;
+    MEM_W32(at, A3);
+    MEM_W32(sp + 0x3C, R[31]);
+    gcall_ra(base + 0x54, 0x8001EB78u, a, b, c, at);
+    gcall_ra(base + 0x64, 0x8001BEC8u, MEM_R16(sp + 0x5C), MEM_R16(sp + 0x5E), sp + 0x10, R[7]);
+    const u32 d = zero ? 4 : 0;
+    if (zero) MEM_W16(sp + zero, 0);
+    MEM_W16(sp + fld, v);
+    gcall_ra(base + 0x78 + d, 0x8001BF24u, sp + 0x10, sp + 0x5C, sp + 0x5E, R[7]);
+    V0 = gcall_ra(base + 0x8C + d, 0x80020398u, a, b, c, at);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4;
+}
+void n_kc_8001BE18(void) { kc_vagadsr(0x8001BE18u, 0x10, 0x1A); }
+void n_kc_8001C088(void) { kc_vagadsr(0x8001C088u, 0x12, 0); }
+void n_kc_8001C138(void) { kc_vagadsr(0x8001C138u, 0x14, 0); }
+void n_kc_8001C1E8(void) { kc_vagadsr(0x8001C1E8u, 0x16, 0x1C); }
+/* 8001BC38: a VAG's mode byte (+1) set, then reverb on (0) or off (4) */
+void n_kc_8001BC38(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20];
+    const u32 a = (u32)(s32)(s16)A0, b = (u32)(s32)(s16)A1, c = (u32)(s32)(s16)A2;
+    MEM_W32(sp + 0x1C, s3); R[19] = a;
+    MEM_W32(sp + 0x18, s2); R[18] = b;
+    MEM_W32(sp + 0x10, s0); R[16] = c;
+    MEM_W32(sp + 0x14, s1);
+    u32 m = MEM_R32(sp + 0x58);
+    R[17] = m;
+    MEM_W32(sp + 0x20, s4);
+    const u32 at = sp + 0x34;
+    R[20] = at;
+    MEM_W32(at, A3);
+    MEM_W32(sp + 0x24, R[31]);
+    gcall_ra(0x8001BC8Cu, 0x8001EB78u, a, b, c, at);
+    MEM_W8(sp + 0x35, m);
+    gcall_ra(0x8001BCA4u, 0x80020398u, a, b, c, at);
+    m &= 0xFF;
+    R[17] = m;
+    V0 = 4;
+    if (m == 0) gcall_ra(0x8001BCB8u, 0x80020358u, R[4], R[5], R[6], R[7]);
+    else if (m == 4) gcall_ra(0x8001BCD0u, 0x80020378u, R[4], R[5], R[6], R[7]);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4;
+}
+/* 80020608: a reverb type's depths (from 80020738) scaled 0x7FFF to 0x7F
+ * into two shorts; 0, or -1 for a type above 0x17 */
+void n_kc_80020608(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], l = A1, r = A2;
+    MEM_W32(sp + 0x18, s0); R[16] = l;
+    MEM_W32(sp + 0x1C, s1); R[17] = r;
+    MEM_W32(sp + 0x20, R[31]);
+    if ((A0 & 0xFFFFu) >= 0x18) { V0 = 0xFFFFFFFFu; R[16] = s0; R[17] = s1; return; }
+    gcall_ra(0x80020648u, 0x80020738u, (u32)(s32)(s16)A0, sp + 0x10, sp + 0x12, A3);
+    R[5] = 0x0FE03F81u;
+    for (u32 k = 0; k < 2; k++) {
+        const s32 x = (s16)MEM_R16(sp + 0x10 + 2 * k);
+        const int64_t p = (int64_t)x * (int32_t)R[5];
+        LO = (uint32_t)p; HI = (uint32_t)(p >> 32);
+        R[7] = HI;
+        const u32 v = (u32)((s32)R[7] >> 3) - (u32)(x >> 31);
+        MEM_W16(k ? r : l, v);
+        if (k) { R[3] = v; R[4] = (u32)(x >> 31); } else R[3] = (u32)(x >> 31);
+    }
+    V0 = 0;
+    R[16] = s0; R[17] = s1;
+}
