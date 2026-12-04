@@ -640,6 +640,22 @@ void n_e57_Wander(void);
 void n_e57_WanderStep(void);
 void n_e57_WanderStep_A(void);
 void n_e57_Wander_A(void);
+void n_e62_Advance(void);
+void n_e62_Advance_A(void);
+void n_e62_AnimEvent(void);
+void n_e62_AnimEvent_A(void);
+void n_e62_CrossedWall(void);
+void n_e62_CrossedWall_A(void);
+void n_e62_NotFacing(void);
+void n_e62_NotFacing_A(void);
+void n_e62_PlayerBetween(void);
+void n_e62_PlayerBetween_A(void);
+void n_e62_StartAnim(void);
+void n_e62_StartAnim_A(void);
+void n_e62_WallToPlayer(void);
+void n_e62_WallToPlayer_A(void);
+void n_e62_WallsAround(void);
+void n_e62_WallsAround_A(void);
 void n_enemy_AddHit(void);
 void n_enemy_AdvanceParams(void);
 void n_enemy_AnimChangeStep(void);
@@ -9056,16 +9072,16 @@ static const InFunc in_ovl46[] = {
     {0x800FAE54u, 57, 1, 101, 0, 0, 0},
 };
 static const RtFunc tab_ovl46[] = {
-    {0x800F8004u, 0, 0, &in_ovl46[0]},
-    {0x800F8088u, 0, 0, &in_ovl46[1]},
-    {0x800F81B0u, 0, 0, &in_ovl46[2]},
+    {0x800F8004u, n_e62_StartAnim_A, 0, &in_ovl46[0]},
+    {0x800F8088u, n_e62_AnimEvent_A, 0, &in_ovl46[1]},
+    {0x800F81B0u, n_e62_CrossedWall_A, 0, &in_ovl46[2]},
     {0x800F84ECu, 0, 0, &in_ovl46[3]},
-    {0x800F8640u, 0, 0, &in_ovl46[4]},
-    {0x800F8824u, 0, 0, &in_ovl46[5]},
+    {0x800F8640u, n_e62_Advance_A, 0, &in_ovl46[4]},
+    {0x800F8824u, n_e62_WallsAround_A, 0, &in_ovl46[5]},
     {0x800F89D8u, 0, 0, &in_ovl46[6]},
-    {0x800F8B1Cu, 0, 0, &in_ovl46[7]},
-    {0x800F8BA0u, 0, 0, &in_ovl46[8]},
-    {0x800F8DC4u, 0, 0, &in_ovl46[9]},
+    {0x800F8B1Cu, n_e62_WallToPlayer_A, 0, &in_ovl46[7]},
+    {0x800F8BA0u, n_e62_PlayerBetween_A, 0, &in_ovl46[8]},
+    {0x800F8DC4u, n_e62_NotFacing_A, 0, &in_ovl46[9]},
     {0x800F8E5Cu, 0, 0, &in_ovl46[10]},
     {0x800F8ED4u, 0, 0, &in_ovl46[11]},
     {0x800F8F5Cu, 0, 0, &in_ovl46[12]},
@@ -11405,16 +11421,16 @@ static const InFunc in_ovl62[] = {
     {0x80102E54u, 57, 1, 101, 0, 0, 0},
 };
 static const RtFunc tab_ovl62[] = {
-    {0x80100004u, 0, 0, &in_ovl62[0]},
-    {0x80100088u, 0, 0, &in_ovl62[1]},
-    {0x801001B0u, 0, 0, &in_ovl62[2]},
+    {0x80100004u, n_e62_StartAnim, 0, &in_ovl62[0]},
+    {0x80100088u, n_e62_AnimEvent, 0, &in_ovl62[1]},
+    {0x801001B0u, n_e62_CrossedWall, 0, &in_ovl62[2]},
     {0x801004ECu, 0, 0, &in_ovl62[3]},
-    {0x80100640u, 0, 0, &in_ovl62[4]},
-    {0x80100824u, 0, 0, &in_ovl62[5]},
+    {0x80100640u, n_e62_Advance, 0, &in_ovl62[4]},
+    {0x80100824u, n_e62_WallsAround, 0, &in_ovl62[5]},
     {0x801009D8u, 0, 0, &in_ovl62[6]},
-    {0x80100B1Cu, 0, 0, &in_ovl62[7]},
-    {0x80100BA0u, 0, 0, &in_ovl62[8]},
-    {0x80100DC4u, 0, 0, &in_ovl62[9]},
+    {0x80100B1Cu, n_e62_WallToPlayer, 0, &in_ovl62[7]},
+    {0x80100BA0u, n_e62_PlayerBetween, 0, &in_ovl62[8]},
+    {0x80100DC4u, n_e62_NotFacing, 0, &in_ovl62[9]},
     {0x80100E5Cu, 0, 0, &in_ovl62[10]},
     {0x80100ED4u, 0, 0, &in_ovl62[11]},
     {0x80100F5Cu, 0, 0, &in_ovl62[12]},
