@@ -322,6 +322,8 @@ ovl23     800F2C78  stage23_RoomTable
 ovl23     800F2D7C  stage23_RoomEnter
 ovl23     800F3278  stage23_MusicCheck
 ovl23     800F4344  stage23_SparkSpawn
+ovl23     800F32DC  s23_800F32DC
+ovl23     800F34E0  s23_800F34E0
 ovl17     800F38B0  stage17_RoomFrame
 ovl17     800F2D80  stage17_InitHooks
 ovl17     800F2DA4  stage17_RoomTable
@@ -339,6 +341,10 @@ ovl17     800F5208  stage17_SteamMove
 ovl17     800F5480  stage17_DripMove
 ovl17     800F5580  stage17_DripEmit
 ovl17     800F57F4  stage17_DripSetup
+ovl17     800F4BDC  s17_800F4BDC
+ovl17     800F4C58  s17_800F4C58
+ovl17     800F4CDC  s17_800F4CDC
+ovl17     800F53C4  s17_800F53C4
 ovl18     800F3474  stage18_Room13Sequence
 ovl18     800F360C  stage18_RoomFrame
 ovl18     800F2CB4  stage18_InitHooks
@@ -348,6 +354,7 @@ ovl18     800F3260  stage18_MusicCheck
 ovl18     800F39BC  stage18_OpEnemyWake
 ovl18     800F3BE4  stage18_PropUpdate
 ovl18     800F3338  stage18_SeqWait
+ovl18     800F3AF8  s18_800F3AF8
 ovl26     800F2CB4  stage26_RoomTable
 ovl26     800F2D24  stage26_RoomStart
 ovl26     800F3860  stage26_PlayerSide
@@ -365,6 +372,8 @@ ovl31     800F40D8  stage31_OpCamera
 ovl31     800F41C4  stage31_OpLiftA
 ovl31     800F42CC  stage31_OpLiftB
 ovl31     800F4420  stage31_OpWaitFlag
+ovl31     800F3530  s31_800F3530
+ovl31     800F43CC  s31_800F43CC
 ovl32     800F2F80  stage32_RoomFrame
 ovl53     801001CC  licker_TryDrop
 ovl53     801003CC  licker_StepSound
@@ -453,6 +462,21 @@ ovl53     80102380  licker_Die
 ovl53     80104B50  licker_DropPre
 ovl53     80104B58  licker_Drop
 ovl53     80106938  licker_StateHit
+ovl53     801044A0  e53_801044A0
+ovl53     801044A8  e53_801044A8
+ovl53     80104894  e53_80104894
+ovl53     8010489C  e53_8010489C
+ovl53     801049EC  e53_801049EC
+ovl53     801049F4  e53_801049F4
+ovl53     80104DE0  e53_80104DE0
+ovl53     80104DE8  e53_80104DE8
+ovl53     80105720  e53_80105720
+ovl53     80105728  e53_80105728
+ovl53     80106204  e53_80106204
+ovl53     8010620C  e53_8010620C
+ovl53     80106704  e53_80106704
+ovl53     8010670C  e53_8010670C
+ovl53     801067E0  e53_801067E0
 ovl57     80100018  e57_MorphFilter
 ovl57     801001B0  e57_MorphPush
 ovl57     8010025C  e57_MorphPick
@@ -490,6 +514,19 @@ ovl57     80101718  e57_ActDie
 ovl57     801018E0  e57_ActLunge
 ovl57     80101A00  e57_OnHit
 ovl57     80101CC8  e57_Room13
+ovl57     80100D70  e57_80100D70
+ovl57     80101604  e57_80101604
+ovl57     8010160C  e57_8010160C
+ovl57     801016B8  e57_801016B8
+ovl57     8010189C  e57_8010189C
+ovl57     801018A4  e57_801018A4
+ovl57     801019C4  e57_801019C4
+ovl57     80101B34  e57_80101B34
+ovl57     80101BA4  e57_80101BA4
+ovl57     80101BEC  e57_80101BEC
+ovl57     80101C28  e57_80101C28
+ovl57     80101C64  e57_80101C64
+ovl57     80101C6C  e57_80101C6C
 # area49-62 (worktree R): stages 9 and 14, TEST functions
 ovl24     800F38D0  stage24_RoomFrame
 ovl24     800F3E14  stage24_Room3Blink
@@ -559,6 +596,16 @@ ovl56     801010F0  alligator_LungeA
 ovl56     801012E4  alligator_RecoverPre
 ovl56     801012EC  alligator_Recover
 ovl56     80101984  alligator_StateHit
+ovl56     80100440  e56_80100440
+ovl56     801005B4  e56_801005B4
+ovl56     80100664  e56_80100664
+ovl56     8010066C  e56_8010066C
+ovl56     801014C0  e56_801014C0
+ovl56     801014C8  e56_801014C8
+ovl56     801014D0  e56_801014D0
+ovl56     801014D8  e56_801014D8
+ovl56     801018AC  e56_801018AC
+ovl56     80101A8C  e56_80101A8C
 ovl59     8010003C  moth_CrossedWall
 ovl59     801001E4  moth_TurnTo
 ovl59     801006B0  moth_Swoop
@@ -579,6 +626,13 @@ ovl59     80101F48  moth_Setup
 ovl59     80100510  moth_Rest
 ovl59     80101150  moth_Spin
 ovl59     80101278  moth_HitHard
+ovl59     801020EC  e59_801020EC
+ovl59     80102130  e59_80102130
+ovl59     801021F8  e59_801021F8
+ovl59     80102138  e59_80102138
+ovl59     80102180  e59_80102180
+ovl59     801021BC  e59_801021BC
+ovl59     80102098  e59_80102098
 test      8007428C  loader_LoadSync
 test      80074AD0  loader_Idle
 test      80074AD8  loader_Begin
@@ -811,6 +865,11 @@ ovl54     801026A8  cockroach_Update
 ovl54     8010293C  cockroach_LeapStep
 ovl54     80102A24  cockroach_StateActive
 ovl54     8010258C  cockroach_Setup
+ovl54     80101744  e54_80101744
+ovl54     80102A18  e54_80102A18
+ovl54     80102A60  e54_80102A60
+ovl54     80102A9C  e54_80102A9C
+ovl54     80102AD8  e54_80102AD8
 ovl55     8010020C  spider_EdgeCheck
 ovl55     8010041C  spider_MoveCheck
 ovl55     801004AC  spider_MoveStep
@@ -966,6 +1025,18 @@ ovl61     80105534  children_Nop7
 ovl61     80105860  children_BoxStep
 ovl61     801058B4  children_Nop8
 ovl61     80105914  children_SetActive
+ovl61     80100F6C  e61_80100F6C
+ovl61     80101168  e61_80101168
+ovl61     80101C44  e61_80101C44
+ovl61     80101D30  e61_80101D30
+ovl61     80101F38  e61_80101F38
+ovl61     80102300  e61_80102300
+ovl61     80104618  e61_80104618
+ovl61     80104684  e61_80104684
+ovl61     801056DC  e61_801056DC
+ovl61     80105858  e61_80105858
+ovl61     801058BC  e61_801058BC
+ovl61     801058F4  e61_801058F4
 test      8008C3E4  script_MusicStart
 test      8008C4E0  script_MusicLoad
 test      8008C600  script_MusicStop
@@ -1176,6 +1247,21 @@ ovl60     80103A38  hunter_HitRecover
 ovl60     80103DF8  hunter_RiseUp
 ovl60     801040A8  hunter_KnockDown
 ovl60     80105198  hunter_Nop2
+ovl60     80103A30  e60_80103A30
+ovl60     801044B8  e60_801044B8
+ovl60     801044C0  e60_801044C0
+ovl60     801050D8  e60_801050D8
+ovl60     80105120  e60_80105120
+ovl60     8010515C  e60_8010515C
+ovl60     801030D8  e60_801030D8
+ovl60     80103CE8  e60_80103CE8
+ovl60     80103D70  e60_80103D70
+ovl60     80103668  e60_80103668
+ovl60     80103148  e60_80103148
+ovl60     801028E8  e60_801028E8
+ovl60     801001A4  e60_801001A4
+ovl60     80101B08  e60_80101B08
+ovl60     80103228  e60_80103228
 ovl58     80100160  tyrant_MorphFilter
 ovl58     801002F0  tyrant_MorphPush
 ovl58     8010039C  tyrant_MorphPick
@@ -1242,6 +1328,22 @@ ovl58     8010353C  tyrant_Stage16Drop
 ovl58     80104510  tyrant_Stage6Side
 ovl58     80104604  tyrant_Stage11Room
 ovl58     80104DB0  tyrant_Stage5Zone
+ovl58     80101AA0  e58_80101AA0
+ovl58     80101D34  e58_80101D34
+ovl58     80102680  e58_80102680
+ovl58     80102688  e58_80102688
+ovl58     80102790  e58_80102790
+ovl58     80102A38  e58_80102A38
+ovl58     80102BD0  e58_80102BD0
+ovl58     80102BD8  e58_80102BD8
+ovl58     80102BE0  e58_80102BE0
+ovl58     80102BE8  e58_80102BE8
+ovl58     80103104  e58_80103104
+ovl58     80103C40  e58_80103C40
+ovl58     80104280  e58_80104280
+ovl58     801049F0  e58_801049F0
+ovl58     80104A38  e58_80104A38
+ovl58     80104A74  e58_80104A74
 # boss / later areas / credits
 test      8006EB04  model_DriverCat1
 test      8007C558  model_FindUnit
@@ -1283,6 +1385,9 @@ ovl26     800F4D4C  stage26_OpEventOn
 ovl26     800F4D8C  stage26_OpEventOff
 ovl26     800F4E3C  stage26_SparkEmit
 ovl26     800F50B8  stage26_SparkMove
+ovl26     800F3BB0  s26_800F3BB0
+ovl26     800F350C  s26_800F350C
+ovl26     800F4DCC  s26_800F4DCC
 ovl27     800F37E4  stage27_Room5Clear
 ovl27     800F39DC  stage27_InReach
 ovl27     800F3BE4  stage27_TargetHit
@@ -1313,6 +1418,8 @@ ovl28     800F35C0  stage28_InReach
 ovl28     800F37C8  stage28_TargetHit
 ovl28     800F4350  stage28_LampSpawn
 ovl28     800F4458  stage28_LampUpdate
+ovl28     800F33C8  s28_800F33C8
+ovl28     800F454C  s28_800F454C
 test      800865D8  op_SoundFade
 test      80087A20  door_FindKey
 test      80088030  op_DoorState
@@ -2250,6 +2357,7 @@ ovl24     800F2D2C  stage24_RoomEnter
 ovl24     800F3DC8  stage24_SetBlink
 ovl24     800F3D04  stage24_OpBlinkStart
 ovl24     800F3D78  stage24_OpSceneStart
+ovl24     800F321C  s24_800F321C
 ovl15     800F2CE8  stage15_RoomEnter
 ovl15     800F34E4  stage15_MusicCheck
 ovl15     800F3548  stage15_Room5Clear
@@ -2262,6 +2370,8 @@ ovl15     800F4C4C  stage15_LightUpdate
 ovl15     800F4758  stage15_OpClearObjs
 ovl15     800F47B4  stage15_OpTrainArrive
 ovl15     800F48DC  stage15_OpPlaceEnemies
+ovl15     800F49E4  s15_800F49E4
+ovl15     800F4228  s15_800F4228
 conpau_e  800C3F58  status_Main
 conpau_e  800C6378  status_Digit
 conpau_e  800C8340  status_UseSlideOut
@@ -2686,6 +2796,8 @@ ovl20     800F2C54  stage20_InitHooks
 ovl20     800F2C78  stage20_RoomTable
 ovl20     800F2DC8  stage20_RoomFrame
 ovl20     800F2DE8  stage20_LineDraw
+ovl20     800F2D60  s20_800F2D60
+ovl20     800F2D40  s20_800F2D40
 
 # stage21.c
 ovl21     800F2C68  stage21_InitHooks
@@ -2717,6 +2829,8 @@ ovl30     800F33E0  stage30_MusicCheck
 ovl30     800F363C  stage30_InReach
 ovl30     800F3844  stage30_TargetHit
 ovl30     800F3BAC  stage30_RoomFrame
+ovl30     800F3444  s30_800F3444
+ovl30     800F3B18  s30_800F3B18
 
 # (core engine, more: various files)
 test      800735E8  heap_SetTop
@@ -2857,6 +2971,13 @@ test      8008A924  tl_8008A924
 test      80082200  tl_80082200
 test      80071C0C  tl_80071C0C
 test      8007BEF4  tl_8007BEF4
+test      80076550  tl_80076550
+test      80077E34  tl_80077E34
+test      800848BC  tl_800848BC
+test      80087818  tl_80087818
+test      80079918  tl_80079918
+test      8008B288  tl_8008B288
+test      800867F8  tl_800867F8
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall
@@ -2969,6 +3090,21 @@ ovl62     80102BD8  e62_StateActive
 ovl62     80102CF0  e62_StateHit
 ovl62     80102D7C  e62_Nop6
 ovl62     80102E54  e62_Update
+ovl62     801004EC  e62_801004EC
+ovl62     801009D8  e62_801009D8
+ovl62     80100E5C  e62_80100E5C
+ovl62     80100ED4  e62_80100ED4
+ovl62     801014DC  e62_801014DC
+ovl62     801015C8  e62_801015C8
+ovl62     80101978  e62_80101978
+ovl62     80101DF8  e62_80101DF8
+ovl62     80102068  e62_80102068
+ovl62     801020EC  e62_801020EC
+ovl62     801024F4  e62_801024F4
+ovl62     80102B60  e62_80102B60
+ovl62     80102B84  e62_80102B84
+ovl62     80102BA8  e62_80102BA8
+ovl62     80102C64  e62_80102C64
 
 # ---- generated by tools/recomp/slot_twins.py (enemy programs, other slot) ----
 # twin_alligator_a.c
@@ -2999,6 +3135,17 @@ ovl40     800F9A04  alligator_StateDying_A
 ovl40     800F9A84  alligator_StateNone_A
 ovl40     800F9AE8  alligator_Setup_A
 ovl40     800F9B84  alligator_Update_A
+# twin_alligator_more_a.c
+ovl40     800F8440  e56_80100440_A
+ovl40     800F85B4  e56_801005B4_A
+ovl40     800F8664  e56_80100664_A
+ovl40     800F866C  e56_8010066C_A
+ovl40     800F94C0  e56_801014C0_A
+ovl40     800F94C8  e56_801014C8_A
+ovl40     800F94D0  e56_801014D0_A
+ovl40     800F94D8  e56_801014D8_A
+ovl40     800F98AC  e56_801018AC_A
+ovl40     800F9A8C  e56_80101A8C_A
 # twin_cerberus_a.c
 ovl35     800F801C  cerberus_TargetInCone_A
 ovl35     800F812C  cerberus_CrossedWall_A
@@ -3156,6 +3303,19 @@ ovl45     800FDA04  children_StateDying_A
 ovl45     800FDA6C  children_State4_A
 ovl45     800FDA74  children_Init_A
 ovl45     800FDCB8  children_Update_A
+# twin_children_more_a.c
+ovl45     800F8F6C  e61_80100F6C_A
+ovl45     800F9168  e61_80101168_A
+ovl45     800F9C44  e61_80101C44_A
+ovl45     800F9D30  e61_80101D30_A
+ovl45     800F9F38  e61_80101F38_A
+ovl45     800FA300  e61_80102300_A
+ovl45     800FC618  e61_80104618_A
+ovl45     800FC684  e61_80104684_A
+ovl45     800FD6DC  e61_801056DC_A
+ovl45     800FD858  e61_80105858_A
+ovl45     800FD8BC  e61_801058BC_A
+ovl45     800FD8F4  e61_801058F4_A
 # twin_cockroach_a.c
 ovl38     800F80AC  cockroach_CrossedEdge_A
 ovl38     800F8254  cockroach_OntoWall_A
@@ -3176,6 +3336,12 @@ ovl38     800FA58C  cockroach_Setup_A
 ovl38     800FA6A8  cockroach_Update_A
 ovl38     800FA93C  cockroach_LeapStep_A
 ovl38     800FAA24  cockroach_StateActive_A
+# twin_cockroach_more_a.c
+ovl38     800F9744  e54_80101744_A
+ovl38     800FAA18  e54_80102A18_A
+ovl38     800FAA60  e54_80102A60_A
+ovl38     800FAA9C  e54_80102A9C_A
+ovl38     800FAAD8  e54_80102AD8_A
 # twin_crow_a.c
 ovl36     800F809C  crow_TakeHits_A
 ovl36     800F81D0  crow_WallBetween_A
@@ -3243,6 +3409,20 @@ ovl41     800F9D24  e57_RoomCheck_A
 ovl41     800F9D78  e57_StageCheck_A
 ovl41     800F9DB0  e57_Setup_A
 ovl41     800FA270  e57_Update_A
+# twin_enemy57_more_a.c
+ovl41     800F8D70  e57_80100D70_A
+ovl41     800F9604  e57_80101604_A
+ovl41     800F960C  e57_8010160C_A
+ovl41     800F96B8  e57_801016B8_A
+ovl41     800F989C  e57_8010189C_A
+ovl41     800F98A4  e57_801018A4_A
+ovl41     800F99C4  e57_801019C4_A
+ovl41     800F9B34  e57_80101B34_A
+ovl41     800F9BA4  e57_80101BA4_A
+ovl41     800F9BEC  e57_80101BEC_A
+ovl41     800F9C28  e57_80101C28_A
+ovl41     800F9C64  e57_80101C64_A
+ovl41     800F9C6C  e57_80101C6C_A
 # twin_enemy62_a.c
 ovl46     800F8004  e62_StartAnim_A
 ovl46     800F8088  e62_AnimEvent_A
@@ -3277,6 +3457,22 @@ ovl46     800FABD8  e62_StateActive_A
 ovl46     800FACF0  e62_StateHit_A
 ovl46     800FAD7C  e62_Nop6_A
 ovl46     800FAE54  e62_Update_A
+# twin_enemy62_more_a.c
+ovl46     800F84EC  e62_801004EC_A
+ovl46     800F89D8  e62_801009D8_A
+ovl46     800F8E5C  e62_80100E5C_A
+ovl46     800F8ED4  e62_80100ED4_A
+ovl46     800F94DC  e62_801014DC_A
+ovl46     800F95C8  e62_801015C8_A
+ovl46     800F9978  e62_80101978_A
+ovl46     800F9DF8  e62_80101DF8_A
+ovl46     800FA068  e62_80102068_A
+ovl46     800FA0EC  e62_801020EC_A
+ovl46     800FA4F4  e62_801024F4_A
+ovl46     800FAB60  e62_80102B60_A
+ovl46     800FAB84  e62_80102B84_A
+ovl46     800FABA8  e62_80102BA8_A
+ovl46     800FAC64  e62_80102C64_A
 # twin_final_boss_a.c
 ovl47     800F8004  finalboss_CrossedWall_A
 ovl47     800F81F8  finalboss_WallAhead_A
@@ -3420,6 +3616,22 @@ ovl44     800FD1A0  hunter_Setup_A
 ovl44     800FD244  hunter_RoomInit_A
 ovl44     800FD2C8  hunter_Init_A
 ovl44     800FD37C  hunter_Update_A
+# twin_hunter_more_a.c
+ovl44     800F81A4  e60_801001A4_A
+ovl44     800F9B08  e60_80101B08_A
+ovl44     800FA8E8  e60_801028E8_A
+ovl44     800FB0D8  e60_801030D8_A
+ovl44     800FB148  e60_80103148_A
+ovl44     800FB228  e60_80103228_A
+ovl44     800FB668  e60_80103668_A
+ovl44     800FBA30  e60_80103A30_A
+ovl44     800FBCE8  e60_80103CE8_A
+ovl44     800FBD70  e60_80103D70_A
+ovl44     800FC4B8  e60_801044B8_A
+ovl44     800FC4C0  e60_801044C0_A
+ovl44     800FD0D8  e60_801050D8_A
+ovl44     800FD120  e60_80105120_A
+ovl44     800FD15C  e60_8010515C_A
 # twin_hypnos_b.c
 ovl64     8010005C  hypnos_CrossedWall_B
 ovl64     80100250  hypnos_WallAhead_B
@@ -3585,6 +3797,22 @@ ovl37     800FECCC  licker_SpeedByDistance_A
 ovl37     800FEDE8  licker_Marker_A
 ovl37     800FEE94  licker_Setup_A
 ovl37     800FF094  licker_Update_A
+# twin_licker_more_a.c
+ovl37     800FC4A0  e53_801044A0_A
+ovl37     800FC4A8  e53_801044A8_A
+ovl37     800FC894  e53_80104894_A
+ovl37     800FC89C  e53_8010489C_A
+ovl37     800FC9EC  e53_801049EC_A
+ovl37     800FC9F4  e53_801049F4_A
+ovl37     800FCDE0  e53_80104DE0_A
+ovl37     800FCDE8  e53_80104DE8_A
+ovl37     800FD720  e53_80105720_A
+ovl37     800FD728  e53_80105728_A
+ovl37     800FE204  e53_80106204_A
+ovl37     800FE20C  e53_8010620C_A
+ovl37     800FE704  e53_80106704_A
+ovl37     800FE70C  e53_8010670C_A
+ovl37     800FE7E0  e53_801067E0_A
 # twin_moth_a.c
 ovl43     800F803C  moth_CrossedWall_A
 ovl43     800F81E4  moth_TurnTo_A
@@ -3606,6 +3834,14 @@ ovl43     800F9F48  moth_Setup_A
 ovl43     800F9FF4  moth_SwoopStep_A
 ovl43     800FA0F4  moth_GrabStep_A
 ovl43     800FA144  moth_StateActive_A
+# twin_moth_more_a.c
+ovl43     800FA098  e59_80102098_A
+ovl43     800FA0EC  e59_801020EC_A
+ovl43     800FA130  e59_80102130_A
+ovl43     800FA138  e59_80102138_A
+ovl43     800FA180  e59_80102180_A
+ovl43     800FA1BC  e59_801021BC_A
+ovl43     800FA1F8  e59_801021F8_A
 # twin_spider_a.c
 ovl39     800F8030  spider_LegsLeft_A
 ovl39     800F820C  spider_EdgeCheck_A
@@ -3718,6 +3954,23 @@ ovl42     800FCB34  tyrant_Init_A
 ovl42     800FCDB0  tyrant_Stage5Zone_A
 ovl42     800FD080  tyrant_Setup_A
 ovl42     800FD270  tyrant_Update_A
+# twin_tyrant_more_a.c
+ovl42     800F9AA0  e58_80101AA0_A
+ovl42     800F9D34  e58_80101D34_A
+ovl42     800FA680  e58_80102680_A
+ovl42     800FA688  e58_80102688_A
+ovl42     800FA790  e58_80102790_A
+ovl42     800FAA38  e58_80102A38_A
+ovl42     800FABD0  e58_80102BD0_A
+ovl42     800FABD8  e58_80102BD8_A
+ovl42     800FABE0  e58_80102BE0_A
+ovl42     800FABE8  e58_80102BE8_A
+ovl42     800FB104  e58_80103104_A
+ovl42     800FBC40  e58_80103C40_A
+ovl42     800FC280  e58_80104280_A
+ovl42     800FC9F0  e58_801049F0_A
+ovl42     800FCA38  e58_80104A38_A
+ovl42     800FCA74  e58_80104A74_A
 # twin_zombie_a.c
 ovl34     800F8560  zombie_Voice_A
 ovl34     800F8598  zombie_Sound_A
