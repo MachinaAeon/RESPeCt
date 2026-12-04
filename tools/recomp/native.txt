@@ -301,6 +301,7 @@ ovl23     800F2C54  stage23_InitHooks
 ovl23     800F2C78  stage23_RoomTable
 ovl23     800F2D7C  stage23_RoomEnter
 ovl23     800F3278  stage23_MusicCheck
+ovl23     800F4344  stage23_SparkSpawn
 ovl17     800F38B0  stage17_RoomFrame
 ovl17     800F2D80  stage17_InitHooks
 ovl17     800F2DA4  stage17_RoomTable
@@ -315,6 +316,7 @@ ovl18     800F2D50  stage18_RoomEnter
 ovl18     800F3260  stage18_MusicCheck
 ovl18     800F39BC  stage18_OpEnemyWake
 ovl18     800F3BE4  stage18_PropUpdate
+ovl18     800F3338  stage18_SeqWait
 ovl26     800F2CB4  stage26_RoomTable
 ovl26     800F2D24  stage26_RoomStart
 ovl26     800F3860  stage26_PlayerSide
@@ -2042,8 +2044,12 @@ ovl32     800F2CAC  stage32_RoomTable
 ovl32     800F2D00  stage32_RoomEnter
 ovl32     800F2F04  stage32_MusicCheck
 ovl32     800F371C  stage32_OpClearObjs
+ovl32     800F324C  stage32_OpLiftRise
 ovl24     800F31B8  stage24_MusicCheck
 ovl24     800F2D2C  stage24_RoomEnter
+ovl24     800F3DC8  stage24_SetBlink
+ovl24     800F3D04  stage24_OpBlinkStart
+ovl24     800F3D78  stage24_OpSceneStart
 ovl15     800F2CE8  stage15_RoomEnter
 ovl15     800F34E4  stage15_MusicCheck
 ovl15     800F3548  stage15_Room5Clear
@@ -2053,6 +2059,9 @@ ovl15     800F3BF8  stage15_TargetBreak
 ovl15     800F4134  stage15_Room4Frame
 ovl15     800F4AF0  stage15_LightSpawn
 ovl15     800F4C4C  stage15_LightUpdate
+ovl15     800F4758  stage15_OpClearObjs
+ovl15     800F47B4  stage15_OpTrainArrive
+ovl15     800F48DC  stage15_OpPlaceEnemies
 conpau_e  800C3F58  status_Main
 test      80072F74  test_DisplayReset
 test      80088614  script_StageOp

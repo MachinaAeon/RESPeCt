@@ -23,6 +23,7 @@ void n_stage32_InitHooks(void);
 void n_stage32_RoomTable(void);
 void n_stage32_RoomEnter(void);
 void n_stage32_MusicCheck(void);
+void n_stage32_OpLiftRise(void);
 
 #define LIGHT_IDX       0x800F3AB8u          /* s8 */
 #define LIGHT_TIMER     0x800F3AB9u          /* s8 */
@@ -275,3 +276,40 @@ void n_stage32_RoomEnter(void) {
 /* 800F2F04: the music check (stage_MusicCheckEx), starting track 1 first
  * in room 0. */
 void n_stage32_MusicCheck(void) { stage_MusicCheckEx(0x800F2F58u, 0x800F2F6Cu, 0x800F2F28u); }
+
+/* 800F324C: script op (A0 = the script's thread), by its step: 0 stops
+ * the player's object (0x800A8610 = 0, +0x2A = 0) and starts the model at
+ * 0x800A9620 over; 1 waits for the model at 0x800A97F4 to reach frame
+ * 0x97; 2 sets the player's object going again (+0x2A = 2, +0xC8B = 1, bit
+ * 2 of two parts' +0x2B cleared), calls 0x8008D8F4 (5, 0) and the script
+ * goes on (+4, 0). 1 otherwise. */
+void n_stage32_OpLiftRise(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[16]);
+    MEM_W32(sp + 0x14, R[31]);
+    const u32 in_s0 = R[16];
+    const u32 th = A0;
+    R[16] = th;
+    const s32 step = GV(s16, th + 4);
+    const u32 base = 0x800A89C0u;
+    V0 = 1;
+    if (step == 0) {
+        GV(u32, 0x800A8610u) = 0;
+        GV(u8, base + 0x2A) = 0;
+        gcall_ra(0x800F32B4u, 0x800925C4u, base + 0xC60, 1, A2, A3);
+        GV(u16, th + 4) = (u16)(GV(u16, th + 4) + 1);
+        V0 = 1;
+    } else if (step == 1) {
+        if (GV(u16, GV(u32, 0x800A97F4u) + 0x16) >= 0x97) GV(u16, th + 4) = (u16)(step + 1);
+        V0 = 1;
+    } else if (step == 2) {
+        GV(u8, base + 0x2A) = 2;
+        GV(u8, base + 0xC8B) = 1;
+        GV(u8, base + 0x630 + 0x2B) &= 0xFB;
+        GV(u8, base + 0x948 + 0x2B) &= 0xFB;
+        gcall_ra(0x800F3330u, 0x8008D8F4u, 5, 0, base + 0x630, A3);
+        GV(u32, th) += 4;
+        V0 = 0;
+    }
+    R[16] = in_s0;
+}

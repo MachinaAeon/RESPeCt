@@ -29,6 +29,11 @@ void n_stage15_TargetBreak(void);
 void n_stage15_Room4Frame(void);
 void n_stage15_LightSpawn(void);
 void n_stage15_LightUpdate(void);
+void n_stage15_OpClearObjs(void);
+void n_sound_SeqStop(void);
+void n_sound_SeqPlay(void);
+void n_stage15_OpTrainArrive(void);
+void n_stage15_OpPlaceEnemies(void);
 
 #define g_lastButtons   0x800F53E0u           /* u16 */
 #define g_musicState    GV(s32, 0x800F51F8)   /* room 2: -1 track 1 on, -2 fading; room 4: 1 stopped */
@@ -421,4 +426,93 @@ void n_stage15_LightUpdate(void) {
         GV(u16, p + 0x2A) = (u16)(st + 1);
     }
     sound_at(6, 2);
+}
+
+/* 800F4758: script op (A0 = the script's thread): with its step clear,
+ * byte +0x29 of every enemy record is cleared and the script goes on (+4);
+ * 0 either way. */
+void n_stage15_OpClearObjs(void) {
+    const u32 th = A0;
+    V0 = 0;
+    if (GV(s16, th + 4) != 0) return;
+    u32 p = g_enemies;
+    for (s32 i = 0; i < GV(s32, 0x800AF530u);) {
+        if (i) LOOP_POLL(0x800F4790u);
+        i++;
+        GV(u8, p + 0x29) = 0;
+        p += 0x8C4;
+    }
+    GV(u32, th) += 4;
+}
+
+/* 800F47B4: script op, by its step: 0 starts the scene model over
+ * (0x800A8FF0), rumbles (0xFF, 0x90, 5, 0xFFFF), stops sequence 0 and
+ * plays sequence 1 (0x80062E78 = 1), sound 6/5, and counts on (1); 1, while
+ * the model (its +0x1D4) is short of frame 0xC8, sound 6/5 every 60
+ * frames (1), then rumbles (0xFF, 0x90, 5, 5) and the script goes on (+4,
+ * 0). Any other step: 1. */
+void n_stage15_OpTrainArrive(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[16]);
+    MEM_W32(sp + 0x14, R[31]);
+    const u32 in_s0 = R[16];
+    const u32 th = A0;
+    R[16] = th;
+    const s32 step = GV(s16, th + 4);
+    V0 = 1;
+    if (step == 0) {
+        gcall_ra(0x800F47F4u, 0x800925C4u, 0x800A8FF0u, A1, A2, A3);
+        gcall_ra(0x800F4808u, 0x800731BCu, 0xFF, 0x90, 5, 0xFFFF);
+        gcall_ra(0x800F4810u, 0x8001215Cu, 0, A1, A2, A3);   /* sound_SeqStop */
+        GV(u16, 0x80062E78u) = 1;
+        gcall_ra(0x800F4824u, 0x8001209Cu, 1, A1, A2, A3);   /* sound_SeqPlay */
+        gcall_ra(0x800F4838u, 0x800805F4u, 6, 5, 0x7F, 0x7F);
+        GV(u16, th + 0xA) = 0;
+        GV(u16, th + 4) = (u16)(GV(u16, th + 4) + 1);
+        V0 = 1;
+    } else if (step == 1) {
+        if (GV(u16, GV(u32, 0x800A8FF0u + 0x1D4) + 0x16) >= 0xC8) {
+            gcall_ra(0x800F4878u, 0x800731BCu, 0xFF, 0x90, 5, 5);
+            GV(u32, th) += 4;
+            V0 = 0;
+        } else {
+            const u16 t = (u16)(GV(u16, th + 0xA) + 1);
+            GV(u16, th + 0xA) = t;
+            if ((s16)t >= 60) {
+                GV(u16, th + 0xA) = 0;
+                gcall_ra(0x800F48C8u, 0x800805F4u, 6, 5, 0x7F, 0x7F);
+            }
+            V0 = 1;
+        }
+    }
+    R[16] = in_s0;
+}
+
+/* 800F48DC: script op: with its step clear, every enemy not out (+0x320
+ * bit 0) is woken (+0x29 = 1), and the first four of them still short of
+ * the line (x < 3041 or z < -10431 skip it) go to the places of the table
+ * at 0x800F5200 (x, y, z, then the heading; 16 bytes each). The script
+ * goes on (+4, 0); else 1. */
+void n_stage15_OpPlaceEnemies(void) {
+    const u32 th = A0;
+    if (GV(s16, th + 4) != 0) { V0 = 1; return; }
+    u32 p = g_enemies;
+    s32 moved = 0;
+    const u32 tab = 0x800F5200u;
+    for (s32 i = 0; i < GV(s32, 0x800AF530u); i++, p += 0x8C4) {
+        if (i) LOOP_POLL(0x800F49C0u);
+        if (GV(u32, p + 0x320) & 1) continue;
+        if (moved >= 4) continue;
+        if (GV(s32, p + 0x198) >= 3041 && GV(s32, p + 0x1A0) >= -10431) {
+            const u32 t = tab + (u32)moved * 0x10;
+            GV(u32, p + 0x198) = GV(u32, t);
+            GV(u32, p + 0x19C) = GV(u32, t + 4);
+            GV(u32, p + 0x1A0) = GV(u32, t + 8);
+            GV(u16, p + 0x1C6) = GV(u16, t + 0xC);
+            moved++;
+        }
+        GV(u8, p + 0x29) = 1;
+    }
+    GV(u32, th) += 4;
+    V0 = 0;
 }

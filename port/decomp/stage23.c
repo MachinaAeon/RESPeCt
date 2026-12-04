@@ -29,6 +29,7 @@ void n_stage23_InitHooks(void);
 void n_stage23_RoomTable(void);
 void n_stage23_RoomEnter(void);
 void n_stage23_MusicCheck(void);
+void n_stage23_SparkSpawn(void);
 
 #define g_lastButtons    GV(u16, 0x800F543C)   /* D_800AFCB0 last frame */
 #define TARGETS          0x800F4FECu           /* 12 x 0x5C-byte records */
@@ -539,3 +540,47 @@ void n_stage23_RoomEnter(void) {
 
 /* 800F3278: the music check (stage_MusicCheck). */
 void n_stage23_MusicCheck(void) { stage_MusicCheck(0x800F3278u); }
+
+#define EFFECTS          0x800C09D8u           /* 0x44-byte records */
+#define EFFECT_SIZE      0x44
+#define EF_CUR           g_effectCur
+#define F_EFFECT_ALLOC   0x80092E3Cu           /* (): a free record's index, or -1 */
+
+/* 800F4344 (x, y, z): an effect at that place (x / 4, z / 16), run by
+ * 0x800F4434, its frames from 0x800F4FDC; -1 when none is free. */
+void n_stage23_SparkSpawn(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x10, R[16]);
+    MEM_W32(sp + 0x18, R[18]);
+    MEM_W32(sp + 0x14, R[17]);
+    MEM_W32(sp + 0x1C, R[31]);
+    const u32 in_s0 = R[16], in_s1 = R[17], in_s2 = R[18];
+    const s32 x = (s32)A0, z = (s32)A2;
+    const u32 y = A1;
+    R[16] = A0; R[18] = A1; R[17] = A2;
+    const s32 idx = (s16)gcall_ra(0x800F4368u, F_EFFECT_ALLOC, A0, A1, A2, A3);
+    if (idx == -1) {
+        V0 = (u32)-1;
+    } else {
+        const u32 p = EFFECTS + (u32)idx * EFFECT_SIZE;
+        EF_CUR = p;
+        GV(u16, p + 0x22) = 0;
+        GV(u16, p + 0x34) = 0x100;
+        GV(u16, p + 0x24) = 0;
+        GV(u16, p + 0x26) = 0;
+        GV(u16, p + 0x28) = 0;
+        GV(u16, p + 0x1C) |= 0x424;
+        GV(u16, p + 0x10) = (u16)(x / 4);
+        GV(u16, p + 0x12) = (u16)y;
+        GV(u16, p + 0x18) = (u16)(z / 16);
+        GV(u16, p + 0x2E) = 0;
+        GV(u16, p + 0x2A) = 0;
+        GV(u16, p + 0x30) = 0;
+        GV(u16, p + 0x1E) = 0;
+        GV(u16, p + 0x32) = 0;
+        GV(u16, p + 0x2C) = 0;
+        GV(u32, p + 0x3C) = 0x800F4434u;
+        gcall_ra(0x800F441Cu, 0x8008F044u, (u32)idx, 0x800F4FDCu, A2, A3);
+    }
+    R[16] = in_s0; R[17] = in_s1; R[18] = in_s2;
+}

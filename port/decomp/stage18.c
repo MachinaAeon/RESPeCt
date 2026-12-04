@@ -27,11 +27,14 @@ void n_stage18_MusicCheck(void);
 void n_stage18_OpEnemyWake(void);
 void n_stage18_PropUpdate(void);
 
+void n_stage18_SeqWait(void);
+void n_libgpu_MoveImage(void);
+void n_libgpu_DrawSync(void);
 #define g_seqStep       GV(u16, 0x800F4864)   /* s16: room 13's step; 100 = done */
 #define g_seqWait       GV(u16, 0x800F4866)
 #define g_musicSwapped  GV(s32, 0x800F4814)
 #define g_alarmTimer    GV(s32, 0x800F4818)   /* -1 once over */
-#define F_SEQ_WAIT      0x800F3338u           /* (kind): nonzero while waiting; ovl18, not decompiled */
+#define F_SEQ_WAIT      0x800F3338u           /* stage18_SeqWait (kind): nonzero while waiting */
 #define F_ALARM_START   0x800925C4u           /* (0x800A8FF0) */
 #define LIGHT_8         GV(u8, 0x800B60D8)
 
@@ -475,4 +478,41 @@ stop:
     p = EF_CUR;
     GV(u16, p + 0x2C) = 0;
     GV(u16, p + 0x24) = 0x400;
+}
+
+static void move_rect(u32 r, u16 x, u16 y, u16 w, u32 to_x, u32 to_y, u32 ra) {
+    GS(u16, r) = x; GS(u16, r + 2) = y; GS(u16, r + 4) = w; GS(u16, r + 6) = 1;
+    A0 = r; A1 = to_x; A2 = to_y;
+    R[31] = ra;
+    n_libgpu_MoveImage();
+}
+
+/* 800F3338 (kind): room 13's lights: VRAM rows copied into place (kind 0
+ * the one set of rows, else the other), then the wait counted down: its
+ * value before (nonzero while waiting). */
+void n_stage18_SeqWait(void) {
+    FRAME(0x38);
+    MEM_W32(sp + 0x30, R[31]);
+    MEM_W32(sp + 0x2C, R[17]);
+    MEM_W32(sp + 0x28, R[16]);
+    const u32 in_s0 = R[16], in_s1 = R[17];
+    R[16] = 1;
+    R[17] = 0x280;
+    if (A0 == 0) {
+        move_rect(sp + 0x10, 0x140, 0x1E2, 0x100, 0x140, 0x1E0, 0x800F337Cu);
+        move_rect(sp + 0x18, 0x280, 0xFC, 0x80, 0x280, 0xFA, 0x800F33A8u);
+        move_rect(sp + 0x20, 0x280, 0xFF, 0x30, 0x280, 0xFD, 0x800F3440u);
+    } else {
+        move_rect(sp + 0x10, 0x140, 0x1E1, 0x100, 0x140, 0x1E0, 0x800F33ECu);
+        move_rect(sp + 0x18, 0x280, 0xFB, 0x80, 0x280, 0xFA, 0x800F3418u);
+        move_rect(sp + 0x20, 0x280, 0xFE, 0x30, 0x280, 0xFD, 0x800F3440u);
+    }
+    A0 = 0;
+    R[31] = 0x800F3448u;
+    n_libgpu_DrawSync();
+    const u16 w = g_seqWait;
+    g_seqWait = (u16)(w - 1);
+    V0 = (u32)(s32)(s16)w;
+    R[16] = in_s0;
+    R[17] = in_s1;
 }

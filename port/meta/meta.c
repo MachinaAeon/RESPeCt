@@ -2326,6 +2326,9 @@ void n_stage15_InitHooks(void);
 void n_stage15_LightSpawn(void);
 void n_stage15_LightUpdate(void);
 void n_stage15_MusicCheck(void);
+void n_stage15_OpClearObjs(void);
+void n_stage15_OpPlaceEnemies(void);
+void n_stage15_OpTrainArrive(void);
 void n_stage15_Room4Frame(void);
 void n_stage15_Room5Clear(void);
 void n_stage15_RoomEnter(void);
@@ -2352,6 +2355,7 @@ void n_stage18_Room13Sequence(void);
 void n_stage18_RoomEnter(void);
 void n_stage18_RoomFrame(void);
 void n_stage18_RoomTable(void);
+void n_stage18_SeqWait(void);
 void n_stage19_InitHooks(void);
 void n_stage19_MusicCheck(void);
 void n_stage19_RoomEnter(void);
@@ -2381,15 +2385,19 @@ void n_stage23_MusicCheck(void);
 void n_stage23_RoomEnter(void);
 void n_stage23_RoomFrame(void);
 void n_stage23_RoomTable(void);
+void n_stage23_SparkSpawn(void);
 void n_stage23_TargetBreak(void);
 void n_stage23_TargetHit(void);
 void n_stage24_InReach(void);
 void n_stage24_InitHooks(void);
 void n_stage24_MusicCheck(void);
+void n_stage24_OpBlinkStart(void);
+void n_stage24_OpSceneStart(void);
 void n_stage24_Room3Blink(void);
 void n_stage24_RoomEnter(void);
 void n_stage24_RoomFrame(void);
 void n_stage24_RoomTable(void);
+void n_stage24_SetBlink(void);
 void n_stage24_TargetHit(void);
 void n_stage25_FlameUpdate(void);
 void n_stage25_InitHooks(void);
@@ -2454,6 +2462,7 @@ void n_stage32_InitHooks(void);
 void n_stage32_MusicCheck(void);
 void n_stage32_OpBlank(void);
 void n_stage32_OpClearObjs(void);
+void n_stage32_OpLiftRise(void);
 void n_stage32_OpModel(void);
 void n_stage32_RoomEnter(void);
 void n_stage32_RoomFrame(void);
@@ -11615,9 +11624,9 @@ static const RtFunc tab_ovl15[] = {
     {0x800F44C4u, 0, 0, &in_ovl15[15]},
     {0x800F4600u, 0, 0, &in_ovl15[16]},
     {0x800F471Cu, 0, 0, &in_ovl15[17]},
-    {0x800F4758u, 0, 0, &in_ovl15[18]},
-    {0x800F47B4u, 0, 0, &in_ovl15[19]},
-    {0x800F48DCu, 0, 0, &in_ovl15[20]},
+    {0x800F4758u, n_stage15_OpClearObjs, 0, &in_ovl15[18]},
+    {0x800F47B4u, n_stage15_OpTrainArrive, 0, &in_ovl15[19]},
+    {0x800F48DCu, n_stage15_OpPlaceEnemies, 0, &in_ovl15[20]},
     {0x800F49E4u, 0, 0, &in_ovl15[21]},
     {0x800F4AF0u, n_stage15_LightSpawn, 0, &in_ovl15[22]},
     {0x800F4C4Cu, n_stage15_LightUpdate, 0, &in_ovl15[23]},
@@ -11775,7 +11784,7 @@ static const RtFunc tab_ovl18[] = {
     {0x800F323Cu, 0, 0, &in_ovl18[10]},
     {0x800F3260u, n_stage18_MusicCheck, 0, &in_ovl18[11]},
     {0x800F32C4u, 0, 0, &in_ovl18[12]},
-    {0x800F3338u, 0, 0, &in_ovl18[13]},
+    {0x800F3338u, n_stage18_SeqWait, 0, &in_ovl18[13]},
     {0x800F3474u, n_stage18_Room13Sequence, 0, &in_ovl18[14]},
     {0x800F34DCu, 0, 0, &in_ovl18[15]},
     {0x800F34F8u, 0, 0, &in_ovl18[16]},
@@ -11951,7 +11960,7 @@ static const RtFunc tab_ovl23[] = {
     {0x800F3BD4u, n_stage23_RoomFrame, 0, &in_ovl23[9]},
     {0x800F3ED0u, n_stage23_AmbushCheck, 0, &in_ovl23[10]},
     {0x800F403Cu, n_stage23_AmbushOp, 0, &in_ovl23[11]},
-    {0x800F4344u, 0, 0, &in_ovl23[12]},
+    {0x800F4344u, n_stage23_SparkSpawn, 0, &in_ovl23[12]},
     {0x800F4434u, n_stage23_DebrisFrame, 0, &in_ovl23[13]},
 };
 static const uint32_t patch_ovl23[] = {0};
@@ -11982,9 +11991,9 @@ static const RtFunc tab_ovl24[] = {
     {0x800F3414u, n_stage24_InReach, 0, &in_ovl24[5]},
     {0x800F361Cu, n_stage24_TargetHit, 0, &in_ovl24[6]},
     {0x800F38D0u, n_stage24_RoomFrame, 0, &in_ovl24[7]},
-    {0x800F3D04u, 0, 0, &in_ovl24[8]},
-    {0x800F3D78u, 0, 0, &in_ovl24[9]},
-    {0x800F3DC8u, 0, 0, &in_ovl24[10]},
+    {0x800F3D04u, n_stage24_OpBlinkStart, 0, &in_ovl24[8]},
+    {0x800F3D78u, n_stage24_OpSceneStart, 0, &in_ovl24[9]},
+    {0x800F3DC8u, n_stage24_SetBlink, 0, &in_ovl24[10]},
     {0x800F3E14u, n_stage24_Room3Blink, 0, &in_ovl24[11]},
 };
 static const uint32_t patch_ovl24[] = {0};
@@ -12273,7 +12282,7 @@ static const RtFunc tab_ovl32[] = {
     {0x800F2D00u, n_stage32_RoomEnter, 0, &in_ovl32[2]},
     {0x800F2F04u, n_stage32_MusicCheck, 0, &in_ovl32[3]},
     {0x800F2F80u, n_stage32_RoomFrame, 0, &in_ovl32[4]},
-    {0x800F324Cu, 0, 0, &in_ovl32[5]},
+    {0x800F324Cu, n_stage32_OpLiftRise, 0, &in_ovl32[5]},
     {0x800F3358u, 0, 0, &in_ovl32[6]},
     {0x800F3404u, n_stage32_OpBlank, 0, &in_ovl32[7]},
     {0x800F3464u, n_stage32_OpModel, 0, &in_ovl32[8]},

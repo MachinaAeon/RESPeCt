@@ -21,6 +21,9 @@ void n_stage24_MusicCheck(void);
 void n_stage24_RoomEnter(void);
 void n_stage24_InReach(void);
 void n_stage24_TargetHit(void);
+void n_stage24_OpBlinkStart(void);
+void n_stage24_OpSceneStart(void);
+void n_stage24_SetBlink(void);
 
 #define g_musicState     GV(s32, 0x800F4050)   /* 0, 1 swapped, 2 */
 #define g_lastButtons    0x800F4330u
@@ -331,4 +334,57 @@ void n_stage24_TargetHit(void) {
     if (GCALL1(0x800F3414u, t) == 0) { V0 = 0; return; }
     if (GCALL1(0x800F321Cu, t) == 0) { V0 = 0; return; }
     V0 = stage_ReticleOnBoxN(sp, t, 3, 0x800F3738u, 0x800F3844u, 0x800F386Cu, 0x800F3898u, 1);
+}
+
+/* 800F3DC8: room 3's palette rows: row 0xF8 to v, and with v = 1 row 0xFC
+ * too (the blink's first state). */
+void n_stage24_SetBlink(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[16]);
+    MEM_W32(sp + 0x14, R[31]);
+    const u32 in_s0 = R[16];
+    const s32 v = (s16)A0;
+    R[16] = (u32)v;
+    V0 = gcall_ra(0x800F3DECu, 0x80092D44u, 0x300, 0xF8, (u32)v, A3);
+    if (v == 1) V0 = gcall_ra(0x800F3E04u, 0x80092D44u, 0x300, 0xFC, 1, A3);
+    else V0 = 1;
+    R[16] = in_s0;
+}
+
+/* 800F3D04: script op (A0 = the script's thread): with its step clear, a
+ * sound (bank 6, 2, voice 0x10), the blink started (rows to 2), and the
+ * script goes on (+4); else waits (0). */
+void n_stage24_OpBlinkStart(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x18, R[16]);
+    const u32 in_s0 = R[16];
+    const u32 th = A0;
+    R[16] = th;
+    if (GV(s16, th + 4) != 0) { V0 = 0; R[16] = in_s0; return; }
+    GS(u32, sp + 0x10) = 0x10;
+    gcall_ra(0x800F3D44u, 0x80080670u, 6, 2, 0x7F, 0x7F);
+    g_blink = 2;
+    A0 = 2;
+    R[31] = 0x800F3D58u;
+    n_stage24_SetBlink();
+    GV(u32, th) += 4;
+    V0 = 0;
+    R[16] = in_s0;
+}
+
+/* 800F3D78: script op: with its step clear, the scene model's sequence
+ * starts over (0x800A8FF0) and the script goes on (0); else 1. */
+void n_stage24_OpSceneStart(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x14, R[31]);
+    MEM_W32(sp + 0x10, R[16]);
+    const u32 in_s0 = R[16];
+    const u32 th = A0;
+    R[16] = th;
+    if (GV(s16, th + 4) != 0) { V0 = 1; R[16] = in_s0; return; }
+    gcall_ra(0x800F3DA8u, 0x800925C4u, 0x800A8FF0u, A1, A2, A3);
+    GV(u32, th) += 4;
+    V0 = 0;
+    R[16] = in_s0;
 }
