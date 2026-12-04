@@ -547,6 +547,9 @@ ovl59     80102144  moth_StateActive
 ovl59     801003E4  moth_Settle
 ovl59     801014A8  moth_GroundStep
 ovl59     80101F48  moth_Setup
+ovl59     80100510  moth_Rest
+ovl59     80101150  moth_Spin
+ovl59     80101278  moth_HitHard
 test      8007428C  loader_LoadSync
 test      80074AD0  loader_Idle
 test      80074AD8  loader_Begin
@@ -2811,10 +2814,13 @@ ovl37     800FF094  licker_Update_A
 ovl43     800F803C  moth_CrossedWall_A
 ovl43     800F81E4  moth_TurnTo_A
 ovl43     800F83E4  moth_Settle_A
+ovl43     800F8510  moth_Rest_A
 ovl43     800F86B0  moth_Swoop_A
 ovl43     800F8AAC  moth_Grab_A
 ovl43     800F8CA0  moth_Glide_A
 ovl43     800F8FD0  moth_Drop_A
+ovl43     800F9150  moth_Spin_A
+ovl43     800F9278  moth_HitHard_A
 ovl43     800F94A8  moth_GroundStep_A
 ovl43     800F9670  moth_FlyStep_A
 ovl43     800F9828  moth_FloorStep_A

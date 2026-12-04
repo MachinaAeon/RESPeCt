@@ -1936,12 +1936,18 @@ void n_moth_GrabStep_A(void);
 void n_moth_Grab_A(void);
 void n_moth_GroundStep(void);
 void n_moth_GroundStep_A(void);
+void n_moth_HitHard(void);
+void n_moth_HitHard_A(void);
 void n_moth_OnHit(void);
 void n_moth_OnHit_A(void);
+void n_moth_Rest(void);
+void n_moth_Rest_A(void);
 void n_moth_Settle(void);
 void n_moth_Settle_A(void);
 void n_moth_Setup(void);
 void n_moth_Setup_A(void);
+void n_moth_Spin(void);
+void n_moth_Spin_A(void);
 void n_moth_StateActive(void);
 void n_moth_StateActive_A(void);
 void n_moth_Swoop(void);
@@ -8344,7 +8350,7 @@ static const RtFunc tab_ovl43[] = {
     {0x800F803Cu, n_moth_CrossedWall_A, 0, &in_ovl43[2]},
     {0x800F81E4u, n_moth_TurnTo_A, 0, &in_ovl43[3]},
     {0x800F83E4u, n_moth_Settle_A, 0, &in_ovl43[4]},
-    {0x800F8510u, 0, 0, &in_ovl43[5]},
+    {0x800F8510u, n_moth_Rest_A, 0, &in_ovl43[5]},
     {0x800F8550u, 0, 0, &in_ovl43[6]},
     {0x800F8570u, 0, 0, &in_ovl43[7]},
     {0x800F85BCu, 0, 0, &in_ovl43[8]},
@@ -8354,8 +8360,8 @@ static const RtFunc tab_ovl43[] = {
     {0x800F8AACu, n_moth_Grab_A, 0, &in_ovl43[12]},
     {0x800F8CA0u, n_moth_Glide_A, 0, &in_ovl43[13]},
     {0x800F8FD0u, n_moth_Drop_A, 0, &in_ovl43[14]},
-    {0x800F9150u, 0, 0, &in_ovl43[15]},
-    {0x800F9278u, 0, 0, &in_ovl43[16]},
+    {0x800F9150u, n_moth_Spin_A, 0, &in_ovl43[15]},
+    {0x800F9278u, n_moth_HitHard_A, 0, &in_ovl43[16]},
     {0x800F94A8u, n_moth_GroundStep_A, 0, &in_ovl43[17]},
     {0x800F9670u, n_moth_FlyStep_A, 0, &in_ovl43[18]},
     {0x800F9828u, n_moth_FloorStep_A, 0, &in_ovl43[19]},
@@ -10693,7 +10699,7 @@ static const RtFunc tab_ovl59[] = {
     {0x8010003Cu, n_moth_CrossedWall, 0, &in_ovl59[2]},
     {0x801001E4u, n_moth_TurnTo, 0, &in_ovl59[3]},
     {0x801003E4u, n_moth_Settle, 0, &in_ovl59[4]},
-    {0x80100510u, 0, 0, &in_ovl59[5]},
+    {0x80100510u, n_moth_Rest, 0, &in_ovl59[5]},
     {0x80100550u, 0, 0, &in_ovl59[6]},
     {0x80100570u, 0, 0, &in_ovl59[7]},
     {0x801005BCu, 0, 0, &in_ovl59[8]},
@@ -10703,8 +10709,8 @@ static const RtFunc tab_ovl59[] = {
     {0x80100AACu, n_moth_Grab, 0, &in_ovl59[12]},
     {0x80100CA0u, n_moth_Glide, 0, &in_ovl59[13]},
     {0x80100FD0u, n_moth_Drop, 0, &in_ovl59[14]},
-    {0x80101150u, 0, 0, &in_ovl59[15]},
-    {0x80101278u, 0, 0, &in_ovl59[16]},
+    {0x80101150u, n_moth_Spin, 0, &in_ovl59[15]},
+    {0x80101278u, n_moth_HitHard, 0, &in_ovl59[16]},
     {0x801014A8u, n_moth_GroundStep, 0, &in_ovl59[17]},
     {0x80101670u, n_moth_FlyStep, 0, &in_ovl59[18]},
     {0x80101828u, n_moth_FloorStep, 0, &in_ovl59[19]},
