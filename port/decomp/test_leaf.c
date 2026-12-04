@@ -437,3 +437,146 @@ void n_tl_8007C44C(void) {
         LOOP_POLL(0x8007C4B4u);
     }
 }
+/* 80086270: script op: a thread restarted at an entry of the script
+ * table (0x800BBB6C) */
+void n_tl_80086270(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], o = A0;
+    MEM_W32(sp + 0x14, s1); R[17] = o;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    R[16] = (u32)MEM_R16(MEM_R32(o) + 2) << 16;
+    gcall_ra(0x80086298u, 0x8008D024u, A0, A1, A2, A3);
+    R[4] = MEM_R32(0x800BBB6Cu);
+    R[16] = (u32)((s32)R[16] >> 14) + R[4];
+    R[3] = MEM_R16(R[16] + 4);
+    MEM_W16(o + 8, 1);
+    R[3] <<= 16;
+    V0 = (u32)((s32)R[3] >> 16);
+    R[3] >>= 31;
+    V0 = (u32)((s32)(V0 + R[3]) >> 1) << 1;
+    R[4] += V0;
+    MEM_W32(o, R[4]);
+    V0 = 0;
+    R[16] = s0; R[17] = s1;
+}
+/* 8008B53C: script op: an actor's (script_FindActor) +0x8B4 word set;
+ * stream past six bytes; 2 */
+void n_tl_8008B53C(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], o = A0;
+    MEM_W32(sp + 0x14, s1); R[17] = o;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    R[4] = (u32)(s32)(s16)MEM_R16(MEM_R32(o) + 2);
+    R[16] = MEM_R32(0x800AB510u);
+    R[3] = gcall_ra(0x8008B568u, 0x800892D8u, R[4], A1, A2, A3);
+    if ((s32)R[3] >= 0) {
+        R[16] += R[3] * 0x8C4u;
+        R[3] = (u32)(s32)(s16)MEM_R16(MEM_R32(o) + 4);
+        MEM_W32(R[16] + 0x8B4, R[3]);
+    }
+    R[3] = MEM_R32(o) + 6;
+    MEM_W32(o, R[3]);
+    V0 = 2;
+    R[16] = s0; R[17] = s1;
+}
+/* 800942E4: the HUD sprite's frame timer; at 0, the next frame of its
+ * chain (hud_SetFrameChain), restarting at the end */
+void n_tl_800942E4(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16];
+    MEM_W32(sp + 0x10, s0); R[16] = 0x800C0000u;
+    R[3] = MEM_R32(0x800C39A8u);
+    MEM_W32(sp + 0x14, R[31]);
+    V0 = MEM_R16(R[3] + 0x1A) - 1;
+    MEM_W16(R[3] + 0x1A, V0);
+    V0 <<= 16;
+    if (!((s32)V0 > 0)) {
+        V0 = MEM_R32(R[3] + 0x38);
+        R[4] = MEM_R16(R[3] + 0x1E) + 1;
+        R[5] = MEM_R32(V0);
+        R[6] = MEM_R32(V0 + 4);
+        MEM_W16(R[3] + 0x1E, R[4]);
+        V0 = gcall_ra(0x80094338u, 0x80093BBCu, (u32)(s32)(s16)R[4], R[5], R[6], R[7]);
+        V0 <<= 16;
+        R[3] = (u32)((s32)V0 >> 16);
+        V0 = 0xFFFFFFFFu;
+        if (R[3] == V0) {
+            V0 = MEM_R32(0x800C39A8u);
+            MEM_W16(V0 + 0x1E, 0);
+            MEM_W16(V0 + 0x20, R[3]);
+        }
+    }
+    R[16] = s0;
+}
+/* 800A0568: the HUD sprite animated once and moved by an accelerating
+ * step (+0x30 grows by 4) until past 0x800A8258; then bit 0 set */
+void n_tl_800A0568(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    gcall_ra(0x800A0578u, 0x8009414Cu, A0, A1, A2, A3);
+    R[6] = MEM_R32(0x800C39A8u);
+    V0 = MEM_R16(R[6] + 0x1C) & 1;
+    if (V0 != 0) return;
+    R[3] = MEM_R16(R[6] + 0x30);
+    R[4] = (u32)(s32)(s16)MEM_R16(R[6] + 0x12);
+    V0 = MEM_R16(R[6] + 0x28);
+    R[5] = (u32)(s32)(s16)MEM_R16(R[6] + 0x28);
+    R[3] += 4;
+    V0 += R[3];
+    R[4] -= R[5];
+    MEM_W16(R[6] + 0x28, V0);
+    V0 += R[4];
+    MEM_W16(R[6] + 0x12, V0);
+    V0 <<= 16;
+    MEM_W16(R[6] + 0x30, R[3]);
+    R[3] = MEM_R32(0x800A8258u);
+    V0 = (s32)V0 >> 16 < (s32)R[3];
+    const u32 c = V0;
+    V0 = 1;
+    if (!c) MEM_W16(R[6] + 0x1C, V0);
+}
+/* 800796A8: 1 when a point 0x50 ahead of the player is on the near side of
+ * an object's line (geom_SideOfLine) */
+void n_tl_800796A8(void) {
+    FRAME(0x30);
+    const u32 s0 = R[16], s1 = R[17], o = A0;
+    MEM_W32(sp + 0x24, s1); R[17] = o;
+    MEM_W32(sp + 0x20, s0); R[16] = 0x800A8604u;
+    MEM_W32(sp + 0x28, R[31]);
+    gcall_ra(0x800796D4u, 0x8006F7A8u, 0x800A8604u, sp + 0x10, 0xFFFFFFB0u, A3);
+    R[16] = 0x800A85C0u;
+    V0 = MEM_R32(sp + 0x10) + MEM_R32(R[16] + 0x18);
+    R[3] = MEM_R32(sp + 0x18) + MEM_R32(R[16] + 0x20);
+    MEM_W32(sp + 0x10, V0);
+    MEM_W32(sp + 0x18, R[3]);
+    V0 = gcall_ra(0x8007970Cu, 0x8007C04Cu, 0x800A85D8u, sp + 0x10, MEM_R32(o + 0x1B8), MEM_R32(o + 0x1C0));
+    V0 = (~V0) >> 31;
+    R[16] = s0; R[17] = s1;
+}
+/* 80091D08: the index of the lowest of the room's distance entries
+ * (6-byte records at 0x800BCFC8, count at +6 of 0x800A89B0's record),
+ * last first; below 1000 */
+void n_tl_80091D08(void) {
+    V0 = MEM_R8(MEM_R32(0x800A89B0u) + 6) - 1;
+    R[6] = 0x3E8;
+    R[5] = V0; R[7] = V0;
+    if ((s32)V0 >= 0) {
+        R[8] = 0x800BCFC8u;
+        for (;;) {
+            const u32 i = (u32)(s32)(s16)R[5];
+            R[3] = i * 6 + R[8];
+            V0 = (u32)(s32)(s16)R[6];
+            R[4] = (u32)(s32)(s16)MEM_R16(R[3]);
+            R[3] = MEM_R16(R[3]);
+            if ((s32)R[4] < (s32)V0) { R[7] = R[5]; R[6] = R[3]; }
+            V0 = R[5] - 1;
+            R[5] = V0;
+            V0 <<= 16;
+            if (!((s32)V0 >= 0)) break;
+            LOOP_POLL(0x80091D78u);
+        }
+    }
+    V0 = (u32)(s32)(s16)R[7];
+}
