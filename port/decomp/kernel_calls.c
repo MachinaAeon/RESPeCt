@@ -3394,3 +3394,113 @@ fail:
 out:
     R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5];
 }
+/* memory card helpers for 80039408: B0 5C polled until the port's done
+ * bit; the 127-byte XOR checksum of a frame stored at +0x7F */
+static void kc_card_done(u32 port, u32 ra, u32 pc) {
+    for (;;) {
+        V0 = gcall_ra(ra, 0x800397D8u, (u32)((s32)port >> 4), R[5], R[6], R[7]) & 1;
+        if (V0 != 0) break;
+        LOOP_POLL(pc);
+    }
+    V0 = 1;
+}
+static void kc_card_sum(u32 p, u32 pc) {
+    R[4] = p; R[5] = 0; R[3] = 0x7E;
+    for (;;) {
+        V0 = MEM_R8(R[4]);
+        R[4]++;
+        R[3]--;
+        V0 ^= R[5];
+        R[5] = V0;
+        if (!((s32)R[3] >= 0)) break;
+        LOOP_POLL(pc);
+    }
+    MEM_W8(R[4], V0);
+}
+/* 80039408: a memory card formatted: the 15 directory frames (free,
+ * 0xA0), the 20 broken-sector frames (-1), then the "MC" header written,
+ * read back and the card's state checked (A0 AC); 1 on success, else 0 */
+void n_kc_80039408(void) {
+    FRAME(0x38);
+    const u32 sv[8] = { R[16], R[17], R[18], R[19], R[20], R[21], R[22], R[23] };
+    const u32 port = A0, buf = 0x8006BC70u;
+    MEM_W32(sp + 0x1C, sv[3]); R[19] = port;
+    MEM_W32(sp + 0x10, sv[0]); R[16] = 0;
+    MEM_W32(sp + 0x20, sv[4]); R[20] = buf;
+    MEM_W32(sp + 0x28, sv[6]); R[22] = 1;
+    MEM_W32(sp + 0x24, sv[5]); R[21] = 1;
+    MEM_W32(sp + 0x18, sv[2]); R[18] = 0x8006BA30u;
+    MEM_W32(sp + 0x30, R[31]);
+    MEM_W32(sp + 0x2C, sv[7]);
+    MEM_W32(sp + 0x14, sv[1]);
+    for (;;) {
+        gcall_ra(0x8003945Cu, 0x80039878u, buf, 0x80, A2, A3);
+        gcall_ra(0x80039468u, 0x80039878u, R[18], 0x20, R[6], R[7]);
+        R[3] = R[16] << 5;
+        MEM_W32(0x8006BA30u + R[3], 0xA0);
+        MEM_W32(0x8006BA34u + R[3], 0);
+        MEM_W16(0x8006BA38u + R[3], 0xFFFF);
+        for (u32 k = 0; k < 0x20; k += 4) MEM_W32(buf + k, MEM_R32(R[18] + k));
+        R[2] = MEM_R32(R[18] + 0x10); R[3] = MEM_R32(R[18] + 0x14); R[5] = MEM_R32(R[18] + 0x1C);
+        R[17] = R[16] + 1;
+        kc_card_sum(buf, 0x80039538u);
+        gcall_ra(0x80039550u, 0x80039028u, R[4], R[5], R[6], R[7]);
+        V0 = gcall_ra(0x80039564u, 0x80039018u, port, R[17], buf, R[7]);
+        if (V0 == 1) kc_card_done(port, 0x80039574u, 0x80039578u); else V0 = 0;
+        R[16]++;
+        if (V0 != 1) { V0 = 0; goto out; }
+        R[18] += 0x20;
+        if (!((s32)R[16] < 15)) break;
+        LOOP_POLL(0x8003959Cu);
+    }
+    R[16] = 0; R[23] = 0xFFFFFFFFu; R[20] = buf; R[22] = 1; R[21] = 1; R[17] = 0x8006BC10u;
+    for (;;) {
+        MEM_W32(R[17], R[23]);
+        gcall_ra(0x800395D4u, 0x80039878u, buf, 0x80, R[6], R[7]);
+        R[2] = MEM_R32(R[17]);
+        MEM_W32(buf, R[2]);
+        R[18] = R[16] + 0x10;
+        kc_card_sum(buf, 0x80039608u);
+        gcall_ra(0x80039620u, 0x80039028u, R[4], R[5], R[6], R[7]);
+        V0 = gcall_ra(0x80039634u, 0x80039018u, port, R[18], buf, R[7]);
+        if (V0 == 1) kc_card_done(port, 0x80039644u, 0x80039648u); else V0 = 0;
+        R[16]++;
+        if (V0 != 1) { V0 = 0; goto out; }
+        R[17] += 4;
+        if (!((s32)R[16] < 20)) break;
+        LOOP_POLL(0x8003966Cu);
+    }
+    R[16] = buf;
+    gcall_ra(0x80039688u, 0x80039878u, buf, 0x80, R[6], R[7]);
+    R[5] = 0; R[4] = 0; R[3] = 0x7E;
+    MEM_W8(buf, 0x4D);
+    MEM_W8(buf + 1, 0x43);
+    for (;;) {
+        V0 = MEM_R8(R[16]);
+        R[16]++;
+        R[3]--;
+        V0 ^= R[4];
+        R[4] = V0;
+        if (!((s32)R[3] >= 0)) break;
+        LOOP_POLL(0x800396B4u);
+    }
+    MEM_W8(R[16], V0);
+    R[16] = 0;
+    gcall_ra(0x800396D4u, 0x80039028u, R[4], R[5], R[6], R[7]);
+    V0 = gcall_ra(0x800396E8u, 0x80039018u, port, 0, buf, R[7]);
+    R[3] = 1;
+    R[16] = 0;
+    if (V0 == 1) { kc_card_done(port, 0x800396FCu, 0x80039700u); R[16] = 1; }
+    if (R[16] != 1) { V0 = 0; goto out; }
+    gcall_ra(0x80039724u, 0x80039878u, buf, 0x80, R[6], R[7]);
+    gcall_ra(0x8003972Cu, 0x80039028u, R[4], R[5], R[6], R[7]);
+    V0 = gcall_ra(0x80039740u, 0x800397C8u, port, 0, buf, R[7]);
+    if (V0 == R[16]) { kc_card_done(port, 0x80039750u, 0x80039754u); R[16] = 1; } else R[16] = 0;
+    if (R[16] != 1) { V0 = 0; goto out; }
+    gcall_ra(0x80039770u, 0x80039028u, R[4], R[5], R[6], R[7]);
+    V0 = gcall_ra(0x80039778u, 0x80038FA8u, port, R[5], R[6], R[7]);
+    if (V0 != R[16]) { V0 = 0; goto out; }
+    kc_card_done(port, 0x80039788u, 0x8003978Cu);
+out:
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7];
+}

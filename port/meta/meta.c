@@ -1705,6 +1705,7 @@ void n_kc_80038FD8(void);
 void n_kc_80039110(void);
 void n_kc_8003921C(void);
 void n_kc_80039388(void);
+void n_kc_80039408(void);
 void n_kc_80039DF4(void);
 void n_kc_80039F34(void);
 void n_kc_80039FC4(void);
@@ -5332,7 +5333,7 @@ static const RtFunc tab_kernel[] = {
     {0x800392D8u, n_libcard_Patch, 0, &in_kernel[724]},
     {0x80039348u, n_libcard_CopyLow, 0, &in_kernel[725]},
     {0x80039388u, n_kc_80039388, 0, &in_kernel[726]},
-    {0x80039408u, 0, 0, &in_kernel[727]},
+    {0x80039408u, n_kc_80039408, 0, &in_kernel[727]},
     {0x800397C8u, n_api_B0_4F, 0, &in_kernel[728]},
     {0x800397D8u, n_api_B0_5C, 0, &in_kernel[729]},
     {0x800397E8u, n_api_B0_38, 0, &in_kernel[730]},
