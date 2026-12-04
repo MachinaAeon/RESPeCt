@@ -1576,8 +1576,11 @@ void n_kc_80013D7C(void);
 void n_kc_80014A3C(void);
 void n_kc_80014A90(void);
 void n_kc_80014BE4(void);
+void n_kc_80014C50(void);
 void n_kc_80014EB8(void);
+void n_kc_80014F50(void);
 void n_kc_80018E40(void);
+void n_kc_80019CE8(void);
 void n_kc_8001A858(void);
 void n_kc_8001AFF8(void);
 void n_kc_8001B738(void);
@@ -1612,6 +1615,7 @@ void n_kc_8002482C(void);
 void n_kc_800258CC(void);
 void n_kc_800258FC(void);
 void n_kc_8002592C(void);
+void n_kc_80025D8C(void);
 void n_kc_80025E2C(void);
 void n_kc_800263B4(void);
 void n_kc_800263DC(void);
@@ -1628,6 +1632,7 @@ void n_kc_80031BC4(void);
 void n_kc_8003516C(void);
 void n_kc_800351C8(void);
 void n_kc_8003527C(void);
+void n_kc_80035588(void);
 void n_kc_80035B70(void);
 void n_kc_8003609C(void);
 void n_kc_800360D0(void);
@@ -1636,6 +1641,7 @@ void n_kc_80036180(void);
 void n_kc_800370E8(void);
 void n_kc_80037ED8(void);
 void n_kc_80038018(void);
+void n_kc_80038548(void);
 void n_kc_8003867C(void);
 void n_kc_800386B8(void);
 void n_kc_800386F4(void);
@@ -1659,7 +1665,9 @@ void n_kc_8003A6CC(void);
 void n_kc_8003A774(void);
 void n_kc_8003A7AC(void);
 void n_kc_8003AC64(void);
+void n_kc_8003BA34(void);
 void n_kc_8003BED4(void);
+void n_kc_8003C020(void);
 void n_kc_8003C10C(void);
 void n_kc_8003D618(void);
 void n_kc_8003DBB8(void);
@@ -4638,12 +4646,12 @@ static const RtFunc tab_kernel[] = {
     {0x80014BC8u, n_kl_80014BC8, 0, &in_kernel[101]},
     {0x80014BE4u, n_kc_80014BE4, 0, &in_kernel[102]},
     {0x80014C44u, n_kl_80014C44, 0, &in_kernel[103]},
-    {0x80014C50u, 0, 0, &in_kernel[104]},
+    {0x80014C50u, n_kc_80014C50, 0, &in_kernel[104]},
     {0x80014CF4u, 0, 0, &in_kernel[105]},
     {0x80014DB8u, 0, 0, &in_kernel[106]},
     {0x80014EB8u, n_kc_80014EB8, 0, &in_kernel[107]},
     {0x80014F40u, n_kl_80014F40, 0, &in_kernel[108]},
-    {0x80014F50u, 0, 0, &in_kernel[109]},
+    {0x80014F50u, n_kc_80014F50, 0, &in_kernel[109]},
     {0x80014FF4u, n_cd_QueueSpeed, 0, &in_kernel[110]},
     {0x80015144u, 0, 0, &in_kernel[111]},
     {0x80015288u, 0, 0, &in_kernel[112]},
@@ -4700,7 +4708,7 @@ static const RtFunc tab_kernel[] = {
     {0x800197E8u, n_libspu_SetVoiceVol, 0, &in_kernel[163]},
     {0x80019868u, n_libsnd_SeqCalledTbyT, 0, &in_kernel[164]},
     {0x80019AD8u, 0, 0, &in_kernel[165]},
-    {0x80019CE8u, 0, 0, &in_kernel[166]},
+    {0x80019CE8u, n_kc_80019CE8, 0, &in_kernel[166]},
     {0x80019D88u, n_libsnd_SeqPlayTick, 0, &in_kernel[167]},
     {0x80019DB8u, n_libsnd_SeqTick, 0, &in_kernel[168]},
     {0x80019EB4u, n_libsnd_SeqEnd, 0, &in_kernel[169]},
@@ -4895,7 +4903,7 @@ static const RtFunc tab_kernel[] = {
     {0x80025A04u, 0, 0, &in_kernel[358]},
     {0x80025A74u, n_libetc_IntrHandler, 0, &in_kernel[359]},
     {0x80025C44u, n_libetc_InterruptCallback, 0, &in_kernel[360]},
-    {0x80025D8Cu, 0, 0, &in_kernel[361]},
+    {0x80025D8Cu, n_kc_80025D8C, 0, &in_kernel[361]},
     {0x80025E2Cu, n_kc_80025E2C, 0, &in_kernel[362]},
     {0x80025EA4u, n_libetc_ClearWords1, 0, &in_kernel[363]},
     {0x80025EC8u, n_libetc_DmaInit, 0, &in_kernel[364]},
@@ -5152,7 +5160,7 @@ static const RtFunc tab_kernel[] = {
     {0x80035374u, n_libgpu_DrawSync, 0, &in_kernel[615]},
     {0x800353DCu, n_libgpu_CheckRect, 0, &in_kernel[616]},
     {0x800354F8u, n_libgpu_ClearImageQ, 0, &in_kernel[617]},
-    {0x80035588u, 0, 0, &in_kernel[618]},
+    {0x80035588u, n_kc_80035588, 0, &in_kernel[618]},
     {0x80035620u, n_libgpu_LoadImage, 0, &in_kernel[619]},
     {0x80035680u, n_libgpu_LoadImage2, 0, &in_kernel[620]},
     {0x800356E0u, n_libgpu_MoveImage, 0, &in_kernel[621]},
@@ -5221,7 +5229,7 @@ static const RtFunc tab_kernel[] = {
     {0x800383E8u, n_libgpu_SetDrawMode, 0, &in_kernel[684]},
     {0x80038488u, n_libpress_DecDCTReset, 0, &in_kernel[685]},
     {0x800384BCu, n_kl_800384BC, 0, &in_kernel[686]},
-    {0x80038548u, 0, 0, &in_kernel[687]},
+    {0x80038548u, n_kc_80038548, 0, &in_kernel[687]},
     {0x800385E0u, n_libpress_DecDCTin, 0, &in_kernel[688]},
     {0x8003865Cu, n_libpress_SendIn, 0, &in_kernel[689]},
     {0x8003867Cu, n_kc_8003867C, 0, &in_kernel[690]},
@@ -5368,12 +5376,12 @@ static const RtFunc tab_kernel[] = {
     {0x8003B6B8u, 0, 0, &in_kernel[831]},
     {0x8003B928u, n_kl_8003B928, 0, &in_kernel[832]},
     {0x8003B960u, 0, 0, &in_kernel[833]},
-    {0x8003BA34u, 0, 0, &in_kernel[834]},
+    {0x8003BA34u, n_kc_8003BA34, 0, &in_kernel[834]},
     {0x8003BADCu, n_kl_8003BADC, 0, &in_kernel[835]},
     {0x8003BED4u, n_kc_8003BED4, 0, &in_kernel[836]},
     {0x8003BF3Cu, n_kl_8003BF3C, 0, &in_kernel[837]},
     {0x8003BF58u, n_kl_8003BF58, 0, &in_kernel[838]},
-    {0x8003C020u, 0, 0, &in_kernel[839]},
+    {0x8003C020u, n_kc_8003C020, 0, &in_kernel[839]},
     {0x8003C0B8u, n_kl_8003C0B8, 0, &in_kernel[840]},
     {0x8003C10Cu, n_kc_8003C10C, 0, &in_kernel[841]},
     {0x8003C16Cu, n_libpad_SetCommand, 0, &in_kernel[842]},

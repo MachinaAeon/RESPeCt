@@ -903,3 +903,184 @@ void n_kc_8003A6CC(void) {
     }
     R[16] = s0; R[17] = s1;
 }
+
+/* 8003BA34: a card port's state step (+0x46: 2, 3, 4) */
+void n_kc_8003BA34(void) {
+    FRAME(0x18);
+    const u32 p = A0;
+    MEM_W32(sp + 0x10, R[31]);
+    R[3] = MEM_R8(p + 0x46);
+    if (R[3] == 3) { R[5] = MEM_R8(p + 0x47); gcall_ra(0x8003BA98u, 0x8003C1C0u, p, R[5], A2, A3); return; }
+    if ((s32)R[3] < 4) {
+        V0 = 2;
+        if (R[3] == 2) { R[5] = MEM_R8(p + 0x47); gcall_ra(0x8003BA84u, 0x8003C1A0u, p, R[5], A2, A3); }
+        return;
+    }
+    V0 = 4;
+    if (R[3] != 4) return;
+    V0 = MEM_R8(p + 0x48);
+    if (V0 == 0) { R[5] = MEM_R8(p + 0x47); gcall_ra(0x8003BABCu, 0x8003C1E0u, p, R[5], A2, A3); }
+    else gcall_ra(0x8003BACCu, 0x8003C200u, p, A1, A2, A3);
+}
+/* 80019CE8: a sequence's voices off; its +0x14 byte and +0x98 bit 1
+ * cleared */
+void n_kc_80019CE8(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18];
+    const u32 t = 0x80064678u + ((u32)(s32)(s16)A0 << 2), o = (u32)(s32)(s16)A1 * 0xB0u;
+    MEM_W32(sp + 0x18, s2); R[18] = t;
+    MEM_W32(sp + 0x10, s0); R[16] = o;
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    const u32 q = MEM_R32(t) + o;
+    R[17] = q;
+    gcall_ra(0x80019D48u, 0x80023858u, (u32)(s32)(s16)(A0 | (A1 << 8)), A1 << 8, A2, A3);
+    MEM_W8(q + 0x14, 0);
+    const u32 q2 = MEM_R32(t) + o;
+    R[3] = 0xFFFFFFFDu;
+    V0 = MEM_R32(q2 + 0x98) & R[3];
+    MEM_W32(q2 + 0x98, V0);
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
+/* 80025D8C: libetc's interrupt state saved and all masked (B0 18); its
+ * address, or 0 if not set up */
+void n_kc_80025D8C(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16];
+    MEM_W32(sp + 0x10, s0);
+    R[16] = 0x8005A234u;
+    MEM_W32(sp + 0x14, R[31]);
+    if (MEM_R16(0x8005A234u) == 0) { V0 = 0; R[16] = s0; return; }
+    gcall_ra(0x80025DB8u, 0x80039A08u, A0, A1, A2, A3);
+    const u32 m = MEM_R32(0x8005B2C4u), n = MEM_R32(0x8005B2C8u);
+    MEM_W16(0x8005A266u, MEM_R16(m));
+    R[3] = MEM_R32(n);
+    const u32 o = MEM_R32(0x8005B2C0u);
+    MEM_W32(0x8005A268u, R[3]);
+    MEM_W16(m, 0);
+    MEM_W16(o, MEM_R16(m));
+    R[4] = MEM_R32(0x8005B2C8u);
+    R[3] = 0x77777777u;
+    V0 = MEM_R32(R[4]) & R[3];
+    MEM_W32(R[4], V0);
+    gcall_ra(0x80025E14u, 0x800399E8u, R[4], R[5], R[6], R[7]);
+    V0 = 0x8005A234u;
+    MEM_W16(0x8005A234u, 0);
+    R[16] = s0;
+}
+/* 80035588: ClearImage: a VRAM fill (rect checked) through the GPU
+ * driver (+8), colour command 0x02 */
+void n_kc_80035588(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19];
+    const u32 r = A0, c0 = A1, c1 = A2, c2 = A3;
+    MEM_W32(sp + 0x1C, s3); R[19] = r;
+    MEM_W32(sp + 0x18, s2); R[18] = c0;
+    MEM_W32(sp + 0x10, s0); R[16] = c1;
+    MEM_W32(sp + 0x14, s1); R[17] = c2;
+    MEM_W32(sp + 0x20, R[31]);
+    gcall_ra(0x800355C0u, 0x800353DCu, 0x80010990u, r, A2, A3);
+    R[16] = ((c1 & 0xFF) << 8) | 0x80000000u;
+    R[17] = ((c2 & 0xFF) << 16) | R[16];
+    R[18] = c0 & 0xFF;
+    const u32 cmd = R[17] | R[18];
+    R[3] = MEM_R32(0x80061944u);
+    V0 = gcall_ra(0x80035604u, MEM_R32(R[3] + 8), MEM_R32(R[3] + 0xC), r, 8, cmd);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
+/* CD request ring entries (gp+0x58, 16 bytes; index gp+0x1E2 modulo
+ * gp+0x1E0 + 1) */
+static u32 kc_cdring_next(void) {
+    const u32 gp = R[28];
+    R[4] = MEM_R16(gp + 0x1E2);
+    R[3] = R[4] + 1;
+    rt_div(R[3], MEM_R16(gp + 0x1E0) + 1u);
+    R[5] = HI;
+    R[4] = (R[4] << 4) + MEM_R32(gp + 0x58);
+    return R[4];
+}
+/* 80014F50: queue a 0x202 request (when allowed by gp+0x210); index, -1
+ * when full, -2 when not allowed */
+void n_kc_80014F50(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], a = A0, gp = R[28];
+    MEM_W32(sp + 0x10, s0); R[16] = a;
+    MEM_W32(sp + 0x14, R[31]);
+    if (gcall_ra(0x80014F68u, 0x80014B14u, 1, A1, A2, A3) != 0) V0 = 0xFFFFFFFFu;
+    else if (MEM_R32(gp + 0x210) == 0) V0 = 0xFFFFFFFEu;
+    else {
+        const u32 e = kc_cdring_next();
+        MEM_W16(e, 0x202);
+        MEM_W32(e + 4, a);
+        MEM_W16(gp + 0x1E2, R[5]);
+        V0 = R[5] & 0xFFFFu;
+    }
+    R[16] = s0;
+}
+/* 80014C50: queue a 0x100 request (a count above 0); index or -1 */
+void n_kc_80014C50(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], a = A0, n = A1, gp = R[28];
+    MEM_W32(sp + 0x14, s1); R[17] = a;
+    MEM_W32(sp + 0x10, s0); R[16] = n;
+    MEM_W32(sp + 0x18, R[31]);
+    V0 = 0xFFFFFFFFu;
+    if (gcall_ra(0x80014C70u, 0x80014B14u, 1, A1, A2, A3) == 0 && (s32)n > 0) {
+        const u32 e = kc_cdring_next();
+        MEM_W16(e, 0x100);
+        MEM_W32(e + 0xC, a);
+        MEM_W32(e + 4, n);
+        MEM_W16(gp + 0x1E2, R[5]);
+        V0 = R[5] & 0xFFFFu;
+    } else V0 = 0xFFFFFFFFu;
+    R[16] = s0; R[17] = s1;
+}
+/* 80038548: MDEC quantisation tables (two 64-byte blocks) sent */
+void n_kc_80038548(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], t = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = t;
+    MEM_W32(sp + 0x14, R[31]);
+    R[6] = 0xFFFFFFFFu;
+    for (u32 k = 0; k < 2; k++) {
+        R[4] = t + k * 0x40; R[5] = 0x80061AA0u + k * 0x40; R[3] = 0xF;
+        for (;;) {
+            R[2] = MEM_R32(R[4]);
+            R[4] += 4;
+            R[3]--;
+            MEM_W32(R[5], R[2]);
+            R[5] += 4;
+            if (R[3] == R[6]) break;
+            LOOP_POLL(k ? 0x800385A4u : 0x80038578u);
+        }
+    }
+    gcall_ra(0x800385BCu, 0x8003882Cu, 0x80061A9Cu, 0x20, R[6], R[7]);
+    gcall_ra(0x800385CCu, 0x8003882Cu, 0x80061B20u, 0x20, R[6], R[7]);
+    V0 = t;
+    R[16] = s0;
+}
+/* 8003C020: a card port's read/write started (when the 0x80062A90 hook
+ * accepts) */
+void n_kc_8003C020(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], p = A0, b = A1, c = A2;
+    MEM_W32(sp + 0x10, s0); R[16] = p;
+    MEM_W32(sp + 0x14, s1); R[17] = b;
+    MEM_W32(sp + 0x18, s2); R[18] = c;
+    MEM_W32(sp + 0x1C, s3);
+    MEM_W32(sp + 0x20, R[31]);
+    R[19] = b;
+    if (gcall_ra(0x8003C054u, MEM_R32(0x80062A90u), A0, A1, A2, A3) != 0) V0 = 0;
+    else {
+        V0 = 1;
+        R[4] = MEM_R8(p + 0xE4);
+        MEM_W8(p + 0x46, 1);
+        MEM_W32(p + 0x14, 0x8003C0B8u);
+        MEM_W32(p + 0x18, 0x8003C10Cu);
+        MEM_W8(p + 0x51, b);
+        MEM_W8(p + 0x52, c);
+        R[3] = (b & 0xFF) == R[4];
+        MEM_W8(p + 0x53, R[3]);
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
