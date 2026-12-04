@@ -3504,3 +3504,90 @@ void n_kc_80039408(void) {
 out:
     R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7];
 }
+/* 80015ED4: the disc check state machine (gp+0x1C4), one step a call
+ * (0 resets it): speed and mode requests queued, the drive's status
+ * polled (lid open, spinning), the disc checked (cd_CheckDisc) and the
+ * drive reset on a bad read. Returns 0 busy, 1 open / no disc, 2 waiting,
+ * 3 ok, 4 retrying */
+void n_kc_80015ED4(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], gp = R[28];
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x10, s0);
+    if (A0 == 0) { MEM_W32(gp + 0x1C4, 0); V0 = 0; goto out; }
+    R[3] = MEM_R32(gp + 0x1C4);
+    R[16] = 0;
+    if (!(R[3] < 7)) goto r16;
+    LOOP_POLL(0x80015F20u);
+    switch (R[3]) {
+    case 0:
+        gcall_ra(0x80015F30u, 0x80014FF4u, 0, A1, A2, A3);
+        gcall_ra(0x80015F38u, 0x80015970u, R[4], R[5], R[6], R[7]);
+        V0 = MEM_R32(gp + 0x1C4) + 1;
+        goto setst;
+    case 1:
+        if (gcall_ra(0x80015F50u, 0x80014B14u, MEM_R16(gp + 0x1E0) + 1u, A1, A2, A3) != 0) goto r16;
+        V0 = MEM_R32(gp + 0x1C4) + 1;
+        goto setst;
+    case 2: case 3: case 4:
+        R[17] = gcall_ra(0x80015F70u, 0x8002657Cu, 1, 0, A2, A3);
+        if (R[17] != 2) goto r16;
+        gcall_ra(0x80015F90u, 0x800265E4u, 1, 0, gp + 0x1F4, R[7]);
+        R[3] = MEM_R32(gp + 0x1C4);
+        R[4] = 3;
+        if (R[3] == 3) {
+            R[16] = 1;
+            if ((MEM_R8(gp + 0x1F4) & 0x10) == 0) MEM_W32(gp + 0x1C4, 4);
+            goto r16;
+        }
+        if ((s32)R[3] < 4) {
+            if (R[3] != R[17]) goto r16;
+            R[16] = 1;
+            if (MEM_R8(gp + 0x1F4) & 0x10) MEM_W32(gp + 0x1C4, R[4]);
+            goto r16;
+        }
+        if (R[3] != 4) goto r16;
+        R[3] = MEM_R8(gp + 0x1F4);
+        if (R[3] & 2) MEM_W32(gp + 0x1C4, 5);
+        R[16] = 2;
+        if (R[3] & 0x10) MEM_W32(gp + 0x1C4, MEM_R32(gp + 0x1C4) - 1);
+        goto r16;
+    case 5:
+        R[16] = 2;
+        if (gcall_ra(0x80016058u, 0x8002657Cu, 1, 0, A2, A3) != R[16]) goto r16;
+        if (gcall_ra(0x80016070u, 0x80026854u, 0x13, 0, gp + 0x1F4, R[7]) != 1) goto r16;
+        R[3] = MEM_R8(gp + 0x1F4);
+        if ((R[3] & 1) == 0) {
+            gcall_ra(0x80016098u, 0x8001614Cu, 0, R[5], R[6], R[7]);
+            V0 = MEM_R32(gp + 0x1C4) + 1;
+            goto setst;
+        }
+        if (R[3] & 2) goto r16;
+        V0 = 3;
+        goto setst;
+    default: /* 6 */
+        R[16] = 2;
+        R[3] = gcall_ra(0x800160C4u, 0x8001614Cu, 1, A1, A2, A3);
+        if (R[3] == 1) { R[16] = 3; goto r16; }
+        if ((s32)R[3] < (s32)R[16]) {
+            if (R[3] != 0) goto r16;
+            R[16] = 1; V0 = 2;
+            goto setst;
+        }
+        if (R[3] == R[16]) {
+            gcall_ra(0x80016120u, 0x800265E4u, 0xE, gp + 0x1E4, 0, R[7]);
+            R[16] = 4;
+            goto r16;
+        }
+        if (R[3] != 0x10) goto r16;
+        R[16] = 1; V0 = 3;
+        goto setst;
+    }
+setst:
+    MEM_W32(gp + 0x1C4, V0);
+r16:
+    V0 = R[16];
+out:
+    R[16] = s0; R[17] = s1;
+}

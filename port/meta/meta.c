@@ -1587,6 +1587,7 @@ void n_kc_80015288(void);
 void n_kc_800154B8(void);
 void n_kc_8001558C(void);
 void n_kc_80015970(void);
+void n_kc_80015ED4(void);
 void n_kc_80016D00(void);
 void n_kc_80017D20(void);
 void n_kc_80017E8C(void);
@@ -4729,7 +4730,7 @@ static const RtFunc tab_kernel[] = {
     {0x80015970u, n_kc_80015970, 0, &in_kernel[120]},
     {0x80015AE8u, n_cd_QueueStop, 0, &in_kernel[121]},
     {0x80015D44u, n_cd_QueueRead, 0, &in_kernel[122]},
-    {0x80015ED4u, 0, 0, &in_kernel[123]},
+    {0x80015ED4u, n_kc_80015ED4, 0, &in_kernel[123]},
     {0x8001614Cu, n_cd_CheckDisc, 0, &in_kernel[124]},
     {0x800163E8u, n_cd_RunQueue, 0, &in_kernel[125]},
     {0x80016BA8u, n_cd_WaitCommand, 0, &in_kernel[126]},
