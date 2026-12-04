@@ -79,3 +79,236 @@ void n_kc_800258CC(void) { kc_hook(0x800258ECu, 0x8005B2BCu, 0x14); }
 void n_kc_800258FC(void) { kc_hook(0x8002591Cu, 0x8005B2BCu, 0x10); }
 void n_kc_8002592C(void) { kc_hook(0x8002594Cu, 0x8005B2BCu, 0x18); }
 void n_kc_800360D0(void) { kc_hook(0x800360F0u, 0x80061944u, 0x38); V0 >>= 31; }
+
+/* 8003D618: 2 when the BIOS version word is 0x2000, else 1 */
+void n_kc_8003D618(void) { R[3] = MEM_R32(0xBFC00104u); V0 = R[3] == 0x2000u ? 2u : 1u; }
+/* 8002CFD4: the light matrix from a product with 0x80065B30 */
+void n_kc_8002CFD4(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    const u32 m = gcall_ra(0x8002CFECu, 0x8002D5B8u, 0x80065B30u, A0, A2, A3);
+    V0 = gcall_ra(0x8002CFF4u, 0x8002D6C8u, m, R[5], R[6], R[7]);
+}
+/* 8002D204: printf of three words of a record */
+void n_kc_8002D204(void) {
+    WRAP(0x8002D224u, 0x800398C8u, 0x80010714u, MEM_R32(A0 + 0x14), MEM_R32(A0 + 0x18), MEM_R32(A0 + 0x1C));
+}
+/* 8003A054: card start: B0 13, B0 5B(0), the BD38 hook; 1 */
+void n_kc_8003A054(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    gcall_ra(0x8003A064u, 0x8003A228u, A0, A1, A2, A3);
+    gcall_ra(0x8003A06Cu, 0x80039AA8u, 0, R[5], R[6], R[7]);
+    gcall_ra(0x8003A074u, 0x8003A278u, R[4], R[5], R[6], R[7]);
+    V0 = 1;
+}
+/* 80021FF0: note off on voice set 0x21 */
+void n_kc_80021FF0(void) {
+    WRAP(0x80022014u, 0x80021DA4u, 0x21, (u32)(s32)(s16)A0, (u32)(s32)(s16)A1, A2 & 0xFFFFu);
+}
+/* 800247F8 / 8002482C: VabOpenHead with the 80024860 callback, result
+ * to a short */
+static void kc_vab(u32 ra) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    V0 = (u32)(s32)(s16)gcall_ra(ra, 0x80024868u, A0, (u32)(s32)(s16)A1, 0x80024860u, A2);
+}
+void n_kc_800247F8(void) { kc_vab(0x80024818u); }
+void n_kc_8002482C(void) { kc_vab(0x8002484Cu); }
+/* 800281B8: the CD ready callback set back to the saved one */
+void n_kc_800281B8(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16];
+    MEM_W32(sp + 0x10, s0);
+    R[16] = 0x8005B70Cu;
+    MEM_W32(sp + 0x14, R[31]);
+    V0 = gcall_ra(0x800281D8u, 0x800265BCu, MEM_R32(0x8005B734u), A1, A2, A3);
+    MEM_W32(0x8005B730u, 0);
+    R[16] = s0;
+}
+/* 80035B70 / 8003609C: copy a default block (memcpy), return the target */
+static void kc_copydef(u32 ra, u32 src, u32 n) {
+    FRAME(0x18);
+    const u32 s0 = R[16], d = A0;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = d;
+    MEM_W32(sp + 0x14, R[31]);
+    gcall_ra(ra, 0x80039888u, d, src, n, A3);
+    V0 = d;
+    R[16] = s0;
+}
+void n_kc_80035B70(void) { kc_copydef(0x80035B90u, 0x8006195Cu, 0x5C); }
+void n_kc_8003609C(void) { kc_copydef(0x800360BCu, 0x800619B8u, 0x14); }
+/* 80038FD8: B0 50, then B0 4E(fd, 0x3F, 0) */
+void n_kc_80038FD8(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], a = A0;
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(sp + 0x14, R[31]);
+    R[16] = a;
+    gcall_ra(0x80038FECu, 0x80039028u, a, A1, A2, A3);
+    V0 = gcall_ra(0x80038FFCu, 0x80039018u, a, 0x3F, 0, R[7]);
+    R[16] = s0;
+}
+/* 8003A084: card stop: the BD3C hook, B0 14, 8003A134; clear 0x80062A5C */
+void n_kc_8003A084(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    gcall_ra(0x8003A094u, 0x8003A28Cu, A0, A1, A2, A3);
+    gcall_ra(0x8003A09Cu, 0x8003A238u, R[4], R[5], R[6], R[7]);
+    V0 = gcall_ra(0x8003A0A4u, 0x8003A134u, R[4], R[5], R[6], R[7]);
+    MEM_W32(0x80062A5Cu, 0);
+}
+/* 8003A134 / 8003AC64: C0 03 (and C0 0A) inside a critical section */
+void n_kc_8003A134(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    gcall_ra(0x8003A144u, 0x80039A08u, A0, A1, A2, A3);
+    gcall_ra(0x8003A154u, 0x8003A268u, 1, 0x8006BD20u, R[6], R[7]);
+    gcall_ra(0x8003A15Cu, 0x80039A18u, R[4], R[5], R[6], R[7]);
+    V0 = 1;
+}
+void n_kc_8003AC64(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    gcall_ra(0x8003AC74u, 0x80039A08u, A0, A1, A2, A3);
+    gcall_ra(0x8003AC80u, 0x80039AD8u, 3, 1, R[6], R[7]);
+    gcall_ra(0x8003AC90u, 0x8003A268u, 2, 0x8006BD50u, R[6], R[7]);
+    V0 = gcall_ra(0x8003AC98u, 0x80039A18u, R[4], R[5], R[6], R[7]);
+}
+/* 8003A774 / 8003A7AC: the card port from the 0x80062A88 hook, then a
+ * card call */
+void n_kc_8003A774(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], b = A1;
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(sp + 0x14, R[31]);
+    R[16] = b;
+    const u32 p = gcall_ra(0x8003A790u, MEM_R32(0x80062A88u), A0, A1, A2, A3);
+    V0 = gcall_ra(0x8003A79Cu, 0x8003BED4u, p, b, R[6], R[7]);
+    R[16] = s0;
+}
+void n_kc_8003A7AC(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], b = A1, c = A2;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = b;
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x18, R[31]);
+    R[17] = c;
+    const u32 p = gcall_ra(0x8003A7D0u, MEM_R32(0x80062A88u), A0, A1, A2, A3);
+    V0 = gcall_ra(0x8003A7E0u, 0x8003C020u, p, b & 0xFF, c & 0xFF, R[7]);
+    R[16] = s0; R[17] = s1;
+}
+/* 8001D150: SeqPlay with short/char arguments */
+void n_kc_8001D150(void) {
+    WRAP(0x8001D17Cu, 0x8001D238u, (u32)(s32)(s16)A0, (u32)(s32)(s16)A1, (u32)(s32)(s8)A2, (u32)(s32)(s16)A3);
+}
+/* 8001F718 / 80020318: one reverb parameter (depth L / R... mask 8 / 0x10) */
+static void kc_rvb(u32 ra, u32 mask, u32 off, u32 v) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    MEM_W32(0x80065640u + off, (u32)(s32)(s16)v);
+    MEM_W32(0x80065640u, mask);
+    R[3] = 0x80065640u;
+    V0 = gcall_ra(ra, 0x8001F758u, 0x80065640u, A1, A2, A3);
+}
+void n_kc_8001F718(void) { kc_rvb(0x8001F744u, 8, 0xC, A0); }
+void n_kc_80020318(void) { kc_rvb(0x80020344u, 0x10, 0x10, A0); }
+/* 80020568: reverb type (below 0x18) set; 0, or -1 */
+void n_kc_80020568(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    if ((A0 & 0xFFFFu) >= 0x18) { V0 = 0xFFFFFFFFu; return; }
+    gcall_ra(0x80020590u, 0x80020738u, (u32)(s32)(s16)A0, A1, A2, A3);
+    V0 = 0;
+}
+/* 8003867C / 800386B8: MDEC out/in sync, or a status bit */
+static void kc_mdec(u32 ra0, u32 f0, u32 ra1, u32 sh) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    if (A0 == 0) { V0 = gcall_ra(ra0, f0, A0, A1, A2, A3); return; }
+    V0 = (gcall_ra(ra1, 0x80038A70u, A0, A1, A2, A3) >> sh) & 1;
+}
+void n_kc_8003867C(void) { kc_mdec(0x80038690u, 0x80038948u, 0x800386A0u, 29); }
+void n_kc_800386B8(void) { kc_mdec(0x800386CCu, 0x800389DCu, 0x800386DCu, 24); }
+/* 8001D618: the two sound hooks at 0x80059CB0 (if set) and 0x80059CAC */
+void n_kc_8001D618(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16];
+    MEM_W32(sp + 0x10, s0);
+    R[16] = 0x80059CB0u;
+    MEM_W32(sp + 0x14, R[31]);
+    V0 = MEM_R32(0x80059CB0u);
+    if (V0 != 0) V0 = gcall_ra(0x8001D644u, V0, A0, A1, A2, A3);
+    V0 = gcall_ra(0x8001D654u, MEM_R32(0x80059CACu), R[4], R[5], R[6], R[7]);
+    R[16] = s0;
+}
+/* 8001D664: every other call, the 0x80059CAC hook */
+void n_kc_8001D664(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    if (MEM_R32(0x80059CB8u) == 0) { V0 = 1; MEM_W32(0x80059CB8u, 1); return; }
+    V0 = MEM_R32(0x80059CACu);
+    MEM_W32(0x80059CB8u, 0);
+    V0 = gcall_ra(0x8001D69Cu, V0, A0, A1, A2, A3);
+}
+/* 8002FD9C: copy runs, then the address past the block's index table */
+void n_kc_8002FD9C(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], b = MEM_R32(A0);
+    MEM_W32(sp + 0x14, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    R[16] = b;
+    gcall_ra(0x8002FDC0u, 0x80033150u, b, MEM_R32(A0 + 0x18), MEM_R32(A0 + 0x1C), MEM_R32(A0 + 0x24));
+    V0 = b + ((u32)MEM_R16(b) << 2);
+    R[16] = s0;
+}
+/* 80036180: a drawing-offset packet */
+void n_kc_80036180(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], p = A0;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = p;
+    MEM_W32(sp + 0x14, R[31]);
+    MEM_W8(p + 3, 2);
+    V0 = gcall_ra(0x800361A8u, 0x80036778u, (u32)(s32)(s16)MEM_R16(A1), (u32)(s32)(s16)MEM_R16(A1 + 2), A2, A3);
+    MEM_W32(p + 4, V0);
+    MEM_W32(p + 8, 0);
+    R[16] = s0;
+}
+/* 80027B4C: the CD state cleared, callbacks reset, VSync callback 2 */
+void n_kc_80027B4C(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    MEM_W32(0x8005B3F8u, 0); MEM_W32(0x8005B3F4u, 0);
+    MEM_W32(0x8005B404u, 0); MEM_W32(0x8005B400u, 0);
+    gcall_ra(0x80027B78u, 0x80025808u, A0, A1, A2, A3);
+    V0 = gcall_ra(0x80027B88u, 0x80025838u, 2, 0x800280D8u, R[6], R[7]);
+}
+/* 8001101C: in mode 1 with the flag set, reset the GPU and clear the
+ * buffer */
+void n_kc_8001101C(void) {
+    FRAME(0x18);
+    const u32 gp = R[28];
+    R[3] = MEM_R8(gp + 0x110);
+    V0 = 1;
+    MEM_W32(sp + 0x10, R[31]);
+    if (R[3] != 1) return;
+    V0 = MEM_R8(gp + 0xD0);
+    if (V0 == 0) return;
+    gcall_ra(0x80011048u, 0x80034FF8u, 1, A1, A2, A3);
+    V0 = gcall_ra(0x8001106Cu, 0x800354F8u, 0x800637B0u + ((u32)MEM_R8(gp) << 3), 0xE0, 0xE0, 0xE0);
+}
+/* 80014A3C: the saved CD callbacks restored; 0, or -1 if none saved */
+void n_kc_80014A3C(void) {
+    FRAME(0x18);
+    const u32 gp = R[28];
+    MEM_W32(sp + 0x10, R[31]);
+    if (MEM_R32(gp + 0x58) == 0) { V0 = 0xFFFFFFFFu; return; }
+    gcall_ra(0x80014A58u, 0x800265BCu, MEM_R32(gp + 0x204), A1, A2, A3);
+    gcall_ra(0x80014A64u, 0x80028B58u, MEM_R32(gp + 0x20C), R[5], R[6], R[7]);
+    gcall_ra(0x80014A70u, 0x800265D0u, MEM_R32(gp + 0x208), R[5], R[6], R[7]);
+    MEM_W32(gp + 0x58, 0);
+    V0 = 0;
+}

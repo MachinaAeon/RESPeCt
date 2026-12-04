@@ -2458,6 +2458,34 @@ kernel    800258CC  kc_800258CC
 kernel    800258FC  kc_800258FC
 kernel    8002592C  kc_8002592C
 kernel    800360D0  kc_800360D0
+kernel    8003D618  kc_8003D618
+kernel    8002CFD4  kc_8002CFD4
+kernel    8002D204  kc_8002D204
+kernel    8003A054  kc_8003A054
+kernel    80021FF0  kc_80021FF0
+kernel    800247F8  kc_800247F8
+kernel    8002482C  kc_8002482C
+kernel    800281B8  kc_800281B8
+kernel    80035B70  kc_80035B70
+kernel    8003609C  kc_8003609C
+kernel    80038FD8  kc_80038FD8
+kernel    8003A084  kc_8003A084
+kernel    8003A134  kc_8003A134
+kernel    8003AC64  kc_8003AC64
+kernel    8003A774  kc_8003A774
+kernel    8003A7AC  kc_8003A7AC
+kernel    8001D150  kc_8001D150
+kernel    8001F718  kc_8001F718
+kernel    80020318  kc_80020318
+kernel    80020568  kc_80020568
+kernel    8003867C  kc_8003867C
+kernel    800386B8  kc_800386B8
+kernel    8001D618  kc_8001D618
+kernel    8001D664  kc_8001D664
+kernel    80036180  kc_80036180
+kernel    80027B4C  kc_80027B4C
+kernel    8001101C  kc_8001101C
+kernel    80014A3C  kc_80014A3C
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks
