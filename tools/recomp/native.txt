@@ -2306,6 +2306,13 @@ test      80089104  op_CameraSet
 test      80089198  op_CameraPlayer
 test      8008A13C  op_PlayerRestore2
 test      8008A278  op_ViewSet
+test      8008B5BC  op_ActorSparks
+test      8008B794  op_ActorDebris
+test      8008B9AC  op_ActorFlags
+test      8008BA64  op_ActorVanish
+test      8008BE2C  op_ActorFaceCamera
+test      8008C118  op_CameraWalkStep
+test      8008C24C  op_ActorGlow
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall

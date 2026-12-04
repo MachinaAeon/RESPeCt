@@ -80,6 +80,17 @@ void n_op_CameraSet(void);
 void n_op_CameraPlayer(void);
 void n_op_PlayerRestore2(void);
 void n_op_ViewSet(void);
+void n_op_ActorSparks(void);
+void n_op_ActorDebris(void);
+void n_op_ActorFlags(void);
+void n_op_ActorVanish(void);
+void n_script_FindActor(void);
+void n_fx_Hit(void);
+void n_op_ActorFaceCamera(void);
+void n_op_CameraWalkStep(void);
+void n_op_ActorGlow(void);
+void n_camera_AimAt(void);
+void n_snd_Cue(void);
 void n_flag_Set(void);
 void n_libgpu_MoveImage(void);
 void n_libgpu_DrawSync(void);
@@ -1514,4 +1525,249 @@ void n_op_ViewSet(void) {
     GV(u16, 0x800BB516) = ARG_U(PC(th), 2);
     PC(th) += 6;
     V0 = 2;
+}
+
+static s32 op_find_actor(s32 id) { A0 = (u32)id; n_script_FindActor(); return (s32)V0; }
+
+/* An offset (pc[a..a+2]) from actor e, turned by its facing: into out. */
+static void op_actor_offset(u32 sp_rot, u32 sp_mat, u32 sp_out, u32 e, u32 pc, u32 a) {
+    GS(u16, sp_rot + 4) = 0;
+    GS(u16, sp_rot + 0) = 0;
+    GS(u16, sp_rot + 2) = GV(u16, e + 0x1C6);
+    GCALL2(0x8002AA68u, sp_rot, sp_mat);
+    GS(u16, sp_rot + 0) = ARG_U(pc, a);
+    GS(u16, sp_rot + 2) = ARG_U(pc, a + 1);
+    GS(u16, sp_rot + 4) = ARG_U(pc, a + 2);
+    GCALL3(0x8002A5B8u, sp_mat, sp_rot, sp_out);
+}
+
+/* 8008B5BC (th): for pc[6] frames, every 5th a hit effect (object pc[2]
+ * at 0x800BB2E0, 80 bytes each) at actor pc[1]'s offset pc[3..5]. */
+void n_op_ActorSparks(void) {
+    FRAME(0x68);
+    const u32 th = A0;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 6);
+    } else if (st != 1) {
+        PC(th) += 0xE; V0 = 0; return;
+    }
+    if ((W(th, 0xA) - 1) % 5 == 0) {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i >= 0) {
+            const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+            const u32 obj = 0x800BB2E0u + (u32)(s32)ARG(PC(th), 2) * 80;
+            op_actor_offset(sp + 0x18, sp + 0x30, sp + 0x20, e, PC(th), 3);
+            GV(s32, obj + 0x18) = GV(s32, e + 0x198) + GS(s32, sp + 0x20);
+            GV(s32, obj + 0x1C) = GV(s32, e + 0x19C) + GS(s32, sp + 0x24);
+            GV(s32, obj + 0x20) = GV(s32, e + 0x1A0) + GS(s32, sp + 0x28);
+            GS(u32, sp + 0x10) = 0x1F;
+            A0 = obj; A1 = e; A2 = 0; A3 = 0;
+            n_fx_Hit();
+        }
+    }
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 0xE;
+    V0 = 0;
+}
+
+/* 8008B794 (th): for pc[5] frames, every 10th debris (0x8009FE2C) at
+ * actor pc[1]'s offset pc[2..4]. */
+void n_op_ActorDebris(void) {
+    FRAME(0x58);
+    const u32 th = A0;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 5);
+    } else if (st != 1) {
+        PC(th) += 0xC; V0 = 0; return;
+    }
+    if ((W(th, 0xA) - 1) % 10 == 0) {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i >= 0) {
+            const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+            op_actor_offset(sp + 0x10, sp + 0x28, sp + 0x18, e, PC(th), 2);
+            const s32 x = GS(s32, sp + 0x18) + GV(s32, e + 0x198);
+            GS(s32, sp + 0x18) = x;
+            const s32 y = GS(s32, sp + 0x1C) + GV(s32, e + 0x19C);
+            GS(s32, sp + 0x1C) = y;
+            const s32 z = GS(s32, sp + 0x20) + GV(s32, e + 0x1A0);
+            GS(s32, sp + 0x20) = z;
+            GCALL3(0x8009FE2Cu, (u32)x, (u32)y, (u32)z);
+        }
+    }
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 0xC;
+    V0 = 0;
+}
+
+/* 8008B9AC (th): actor pc[1] flagged done (+0x320 | 1) and, by pc[2],
+ * 0x10000 (1) or 0x4000 (else). */
+void n_op_ActorFlags(void) {
+    FRAME(0x20);
+    const u32 th = A0;
+    const s32 i = op_find_actor(ARG(PC(th), 1));
+    if (i >= 0) {
+        const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+        GV(u32, e + 0x320) |= 1;
+        GV(u32, e + 0x320) |= ARG(PC(th), 2) == 1 ? 0x10000u : 0x4000u;
+    }
+    PC(th) += 6;
+    V0 = 0;
+}
+
+/* 8008BA64 (th): actor pc[1] vanishes: shrinking (its height scale by
+ * 0x400 a frame to 65), then flickering 21 frames (with sparks,
+ * 0x8009FF90, from the 3rd to the 20th), then hidden. */
+void n_op_ActorVanish(void) {
+    FRAME(0x18);
+    const u32 th = A0;
+    switch (STEP(th)) {
+    case 0: {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i < 0) break;
+        W_U(th, 0xA) = (u16)i;
+        W_U(th, 0xC) = 0;
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        V0 = 1;
+        return;
+    }
+    case 1: {
+        const u32 e = ENEMIES_A + (u32)(s32)W(th, 0xA) * 0x8C4;
+        const s32 sc = GV(s32, e + 0x174);
+        if (sc < 66) {
+            GV(s32, e + 0x174) = 0x41;
+            STEP_U(th) = (u16)(STEP_U(th) + 1);
+        } else {
+            GV(s32, e + 0x174) = sc - 0x400;
+        }
+        V0 = 1;
+        return;
+    }
+    case 2: {
+        const u32 e = ENEMIES_A + (u32)(s32)W(th, 0xA) * 0x8C4;
+        const s32 c = W(th, 0xC);
+        const u32 m = GV(u32, e + 0x8BC);
+        GV(u8, e + 0x29) = (u8)(c & 1);
+        GV(u16, m + 0xD4) = (u16)((c & 1) ^ 1);
+        if ((u32)(c - 3) < 0x12u) GCALL1(0x8009FF90u, e);
+        const u16 n = (u16)(W_U(th, 0xC) + 1);
+        W_U(th, 0xC) = n;
+        if (!((s16)n < 21)) STEP_U(th) = (u16)(STEP_U(th) + 1);
+        V0 = 1;
+        return;
+    }
+    case 3: {
+        const u32 e = ENEMIES_A + (u32)(s32)W(th, 0xA) * 0x8C4;
+        const u32 m = GV(u32, e + 0x8BC);
+        GV(u8, e + 0x29) = 0;
+        GV(u16, m + 0xD4) = 1;
+        break;
+    }
+    }
+    PC(th) += 4;
+    V0 = 0;
+}
+
+/* 8008BE2C (th): actor pc[1] turns to face the camera's aim (from the
+ * player) over 15 frames, if within 90 degrees; on at once (2). */
+void n_op_ActorFaceCamera(void) {
+    FRAME(0x20);
+    const u32 th = A0;
+    const s32 i = op_find_actor(ARG(PC(th), 1));
+    if (i >= 0) {
+        const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+        const s16 st = STEP(th);
+        int turn = 0;
+        if (st == 0) {
+            const u32 pl = PLAYER_REC, t = CAM_TARGET;
+            GV(u32, t + 0x18) = GV(u32, e + 0x198);
+            GV(u32, t + 0x1C) = GV(u32, e + 0x19C);
+            GV(u32, t + 0x20) = GV(u32, e + 0x1A0);
+            A0 = GV(u32, pl + 0x18); A1 = GV(u32, pl + 0x1C); A2 = GV(u32, pl + 0x20);
+            n_camera_AimAt();
+            const u32 d = (u32)(GV(u16, 0x800BB4CA) - GV(u16, e + 0x1C6)) & 0xFFF;
+            W_U(th, 0xE) = (u16)d;
+            if (!((s32)d < 2048)) W_U(th, 0xE) = (u16)(d - 0x1000);
+            if ((u16)(W_U(th, 0xE) + 0x1FF) < 0x3FF) {
+                W_U(th, 0xA) = 0xF;
+                STEP_U(th) = (u16)(STEP_U(th) + 1);
+                turn = 1;
+            }
+        } else if (st == 1) {
+            turn = 1;
+        }
+        if (turn) {
+            const s32 q = W(th, 0xE) / W(th, 0xA);
+            GV(u16, e + 0x1C6) = (u16)((GV(u16, e + 0x1C6) + (u32)q) & 0xFFF);
+            const s32 q2 = W(th, 0xE) / W(th, 0xA);
+            const u16 a = (u16)(W_U(th, 0xA) - 1);
+            W_U(th, 0xA) = a;
+            W_U(th, 0xE) = (u16)(W_U(th, 0xE) - (u32)q2);
+            if ((s16)a > 0) { V0 = 1; return; }
+        }
+    }
+    PC(th) += 4;
+    V0 = 2;
+}
+
+/* 8008C118 (th): the camera walk with footsteps: one every 300 along the
+ * way, the camera bobbing (0x800BB53C) with the step; when done, back
+ * level with a last step. Returns the walk's result. */
+void n_op_CameraWalkStep(void) {
+    FRAME(0x28);
+    const u32 th = A0;
+    n_op_CameraMoveTurn();
+    const u32 r = V0;
+    if (r == 1) {
+        const s32 dx = (s32)W(th, 0x12) - (s32)W(th, 0xC);
+        const s32 dz = (s32)W(th, 0x14) - (s32)W(th, 0x10);
+        s32 d = (s32)GCALL1(F_ISQRT, (u32)dx * (u32)dx + (u32)dz * (u32)dz);
+        const s32 k = d / 300;
+        if (W(th, 0x16) < k) {
+            A0 = 6; A1 = 0; A2 = 0x7F; A3 = 0x7F;
+            n_snd_Cue();
+            W_U(th, 0x16) = (u16)(W_U(th, 0x16) + 1);
+        }
+        d -= k * 300;
+        if (!(d < 200)) d = (300 - d) * 2;
+        GV(s32, 0x800BB53C) = -0x640 - d;
+    } else {
+        GV(s32, 0x800BB53C) = -0x640;
+        A0 = 6; A1 = 0; A2 = 0x7F; A3 = 0x7F;
+        n_snd_Cue();
+    }
+    V0 = r;
+}
+
+/* 8008C24C (th): for pc[3] frames, every 10th a glow (0x800A05F4, kind
+ * pc[1]) on actor pc[1]'s object. */
+void n_op_ActorGlow(void) {
+    FRAME(0x20);
+    const u32 th = A0;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 3);
+    } else if (st != 1) {
+        PC(th) += 8; V0 = 0; return;
+    }
+    if ((W(th, 0xA) - 1) % 10 == 0) {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i >= 0) {
+            const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+            GCALL2(0x800A05F4u, e + 0x180, (u32)(s32)ARG(PC(th), 1));
+        }
+    }
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 8;
+    V0 = 0;
 }

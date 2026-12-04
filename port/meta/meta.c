@@ -2135,6 +2135,10 @@ void n_music_Events(void);
 void n_music_VolumeRamp(void);
 void n_object_InView(void);
 void n_op_ActorAnim(void);
+void n_op_ActorDebris(void);
+void n_op_ActorFaceCamera(void);
+void n_op_ActorFlags(void);
+void n_op_ActorGlow(void);
 void n_op_ActorHold(void);
 void n_op_ActorMove(void);
 void n_op_ActorMoveTurn(void);
@@ -2143,7 +2147,9 @@ void n_op_ActorRemove(void);
 void n_op_ActorSetPos(void);
 void n_op_ActorSetRot(void);
 void n_op_ActorShow(void);
+void n_op_ActorSparks(void);
 void n_op_ActorTurnTo(void);
+void n_op_ActorVanish(void);
 void n_op_ActorWalk(void);
 void n_op_CameraDetach(void);
 void n_op_CameraMoveAim(void);
@@ -2155,6 +2161,7 @@ void n_op_CameraRestore(void);
 void n_op_CameraSet(void);
 void n_op_CameraTrack(void);
 void n_op_CameraWalk(void);
+void n_op_CameraWalkStep(void);
 void n_op_Caption(void);
 void n_op_Caption2(void);
 void n_op_CutsceneStart(void);
@@ -6264,19 +6271,19 @@ static const RtFunc tab_test[] = {
     {0x8008B288u, 0, 0, &in_test[372]},
     {0x8008B3ACu, 0, 0, &in_test[373]},
     {0x8008B53Cu, 0, 0, &in_test[374]},
-    {0x8008B5BCu, 0, 0, &in_test[375]},
-    {0x8008B794u, 0, 0, &in_test[376]},
+    {0x8008B5BCu, n_op_ActorSparks, 0, &in_test[375]},
+    {0x8008B794u, n_op_ActorDebris, 0, &in_test[376]},
     {0x8008B934u, n_op_ActorRemove, 0, &in_test[377]},
-    {0x8008B9ACu, 0, 0, &in_test[378]},
-    {0x8008BA64u, 0, 0, &in_test[379]},
+    {0x8008B9ACu, n_op_ActorFlags, 0, &in_test[378]},
+    {0x8008BA64u, n_op_ActorVanish, 0, &in_test[379]},
     {0x8008BC14u, n_op_SkipOn, 0, &in_test[380]},
     {0x8008BC64u, n_op_SkipOff, 0, &in_test[381]},
     {0x8008BC7Cu, n_op_Sparks, 0, &in_test[382]},
     {0x8008BDA8u, n_op_StreamPlay, 0, &in_test[383]},
-    {0x8008BE2Cu, 0, 0, &in_test[384]},
+    {0x8008BE2Cu, n_op_ActorFaceCamera, 0, &in_test[384]},
     {0x8008BFB8u, n_op_CameraWalk, 0, &in_test[385]},
-    {0x8008C118u, 0, 0, &in_test[386]},
-    {0x8008C24Cu, 0, 0, &in_test[387]},
+    {0x8008C118u, n_op_CameraWalkStep, 0, &in_test[386]},
+    {0x8008C24Cu, n_op_ActorGlow, 0, &in_test[387]},
     {0x8008C35Cu, 0, 0, &in_test[388]},
     {0x8008C3E4u, n_script_MusicStart, 0, &in_test[389]},
     {0x8008C4E0u, n_script_MusicLoad, 0, &in_test[390]},
