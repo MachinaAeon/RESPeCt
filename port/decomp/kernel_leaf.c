@@ -903,3 +903,61 @@ void n_kl_8002E298(void) {
     GV(u32, 0x80065C08u) = pk;
     V0 = MEM_R32(a) + 8;
 }
+
+/* 8002E948: textured quads lit by one normal (records of 0x18: four
+ * UV / CLUT / tpage words, vertices 0 / 1, vertices 2 / 3; the normal
+ * index in the high half of the fourth word), NCDS on grey 0x2E808080 */
+void n_kl_8002E948(void) {
+    const u32 a = A0, hdr = MEM_R32(a);
+    u32 n = MEM_R32(hdr) >> 16;
+    u32 rec = MEM_R32(a + 0x14) + (MEM_R32(hdr + 4) << 2);
+    u32 pk = MEM_R32(a + 0x10);
+    if (n != 0) {
+        const u32 base = MEM_R32(MEM_R32(a + 4) + 4);
+        gte_write_data(6, 0x2E808080u);
+        const u32 zoff = MEM_R32(a + 0xC), sh = MEM_R32(a + 8);
+        const u32 verts = MEM_R32(a + 0x18), norms = MEM_R32(a + 0x1C);
+        u32 w0 = MEM_R32(rec + 0x10), w1 = MEM_R32(rec + 0x14);
+        for (;;) {
+            const u32 p0 = verts + ((w0 & 0xFFFF) << 3), p1 = verts + ((w0 >> 16) << 3), p2 = verts + ((w1 & 0xFFFF) << 3);
+            gte_write_data(0, MEM_R32(p0)); gte_write_data(1, MEM_R32(p0 + 4));
+            gte_write_data(2, MEM_R32(p1)); gte_write_data(3, MEM_R32(p1 + 4));
+            gte_write_data(4, MEM_R32(p2)); gte_write_data(5, MEM_R32(p2 + 4));
+            gte_command(0x0280030u);
+            const u32 p3 = verts + ((w1 >> 16) << 3);
+            rec += 0x18;
+            w0 = MEM_R32(rec + 0x10); w1 = MEM_R32(rec + 0x14);
+            if ((s32)gte_read_ctrl(31) < 0) goto next;
+            gte_command(0x1400006u);
+            gte_write_data(0, MEM_R32(p3)); gte_write_data(1, MEM_R32(p3 + 4));
+            if ((s32)gte_read_data(24) <= 0) goto next;
+            gte_swc2(pk + 8, 12); gte_swc2(pk + 0x10, 13); gte_swc2(pk + 0x18, 14);
+            gte_command(0x0180001u);
+            {
+                const u32 r = rec - 0x18;
+                const u32 t3 = MEM_R32(r + 0xC);
+                const u32 pn = norms + ((t3 >> 16) << 3);
+                MEM_W32(pk + 0x24, t3);
+                MEM_W32(pk + 0xC, MEM_R32(r));
+                MEM_W32(pk + 0x1C, MEM_R32(r + 8));
+                MEM_W32(pk + 0x14, MEM_R32(r + 4));
+                if ((s32)gte_read_ctrl(31) < 0) goto next;
+                gte_command(0x168002Eu);
+                gte_write_data(0, MEM_R32(pn)); gte_write_data(1, MEM_R32(pn + 4));
+                const u32 z = gte_read_data(7);
+                gte_command(0x108041Bu);
+                const u32 tag = ((((z - zoff) >> (sh & 31)) & 0xFFFF) << 2) + base;
+                const u32 old = MEM_R32(tag);
+                MEM_W32(pk, 0x09000000u | ((old << 8) >> 8));
+                MEM_W32(tag, (((pk ^ old) << 8) >> 8) ^ old);
+                gte_swc2(pk + 0x20, 14); gte_swc2(pk + 4, 22);
+                pk += 0x28;
+            }
+        next:
+            if (--n == 0) break;
+            LOOP_POLL(0x8002EAFCu);
+        }
+    }
+    GV(u32, 0x80065C08u) = pk;
+    V0 = MEM_R32(a) + 8;
+}
