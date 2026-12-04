@@ -2748,3 +2748,125 @@ void n_kc_8003B6B8(void) {
     }
     R[16] = s0;
 }
+
+/* signed divide with the original's break checks */
+static void kc_divchk(u32 n, u32 d, u32 pc0, u32 pc1) {
+    rt_div(n, d);
+    if (d == 0) rt_break(pc0, 7168);
+    if (d == 0xFFFFFFFFu && n == 0x80000000u) rt_break(pc1, 6144);
+}
+/* a light from a direction (three words at v) of length len: the GTE's
+ * light and colour registers saved to buf, the unit direction (x4096) to
+ * the light table (0x80065B30, slot n), the colour bytes at col (x16)
+ * into the light colour matrix, rows 16..20 written back */
+static void kc_light_set(u32 n, u32 v, u32 len, u32 col, u32 buf, const u32 *pcs) {
+    R[12] = gte_read_ctrl(16); R[13] = gte_read_ctrl(17);
+    MEM_W32(buf, R[12]); MEM_W32(buf + 4, R[13]);
+    R[12] = gte_read_ctrl(18); R[13] = gte_read_ctrl(19); R[14] = gte_read_ctrl(20);
+    MEM_W32(buf + 8, R[12]); MEM_W32(buf + 0xC, R[13]); MEM_W32(buf + 0x10, R[14]);
+    R[12] = gte_read_ctrl(21); R[13] = gte_read_ctrl(22); R[14] = gte_read_ctrl(23);
+    MEM_W32(buf + 0x14, R[12]); MEM_W32(buf + 0x18, R[13]); MEM_W32(buf + 0x1C, R[14]);
+    kc_divchk(MEM_R32(v) << 12, len, pcs[0], pcs[1]);
+    R[5] = n << 1;
+    R[3] = 0x80065B30u + (R[5] + n) * 2;
+    MEM_W16(R[3], LO);
+    kc_divchk(MEM_R32(v + 4) << 12, len, pcs[2], pcs[3]);
+    MEM_W16(R[3] + 2, LO);
+    kc_divchk(MEM_R32(v + 8) << 12, len, pcs[4], pcs[5]);
+    MEM_W16(R[3] + 4, LO);
+    R[5] += buf;
+    MEM_W16(R[5], MEM_R8(col) << 4);
+    MEM_W16(R[5] + 6, MEM_R8(col + 1) << 4);
+    V0 = MEM_R8(col + 2) << 4;
+    MEM_W16(R[5] + 0xC, V0);
+    R[12] = MEM_R32(buf); R[13] = MEM_R32(buf + 4);
+    gte_write_ctrl(16, R[12]); gte_write_ctrl(17, R[13]);
+    R[12] = MEM_R32(buf + 8); R[13] = MEM_R32(buf + 0xC); R[14] = MEM_R32(buf + 0x10);
+    gte_write_ctrl(18, R[12]); gte_write_ctrl(19, R[13]); gte_write_ctrl(20, R[14]);
+}
+static u32 kc_sqsum(u32 v) {
+    u32 s = 0;
+    for (u32 o = 0; o < 0xC; o += 4) {
+        const int64_t p = (int64_t)(int32_t)MEM_R32(v + o) * (int32_t)MEM_R32(v + o);
+        LO = (u32)p; HI = (u32)(p >> 32);
+        s += LO;
+    }
+    return s;
+}
+/* 80031EB8: a point light's direction in the object's local space (its
+ * world matrix from GsGetLw) set as a light */
+void n_kc_80031EB8(void) {
+    FRAME(0x88);
+    const u32 sv[4] = { R[16], R[17], R[18], R[19] };
+    const u32 o = A0;
+    MEM_W32(sp + 0x70, sv[0]); R[16] = sp + 0x30;
+    MEM_W32(sp + 0x7C, sv[3]); R[19] = o;
+    MEM_W32(sp + 0x80, R[31]);
+    MEM_W32(sp + 0x78, sv[2]);
+    MEM_W32(sp + 0x74, sv[1]);
+    R[6] = MEM_R32(MEM_R32(o) + 4);
+    const u32 l = MEM_R32(o + 0x14) + ((R[6] >> 16) << 2);
+    R[17] = l;
+    R[18] = R[6] & 0xFFFF;
+    gcall_ra(0x80031F04u, 0x80033728u, MEM_R32(o + 0x18), sp + 0x30, R[6], A3);
+    MEM_W32(sp + 0x60, MEM_R32(l + 4) - MEM_R32(l + 0x10));
+    MEM_W32(sp + 0x64, MEM_R32(l + 8) - MEM_R32(l + 0x14));
+    MEM_W32(sp + 0x68, MEM_R32(l + 0xC) - MEM_R32(l + 0x18));
+    gcall_ra(0x80031F44u, 0x8002D348u, sp + 0x30, sp + 0x60, sp + 0x50, R[7]);
+    R[4] = kc_sqsum(sp + 0x50);
+    R[7] = LO;
+    const u32 len = gcall_ra(0x80031F80u, 0x8002A3D8u, R[4], R[5], R[6], R[7]);
+    R[7] = len;
+    R[6] = sp + 0x10;
+    if (len != 0) {
+        static const u32 pcs[6] = { 0x80031FE4u, 0x80031FFCu, 0x80032038u, 0x80032050u, 0x80032074u, 0x8003208Cu };
+        kc_light_set(R[18], sp + 0x50, len, l, sp + 0x10, pcs);
+    }
+    V0 = MEM_R32(o) + 8;
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3];
+}
+/* 80031C38: a list of directional lights (count at +2 of the stream),
+ * each set from its two points */
+void n_kc_80031C38(void) {
+    FRAME(0x60);
+    const u32 sv[7] = { R[16], R[17], R[18], R[19], R[20], R[21], R[22] };
+    const u32 o = A0;
+    MEM_W32(sp + 0x48, sv[2]); R[18] = o;
+    MEM_W32(sp + 0x4C, sv[3]); R[19] = 0;
+    MEM_W32(sp + 0x5C, R[31]);
+    MEM_W32(sp + 0x58, sv[6]);
+    MEM_W32(sp + 0x54, sv[5]);
+    MEM_W32(sp + 0x50, sv[4]);
+    MEM_W32(sp + 0x44, sv[1]);
+    MEM_W32(sp + 0x40, sv[0]);
+    V0 = MEM_R32(o);
+    R[22] = 0x80065B30u;
+    R[21] = MEM_R16(V0 + 2);
+    MEM_W32(o, V0 + 4);
+    if (R[21] != 0) {
+        R[20] = sp + 0x10;
+        for (;;) {
+            R[4] = MEM_R32(MEM_R32(o));
+            const u32 l = MEM_R32(o + 0x14) + ((R[4] >> 16) << 2);
+            R[16] = l;
+            MEM_W32(sp + 0x30, MEM_R32(l + 4) - MEM_R32(l + 0x10));
+            MEM_W32(sp + 0x34, MEM_R32(l + 8) - MEM_R32(l + 0x14));
+            R[17] = R[4] & 0xFFFF;
+            MEM_W32(sp + 0x38, MEM_R32(l + 0xC) - MEM_R32(l + 0x18));
+            R[4] = kc_sqsum(sp + 0x30);
+            const u32 len = gcall_ra(0x80031D04u, 0x8002A3D8u, R[4], R[5], R[6], R[7]);
+            R[6] = len;
+            if (len != 0) {
+                static const u32 pcs[6] = { 0x80031D68u, 0x80031D80u, 0x80031DB4u, 0x80031DCCu, 0x80031DF0u, 0x80031E08u };
+                kc_light_set(R[17], sp + 0x30, len, l, sp + 0x10, pcs);
+            }
+            MEM_W32(o, MEM_R32(o) + 4);
+            R[19]++;
+            V0 = (s32)R[19] < (s32)R[21];
+            if (!V0) break;
+            LOOP_POLL(0x80031E80u);
+        }
+    }
+    V0 = MEM_R32(o);
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6];
+}
