@@ -1724,12 +1724,18 @@ void n_licker_CrossedEdge(void);
 void n_licker_CrossedEdge_A(void);
 void n_licker_CrossedWall(void);
 void n_licker_CrossedWall_A(void);
+void n_licker_Die(void);
+void n_licker_Die_A(void);
 void n_licker_Dist2D(void);
 void n_licker_Dist2D_A(void);
+void n_licker_Drop(void);
 void n_licker_DropInStep(void);
 void n_licker_DropInStep_A(void);
+void n_licker_DropPre(void);
+void n_licker_DropPre_A(void);
 void n_licker_DropStep(void);
 void n_licker_DropStep_A(void);
+void n_licker_Drop_A(void);
 void n_licker_EdgeAhead(void);
 void n_licker_EdgeAhead_A(void);
 void n_licker_EdgeDist(void);
@@ -1816,6 +1822,8 @@ void n_licker_State4(void);
 void n_licker_State4_A(void);
 void n_licker_StateActive(void);
 void n_licker_StateActive_A(void);
+void n_licker_StateHit(void);
+void n_licker_StateHit_A(void);
 void n_licker_StateHurt(void);
 void n_licker_StateHurt_A(void);
 void n_licker_SteerTo(void);
@@ -1850,6 +1858,8 @@ void n_licker_WallAhead(void);
 void n_licker_WallAheadDist(void);
 void n_licker_WallAheadDist_A(void);
 void n_licker_WallAhead_A(void);
+void n_licker_WallDist(void);
+void n_licker_WallDist_A(void);
 void n_licker_WanderStep(void);
 void n_licker_WanderStep_A(void);
 void n_line_Blocks(void);
@@ -7476,7 +7486,7 @@ static const RtFunc tab_ovl37[] = {
     {0x800F854Cu, n_licker_SetPartsDir_A, 0, &in_ovl37[8]},
     {0x800F8590u, n_licker_RotToVec_A, 0, &in_ovl37[9]},
     {0x800F86FCu, n_licker_Dist2D_A, 0, &in_ovl37[10]},
-    {0x800F874Cu, 0, 0, &in_ovl37[11]},
+    {0x800F874Cu, n_licker_WallDist_A, 0, &in_ovl37[11]},
     {0x800F87A8u, n_licker_PlayerSide_A, 0, &in_ovl37[12]},
     {0x800F8830u, n_licker_PlayerInCone_A, 0, &in_ovl37[13]},
     {0x800F89B8u, n_licker_CrossedWall_A, 0, &in_ovl37[14]},
@@ -7513,7 +7523,7 @@ static const RtFunc tab_ovl37[] = {
     {0x800FA2E4u, 0, 0, &in_ovl37[45]},
     {0x800FA31Cu, 0, 0, &in_ovl37[46]},
     {0x800FA370u, 0, 0, &in_ovl37[47]},
-    {0x800FA380u, 0, 0, &in_ovl37[48]},
+    {0x800FA380u, n_licker_Die_A, 0, &in_ovl37[48]},
     {0x800FA450u, 0, 0, &in_ovl37[49]},
     {0x800FA46Cu, 0, 0, &in_ovl37[50]},
     {0x800FA4A8u, n_licker_TakeHits_A, 0, &in_ovl37[51]},
@@ -7564,8 +7574,8 @@ static const RtFunc tab_ovl37[] = {
     {0x800FC8ACu, n_licker_FlipStep_A, 0, &in_ovl37[96]},
     {0x800FC9ECu, 0, 0, &in_ovl37[97]},
     {0x800FC9F4u, 0, 0, &in_ovl37[98]},
-    {0x800FCB50u, 0, 0, &in_ovl37[99]},
-    {0x800FCB58u, 0, 0, &in_ovl37[100]},
+    {0x800FCB50u, n_licker_DropPre_A, 0, &in_ovl37[99]},
+    {0x800FCB58u, n_licker_Drop_A, 0, &in_ovl37[100]},
     {0x800FCDE0u, 0, 0, &in_ovl37[101]},
     {0x800FCDE8u, 0, 0, &in_ovl37[102]},
     {0x800FCEF8u, n_licker_IntroPre_A, 0, &in_ovl37[103]},
@@ -7589,7 +7599,7 @@ static const RtFunc tab_ovl37[] = {
     {0x800FE7E0u, 0, 0, &in_ovl37[121]},
     {0x800FE7ECu, n_licker_StateActive_A, 0, &in_ovl37[122]},
     {0x800FE888u, n_licker_StateHurt_A, 0, &in_ovl37[123]},
-    {0x800FE938u, 0, 0, &in_ovl37[124]},
+    {0x800FE938u, n_licker_StateHit_A, 0, &in_ovl37[124]},
     {0x800FE9D0u, n_licker_State4_A, 0, &in_ovl37[125]},
     {0x800FE9D8u, n_licker_Tongue_A, 0, &in_ovl37[126]},
     {0x800FEC84u, n_licker_HideTongue_A, 0, &in_ovl37[127]},
@@ -9825,7 +9835,7 @@ static const RtFunc tab_ovl53[] = {
     {0x8010054Cu, n_licker_SetPartsDir, 0, &in_ovl53[8]},
     {0x80100590u, n_licker_RotToVec, 0, &in_ovl53[9]},
     {0x801006FCu, n_licker_Dist2D, 0, &in_ovl53[10]},
-    {0x8010074Cu, 0, 0, &in_ovl53[11]},
+    {0x8010074Cu, n_licker_WallDist, 0, &in_ovl53[11]},
     {0x801007A8u, n_licker_PlayerSide, 0, &in_ovl53[12]},
     {0x80100830u, n_licker_PlayerInCone, 0, &in_ovl53[13]},
     {0x801009B8u, n_licker_CrossedWall, 0, &in_ovl53[14]},
@@ -9862,7 +9872,7 @@ static const RtFunc tab_ovl53[] = {
     {0x801022E4u, 0, 0, &in_ovl53[45]},
     {0x8010231Cu, 0, 0, &in_ovl53[46]},
     {0x80102370u, 0, 0, &in_ovl53[47]},
-    {0x80102380u, 0, 0, &in_ovl53[48]},
+    {0x80102380u, n_licker_Die, 0, &in_ovl53[48]},
     {0x80102450u, 0, 0, &in_ovl53[49]},
     {0x8010246Cu, 0, 0, &in_ovl53[50]},
     {0x801024A8u, n_licker_TakeHits, 0, &in_ovl53[51]},
@@ -9913,8 +9923,8 @@ static const RtFunc tab_ovl53[] = {
     {0x801048ACu, n_licker_FlipStep, 0, &in_ovl53[96]},
     {0x801049ECu, 0, 0, &in_ovl53[97]},
     {0x801049F4u, 0, 0, &in_ovl53[98]},
-    {0x80104B50u, 0, 0, &in_ovl53[99]},
-    {0x80104B58u, 0, 0, &in_ovl53[100]},
+    {0x80104B50u, n_licker_DropPre, 0, &in_ovl53[99]},
+    {0x80104B58u, n_licker_Drop, 0, &in_ovl53[100]},
     {0x80104DE0u, 0, 0, &in_ovl53[101]},
     {0x80104DE8u, 0, 0, &in_ovl53[102]},
     {0x80104EF8u, n_licker_IntroPre, 0, &in_ovl53[103]},
@@ -9938,7 +9948,7 @@ static const RtFunc tab_ovl53[] = {
     {0x801067E0u, 0, 0, &in_ovl53[121]},
     {0x801067ECu, n_licker_StateActive, 0, &in_ovl53[122]},
     {0x80106888u, n_licker_StateHurt, 0, &in_ovl53[123]},
-    {0x80106938u, 0, 0, &in_ovl53[124]},
+    {0x80106938u, n_licker_StateHit, 0, &in_ovl53[124]},
     {0x801069D0u, n_licker_State4, 0, &in_ovl53[125]},
     {0x801069D8u, n_licker_Tongue, 0, &in_ovl53[126]},
     {0x80106C84u, n_licker_HideTongue, 0, &in_ovl53[127]},

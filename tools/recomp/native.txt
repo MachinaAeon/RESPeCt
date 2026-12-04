@@ -418,6 +418,11 @@ ovl53     801069D0  licker_State4
 ovl53     80106C84  licker_HideTongue
 ovl53     801034D8  licker_Act5Pre
 ovl53     801036FC  licker_Act6Pre
+ovl53     8010074C  licker_WallDist
+ovl53     80102380  licker_Die
+ovl53     80104B50  licker_DropPre
+ovl53     80104B58  licker_Drop
+ovl53     80106938  licker_StateHit
 ovl57     80100018  e57_MorphFilter
 ovl57     801001B0  e57_MorphPush
 ovl57     8010025C  e57_MorphPick
@@ -2724,6 +2729,7 @@ ovl37     800F84E8  licker_AnimEvent_A
 ovl37     800F854C  licker_SetPartsDir_A
 ovl37     800F8590  licker_RotToVec_A
 ovl37     800F86FC  licker_Dist2D_A
+ovl37     800F874C  licker_WallDist_A
 ovl37     800F87A8  licker_PlayerSide_A
 ovl37     800F8830  licker_PlayerInCone_A
 ovl37     800F89B8  licker_CrossedWall_A
@@ -2747,6 +2753,7 @@ ovl37     800F9C68  licker_Spot_A
 ovl37     800F9E18  licker_AvoidWalls_A
 ovl37     800FA14C  licker_CanGrab_A
 ovl37     800FA174  licker_HitReact_A
+ovl37     800FA380  licker_Die_A
 ovl37     800FA4A8  licker_TakeHits_A
 ovl37     800FA60C  licker_OnHit_A
 ovl37     800FA6C4  licker_IdlePreWake_A
@@ -2776,6 +2783,8 @@ ovl37     800FC138  licker_LeapPre_A
 ovl37     800FC140  licker_LeapStep_A
 ovl37     800FC8A4  licker_Act14Pre_A
 ovl37     800FC8AC  licker_FlipStep_A
+ovl37     800FCB50  licker_DropPre_A
+ovl37     800FCB58  licker_Drop_A
 ovl37     800FCEF8  licker_IntroPre_A
 ovl37     800FCF00  licker_IntroStep_A
 ovl37     800FD330  licker_Act19Pre_A
@@ -2790,6 +2799,7 @@ ovl37     800FE570  licker_Act25Pre_A
 ovl37     800FE578  licker_LurkStep_A
 ovl37     800FE7EC  licker_StateActive_A
 ovl37     800FE888  licker_StateHurt_A
+ovl37     800FE938  licker_StateHit_A
 ovl37     800FE9D0  licker_State4_A
 ovl37     800FE9D8  licker_Tongue_A
 ovl37     800FEC84  licker_HideTongue_A
