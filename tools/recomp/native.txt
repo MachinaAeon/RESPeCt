@@ -470,7 +470,6 @@ ovl57     801014D0  e57_ActStrike
 ovl57     80101718  e57_ActDie
 ovl57     801018E0  e57_ActLunge
 ovl57     80101A00  e57_OnHit
-ovl57     80101C6C  e57_Room6
 ovl57     80101CC8  e57_Room13
 # area49-62 (worktree R): stages 9 and 14, TEST functions
 ovl24     800F38D0  stage24_RoomFrame
@@ -2742,7 +2741,6 @@ ovl41     800F9718  e57_ActDie_A
 ovl41     800F98E0  e57_ActLunge_A
 ovl41     800F9A00  e57_OnHit_A
 ovl41     800F9BB0  e57_StateActive_A
-ovl41     800F9C6C  e57_Room6_A
 ovl41     800F9CC8  e57_Room13_A
 ovl41     800F9D24  e57_RoomCheck_A
 ovl41     800F9D78  e57_StageCheck_A

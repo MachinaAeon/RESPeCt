@@ -612,8 +612,6 @@ void n_e57_RestStep(void);
 void n_e57_RestStep_A(void);
 void n_e57_Room13(void);
 void n_e57_Room13_A(void);
-void n_e57_Room6(void);
-void n_e57_Room6_A(void);
 void n_e57_RoomCheck(void);
 void n_e57_RoomCheck_A(void);
 void n_e57_Setup(void);
@@ -8391,7 +8389,7 @@ static const RtFunc tab_ovl41[] = {
     {0x800F9BECu, 0, 0, &in_ovl41[41]},
     {0x800F9C28u, 0, 0, &in_ovl41[42]},
     {0x800F9C64u, 0, 0, &in_ovl41[43]},
-    {0x800F9C6Cu, n_e57_Room6_A, 0, &in_ovl41[44]},
+    {0x800F9C6Cu, 0, 0, &in_ovl41[44]},
     {0x800F9CC8u, n_e57_Room13_A, 0, &in_ovl41[45]},
     {0x800F9D24u, n_e57_RoomCheck_A, 0, &in_ovl41[46]},
     {0x800F9D78u, n_e57_StageCheck_A, 0, &in_ovl41[47]},
@@ -10740,7 +10738,7 @@ static const RtFunc tab_ovl57[] = {
     {0x80101BECu, 0, 0, &in_ovl57[41]},
     {0x80101C28u, 0, 0, &in_ovl57[42]},
     {0x80101C64u, 0, 0, &in_ovl57[43]},
-    {0x80101C6Cu, n_e57_Room6, 0, &in_ovl57[44]},
+    {0x80101C6Cu, 0, 0, &in_ovl57[44]},
     {0x80101CC8u, n_e57_Room13, 0, &in_ovl57[45]},
     {0x80101D24u, n_e57_RoomCheck, 0, &in_ovl57[46]},
     {0x80101D78u, n_e57_StageCheck, 0, &in_ovl57[47]},

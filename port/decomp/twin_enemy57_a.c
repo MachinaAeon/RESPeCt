@@ -31,6 +31,7 @@
  * with tools/eq). */
 #include "enemprog.h"
 #include "poll.h"
+#include "libgs.h"
 
 void n_e57_MorphFilter_A(void);
 void n_e57_MorphPush_A(void);
@@ -63,7 +64,6 @@ void n_e57_ActStrike_A(void);
 void n_e57_ActDie_A(void);
 void n_e57_ActLunge_A(void);
 void n_e57_OnHit_A(void);
-void n_e57_Room6_A(void);
 void n_e57_Room13_A(void);
 void n_e57_StateActive_A(void);
 void n_e57_RoomCheck_A(void);
@@ -654,8 +654,9 @@ void n_e57_OnHit_A(void) {
     GCALL1(FN_EN_HIT_PRE, e);
 }
 
-/* 80101C6C / 80101CC8: stage 2's rooms 6 and 13: with the room's flag
- * (0x68, 0x6E) it rests and the check is done, else it waits (mode 15). */
+/* 80101CC8: stage 2's room 13: with the room's flag (0x6E) it rests and
+ * the check is done, else it waits (mode 15). Room 6's (80101C6C, flag
+ * 0x68) is the same but no scenario reaches it, so it stays translated. */
 static void e57_room(u32 flag) {
     if (GCALL2(FN_FLAG_TEST, 0x80062FC0u, flag)) {
         EW_MODE = 0;
@@ -664,7 +665,6 @@ static void e57_room(u32 flag) {
         EW_MODE = 0xF;
     }
 }
-void n_e57_Room6_A(void)  { FRAME(0x18); e57_room(0x68); }
 void n_e57_Room13_A(void) { FRAME(0x18); e57_room(0x6E); }
 
 /* 80101BB0 (e): state 1, active: the action's handler. */
@@ -677,7 +677,7 @@ void n_e57_StateActive_A(void) {
 /* 80101D24: stage 2's rooms 6 and 13 (their checks). */
 void n_e57_RoomCheck_A(void) {
     FRAME(0x18);
-    if (g_room == 6) n_e57_Room6_A();
+    if (g_room == 6) gcall_ra(0x800F9D58u, 0x800F9C6Cu, A0, A1, A2, A3);
     else if (g_room == 0xD) n_e57_Room13_A();
 }
 
