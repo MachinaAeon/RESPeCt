@@ -2001,14 +2001,14 @@ void n_kc_8001F200(void) {
     MEM_W32(0x8006466Cu, 0);
     R[16] = s0;
 }
-/* 80015144: queue a 0 / 3 (with a 4-byte parameter, unaligned) / 6
- * request triple; index or -1 */
-void n_kc_80015144(void) {
+/* 80015144 / 80015288: queue a 0 / 3 (with a 4-byte parameter,
+ * unaligned) / 6 or 7 request triple; index or -1 */
+static void kc_cdtriple(u32 ra, u32 last) {
     FRAME(0x18);
     const u32 s0 = R[16], prm = A0, gp = R[28];
     MEM_W32(sp + 0x10, s0); R[16] = prm;
     MEM_W32(sp + 0x14, R[31]);
-    if (gcall_ra(0x8001515Cu, 0x80014B14u, 3, A1, A2, A3) != 0) { V0 = 0xFFFFFFFFu; R[16] = s0; return; }
+    if (gcall_ra(ra, 0x80014B14u, 3, A1, A2, A3) != 0) { V0 = 0xFFFFFFFFu; R[16] = s0; return; }
     R[6] = MEM_R16(gp + 0x1E2);
     rt_div(R[6] + 1, MEM_R16(gp + 0x1E0) + 1u);
     V0 = HI;
@@ -2032,8 +2032,133 @@ void n_kc_80015144(void) {
     rt_swl(R[4] + 0xB, R[7]);
     rt_swr(R[4] + 8, R[7]);
     R[5] += V0;
-    MEM_W16(R[5], 6);
+    MEM_W16(R[5], last);
     MEM_W16(gp + 0x1E2, R[3]);
     V0 = R[3] & 0xFFFFu;
     R[16] = s0;
+}
+void n_kc_80015144(void) { kc_cdtriple(0x8001515Cu, 6); }
+void n_kc_80015288(void) { kc_cdtriple(0x800152A0u, 7); }
+/* 8003D368: the controller driver started on a buffer pair: handlers set,
+ * port buffers found, the port interrupt unmasked, state cleared, the
+ * BIOS hook installed (8003DBB8) and the port timer started */
+void n_kc_8003D368(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], buf = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = buf;
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x18, R[31]);
+    R[17] = A1;
+    gcall_ra(0x8003D384u, 0x80039A08u, A0, A1, A2, A3);
+    MEM_W32(0x80062A9Cu, 0x8003D5DCu);
+    MEM_W32(0x80062AA0u, 0x8003D750u);
+    MEM_W32(0x80062AB0u, 0);
+    MEM_W32(0x80062AA4u, 0x8003D638u);
+    V0 = gcall_ra(0x8003D3C0u, 0x8003DCE8u, R[4], R[5], R[6], R[7]);
+    MEM_W32(0x80062B40u, V0);
+    V0 = gcall_ra(0x8003D3CCu, 0x8003DCDCu, R[4], R[5], R[6], R[7]);
+    R[3] = MEM_R32(0x80062B2Cu);
+    MEM_W32(0x80062B3Cu, V0);
+    MEM_W32(0x8006C014u, buf + 2);
+    V0 = MEM_R32(R[3] + 4);
+    R[4] = 0xFFFFFBFFu;
+    MEM_W32(0x80062B48u, buf);
+    MEM_W32(R[3] + 4, V0 & R[4]);
+    V0 = MEM_R32(R[3]);
+    R[16] = buf + 1;
+    MEM_W32(0x80062B4Cu, R[16]);
+    MEM_W32(R[3], V0 & R[4]);
+    gcall_ra(0x8003D41Cu, 0x8003DCACu, R[4], R[5], R[6], R[7]);
+    MEM_W32(0x8006BFFCu, 0); MEM_W32(0x8006BFF8u, 0);
+    MEM_W32(0x8006C004u, 0); MEM_W32(0x8006C000u, 0);
+    MEM_W16(0x80062B44u, 0);
+    MEM_W32(0x8006C00Cu, 0); MEM_W32(0x8006C008u, 0);
+    V0 = gcall_ra(0x8003D458u, 0x8003D618u, R[4], R[5], R[6], R[7]);
+    MEM_W32(0x80062B50u, V0);
+    gcall_ra(0x8003D46Cu, 0x8003DBB8u, V0, R[17], R[6], R[7]);
+    R[3] = MEM_R32(0x80062B34u);
+    MEM_W32(0x80062AB0u, 1);
+    MEM_W32(R[3], 0x3E8);
+    MEM_W32(MEM_R32(0x80062B30u), 0);
+    R[3] = MEM_R32(0x80062B30u);
+    V0 = 0x43;
+    MEM_W32(R[3], V0);
+    gcall_ra(0x8003D4ACu, 0x80039A18u, R[4], R[5], R[6], R[7]);
+    R[16] = s0; R[17] = s1;
+}
+/* 80015970: queue a 0 / 0xA / 0 / 4 (mode byte with bits 0 and 6
+ * cleared) request run; index or -1 */
+void n_kc_80015970(void) {
+    FRAME(0x18);
+    const u32 gp = R[28];
+    MEM_W32(sp + 0x10, R[31]);
+    if (gcall_ra(0x80015980u, 0x80014B14u, 4, A1, A2, A3) != 0) { V0 = 0xFFFFFFFFu; return; }
+    R[6] = MEM_R16(gp + 0x1E2);
+    R[3] = MEM_R16(gp + 0x1E0) + 1u;
+    rt_div(R[6] + 1, R[3]);
+    R[4] = HI; MEM_W16(gp + 0x1E2, R[4]); R[7] = R[4] & 0xFFFF;
+    rt_div(R[7] + 1, R[3]);
+    R[4] = HI; MEM_W16(gp + 0x1E2, R[4]); R[5] = R[4] & 0xFFFF;
+    rt_div(R[5] + 1, R[3]);
+    R[4] = HI; MEM_W16(gp + 0x1E2, R[4]); R[4] &= 0xFFFF;
+    rt_div(R[4] + 1, R[3]);
+    R[8] = HI;
+    R[3] = MEM_R32(gp + 0x58);
+    V0 = MEM_R8(gp + 0x1E4) & 0xBE;
+    R[6] = (R[6] << 4) + R[3];
+    R[7] = (R[7] << 4) + R[3];
+    R[5] = (R[5] << 4) + R[3];
+    R[4] = (R[4] << 4) + R[3];
+    MEM_W8(gp + 0x1E4, V0);
+    R[3] = MEM_R8(gp + 0x1E4);
+    MEM_W16(R[6], 0);
+    MEM_W16(R[7], 0xA);
+    MEM_W16(R[5], 0);
+    MEM_W16(R[4], 4);
+    MEM_W32(R[4] + 4, R[3]);
+    MEM_W16(gp + 0x1E2, R[8]);
+    V0 = R[8] & 0xFFFFu;
+}
+/* 80027D78: CdSync-style wait for the drive (0x3C0 frames or 0x3C0000
+ * polls, then a message and the reset at 80027988); mode 0 waits for
+ * the busy bit to clear, else checks once. 0 idle, 1 busy, -1 timeout */
+void n_kc_80027D78(void) {
+    FRAME(0x30);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20], mode = A0;
+    MEM_W32(sp + 0x20, s2); R[18] = mode;
+    MEM_W32(sp + 0x2C, R[31]);
+    MEM_W32(sp + 0x28, s4);
+    MEM_W32(sp + 0x24, s3);
+    MEM_W32(sp + 0x1C, s1);
+    MEM_W32(sp + 0x18, s0);
+    V0 = gcall_ra(0x80027DA0u, 0x800255F8u, 0xFFFFFFFFu, A1, A2, A3);
+    R[20] = 0x003C0000u; R[19] = 0x8005B418u; R[17] = 0x8005B6D0u; R[16] = 0x8005B498u;
+    MEM_W32(0x80065970u, V0 + 0x3C0);
+    MEM_W32(0x80065974u, 0);
+    MEM_W32(0x80065978u, 0x80010618u);
+    for (;;) {
+        V0 = gcall_ra(0x80027DE8u, 0x800255F8u, 0xFFFFFFFFu, R[5], R[6], R[7]);
+        int to = (s32)MEM_R32(0x80065970u) < (s32)V0;
+        if (!to) {
+            R[3] = MEM_R32(0x80065974u);
+            MEM_W32(0x80065974u, R[3] + 1);
+            to = (s32)0x003C0000 < (s32)R[3];
+        }
+        if (to) {
+            gcall_ra(0x80027E30u, 0x80039800u, 0x8001050Cu, R[5], R[6], R[7]);
+            R[4] = MEM_R8(0x8005B6D0u);
+            MEM_W32(sp + 0x10, MEM_R32((MEM_R8(0x8005B6D1u) << 2) + 0x8005B498u));
+            gcall_ra(0x80027E7Cu, 0x800398C8u, 0x8001051Cu, MEM_R32(0x80065978u),
+                     MEM_R32((MEM_R8(0x8005B411u) << 2) + 0x8005B418u), MEM_R32((R[4] << 2) + 0x8005B498u));
+            gcall_ra(0x80027E84u, 0x80027988u, R[4], R[5], R[6], R[7]);
+            V0 = 0xFFFFFFFFu;
+            break;
+        }
+        R[3] = 0x01000000u;
+        if ((MEM_R32(MEM_R32(0x8005B6FCu)) & R[3]) == 0) { V0 = 0; break; }
+        V0 = 1;
+        if (mode != 0) break;
+        LOOP_POLL(0x80027EB8u);
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4;
 }
