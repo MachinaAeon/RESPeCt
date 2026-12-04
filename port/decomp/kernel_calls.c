@@ -1452,3 +1452,77 @@ void n_kc_8003A5F8(void) {
     }
     R[16] = s0; R[17] = s1;
 }
+/* 80035A98: PutDrawEnv: the environment's packet built (SetDrawEnv),
+ * linked to the given address and sent through the GPU driver (+8); the
+ * environment kept (0x8006195C) */
+void n_kc_80035A98(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], nx = A0, env = A1;
+    MEM_W32(sp + 0x18, s2); R[18] = nx;
+    MEM_W32(sp + 0x1C, s3); R[19] = 0x8006194Eu;
+    MEM_W32(sp + 0x20, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x10, s0);
+    R[17] = env;
+    if (MEM_R8(0x8006194Eu) >= 2) gcall_ra(0x80035AF0u, MEM_R32(0x80061948u), 0x80010A1Cu, nx, env, A3);
+    const u32 pk = env + 0x1C;
+    R[16] = pk;
+    gcall_ra(0x80035B00u, 0x800363B8u, pk, env, R[6], R[7]);
+    MEM_W32(pk, (MEM_R32(pk) & 0xFF000000u) | (nx & 0x00FFFFFFu));
+    R[3] = MEM_R32(0x80061944u);
+    gcall_ra(0x80035B44u, MEM_R32(R[3] + 8), MEM_R32(R[3] + 0x18), pk, 0x40, 0);
+    V0 = gcall_ra(0x80035B54u, 0x80039888u, 0x8006195Cu, env, 0x5C, R[7]);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
+/* 8003B960: a card port's write of n bytes started (when idle and the
+ * 0x80062A90 hook accepts): the sizes of the header, directory and data
+ * parts set */
+void n_kc_8003B960(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], p = A0, n = A1;
+    MEM_W32(sp + 0x10, s0); R[16] = p;
+    MEM_W32(sp + 0x14, s1); R[17] = n;
+    MEM_W32(sp + 0x18, R[31]);
+    if (n == 0 || MEM_R32(p + 4) != 0 ||
+        gcall_ra(0x8003B9A0u, MEM_R32(0x80062A90u), A0, A1, A2, A3) != 0) V0 = 0;
+    else {
+        V0 = 1;
+        R[5] = (u32)((s32)(n + 3) >> 2) << 2;
+        MEM_W8(p + 0x49, 4);
+        MEM_W8(p + 0x46, 1);
+        MEM_W32(p + 0x14, 0x8003BA34u);
+        R[3] = MEM_R8(p + 0xE3);
+        MEM_W32(p + 0x18, 0x8003BADCu);
+        R[4] = MEM_R8(p + 0xE9);
+        MEM_W32(p, R[5]);
+        MEM_W8(p + 0x47, 0);
+        R[5] += (u32)((s32)(R[3] + 1) >> 1) << 2;
+        R[3] = (R[4] * 5 + 3) & 0xFFCu;
+        MEM_W32(p + 4, R[5]);
+        R[5] += R[3];
+        MEM_W32(p + 8, R[5]);
+    }
+    R[16] = s0; R[17] = s1;
+}
+/* 800154B8: queue a 0x204 request with four shorts; index or -1 */
+void n_kc_800154B8(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], gp = R[28];
+    const u32 a = A0, b = A1, c = A2, d = A3;
+    MEM_W32(sp + 0x10, s0); R[16] = a;
+    MEM_W32(sp + 0x1C, s3); R[19] = c;
+    MEM_W32(sp + 0x14, s1); R[17] = b;
+    MEM_W32(sp + 0x18, s2); R[18] = d;
+    MEM_W32(sp + 0x20, R[31]);
+    if (gcall_ra(0x800154E8u, 0x80014B14u, 1, A1, A2, A3) != 0) V0 = 0xFFFFFFFFu;
+    else {
+        const u32 e = kc_cdring_next();
+        MEM_W16(e, 0x204);
+        MEM_W32(e + 4, (a << 16) | (b & 0xFFFF));
+        R[3] = d & 0xFFFF;
+        MEM_W32(e + 0xC, (c << 16) | R[3]);
+        MEM_W16(gp + 0x1E2, R[5]);
+        V0 = R[5] & 0xFFFFu;
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}

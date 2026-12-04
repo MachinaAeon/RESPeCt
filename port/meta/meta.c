@@ -1580,6 +1580,7 @@ void n_kc_80014C50(void);
 void n_kc_80014CF4(void);
 void n_kc_80014EB8(void);
 void n_kc_80014F50(void);
+void n_kc_800154B8(void);
 void n_kc_80016D00(void);
 void n_kc_80018A94(void);
 void n_kc_80018E40(void);
@@ -1654,6 +1655,7 @@ void n_kc_800351C8(void);
 void n_kc_8003527C(void);
 void n_kc_80035588(void);
 void n_kc_80035798(void);
+void n_kc_80035A98(void);
 void n_kc_80035B70(void);
 void n_kc_8003609C(void);
 void n_kc_800360D0(void);
@@ -1687,6 +1689,7 @@ void n_kc_8003A6CC(void);
 void n_kc_8003A774(void);
 void n_kc_8003A7AC(void);
 void n_kc_8003AC64(void);
+void n_kc_8003B960(void);
 void n_kc_8003BA34(void);
 void n_kc_8003BED4(void);
 void n_kc_8003C020(void);
@@ -4680,7 +4683,7 @@ static const RtFunc tab_kernel[] = {
     {0x800153CCu, 0, 0, &in_kernel[113]},
     {0x80015428u, 0, 0, &in_kernel[114]},
     {0x80015484u, n_cd_SetVolume, 0, &in_kernel[115]},
-    {0x800154B8u, 0, 0, &in_kernel[116]},
+    {0x800154B8u, n_kc_800154B8, 0, &in_kernel[116]},
     {0x8001558Cu, 0, 0, &in_kernel[117]},
     {0x8001569Cu, n_cd_QueuePlay, 0, &in_kernel[118]},
     {0x80015840u, n_cd_QueueFilter, 0, &in_kernel[119]},
@@ -5191,7 +5194,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003590Cu, n_libgpu_DrawPrim, 0, &in_kernel[624]},
     {0x80035968u, n_libgpu_DrawOTag, 0, &in_kernel[625]},
     {0x800359D8u, n_libgpu_PutDrawEnv, 0, &in_kernel[626]},
-    {0x80035A98u, 0, 0, &in_kernel[627]},
+    {0x80035A98u, n_kc_80035A98, 0, &in_kernel[627]},
     {0x80035B70u, n_kc_80035B70, 0, &in_kernel[628]},
     {0x80035BA4u, n_libgpu_PutDispEnv, 0, &in_kernel[629]},
     {0x8003609Cu, n_kc_8003609C, 0, &in_kernel[630]},
@@ -5397,7 +5400,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003B634u, n_libpad_StepCommand, 0, &in_kernel[830]},
     {0x8003B6B8u, 0, 0, &in_kernel[831]},
     {0x8003B928u, n_kl_8003B928, 0, &in_kernel[832]},
-    {0x8003B960u, 0, 0, &in_kernel[833]},
+    {0x8003B960u, n_kc_8003B960, 0, &in_kernel[833]},
     {0x8003BA34u, n_kc_8003BA34, 0, &in_kernel[834]},
     {0x8003BADCu, n_kl_8003BADC, 0, &in_kernel[835]},
     {0x8003BED4u, n_kc_8003BED4, 0, &in_kernel[836]},
