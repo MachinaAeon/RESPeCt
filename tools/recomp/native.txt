@@ -2257,6 +2257,10 @@ conpau_e  800CD78C  cpl_800CD78C
 conpau_e  800C650C  cpl_800C650C
 conpau_e  800CC250  cpl_800CC250
 conpau_e  800CD8A0  cpl_800CD8A0
+conpau_e  800CE0A4  cpl_800CE0A4
+conpau_e  800CE438  cpl_800CE438
+conpau_e  800CDFE4  cpl_800CDFE4
+conpau_e  800CDF20  cpl_800CDF20
 test      80072F74  test_DisplayReset
 test      80088614  script_StageOp
 test      8006CAA0  test_Main

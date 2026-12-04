@@ -242,3 +242,99 @@ void n_cpl_800CD8A0(void) {
         LOOP_POLL(0x800CD918u);
     }
 }
+/* 800CE0A4: the screen reset for the file viewer: display off, VRAM
+ * corner cleared (rect at 0x800C3F3C), geometry and screen set up,
+ * 0x8006DC24, display on */
+void n_cpl_800CE0A4(void) {
+    FRAME(0x28);
+    MEM_W32(sp + 0x20, R[31]);
+    R[10] = 0x800C3F3Cu;
+    R[3] = rt_lwr(rt_lwl(R[3], R[10] + 3), R[10]);
+    R[8] = rt_lwr(rt_lwl(R[8], R[10] + 7), R[10] + 4);
+    rt_swl(sp + 0x1B, R[3]); rt_swr(sp + 0x18, R[3]);
+    rt_swl(sp + 0x1F, R[8]); rt_swr(sp + 0x1C, R[8]);
+    gcall_ra(0x800CE0DCu, 0x800352DCu, 0, A1, A2, A3);
+    gcall_ra(0x800CE0F0u, 0x800354F8u, sp + 0x18, 0, 0, 0);
+    gcall_ra(0x800CE0F8u, 0x80035374u, 0, R[5], R[6], R[7]);
+    gcall_ra(0x800CE100u, 0x8002A350u, R[4], R[5], R[6], R[7]);
+    gcall_ra(0x800CE108u, 0x8002D818u, 0x10E, R[5], R[6], R[7]);
+    MEM_W32(sp + 0x10, 0);
+    gcall_ra(0x800CE120u, 0x8002C7C8u, 0x140, 0xF0, 4, 1);
+    gcall_ra(0x800CE128u, 0x8002D798u, R[4], R[5], R[6], R[7]);
+    gcall_ra(0x800CE130u, 0x8006DC24u, R[4], R[5], R[6], R[7]);
+    V0 = gcall_ra(0x800CE138u, 0x800352DCu, 1, R[5], R[6], R[7]);
+}
+/* 800CE438: the file viewer's scroll: the view moved by the step
+ * (0x800CFE0C / 0x800CFE10) and the step counts for the zoom noted */
+void n_cpl_800CE438(void) {
+    R[4] = 0x800CFE90u;
+    V0 = (u32)(s32)(s16)MEM_R16(R[4] + 0x90) - 0x200;
+    R[3] = MEM_R32(R[4] + 0x84);
+    rt_div(V0, R[3]);
+    V0 = LO;
+    R[3] = 0x800D0000u;
+    R[8] = MEM_R32(0x800CFE0Cu);
+    R[6] = (s32)R[8] >= 0 ? R[8] : 0u - R[8];
+    V0 = (u32)(s32)(s16)V0;
+    rt_div(R[6], V0);
+    R[6] = LO;
+    R[7] = MEM_R32(0x800CFE10u);
+    R[5] = (s32)R[7] >= 0 ? R[7] : 0u - R[7];
+    rt_div(R[5], V0);
+    R[5] = LO;
+    R[3] = MEM_R32(R[4] + 0x60) - R[7];
+    V0 = MEM_R32(R[4] + 0x5C);
+    MEM_W32(R[4] + 0x60, R[3]);
+    MEM_W32(R[4] + 0x70, R[3]);
+    R[3] = 0x800D0000u;
+    V0 -= R[8];
+    MEM_W32(R[4] + 0x5C, V0);
+    MEM_W32(R[4] + 0x6C, V0);
+    V0 = 0x800D0000u;
+    MEM_W16(0x800CFE08u, R[6]);
+    R[6]++;
+    MEM_W16(0x800CFE08u, R[6]);
+    MEM_W16(0x800CFE0Au, R[5]);
+    R[5]++;
+    MEM_W16(0x800CFE0Au, R[5]);
+}
+/* 800CDFE4 / 800CDF20: a zoom step out / in (the depth +0x64 by +0x84,
+ * kept between 0x200 and +0x90); the end ends the zoom (+0x8C) and, for
+ * code 4, sets the HUD sprite's handler 0x800CE200 */
+static void cpl_zoom(int in, u32 ra, u32 fn) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    const u32 code = gcall_ra(ra, fn, A0, A1, A2, A3);
+    R[3] = 0x800CFE90u;
+    R[4] = MEM_R32(R[3] + 0x64);
+    R[5] = code;
+    int more;
+    if (in) { R[6] = code; R[4] = (u32)(s32)(s16)MEM_R16(R[3] + 0x90); R[5] = MEM_R32(R[3] + 0x64); more = (s32)R[5] < (s32)R[4]; }
+    else more = !((s32)R[4] < 513);
+    if (more) {
+        V0 = in ? R[5] + MEM_R32(R[3] + 0x84) : R[4] - MEM_R32(R[3] + 0x84);
+        MEM_W32(R[3] + 0x64, V0);
+    } else {
+        if (in) { MEM_W32(R[3] + 0x8C, 1); MEM_W32(R[3] + 0x64, R[4]); }
+        else { MEM_W32(R[3] + 0x64, 0x200); MEM_W32(R[3] + 0x8C, 0); }
+        V0 = (u32)(s32)(s16)(in ? R[6] : R[5]);
+        R[3] = 4;
+        if (V0 == R[3]) {
+            V0 = MEM_R32(0x800C39A8u);
+            R[3] = 0x800CE200u;
+            MEM_W32(V0 + 0x3C, R[3]);
+        }
+    }
+    R[5] = 0x800CFE90u;
+    R[3] = MEM_R32(R[5] + 0x64);
+    V0 = (s32)R[3] < 512;
+    if (V0) R[3] = 0x200;
+    else {
+        R[4] = (u32)(s32)(s16)MEM_R16(R[5] + 0x90);
+        V0 = (s32)R[4] < (s32)R[3];
+        if (V0) R[3] = R[4];
+    }
+    MEM_W32(R[5] + 0x64, R[3]);
+}
+void n_cpl_800CDFE4(void) { cpl_zoom(0, 0x800CDFF4u, 0x800CE5D0u); }
+void n_cpl_800CDF20(void) { cpl_zoom(1, 0x800CDF30u, 0x800CE4E0u); }

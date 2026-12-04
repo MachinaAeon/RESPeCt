@@ -507,7 +507,11 @@ void n_cpl_800CD80C(void);
 void n_cpl_800CD860(void);
 void n_cpl_800CD8A0(void);
 void n_cpl_800CDBA8(void);
+void n_cpl_800CDF20(void);
+void n_cpl_800CDFE4(void);
+void n_cpl_800CE0A4(void);
 void n_cpl_800CE148(void);
+void n_cpl_800CE438(void);
 void n_cpl_800CE6F8(void);
 void n_credits_DrawLines(void);
 void n_credits_DrawText(void);
@@ -13337,13 +13341,13 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CDADCu, n_status_MapModel, 0, &in_conpau_e[102]},
     {0x800CDBA8u, n_cpl_800CDBA8, 0, &in_conpau_e[103]},
     {0x800CDBC8u, 0, 0, &in_conpau_e[104]},
-    {0x800CDF20u, 0, 0, &in_conpau_e[105]},
-    {0x800CDFE4u, 0, 0, &in_conpau_e[106]},
-    {0x800CE0A4u, 0, 0, &in_conpau_e[107]},
+    {0x800CDF20u, n_cpl_800CDF20, 0, &in_conpau_e[105]},
+    {0x800CDFE4u, n_cpl_800CDFE4, 0, &in_conpau_e[106]},
+    {0x800CE0A4u, n_cpl_800CE0A4, 0, &in_conpau_e[107]},
     {0x800CE148u, n_cpl_800CE148, 0, &in_conpau_e[108]},
     {0x800CE1A4u, n_status_MapToggleIcon, 0, &in_conpau_e[109]},
     {0x800CE200u, n_status_MapInput, 0, &in_conpau_e[110]},
-    {0x800CE438u, 0, 0, &in_conpau_e[111]},
+    {0x800CE438u, n_cpl_800CE438, 0, &in_conpau_e[111]},
     {0x800CE4E0u, 0, 0, &in_conpau_e[112]},
     {0x800CE5D0u, 0, 0, &in_conpau_e[113]},
     {0x800CE6F8u, n_cpl_800CE6F8, 0, &in_conpau_e[114]},
