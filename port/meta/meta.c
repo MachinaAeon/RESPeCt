@@ -2362,13 +2362,19 @@ void n_stage19_RoomEnter(void);
 void n_stage19_RoomFrame(void);
 void n_stage19_RoomTable(void);
 void n_stage20_InitHooks(void);
+void n_stage20_LineDraw(void);
 void n_stage20_RoomTable(void);
 void n_stage21_InitHooks(void);
+void n_stage21_MusicCheck(void);
+void n_stage21_OpQuake(void);
+void n_stage21_RoomEnter(void);
+void n_stage21_RoomFrame(void);
 void n_stage21_RoomTable(void);
 void n_stage22_FlameUpdate(void);
 void n_stage22_FlareSound(void);
 void n_stage22_InitHooks(void);
 void n_stage22_MusicCheck(void);
+void n_stage22_OpAlarm(void);
 void n_stage22_PlaceEnemies(void);
 void n_stage22_RoomFrame(void);
 void n_stage22_RoomStart(void);
@@ -11850,7 +11856,7 @@ static const RtFunc tab_ovl20[] = {
     {0x800F2D40u, 0, 0, &in_ovl20[2]},
     {0x800F2D60u, 0, 0, &in_ovl20[3]},
     {0x800F2DC8u, 0, 0, &in_ovl20[4]},
-    {0x800F2DE8u, 0, 0, &in_ovl20[5]},
+    {0x800F2DE8u, n_stage20_LineDraw, 0, &in_ovl20[5]},
 };
 static const uint32_t patch_ovl20[] = {0};
 
@@ -11873,10 +11879,10 @@ static const InFunc in_ovl21[] = {
 static const RtFunc tab_ovl21[] = {
     {0x800F2C68u, n_stage21_InitHooks, 0, &in_ovl21[0]},
     {0x800F2C8Cu, n_stage21_RoomTable, 0, &in_ovl21[1]},
-    {0x800F2D74u, 0, 0, &in_ovl21[2]},
-    {0x800F2DCCu, 0, 0, &in_ovl21[3]},
-    {0x800F2E30u, 0, 0, &in_ovl21[4]},
-    {0x800F2E68u, 0, 0, &in_ovl21[5]},
+    {0x800F2D74u, n_stage21_RoomEnter, 0, &in_ovl21[2]},
+    {0x800F2DCCu, n_stage21_MusicCheck, 0, &in_ovl21[3]},
+    {0x800F2E30u, n_stage21_RoomFrame, 0, &in_ovl21[4]},
+    {0x800F2E68u, n_stage21_OpQuake, 0, &in_ovl21[5]},
     {0x800F2EA8u, 0, 0, &in_ovl21[6]},
     {0x800F2EE0u, 0, 0, &in_ovl21[7]},
     {0x800F2FB4u, 0, 0, &in_ovl21[8]},
@@ -11919,7 +11925,7 @@ static const RtFunc tab_ovl22[] = {
     {0x800F2F54u, n_stage22_MusicCheck, 0, &in_ovl22[8]},
     {0x800F2FB8u, n_stage22_RoomFrame, 0, &in_ovl22[9]},
     {0x800F3120u, n_stage22_FlareSound, 0, &in_ovl22[10]},
-    {0x800F32E4u, 0, 0, &in_ovl22[11]},
+    {0x800F32E4u, n_stage22_OpAlarm, 0, &in_ovl22[11]},
     {0x800F34C8u, n_stage22_PlaceEnemies, 0, &in_ovl22[12]},
     {0x800F36BCu, n_stage22_SpawnFlame, 0, &in_ovl22[13]},
     {0x800F3838u, n_stage22_FlameUpdate, 0, &in_ovl22[14]},

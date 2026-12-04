@@ -290,6 +290,7 @@ ovl22     800F3838  stage22_FlameUpdate
 ovl22     800F3B80  stage22_SmokeUpdate
 ovl22     800F3D10  stage22_SpawnGlow
 ovl22     800F3120  stage22_FlareSound
+ovl22     800F32E4  stage22_OpAlarm
 ovl23     800F3BD4  stage23_RoomFrame
 ovl23     800F36E8  stage23_TargetHit
 ovl23     800F39AC  stage23_TargetBreak
@@ -2094,10 +2095,16 @@ ovl16     800F2E08  stage16_RoomFrame
 # stage20.c
 ovl20     800F2C54  stage20_InitHooks
 ovl20     800F2C78  stage20_RoomTable
+ovl20     800F2DC8  stage20_RoomFrame
+ovl20     800F2DE8  stage20_LineDraw
 
 # stage21.c
 ovl21     800F2C68  stage21_InitHooks
 ovl21     800F2C8C  stage21_RoomTable
+ovl21     800F2DCC  stage21_MusicCheck
+ovl21     800F2D74  stage21_RoomEnter
+ovl21     800F2E30  stage21_RoomFrame
+ovl21     800F2E68  stage21_OpQuake
 
 # stage25.c (more)
 ovl25     800F2C54  stage25_InitHooks

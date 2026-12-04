@@ -15,6 +15,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "game_vars.h"
+#include "libgs.h"
 
 void n_stage22_InitHooks(void);
 void n_stage22_RoomTable(void);
@@ -27,6 +28,7 @@ void n_stage22_FlameUpdate(void);
 void n_stage22_SmokeUpdate(void);
 void n_stage22_SpawnGlow(void);
 void n_stage22_FlareSound(void);
+void n_stage22_OpAlarm(void);
 
 /* ---- the game's effect records ---- */
 #define EFFECTS          0x800C09D8u           /* 0x44-byte records */
@@ -436,4 +438,62 @@ void n_stage22_FlareSound(void) {
         s32 l = (s16)GS(u16, out), r = (s16)GS(u16, out + 2);
         GCALL3(0x800206B4u, 0x10, (u32)(l / 64), (u32)(r / 64));
     }
+}
+
+/* 800F32E4: script op (A0 = its thread), by step: 0 silences voice 0x10
+ * and plays sound 6/5 (voice 0x10); 1 repeats it every 30 frames and, 20
+ * frames in, 0x8007D6E0 on the object at 0x800BBB7C (+ its +8, even); 2
+ * repeats it until 0x800BA9F4 clears, then silences voice 0x10, sound 6/6,
+ * and the script goes on (+4, 0). 1 otherwise. */
+void n_stage22_OpAlarm(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x18, R[16]);
+    MEM_W32(sp + 0x1C, R[31]);
+    const u32 in_s0 = R[16];
+    const u32 th = A0;
+    R[16] = th;
+    const s32 step = GV(s16, th + 4);
+    V0 = 1;
+    if (step == 0) {
+        gcall_ra(0x800F333Cu, 0x800206B4u, 0x10, 0, 0, A3);      /* libsnd_SetVoiceVol */
+        gcall_ra(0x800F3344u, 0x8001F6A4u, 0x10, A1, A2, A3);    /* libsnd_UtVoiceOff */
+        GS(u32, sp + 0x10) = 0x10;
+        gcall_ra(0x800F3360u, 0x80080670u, 6, 5, 0x7F, 0x7F);
+        GV(u16, th + 0xA) = 0;
+        GV(u16, th + 0xC) = 0;
+        GV(u16, th + 4) = (u16)(GV(u16, th + 4) + 1);
+    } else if (step == 1) {
+        u16 a = (u16)(GV(u16, th + 0xA) + 1);
+        GV(u16, th + 0xA) = a;
+        A0 = 6;
+        if ((s16)a >= 30) {
+            GV(u16, th + 0xA) = 0;
+            GS(u32, sp + 0x10) = 0x10;
+            gcall_ra(0x800F33B0u, 0x80080670u, 6, 5, 0x7F, 0x7F);
+        }
+        const u16 c = (u16)(GV(u16, th + 0xC) + 1);
+        GV(u16, th + 0xC) = c;
+        if ((s16)c >= 20) {
+            const u32 r = GV(u32, 0x800BBB7Cu);
+            const s32 h = GV(s16, r + 8);
+            gcall_ra(0x800F3408u, 0x8007D6E0u, r + (u32)((h / 2) * 2), 0, A2, A3);
+            GV(u16, th + 4) = (u16)(GV(u16, th + 4) + 1);
+        }
+    } else if (step == 2) {
+        const u16 a = (u16)(GV(u16, th + 0xA) + 1);
+        GV(u16, th + 0xA) = a;
+        if ((s16)a >= 30) {
+            GV(u16, th + 0xA) = 0;
+            GS(u32, sp + 0x10) = 0x10;
+            gcall_ra(0x800F3460u, 0x80080670u, 6, 5, 0x7F, 0x7F);
+        }
+        if (GV(u32, 0x800BA9F4u) == 0) {
+            gcall_ra(0x800F3484u, 0x800206B4u, 0x10, 0, 0, A3);
+            gcall_ra(0x800F348Cu, 0x8001F6A4u, 0x10, A1, A2, A3);
+            gcall_ra(0x800F34A0u, 0x800805F4u, 6, 6, 0x7F, 0x7F);
+            GV(u32, th) += 4;
+            V0 = 0;
+        }
+    }
+    R[16] = in_s0;
 }
