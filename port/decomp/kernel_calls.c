@@ -793,3 +793,113 @@ void n_kc_8002D004(void) {
     }
     R[16] = s0; R[17] = s1; R[18] = s2;
 }
+
+/* 8001BBA8 / 8001BCF8 / 8001BD88: one byte of a VAG's attributes (+0,
+ * +6, +7) set from the ninth argument word; read, change, write back
+ * (8001EB78 / 80020398) in the caller's fourth-argument slot */
+static void kc_vagatr(u32 ra1, u32 ra2, u32 off) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20];
+    const u32 a = (u32)(s32)(s16)A0, b = (u32)(s32)(s16)A1, c = (u32)(s32)(s16)A2;
+    MEM_W32(sp + 0x18, s2); R[18] = a;
+    MEM_W32(sp + 0x14, s1); R[17] = b;
+    MEM_W32(sp + 0x10, s0); R[16] = c;
+    MEM_W32(sp + 0x20, s4);
+    const u32 v = MEM_R32(sp + 0x58);
+    R[20] = v;
+    MEM_W32(sp + 0x1C, s3);
+    const u32 at = sp + 0x34;
+    R[19] = at;
+    MEM_W32(at, A3);
+    MEM_W32(sp + 0x24, R[31]);
+    gcall_ra(ra1, 0x8001EB78u, a, b, c, at);
+    MEM_W8(at + off, v);
+    V0 = gcall_ra(ra2, 0x80020398u, a, b, c, at);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4;
+}
+void n_kc_8001BBA8(void) { kc_vagatr(0x8001BBFCu, 0x8001BC14u, 0); }
+void n_kc_8001BCF8(void) { kc_vagatr(0x8001BD4Cu, 0x8001BD64u, 6); }
+void n_kc_8001BD88(void) { kc_vagatr(0x8001BDDCu, 0x8001BDF4u, 7); }
+/* 8001DD18 / 8001DE10: a sequence's volume: kept for later (+0x58, +0x5A)
+ * unless it's playing (+0x98 == 1), then set */
+static void kc_seqvolset(u32 ra) {
+    FRAME(0x18);
+    R[8] = A0; R[9] = A2; R[10] = A3;
+    const u32 q = MEM_R32(0x80064678u + ((u32)(s32)(s16)A0 << 2)) + (u32)(s32)(s16)A1 * 0xB0u;
+    MEM_W32(sp + 0x10, R[31]);
+    R[3] = MEM_R32(q + 0x98);
+    V0 = 1;
+    if (R[3] != 1) { MEM_W16(q + 0x58, A2); MEM_W16(q + 0x5A, A3); R[4] = q; return; }
+    V0 = gcall_ra(ra, 0x800231F8u, (u32)(s32)(s16)(A0 | (A1 << 8)), A2 & 0xFFFFu, A3 & 0xFFFFu, 1);
+}
+void n_kc_8001DD18(void) { kc_seqvolset(0x8001DD98u); }
+void n_kc_8001DE10(void) { kc_seqvolset(0x8001DE90u); }
+/* 800351C8: libgpu's mode byte (0x8006194D) set; on a change the GPU is
+ * reset through its driver (+0x34) and the DMA callback cleared; the old
+ * mode */
+void n_kc_800351C8(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], m = A0;
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(sp + 0x14, s1);
+    R[17] = 0x8006194Du;
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x18, s2);
+    const u32 old = MEM_R8(0x8006194Du);
+    R[18] = old;
+    R[16] = m;
+    if (MEM_R8(0x8006194Eu) >= 2) gcall_ra(0x80035214u, MEM_R32(0x80061948u), 0x80010908u, m, A2, A3);
+    if (m != MEM_R8(0x8006194Du)) {
+        gcall_ra(0x80035240u, MEM_R32(MEM_R32(0x80061944u) + 0x34), 1, R[5], R[6], R[7]);
+        MEM_W8(0x8006194Du, m);
+        gcall_ra(0x80035250u, 0x80025868u, 2, 0, R[6], R[7]);
+    }
+    V0 = old;
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
+/* 80039F34 / 80039FC4: card start with the BIOS hooks reset, then B0 15
+ * / B0 12 with the four arguments; 1 */
+static void kc_cardstart(u32 base, u32 f) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19];
+    const u32 a = A0, b = A1, c = A2, d = A3;
+    MEM_W32(sp + 0x10, s0); R[16] = a;
+    MEM_W32(sp + 0x14, s1); R[17] = b;
+    MEM_W32(sp + 0x18, s2); R[18] = c;
+    MEM_W32(sp + 0x1C, s3);
+    MEM_W32(sp + 0x20, R[31]);
+    R[19] = d;
+    gcall_ra(base + 0x2C, 0x8003A318u, a, b, c, d);
+    gcall_ra(base + 0x34, 0x80039A08u, R[4], R[5], R[6], R[7]);
+    gcall_ra(base + 0x3C, 0x8003A2A0u, R[4], R[5], R[6], R[7]);
+    gcall_ra(base + 0x44, 0x80039A18u, R[4], R[5], R[6], R[7]);
+    gcall_ra(base + 0x4C, 0x80039AA8u, 0, R[5], R[6], R[7]);
+    gcall_ra(base + 0x54, 0x8003A0BCu, R[4], R[5], R[6], R[7]);
+    gcall_ra(base + 0x68, f, a, b, c, d);
+    V0 = 1;
+    MEM_W32(0x80062A5Cu, 1);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
+void n_kc_80039F34(void) { kc_cardstart(0x80039F34u, 0x8003A248u); }
+void n_kc_80039FC4(void) { kc_cardstart(0x80039FC4u, 0x8003A218u); }
+/* 8003A6CC: card directory lookups from the 0x80062A88 hook's state: the
+ * count (A1 < 0), an entry's count (A2 < 0), or a byte; 0 out of range */
+void n_kc_8003A6CC(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], i = A1, j = A2;
+    MEM_W32(sp + 0x10, s0); R[16] = i;
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x18, R[31]);
+    R[17] = j;
+    const u32 p = gcall_ra(0x8003A6F0u, MEM_R32(0x80062A88u), A0, A1, A2, A3);
+    R[3] = p;
+    if ((s32)i < 0) V0 = MEM_R8(p + 0xEA);
+    else if (!((s32)i < (s32)MEM_R8(p + 0xEA))) V0 = 0;
+    else {
+        R[3] = MEM_R32(p + 8) + (i << 3);
+        if ((s32)j < 0) V0 = MEM_R8(R[3]);
+        else if (!((s32)j < (s32)MEM_R8(R[3]))) V0 = 0;
+        else V0 = MEM_R8(MEM_R32(R[3] + 4) + j);
+    }
+    R[16] = s0; R[17] = s1;
+}
