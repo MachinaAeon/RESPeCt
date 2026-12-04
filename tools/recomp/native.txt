@@ -309,6 +309,17 @@ ovl17     800F2DA4  stage17_RoomTable
 ovl17     800F2E40  stage17_RoomEnter
 ovl17     800F384C  stage17_MusicCheck
 ovl17     800F4488  stage17_Room9Update
+ovl17     800F42F0  stage17_Room9Start
+ovl17     800F4558  stage17_OpBreakIn
+ovl17     800F4714  stage17_OpLiftDown
+ovl17     800F48D8  stage17_OpLiftUp
+ovl17     800F4AB0  stage17_OpLiftAnim
+ovl17     800F4BE4  stage17_OpHoldEnemy
+ovl17     800F4E34  stage17_SteamEmit
+ovl17     800F5208  stage17_SteamMove
+ovl17     800F5480  stage17_DripMove
+ovl17     800F5580  stage17_DripEmit
+ovl17     800F57F4  stage17_DripSetup
 ovl18     800F3474  stage18_Room13Sequence
 ovl18     800F360C  stage18_RoomFrame
 ovl18     800F2CB4  stage18_InitHooks

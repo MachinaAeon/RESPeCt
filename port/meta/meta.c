@@ -2419,12 +2419,23 @@ void n_stage16_MusicCheck(void);
 void n_stage16_RoomEnter(void);
 void n_stage16_RoomFrame(void);
 void n_stage16_RoomTable(void);
+void n_stage17_DripEmit(void);
+void n_stage17_DripMove(void);
+void n_stage17_DripSetup(void);
 void n_stage17_InitHooks(void);
 void n_stage17_MusicCheck(void);
+void n_stage17_OpBreakIn(void);
+void n_stage17_OpHoldEnemy(void);
+void n_stage17_OpLiftAnim(void);
+void n_stage17_OpLiftDown(void);
+void n_stage17_OpLiftUp(void);
+void n_stage17_Room9Start(void);
 void n_stage17_Room9Update(void);
 void n_stage17_RoomEnter(void);
 void n_stage17_RoomFrame(void);
 void n_stage17_RoomTable(void);
+void n_stage17_SteamEmit(void);
+void n_stage17_SteamMove(void);
 void n_stage18_InitHooks(void);
 void n_stage18_MusicCheck(void);
 void n_stage18_OpEnemyWake(void);
@@ -11814,22 +11825,22 @@ static const RtFunc tab_ovl17[] = {
     {0x800F372Cu, 0, 0, &in_ovl17[17]},
     {0x800F384Cu, n_stage17_MusicCheck, 0, &in_ovl17[18]},
     {0x800F38B0u, n_stage17_RoomFrame, 0, &in_ovl17[19]},
-    {0x800F42F0u, 0, 0, &in_ovl17[20]},
+    {0x800F42F0u, n_stage17_Room9Start, 0, &in_ovl17[20]},
     {0x800F4488u, n_stage17_Room9Update, 0, &in_ovl17[21]},
-    {0x800F4558u, 0, 0, &in_ovl17[22]},
-    {0x800F4714u, 0, 0, &in_ovl17[23]},
-    {0x800F48D8u, 0, 0, &in_ovl17[24]},
-    {0x800F4AB0u, 0, 0, &in_ovl17[25]},
+    {0x800F4558u, n_stage17_OpBreakIn, 0, &in_ovl17[22]},
+    {0x800F4714u, n_stage17_OpLiftDown, 0, &in_ovl17[23]},
+    {0x800F48D8u, n_stage17_OpLiftUp, 0, &in_ovl17[24]},
+    {0x800F4AB0u, n_stage17_OpLiftAnim, 0, &in_ovl17[25]},
     {0x800F4BDCu, 0, 0, &in_ovl17[26]},
-    {0x800F4BE4u, 0, 0, &in_ovl17[27]},
+    {0x800F4BE4u, n_stage17_OpHoldEnemy, 0, &in_ovl17[27]},
     {0x800F4C58u, 0, 0, &in_ovl17[28]},
     {0x800F4CDCu, 0, 0, &in_ovl17[29]},
-    {0x800F4E34u, 0, 0, &in_ovl17[30]},
-    {0x800F5208u, 0, 0, &in_ovl17[31]},
+    {0x800F4E34u, n_stage17_SteamEmit, 0, &in_ovl17[30]},
+    {0x800F5208u, n_stage17_SteamMove, 0, &in_ovl17[31]},
     {0x800F53C4u, 0, 0, &in_ovl17[32]},
-    {0x800F5480u, 0, 0, &in_ovl17[33]},
-    {0x800F5580u, 0, 0, &in_ovl17[34]},
-    {0x800F57F4u, 0, 0, &in_ovl17[35]},
+    {0x800F5480u, n_stage17_DripMove, 0, &in_ovl17[33]},
+    {0x800F5580u, n_stage17_DripEmit, 0, &in_ovl17[34]},
+    {0x800F57F4u, n_stage17_DripSetup, 0, &in_ovl17[35]},
 };
 static const uint32_t patch_ovl17[] = {0};
 
