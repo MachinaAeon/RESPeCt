@@ -1526,3 +1526,302 @@ void n_kc_800154B8(void) {
     }
     R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
 }
+
+/* 8001C4B8: a VAG's attack mode (+0x20 of the unpacked envelope: 0 for
+ * 1..0x3F, 1 for 0x40..0x7F, else unchanged) from the ninth argument */
+void n_kc_8001C4B8(void) {
+    FRAME(0x40);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19];
+    const u32 a = A0, b = A1, c = A2;
+    MEM_W32(sp + 0x28, s0);
+    const u32 v = MEM_R32(sp + 0x70);
+    R[16] = v;
+    const u32 at = sp + 0x4C;
+    MEM_W32(at, A3);
+    MEM_W32(sp + 0x2C, s1); R[17] = a;
+    MEM_W32(sp + 0x30, s2); R[18] = b;
+    MEM_W32(sp + 0x34, s3);
+    MEM_W32(sp + 0x38, R[31]);
+    R[19] = c;
+    gcall_ra(0x8001C510u, 0x8001EB78u, (u32)(s32)(s16)a, (u32)(s32)(s16)b, (u32)(s32)(s16)c, at);
+    if (((v - 1) & 0xFF) < 0x3F) MEM_W16(sp + 0x20, 0);
+    else if (((v - 0x40) & 0xFF) < 0x40) MEM_W16(sp + 0x20, 1);
+    R[16] = at;
+    gcall_ra(0x8001C554u, 0x8001BF24u, sp + 0x10, sp + 0x5C, sp + 0x5E, R[7]);
+    V0 = gcall_ra(0x8001C574u, 0x80020398u, (u32)(s32)(s16)a, (u32)(s32)(s16)b, (u32)(s32)(s16)c, at);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
+/* 8003A500: a card port's field by number: 1 +0xE8, 2 +0xE6, 3 +0xE4, 4 the
+ * block count (+0xE3) or a block's short, 0x64 +0x4C; else 0 */
+void n_kc_8003A500(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], k = A1, j = A2;
+    MEM_W32(sp + 0x10, s0); R[16] = k;
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x18, R[31]);
+    R[17] = j;
+    const u32 p = gcall_ra(0x8003A524u, MEM_R32(0x80062A88u), A0, A1, A2, A3);
+    R[3] = p;
+    switch (k) {
+    case 1: V0 = MEM_R8(p + 0xE8); break;
+    case 2: V0 = MEM_R16(p + 0xE6); break;
+    case 3: V0 = MEM_R8(p + 0xE4); break;
+    case 4:
+        if ((s32)j < 0) V0 = MEM_R8(p + 0xE3);
+        else if ((s32)j < (s32)MEM_R8(p + 0xE3)) { R[3] = MEM_R32(p); V0 = MEM_R16((j << 1) + R[3]); }
+        else V0 = 0;
+        break;
+    case 0x64: V0 = MEM_R32(p + 0x4C); break;
+    default: V0 = 0; break;
+    }
+    R[16] = s0; R[17] = s1;
+}
+/* libgpu: wait (with timeout) for the GPU to take a DMA transfer: 1 when
+ * ready, 0 (V0 = -1) on timeout */
+static int kc_gpu_ready(u32 ra_vs, u32 ra_to, u32 p1, u32 p2) {
+    V0 = gcall_ra(ra_vs, 0x800255F8u, 0xFFFFFFFFu, R[5], R[6], R[7]);
+    R[3] = MEM_R32(0x80061A60u);
+    MEM_W32(0x80061A88u, V0 + 0xF0);
+    MEM_W32(0x80061A8Cu, 0);
+    V0 = MEM_R32(R[3]);
+    R[3] = 0x01000000u;
+    for (;;) {
+        V0 &= R[3];
+        if (V0 != 0) LOOP_POLL(p1);
+        else {
+            V0 = MEM_R32(MEM_R32(0x80061A54u));
+            R[3] = 0x04000000u;
+            V0 &= R[3];
+            if (V0 != 0) return 1;
+            LOOP_POLL(p2);
+        }
+        if (gcall_ra(ra_to, 0x800378DCu, R[4], R[5], R[6], R[7]) != 0) { V0 = 0xFFFFFFFFu; return 0; }
+        V0 = MEM_R32(MEM_R32(0x80061A60u));
+        R[3] = 0x01000000u;
+    }
+}
+/* 80037AC0 / 80037BAC: StoreImage / LoadImage: rect checked, the GPU
+ * waited for, then the driver's +0x20 / +0x1C; 0 or -1 */
+static void kc_gpu_image(u32 base, u32 msg, u32 fn) {
+    FRAME(0x20);
+    const u32 r = A0, p = A1;
+    MEM_W32(sp + 0x10, R[16]); R[16] = r;
+    MEM_W32(sp + 0x14, R[17]); R[17] = p;
+    MEM_W32(sp + 0x18, R[31]);
+    gcall_ra(base + 0x28, 0x800353DCu, msg, r, A2, A3);
+    if (kc_gpu_ready(base + 0x30, base + 0x60, base + 0x80, base + 0xA0)) {
+        gcall_ra(base + 0xB8, 0x80025868u, 2, 0x80037ED8u, R[6], R[7]);
+        R[2] = MEM_R32(0x80061944u);
+        gcall_ra(base + 0xD4, MEM_R32(R[2] + fn), r, p, R[6], R[7]);
+        V0 = 0;
+    }
+    /* restored from the frame, as the original does (the transfer can
+     * overwrite it) */
+    R[16] = MEM_R32(sp + 0x10); R[17] = MEM_R32(sp + 0x14);
+}
+void n_kc_80037AC0(void) { kc_gpu_image(0x80037AC0u, 0x80010A84u, 0x20); }
+void n_kc_80037BAC(void) { kc_gpu_image(0x80037BACu, 0x800109A8u, 0x1C); }
+/* 80037DDC: DrawOTag: the GPU waited for, then the driver's +0x18 */
+void n_kc_80037DDC(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], ot = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = ot;
+    MEM_W32(sp + 0x14, R[31]);
+    if (MEM_R8(0x8006194Eu) >= 2) gcall_ra(0x80037E18u, MEM_R32(0x80061948u), 0x800109F0u, ot, A2, A3);
+    if (kc_gpu_ready(0x80037E20u, 0x80037E50u, 0x80037E70u, 0x80037E90u)) {
+        gcall_ra(0x80037EA8u, 0x80025868u, 2, 0x80037ED8u, R[6], R[7]);
+        R[2] = MEM_R32(0x80061944u);
+        gcall_ra(0x80037EC4u, MEM_R32(R[2] + 0x18), ot, R[5], R[6], R[7]);
+        V0 = 0;
+    }
+    R[16] = s0;
+}
+/* 80021F04: a note on (voice set 0x21) with left and right volumes turned
+ * into a volume and pan */
+void n_kc_80021F04(void) {
+    FRAME(0x20);
+    const u32 a = A0, b = A1, c = A2;
+    const u32 l = MEM_R32(sp + 0x30), r = MEM_R32(sp + 0x34);
+    R[8] = r; R[9] = b;
+    R[5] = l & 0xFFFF;
+    R[3] = r & 0xFFFF;
+    MEM_W32(sp + 0x18, R[31]);
+    if (R[5] == R[3]) { R[3] = 0x40; R[5] = l; }
+    else if (R[3] < R[5]) { rt_div(R[3] << 6, R[5]); R[3] = LO; R[5] = l; }
+    else { rt_div(R[5] << 6, R[3]); R[5] = r; R[3] = 0x7F - LO; }
+    MEM_W32(sp + 0x10, R[5] & 0xFFFF);
+    MEM_W32(sp + 0x14, R[3] & 0xFFFF);
+    V0 = gcall_ra(0x80021FE0u, 0x80021888u, 0x21, (u32)(s32)(s16)a, (u32)(s32)(s16)b, c & 0xFFFF);
+}
+/* 80037F28: LoadTPage: an image loaded at (x, y) with its width in
+ * 16-bit units for the depth; its texture page */
+void n_kc_80037F28(void) {
+    FRAME(0x30);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19];
+    const u32 src = A0, tp = A1, abr = A2, x = A3;
+    const u32 y = MEM_R32(sp + 0x40), w = MEM_R32(sp + 0x44), h = MEM_R32(sp + 0x48);
+    MEM_W32(sp + 0x24, s3); R[19] = y;
+    R[8] = src;
+    MEM_W32(sp + 0x18, s0); R[16] = tp;
+    MEM_W32(sp + 0x20, s2); R[18] = abr;
+    MEM_W32(sp + 0x1C, s1); R[17] = x;
+    MEM_W32(sp + 0x28, R[31]);
+    MEM_W16(sp + 0x10, x);
+    MEM_W16(sp + 0x16, h);
+    MEM_W16(sp + 0x12, y);
+    if (tp == 1) MEM_W16(sp + 0x14, (u32)((s32)(w + (w >> 31)) >> 1));
+    else if (tp == 0) MEM_W16(sp + 0x14, (u32)((s32)((s32)w < 0 ? w + 3 : w) >> 2));
+    else if (tp == 2) MEM_W16(sp + 0x14, w);
+    R[3] = w;
+    gcall_ra(0x80037FDCu, 0x80035620u, sp + 0x10, src, A2, A3);
+    V0 = gcall_ra(0x80037FF0u, 0x80038188u, tp, abr, x, y) & 0xFFFFu;
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
+/* 8001B598: a sequence channel's program volume set, then the tone's
+ * volume and the delta */
+void n_kc_8001B598(void) {
+    FRAME(0x38);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20], s5 = R[21], s6 = R[22];
+    const u32 a = A0, b = A1;
+    MEM_W32(sp + 0x20, s2); R[18] = a;
+    MEM_W32(sp + 0x28, s4); R[20] = b;
+    MEM_W32(sp + 0x30, s6);
+    const u32 as = (u32)(s32)(s16)a, bs = (u32)(s32)(s16)b;
+    R[22] = as;
+    MEM_W32(sp + 0x2C, s5); R[21] = bs;
+    MEM_W32(sp + 0x34, R[31]);
+    MEM_W32(sp + 0x24, s3);
+    MEM_W32(sp + 0x1C, s1);
+    MEM_W32(sp + 0x18, s0);
+    const u32 q = MEM_R32(0x80064678u + (as << 2)) + bs * 0xB0u;
+    R[16] = q;
+    const u32 ch = MEM_R8(q + 0x17);
+    R[17] = ch;
+    const u32 c = q + ch;
+    R[19] = c;
+    gcall_ra(0x8001B614u, 0x80023078u, (u32)(s32)(s8)MEM_R8(q + 0x26), MEM_R8(c + 0x37), A2 & 0xFF, A3);
+    R[20] = b << 8;
+    R[18] = (a | R[20]) << 16;
+    R[17] = (ch << 1) + q;
+    MEM_W32(sp + 0x10, MEM_R8(c + 0x27));
+    gcall_ra(0x8001B644u, 0x800239D8u, (u32)((s32)R[18] >> 16), (u32)(s32)(s8)MEM_R8(q + 0x26),
+             MEM_R8(c + 0x37), MEM_R16(R[17] + 0x60));
+    V0 = gcall_ra(0x8001B650u, 0x8001A4A8u, as, bs, R[6], R[7]);
+    MEM_W32(q + 0x90, V0);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4; R[21] = s5; R[22] = s6;
+}
+/* 80014DB8: queue a 0x102 / 0x103 request pair (two ring entries); the
+ * index, or -1 */
+void n_kc_80014DB8(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], gp = R[28];
+    const u32 a = A0, b = A1, n = A2;
+    MEM_W32(sp + 0x18, s2); R[18] = a;
+    MEM_W32(sp + 0x14, s1); R[17] = b;
+    MEM_W32(sp + 0x10, s0); R[16] = n;
+    MEM_W32(sp + 0x1C, R[31]);
+    if (gcall_ra(0x80014DE0u, 0x80014B14u, 2, A1, A2, A3) != 0 || (s32)n <= 0) V0 = 0xFFFFFFFFu;
+    else {
+        R[5] = MEM_R16(gp + 0x1E2);
+        R[3] = MEM_R16(gp + 0x1E0) + 1u;
+        rt_div(R[5] + 1, R[3]);
+        R[4] = HI;
+        MEM_W16(gp + 0x1E2, R[4]);
+        R[4] &= 0xFFFF;
+        rt_div(R[4] + 1, R[3]);
+        R[6] = HI;
+        const u32 base = MEM_R32(gp + 0x58);
+        R[5] = (R[5] << 4) + base;
+        R[4] = (R[4] << 4) + base;
+        MEM_W16(R[5], 0x102);
+        MEM_W32(R[5] + 0xC, b);
+        MEM_W16(R[4], 0x103);
+        MEM_W32(R[4] + 4, n);
+        MEM_W32(R[4] + 0xC, a);
+        MEM_W16(gp + 0x1E2, R[6]);
+        V0 = R[6] & 0xFFFFu;
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
+/* 80039DF4: a BIOS device's (name at 0x8006BCF8) function pointer (+0x34)
+ * replaced with 0x8006BCF0's, then that function called; the flag word
+ * set to 1 first if clear */
+void n_kc_80039DF4(void) {
+    FRAME(0x30);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20], s5 = R[21];
+    const u32 a = A0, b = A1, c = A2;
+    MEM_W32(sp + 0x18, s2); R[18] = a;
+    MEM_W32(sp + 0x20, s4); R[20] = b;
+    MEM_W32(sp + 0x28, R[31]);
+    MEM_W32(sp + 0x24, s5);
+    MEM_W32(sp + 0x1C, s3);
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x10, s0);
+    R[21] = c;
+    if (MEM_R32(a) == 0) MEM_W32(a, 1);
+    R[3] = MEM_R32(0x154);
+    const uint64_t pr = (uint64_t)R[3] * 0xCCCCCCCDu;
+    LO = (u32)pr; HI = (u32)(pr >> 32);
+    R[16] = MEM_R32(0x150);
+    R[19] = MEM_R32(0x8006BCF0u);
+    R[7] = HI;
+    R[3] = R[16] + (R[7] >> 6) * 0x50u;
+    if (R[16] < R[3]) {
+        R[17] = R[3];
+        for (;;) {
+            R[4] = MEM_R32(R[16]);
+            if (R[4] != 0 && gcall_ra(0x80039E94u, 0x80039978u, R[4], 0x8006BCF8u, R[6], R[7]) == 0) {
+                MEM_W32(R[16] + 0x34, R[19]);
+                break;
+            }
+            R[16] += 0x50;
+            if (!(R[16] < R[17])) break;
+            LOOP_POLL(0x80039EACu);
+        }
+    }
+    V0 = gcall_ra(0x80039ED0u, MEM_R32(0x8006BCF0u), a, b, c, R[7]);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4; R[21] = s5;
+}
+/* 8003D638: the controller port's receive step: last byte stored, the
+ * reply read (8003DC9C), each slot's shorts copied less the base, then
+ * 8003DCAC and the interrupt mask bits reset */
+void n_kc_8003D638(void) {
+    FRAME(0x18);
+    R[3] = MEM_R32(0x80062B48u);
+    MEM_W8(R[3], MEM_R8(0x80062B58u));
+    R[3] = MEM_R32(0x80062B5Cu);
+    MEM_W32(sp + 0x10, R[31]);
+    MEM_W32(0x80062B5Cu, 0xFF);
+    MEM_W32(0x80062B58u, R[3]);
+    V0 = gcall_ra(0x8003D674u, 0x8003DC9Cu, A0, A1, A2, A3);
+    MEM_W8(MEM_R32(0x80062B4Cu), V0);
+    if ((V0 & 0xFF) != 0) {
+        R[7] = MEM_R32(0x80062B4Cu);
+        R[4] = 0;
+        if (MEM_R8(R[7]) != 0) {
+            R[8] = MEM_R16(0x80062B44u);
+            R[6] = MEM_R32(0x80062B40u);
+            R[3] = MEM_R32(0x8006C014u);
+            R[5] = MEM_R32(0x80062B3Cu);
+            for (;;) {
+                V0 = MEM_R16(R[5]) - R[8];
+                R[5] += 2;
+                R[4]++;
+                MEM_W16(R[3], V0);
+                MEM_W16(R[3] + 2, MEM_R16(R[6]));
+                R[6] += 2;
+                V0 = (s32)R[4] < (s32)MEM_R8(R[7]);
+                R[3] += 4;
+                if (!V0) break;
+                LOOP_POLL(0x8003D6FCu);
+            }
+        }
+        gcall_ra(0x8003D70Cu, 0x8003DCACu, R[4], R[5], R[6], R[7]);
+    }
+    R[4] = MEM_R32(MEM_R32(0x80062B38u));
+    R[3] = MEM_R32(0x80062B2Cu);
+    MEM_W32(R[3], 0xFFFFFBFFu);
+    V0 = MEM_R32(R[3] + 4) | 0x400;
+    MEM_W16(0x80062B44u, R[4]);
+    MEM_W32(R[3] + 4, V0);
+}
