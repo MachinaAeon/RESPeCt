@@ -2053,6 +2053,7 @@ void n_load_MouseSetup(void);
 void n_load_Open(void);
 void n_load_PartUpdate(void);
 void n_load_PointerUpdate(void);
+void n_load_ScreenAdjust(void);
 void n_load_SlotFrame(void);
 void n_load_SlotText(void);
 void n_load_Wheel(void);
@@ -6862,7 +6863,7 @@ static const RtFunc tab_title[] = {
     {0x80075040u, n_load_WheelItem, 0, &in_title[88]},
     {0x800751A4u, n_load_PartUpdate, 0, &in_title[89]},
     {0x80075274u, 0, 0, &in_title[90]},
-    {0x80075508u, 0, 0, &in_title[91]},
+    {0x80075508u, n_load_ScreenAdjust, 0, &in_title[91]},
     {0x80076120u, n_load_SlotText, 0, &in_title[92]},
     {0x800761B8u, 0, 0, &in_title[93]},
     {0x8007738Cu, 0, 0, &in_title[94]},

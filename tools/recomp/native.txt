@@ -2176,6 +2176,7 @@ title     800727AC  save_SlotList
 title     80070254  title_CodeText
 title     80077824  load_MouseSetup
 title     800745B4  load_Wheel
+title     80075508  load_ScreenAdjust
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End
