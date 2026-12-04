@@ -496,12 +496,16 @@ void n_continue_Update(void);
 void n_coord_RotToStep(void);
 void n_coord_SetMatrix(void);
 void n_coord_Update(void);
+void n_cpl_800C650C(void);
 void n_cpl_800C7840(void);
 void n_cpl_800C9084(void);
 void n_cpl_800CB060(void);
+void n_cpl_800CC250(void);
 void n_cpl_800CD4C0(void);
+void n_cpl_800CD78C(void);
 void n_cpl_800CD80C(void);
 void n_cpl_800CD860(void);
+void n_cpl_800CD8A0(void);
 void n_cpl_800CDBA8(void);
 void n_cpl_800CE148(void);
 void n_cpl_800CE6F8(void);
@@ -13261,7 +13265,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C6214u, 0, 0, &in_conpau_e[30]},
     {0x800C6228u, 0, 0, &in_conpau_e[31]},
     {0x800C6378u, n_status_Digit, 0, &in_conpau_e[32]},
-    {0x800C650Cu, 0, 0, &in_conpau_e[33]},
+    {0x800C650Cu, n_cpl_800C650C, 0, &in_conpau_e[33]},
     {0x800C6594u, n_files_Open, 0, &in_conpau_e[34]},
     {0x800C6A08u, n_files_LoadPage, 0, &in_conpau_e[35]},
     {0x800C6C40u, n_files_PageTurn, 0, &in_conpau_e[36]},
@@ -13315,7 +13319,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CBE20u, n_status_CountArrows, 0, &in_conpau_e[84]},
     {0x800CBF10u, n_status_Button, 0, &in_conpau_e[85]},
     {0x800CC150u, 0, 0, &in_conpau_e[86]},
-    {0x800CC250u, 0, 0, &in_conpau_e[87]},
+    {0x800CC250u, n_cpl_800CC250, 0, &in_conpau_e[87]},
     {0x800CC2E4u, n_map_SlideIn, 0, &in_conpau_e[88]},
     {0x800CC424u, n_map_SlideFloor, 0, &in_conpau_e[89]},
     {0x800CC570u, n_map_ShadeRooms, 0, &in_conpau_e[90]},
@@ -13325,10 +13329,10 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CD4C0u, n_cpl_800CD4C0, 0, &in_conpau_e[94]},
     {0x800CD50Cu, 0, 0, &in_conpau_e[95]},
     {0x800CD6C8u, 0, 0, &in_conpau_e[96]},
-    {0x800CD78Cu, 0, 0, &in_conpau_e[97]},
+    {0x800CD78Cu, n_cpl_800CD78C, 0, &in_conpau_e[97]},
     {0x800CD80Cu, n_cpl_800CD80C, 0, &in_conpau_e[98]},
     {0x800CD860u, n_cpl_800CD860, 0, &in_conpau_e[99]},
-    {0x800CD8A0u, 0, 0, &in_conpau_e[100]},
+    {0x800CD8A0u, n_cpl_800CD8A0, 0, &in_conpau_e[100]},
     {0x800CD928u, 0, 0, &in_conpau_e[101]},
     {0x800CDADCu, n_status_MapModel, 0, &in_conpau_e[102]},
     {0x800CDBA8u, n_cpl_800CDBA8, 0, &in_conpau_e[103]},

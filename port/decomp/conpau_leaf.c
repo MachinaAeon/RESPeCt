@@ -124,3 +124,121 @@ void n_cpl_800CE148(void) {
     MEM_W32(R[3] + 0x3C, V0);
     R[16] = s0;
 }
+/* 800CD78C: a 3D view set up for the file viewer (320x240, depth 5000,
+ * scratchpad work area, buffers at 0x800D28B0 / 0x800E2A80) */
+void n_cpl_800CD78C(void) {
+    MEM_W32(A0 + 0x1C, 0x140);
+    MEM_W32(A0 + 0x24, 0xF0);
+    MEM_W32(A0 + 0x2C, 0x1388);
+    MEM_W32(A0 + 0x30, 0x1F800000u);
+    MEM_W32(A0 + 0x64, 0x200);
+    MEM_W32(A0 + 0x7C, 0x800D28B0u);
+    MEM_W32(A0 + 0x80, 0x800E2A80u);
+    MEM_W32(A0 + 0x84, 0x40);
+    V0 = 1;
+    R[3] = 0x800D0000u;
+    MEM_W32(A0 + 0x88, V0);
+    V0 = 0xA;
+    MEM_W32(A0 + 0x18, 0); MEM_W32(A0 + 0x20, 0); MEM_W32(A0 + 0x5C, 0); MEM_W32(A0 + 0x60, 0);
+    MEM_W16(A0 + 0x58, 0); MEM_W16(A0 + 0x56, 0); MEM_W16(A0 + 0x54, 0);
+    MEM_W32(A0 + 0x8C, 0);
+    MEM_W16(0x800CFE14u, V0);
+}
+/* 800C650C: the 16 listed sprites (0x800CF998, -1 for none) set back to
+ * 1; the HUD sprite's handler 0x800C50A8 */
+void n_cpl_800C650C(void) {
+    R[4] = 0; R[8] = 0x800CF998u; R[7] = 0xFFFFFFFFu; R[6] = 0x800C09D8u; R[5] = 1;
+    V0 = R[4] << 16;
+    for (;;) {
+        V0 = (u32)((s32)V0 >> 15) + R[8];
+        R[3] = (u32)(s32)(s16)MEM_R16(V0);
+        if (R[3] != R[7]) MEM_W16(R[3] * 0x44u + R[6] + 0x1C, R[5]);
+        V0 = R[4] + 1;
+        R[4] = V0;
+        V0 = (s32)(s16)V0 < 16;
+        if (!V0) break;
+        LOOP_POLL(0x800C656Cu);
+        V0 = R[4] << 16;
+    }
+    R[3] = 0x800C0000u;
+    MEM_W32(0x800CF8BCu, 0);
+    R[3] = MEM_R32(0x800C39A8u);
+    V0 = 0x800C50A8u;
+    MEM_W32(R[3] + 0x3C, V0);
+}
+/* 800CC250: the HUD sprite's map (0x800B3D14) noted; +0x22 set to the
+ * index of the map page whose room list holds the current room */
+void n_cpl_800CC250(void) {
+    R[5] = MEM_R32(0x800B3D14u);
+    R[4] = MEM_R32(0x800C39A8u);
+    MEM_W32(R[4] + 0x38, R[5]);
+    R[3] = MEM_R32(R[5]);
+    V0 = 0xFFFFFFFFu;
+    R[6] = 0;
+    if (R[3] == V0) return;
+    R[10] = V0;
+    R[8] = MEM_R32(0x800B3F08u);
+    R[9] = R[4];
+    for (;;) {
+        R[4] = MEM_R32(R[5]);
+        V0 = (u32)(s32)(s16)MEM_R16(R[4]);
+        R[3] = MEM_R16(R[4]);
+        if (V0 != R[10]) {
+            V0 = R[3] << 16;
+            R[7] = 0xFFFFFFFFu;
+            for (;;) {
+                V0 = (u32)((s32)V0 >> 16);
+                R[4] += 0xE;
+                if (R[8] == V0) { MEM_W16(R[9] + 0x22, R[6]); return; }
+                V0 = (u32)(s32)(s16)MEM_R16(R[4]);
+                R[3] = MEM_R16(R[4]);
+                if (V0 == R[7]) break;
+                V0 = R[3] << 16;
+                LOOP_POLL(0x800CC2C0u);
+            }
+        }
+        R[5] += 0xC;
+        V0 = MEM_R32(R[5]);
+        R[6]++;
+        if (V0 == R[10]) return;
+        LOOP_POLL(0x800CC2D4u);
+    }
+}
+/* 800CD8A0: a grid of (cols+1) x (rows+1) points 16 apart, centred, at the
+ * file viewer's base (0x800B3D54) */
+void n_cpl_800CD8A0(void) {
+    V0 = 0x800CFE78u;
+    R[14] = MEM_R32(0x800B3D54u);
+    R[9] = MEM_R32(0x800CFE78u + 4);
+    R[8] = MEM_R32(0x800CFE78u);
+    R[5] = 0;
+    if ((s32)R[9] < 0) return;
+    R[13] = (s32)R[8] < (s32)R[5];
+    R[12] = R[8] + 1;
+    R[10] = R[8] << 3;
+    R[11] = R[9] << 3;
+    R[7] = 0;
+    for (;;) {
+        R[4] = 0;
+        if (R[13] == 0) {
+            R[6] = (R[5] << 4) - R[11];
+            R[3] = (R[7] << 3) + R[14];
+            for (;;) {
+                V0 = (R[4] << 4) - R[10];
+                MEM_W16(R[3], V0);
+                MEM_W16(R[3] + 2, R[6]);
+                MEM_W16(R[3] + 4, 0);
+                R[4]++;
+                V0 = (s32)R[8] < (s32)R[4];
+                R[3] += 8;
+                if (V0) break;
+                LOOP_POLL(0x800CD908u);
+            }
+        }
+        R[5]++;
+        V0 = (s32)R[9] < (s32)R[5];
+        R[7] += R[12];
+        if (V0) break;
+        LOOP_POLL(0x800CD918u);
+    }
+}
