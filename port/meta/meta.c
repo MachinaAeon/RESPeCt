@@ -3291,14 +3291,17 @@ void n_tl_8007652C(void);
 void n_tl_80077690(void);
 void n_tl_800776D0(void);
 void n_tl_80077968(void);
+void n_tl_80078004(void);
 void n_tl_8007804C(void);
 void n_tl_8007C0C4(void);
+void n_tl_8007C44C(void);
 void n_tl_8007C4C4(void);
 void n_tl_8007C50C(void);
 void n_tl_8007CF84(void);
 void n_tl_8007CFDC(void);
 void n_tl_8007D6A4(void);
 void n_tl_8007EF44(void);
+void n_tl_8007FCCC(void);
 void n_tl_80080F74(void);
 void n_tl_8008214C(void);
 void n_tl_800826B0(void);
@@ -3307,6 +3310,7 @@ void n_tl_8008443C(void);
 void n_tl_800844FC(void);
 void n_tl_80084544(void);
 void n_tl_80084598(void);
+void n_tl_80086B50(void);
 void n_tl_80087930(void);
 void n_tl_80087A00(void);
 void n_tl_80087A08(void);
@@ -3328,6 +3332,7 @@ void n_tl_80090C2C(void);
 void n_tl_80090C5C(void);
 void n_tl_80092AF0(void);
 void n_tl_80092C90(void);
+void n_tl_8009D3F4(void);
 void n_tl_8009FE1C(void);
 void n_trigger_Check(void);
 void n_trigger_Facing(void);
@@ -6458,7 +6463,7 @@ static const RtFunc tab_test[] = {
     {0x80077E34u, 0, 0, &in_test[110]},
     {0x80077F68u, n_player_SavePrevPos, 0, &in_test[111]},
     {0x80077F8Cu, n_room_SetFloorSound, 0, &in_test[112]},
-    {0x80078004u, 0, 0, &in_test[113]},
+    {0x80078004u, n_tl_80078004, 0, &in_test[113]},
     {0x8007804Cu, n_tl_8007804C, 0, &in_test[114]},
     {0x800780E4u, n_player_UpdateFloor, 0, &in_test[115]},
     {0x80078208u, n_player_StepUpDown, 0, &in_test[116]},
@@ -6497,7 +6502,7 @@ static const RtFunc tab_test[] = {
     {0x8007C0C4u, n_tl_8007C0C4, 0, &in_test[149]},
     {0x8007C0D4u, n_geom_SegmentsCross, 0, &in_test[150]},
     {0x8007C290u, n_geom_SegmentsCrossXZ, 0, &in_test[151]},
-    {0x8007C44Cu, 0, 0, &in_test[152]},
+    {0x8007C44Cu, n_tl_8007C44C, 0, &in_test[152]},
     {0x8007C4C4u, n_tl_8007C4C4, 0, &in_test[153]},
     {0x8007C50Cu, n_tl_8007C50C, 0, &in_test[154]},
     {0x8007C558u, n_model_FindUnit, 0, &in_test[155]},
@@ -6539,7 +6544,7 @@ static const RtFunc tab_test[] = {
     {0x8007F8F0u, n_wall_FirstCrossing, 0, &in_test[191]},
     {0x8007FA98u, n_enemy_CheckWallToPlayer, 0, &in_test[192]},
     {0x8007FB08u, n_enemy_Awareness, 0, &in_test[193]},
-    {0x8007FCCCu, 0, 0, &in_test[194]},
+    {0x8007FCCCu, n_tl_8007FCCC, 0, &in_test[194]},
     {0x8007FD44u, n_enemy_GrabShot, 0, &in_test[195]},
     {0x8007FEBCu, n_enemy_UpdateAll, 0, &in_test[196]},
     {0x800800A0u, n_enemy_UpdateAllOnScratch, 0, &in_test[197]},
@@ -6634,7 +6639,7 @@ static const RtFunc tab_test[] = {
     {0x800867F8u, 0, 0, &in_test[286]},
     {0x80086994u, n_op_PlayerRestore, 0, &in_test[287]},
     {0x80086A40u, n_op_Fade, 0, &in_test[288]},
-    {0x80086B50u, 0, 0, &in_test[289]},
+    {0x80086B50u, n_tl_80086B50, 0, &in_test[289]},
     {0x80086BC0u, n_op_Wait, 0, &in_test[290]},
     {0x80086BF8u, n_op_PickUp, 0, &in_test[291]},
     {0x80086E9Cu, n_pickup_Step, 0, &in_test[292]},
@@ -6960,7 +6965,7 @@ static const RtFunc tab_test[] = {
     {0x8009C75Cu, n_proj_Explode, 0, &in_test[612]},
     {0x8009C7C8u, n_proj_Impact, 0, &in_test[613]},
     {0x8009C97Cu, n_proj_HitRoomObject, 0, &in_test[614]},
-    {0x8009D3F4u, 0, 0, &in_test[615]},
+    {0x8009D3F4u, n_tl_8009D3F4, 0, &in_test[615]},
     {0x8009D460u, 0, 0, &in_test[616]},
     {0x8009D638u, n_fx_SmokeSpawn, 0, &in_test[617]},
     {0x8009D71Cu, n_fx_SmokeUpdate, 0, &in_test[618]},

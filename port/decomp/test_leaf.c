@@ -328,3 +328,112 @@ void n_tl_800776D0(void) {
     V0 = gcall_ra(0x80077724u, 0x8008F64Cu, 0x80062F60u, 0xF5, A2, A3);
     V0 = V0 < 1;
 }
+
+/* 80086B50: script op: fade out (0) or in (1); stream past a word; 0 */
+void n_tl_80086B50(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], o = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = o;
+    MEM_W32(sp + 0x14, R[31]);
+    R[3] = (u32)(s32)(s16)MEM_R16(MEM_R32(o) + 2);
+    V0 = 1;
+    if (R[3] == 0) gcall_ra(0x80086B90u, 0x80090C2Cu, 0, A1, A2, A3);
+    else if (R[3] == V0) gcall_ra(0x80086BA0u, 0x80090C5Cu, 0, A1, A2, A3);
+    R[3] = MEM_R32(o) + 4;
+    V0 = 0;
+    MEM_W32(o, R[3]);
+    R[16] = s0;
+}
+/* 80078004: by mode (0x800B3E20): 4 sets 0x800BB194 to 2; 6, 9, 13, 16
+ * set it to 1 */
+void n_tl_80078004(void) {
+    R[3] = MEM_R32(0x800B3E20u) - 4;
+    V0 = R[3] < 0xD;
+    const u32 c = V0 == 0;
+    V0 = 0x80070000u;
+    if (c) { LOOP_POLL(0x80078018u); return; }
+    V0 = MEM_R32(0x8006C2C8u + (R[3] << 2));
+    LOOP_POLL(0x80078034u);
+    switch (R[3]) {
+    case 0: R[3] = 0x800C0000u; V0 = 2; MEM_W32(0x800BB194u, V0); break;
+    case 2: case 5: case 9: case 12: R[3] = 0x800C0000u; V0 = 1; MEM_W32(0x800BB194u, V0); break;
+    default: break;
+    }
+}
+/* 8007FCCC: the number of live enemies (flag 1, health above 0) of types
+ * 0x16 and 0x17 */
+void n_tl_8007FCCC(void) {
+    R[4] = 0;
+    R[6] = MEM_R32(0x800AF530u);
+    V0 = MEM_R32(0x800AB510u);
+    R[5] = 0;
+    if ((s32)R[6] > 0) {
+        R[7] = 1; R[3] = V0 + 0x315;
+        for (;;) {
+            V0 = MEM_R8(R[3] + 0xFFFFFD15u);
+            if (V0 == R[7]) {
+                V0 = (u32)(s32)(s16)MEM_R16(R[3] + 9);
+                if ((s32)V0 > 0) {
+                    V0 = MEM_R8(R[3]) - 0x16;
+                    V0 = V0 < 2;
+                    if (V0) R[5]++;
+                }
+            }
+            R[4]++;
+            V0 = (s32)R[4] < (s32)R[6];
+            R[3] += 0x8C4;
+            if (!V0) break;
+            LOOP_POLL(0x8007FD34u);
+        }
+    }
+    V0 = R[5];
+}
+/* 8009D3F4: the HUD's 0x800C39A8 sprite set (0x800A7038) and animated
+ * (0x800A7B00), flags 0x40C, its handler 0x8009D460 */
+void n_tl_8009D3F4(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16];
+    MEM_W32(sp + 0x10, s0); R[16] = 0x800C0000u;
+    MEM_W32(sp + 0x14, R[31]);
+    gcall_ra(0x8009D414u, 0x800945B4u, MEM_R32(0x800C39A8u), 0x800A7038u, A2, A3);
+    R[3] = MEM_R32(0x800C39A8u);
+    MEM_W16(R[3] + 0x1C, MEM_R16(R[3] + 0x1C) | 0x40C);
+    gcall_ra(0x8009D430u, 0x800947D4u, 0x800A7B00u, R[5], R[6], R[7]);
+    R[3] = MEM_R32(0x800C39A8u);
+    V0 = 0x8009D460u;
+    MEM_W32(R[3] + 0x3C, V0);
+    V0 = 0x100;
+    MEM_W16(R[3] + 0x34, V0);
+    MEM_W16(R[3] + 0x30, 0);
+    MEM_W16(R[3] + 0x2C, 0);
+    R[16] = s0;
+}
+/* 8007C44C: a word as "0x" and eight upper-case hex digits (12 bytes
+ * cleared first) */
+void n_tl_8007C44C(void) {
+    R[8] = 0xB;
+    V0 = A1 + R[8];
+    for (;;) {
+        MEM_W8(V0, 0);
+        R[8]--;
+        V0--;
+        if ((s32)R[8] < 0) break;
+        LOOP_POLL(0x8007C45Cu);
+    }
+    R[8] = 0; R[9] = 0xFFFFFFF9u;
+    MEM_W8(A1, 0x30);
+    MEM_W8(A1 + 1, 0x78);
+    for (;;) {
+        R[6] = A0 & 0xF;
+        R[4] = (A0 - R[6]) >> 4;
+        R[7] = R[6];
+        R[3] = A1 - R[9];
+        V0 = R[6] < 0xA ? R[6] + 0x30 : R[7] + 0x37;
+        MEM_W8(R[3] + 2, V0);
+        R[8]++;
+        V0 = (s32)R[8] < 8;
+        R[9]++;
+        if (!V0) break;
+        LOOP_POLL(0x8007C4B4u);
+    }
+}
