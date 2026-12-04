@@ -2169,6 +2169,8 @@ title     80075040  load_WheelItem
 title     80071AC4  save_Question
 title     800743E8  load_Backdrop
 title     800740DC  load_Frame
+title     8007CEF0  save_YesNo
+title     800707C0  title_BigText
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End

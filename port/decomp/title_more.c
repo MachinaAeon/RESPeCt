@@ -604,3 +604,143 @@ void n_load_Frame(void) {
     V0 = GV(u32, 0x800824B8u) + 1;
     GV(u32, 0x800824B8u) = V0;
 }
+
+#define SV_PRESSED 0x8007D590u
+
+/* 8007CEF0: the save screen's yes / no: first the text (0x8007D70C, with
+ * the message 0x80080268) and the cursor on the second answer; then
+ * cancel (any of 0x7FF newly, or confirm on "no") restores the answer
+ * kept in 0x8008255C and goes to step 8, confirm on "yes" to step 10,
+ * each with its sound; up / down (0x800 / 0x40, newly) swap the answer
+ * with a sound. 0x800825A0 is cleared unless both are held. */
+void n_save_YesNo(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x14, R[17]);
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x10, R[16]);
+    const u32 s0v = R[16], s1v = R[17];
+    R[17] = 0x80080000u;
+    if (GV(u32, 0x80082538u) == 0) {
+        GV(u32, 0x8008257Cu) = 0x80080268u;
+        gcall_ra(0x8007CF20u, 0x8007D70Cu, R[4], R[5], R[6], R[7]);
+        R[16] = 1;
+        GV(u32, 0x80082558u) = 1;
+        gcall_ra(0x8007CF3Cu, F_TEXT_CURSOR, 1, 0, 1, R[7]);
+        GV(u32, 0x800825A0u) = 1;
+        GV(u32, 0x80082538u) = GV(u32, 0x80082538u) + 1;
+        goto out;
+    }
+    R[16] = 0x80080000u;
+#define P(ra, b) ((gcall_ra((ra), SV_PRESSED, (u32)(s32)(s16)GV(u16, 0x800805CCu), (b), R[6], R[7]) << 16) != 0)
+#define Q(ra, b) ((gcall_ra((ra), SV_PRESSED, (u32)(s32)(s16)GV(u16, 0x80080E48u), (b), R[6], R[7]) << 16) != 0)
+    {
+        int cancel = 0, yes = 0, swap = 0;
+        if (P(0x8007CF64u, 0x7FF) && !Q(0x8007CF7Cu, 0x7FF)) cancel = 1;
+        else if (P(0x8007CF94u, 0x20) && !Q(0x8007CFACu, 0x20)) {
+            if (GV(u32, 0x80082558u) != 0) cancel = 1;
+            else yes = 1;
+        } else {
+            R[16] = 0x80080000u;
+            if (P(0x8007D038u, 0x800) && !Q(0x8007D050u, 0x800)) swap = 1;
+            else if (P(0x8007D068u, 0x40) && !Q(0x8007D080u, 0x40)) swap = 1;
+        }
+        if (cancel) {
+            gcall_ra(0x8007D000u, F_T_SOUND, 0, 3, 0x7F, 0x7F);
+            GV(u32, 0x80082534u) = 8;
+            GV(u32, 0x80082538u) = 0;
+            GV(u32, 0x80082558u) = GV(u32, 0x8008255Cu);
+        } else if (yes) {
+            gcall_ra(0x8007CFDCu, F_T_SOUND, 0, 2, 0x7F, 0x7F);
+            GV(u32, 0x80082534u) = 0xA;
+            GV(u32, 0x80082538u) = 0;
+        } else if (swap) {
+            gcall_ra(0x8007D0A0u, F_T_SOUND, 0, 1, 0x7F, 0x7F);
+            const u32 a = GV(u32, 0x80082558u) ^ 1;
+            GV(u32, 0x80082558u) = a;
+            gcall_ra(0x8007D0BCu, F_TEXT_CURSOR, a, 0, 1, R[7]);
+        }
+    }
+    R[16] = 0x80080000u;
+    if (!(P(0x8007D0CCu, 0x800) && P(0x8007D0E4u, 0x40))) GV(u32, 0x800825A0u) = 0;
+#undef P
+#undef Q
+out:
+    R[16] = s0v;
+    R[17] = s1v;
+}
+
+/* 800707C0 (text, x, y, packet pointer, ordering-table slot, size): a
+ * line of large glyphs as textured quads (size * 8 / 256 pixels square,
+ * glyph c at u (c & 31) * 8, v (c >> 5) * 8 - 0x38 of tpage 0x16, CLUT
+ * row 0x1E3 + the text colour), offset by the screen offset doubled,
+ * shaded by the fade below full brightness; up to an 0xFF or 0xFE. */
+void n_title_BigText(void) {
+    FRAME(0x40);
+    MEM_W32(sp + 0x34, R[23]);
+    MEM_W32(sp + 0x28, R[20]);
+    MEM_W32(sp + 0x18, R[16]);
+    MEM_W32(sp + 0x24, R[19]);
+    MEM_W32(sp + 0x2C, R[21]);
+    MEM_W32(sp + 0x30, R[22]);
+    MEM_W32(sp + 0x38, R[31]);
+    MEM_W32(sp + 0x20, R[18]);
+    MEM_W32(sp + 0x1C, R[17]);
+    u32 sv[8];
+    for (int k = 0; k < 8; k++) sv[k] = R[16 + k];
+    R[23] = MEM_R32(sp + 0x50);
+    const u32 size = MEM_R32(sp + 0x54);
+    R[20] = A0;
+    R[16] = A3;
+    R[19] = 0x80080000u;
+    R[21] = 0x80080610u;
+    R[22] = 0x80080000u;
+    MEM_W16(sp + 0x12, A2);
+    MEM_W16(sp + 0x10, A1);
+    R[18] = (u32)((s32)(size << 3) >> 8);
+    const u32 st = R[18];
+    for (;;) {
+        const u32 c = MEM_R8(R[20]);
+        R[17] = c;
+        R[20]++;
+        if (c == 0xFF || c == 0xFE) break;
+        gcall_ra(0x8007083Cu, F_SET_POLY_FT4, MEM_R32(R[16]), R[5], R[6], R[7]);
+        const u32 p = MEM_R32(R[16]);
+        MEM_W16(p + 0xE, ((GV(u16, 0x80080EF8u) + 0x1E3u) << 6) | 0x17);
+        const u32 x = MEM_R16(sp + 0x10) + ((u32)(s32)T_OFS_X << 1);
+        const u32 y = MEM_R16(sp + 0x12) + ((u32)(s32)T_OFS_Y << 1);
+        MEM_W16(p + 8, x);
+        MEM_W16(p + 0xA, y);
+        MEM_W16(p + 0x10, x + st);
+        MEM_W16(p + 0x12, y);
+        MEM_W16(p + 0x18, x);
+        MEM_W16(p + 0x1A, y + st);
+        MEM_W16(p + 0x20, x + st);
+        MEM_W16(p + 0x22, y + st);
+        const u32 u = (c & 0x1F) << 3, v = (c >> 5) << 3;
+        MEM_W8(p + 0xC, u);
+        MEM_W8(p + 0xD, v - 0x38);
+        MEM_W8(p + 0x14, u + 8);
+        MEM_W8(p + 0x15, v - 0x38);
+        MEM_W8(p + 0x1C, u);
+        MEM_W8(p + 0x1D, v - 0x30);
+        MEM_W8(p + 0x24, u + 8);
+        MEM_W8(p + 0x25, v - 0x30);
+        MEM_W16(p + 0x16, 0x16);
+        gcall_ra(0x800709ACu, F_SET_SEMI, p, 0, R[6], R[7]);
+        if (T_FADE == 0x80) {
+            gcall_ra(0x800709C8u, F_SET_SHADE_TEX, MEM_R32(R[16]), 1, R[6], R[7]);
+        } else {
+            gcall_ra(0x800709DCu, F_SET_SHADE_TEX, MEM_R32(R[16]), 0, R[6], R[7]);
+            const u32 f = (u32)T_FADE;
+            MEM_W8(MEM_R32(R[16]) + 4, f);
+            MEM_W8(MEM_R32(R[16]) + 5, f);
+            MEM_W8(MEM_R32(R[16]) + 6, f);
+        }
+        gcall_ra(0x80070A2Cu, F_ADD_PRIM, ((u32)BUF << 10) + OT_PRIMS + (R[23] << 2),
+                 MEM_R32(R[16]), R[6], R[7]);
+        MEM_W32(R[16], MEM_R32(R[16]) + 0x28);
+        MEM_W16(sp + 0x10, MEM_R16(sp + 0x10) + st);
+        LOOP_POLL(0x80070A48u);
+    }
+    for (int k = 0; k < 8; k++) R[16 + k] = sv[k];
+}

@@ -2420,6 +2420,7 @@ void n_save_SlotsUsed(void);
 void n_save_Step(void);
 void n_save_Write(void);
 void n_save_WriteFile(void);
+void n_save_YesNo(void);
 void n_scene_Alloc(void);
 void n_scene_Buffers(void);
 void n_scene_FrameHook(void);
@@ -2885,6 +2886,7 @@ void n_thread_Run(void);
 void n_thread_Set(void);
 void n_tim_Load(void);
 void n_title_ArrowUpdate(void);
+void n_title_BigText(void);
 void n_title_ConfirmFlash(void);
 void n_title_Draw(void);
 void n_title_DrawSprites(void);
@@ -6817,7 +6819,7 @@ static const RtFunc tab_title[] = {
     {0x8006FB64u, n_title_DrawSprites, 0, &in_title[50]},
     {0x80070148u, n_title_DrawText, 0, &in_title[51]},
     {0x80070254u, 0, 0, &in_title[52]},
-    {0x800707C0u, 0, 0, &in_title[53]},
+    {0x800707C0u, n_title_BigText, 0, &in_title[53]},
     {0x80070A7Cu, n_title_Text, 0, &in_title[54]},
     {0x80071078u, n_title_Glyph, 0, &in_title[55]},
     {0x80071464u, n_sprites_Clear, 0, &in_title[56]},
@@ -6897,7 +6899,7 @@ static const RtFunc tab_title[] = {
     {0x8007C544u, 0, 0, &in_title[130]},
     {0x8007C7B0u, 0, 0, &in_title[131]},
     {0x8007C9BCu, n_save_SlotSelect, 0, &in_title[132]},
-    {0x8007CEF0u, 0, 0, &in_title[133]},
+    {0x8007CEF0u, n_save_YesNo, 0, &in_title[133]},
     {0x8007D108u, n_save_Write, 0, &in_title[134]},
     {0x8007D2C8u, n_save_Confirm, 0, &in_title[135]},
     {0x8007D4CCu, 0, 0, &in_title[136]},
