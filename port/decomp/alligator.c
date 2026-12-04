@@ -36,6 +36,12 @@ void n_alligator_DivePre(void);
 void n_alligator_Dive(void);
 void n_alligator_Damage(void);
 void n_alligator_OnHit(void);
+void n_alligator_CanGrab(void);
+void n_alligator_LungeAPre(void);
+void n_alligator_LungeA(void);
+void n_alligator_RecoverPre(void);
+void n_alligator_Recover(void);
+void n_alligator_StateHit(void);
 void n_alligator_StateActive(void);
 void n_alligator_StateDying(void);
 void n_alligator_StateNone(void);
@@ -65,7 +71,9 @@ void n_alligator_Setup(void);
 #define LINE_A           0x80101FECu           /* entrance A's trigger line (two points) */
 #define LINE_B           0x80102024u           /* entrance B's */
 
-#define FN_A_CAN_GRAB    0x801000DCu   /* (e): mode 1 and the player free (not decompiled) */
+#define FN_A_CAN_GRAB    0x801000DCu   /* alligator_CanGrab (e) */
+#define g_gameMode       GV(s32, 0x800BB19C)
+#define g_actLock        GV(u32, 0x800A28D0)   /* frames until the player can act */
 #define FN_EN_SET_SPEED  0x80080718u   /* (e, k) */
 #define FN_EN_ANIM_SOUND 0x8008127Cu   /* (e, bank, sound) */
 #define FN_EN_DIST       0x8007F4E8u   /* (e): +0x868 */
@@ -439,6 +447,52 @@ void n_alligator_LungePre(void) {
     EN_VX(e) = 0;
 }
 
+/* 801000DC (e): may it grab the player (game mode 1, the player free)? */
+void n_alligator_CanGrab(void) {
+    V0 = g_gameMode == 1 ? (g_actLock < 1) : 0;
+}
+
+/* 801010E4 (e): action 4's every-frame part (as alligator_LungePre). */
+void n_alligator_LungeAPre(void) {
+    u32 e = A0;
+    EN_X(e) = 0;
+    EN_VX(e) = 0;
+}
+
+/* 801010F0 (e): action 4, the other lunge: from animation frame 0xEE
+ * grab the player if close and free; at the animation's event swim on
+ * (tired: animation 2). */
+void n_alligator_LungeA(void) {
+    FRAME(0x18);
+    u32 e = A0;
+    s16 step = EN_STEP(e);
+    if (step == 0) {
+        if (GV(u16, EN_ANIMSTATE(e) + 0x16) < 0xEE) return;
+        if ((s32)GCALL1(FN_EN_DIST, e) < 0x1771 && gator_call(n_alligator_CanGrab, e, 0, 0)) {
+            GCALL3(FN_EN_GRAB_PLAYER, e, 6, 0);
+            GCALL1(FN_EN_GRAB_START, e);
+        }
+        EN_STEP(e)++;
+    } else if (step == 1) {
+        if (!gator_call(n_alligator_AnimEvent, e, 1, 3)) return;
+        GCALL3(FN_EN_SET_ACTION, e, 3, (AW_FLAGS & 1) ? 2 : 1);
+    }
+}
+
+/* 801012E4 (e): action 6's every-frame part: nothing. */
+void n_alligator_RecoverPre(void) {
+}
+
+/* 801012EC (e): action 6, recovering from a hit: at the animation's event
+ * active again (state 1), swimming (tired: animation 2). */
+void n_alligator_Recover(void) {
+    FRAME(0x18);
+    u32 e = A0;
+    if (!gator_call(n_alligator_AnimEvent, e, 1, 2)) return;
+    EN_STATE(e) = 1;
+    GCALL3(FN_EN_SET_ACTION, e, 3, (AW_FLAGS & 1) ? 2 : 1);
+}
+
 /* 801011F0 (e): action 5, a lunge: from animation frame 0x12A grab the
  * player if close and free; at the animation's event swim on (tired:
  * animation 2). */
@@ -576,6 +630,16 @@ void n_alligator_StateActive(void) {
     }
     GCALL1(GV(u32, GATOR_PRE + (u32)((s32)EN_ACTION(e) << 2)), e);
     if (EN_PHASE(e) < 0) GCALL1(GV(u32, GATOR_STEP + (u32)((s32)EN_ACTION(e) << 2)), e);
+}
+
+/* 80101984 (e): state 2, hit: no more hits this frame; both handlers. */
+void n_alligator_StateHit(void) {
+    FRAME(0x18);
+    u32 e = A0;
+    EN_NHITS(e) = -1;
+    EN_FLAGS(e) &= ~(u32)EF_SHOT;
+    GCALL1(GV(u32, GATOR_PRE + (u32)((s32)EN_ACTION(e) << 2)), e);
+    GCALL1(GV(u32, GATOR_STEP + (u32)((s32)EN_ACTION(e) << 2)), e);
 }
 
 /* 80101A04 (e): state 3, dying: no more hits; both handlers. */

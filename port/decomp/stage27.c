@@ -28,6 +28,7 @@ void n_stage27_MusicCheck(void);
 void n_stage27_Room10Frame(void);
 void n_stage27_Room10Near(void);
 void n_stage27_Room8Frame(void);
+void n_stage27_OpSlide(void);
 
 #define g_lastButtons   0x800F5960u           /* u16 */
 #define g_lightIdx      GV(u16, 0x800F5956)   /* s16, room 8 */
@@ -438,4 +439,72 @@ void n_stage27_Room8Frame(void) {
     stage_DistVolume(sp + 0x18, sp + 0x10, 0, -0x320, 0x8CA);
     s32 l = (s16)GS(u16, sp + 0x10), r = (s16)GS(u16, sp + 0x12);
     GCALL3(0x800206B4u, 0x10, (u32)(l / 64), (u32)(r / 64));
+}
+
+/* 800F4A6C (thread): script op: the two models at 0x800A8FF0 / 0x800A9308
+ * and the object at 0x800F595C slide (z) together. 0: a sound, speeds 23
+ * and 27 (the object keeps the first model's), the object's start noted;
+ * 1: sliding until the first model passes -2069; 2: slowing by a
+ * quarter a frame (at least 10 / 11) until it passes -2299, then all put
+ * at their ends; 3: a second sound, the stage's +0xE4 to -100; 4: done,
+ * on to the next op. Until then their +0x180 cleared and 1 returned. */
+#define SLIDE_A         0x800A8FF0u
+#define SLIDE_B         0x800A9308u
+#define SLIDE_OBJ       g_room2Obj
+void n_stage27_OpSlide(void) {
+    FRAME(0x20);
+    u32 t = A0;
+    const u32 step = (u32)(s32)GV(s16, t + 4);
+    if (step < 5) LOOP_POLL(0x800F4AB8u);
+    switch (step) {
+    case 0:
+        GV(u16, t + 0xA) = 0x17;
+        GV(u16, t + 0xC) = 0x1B;
+        GCALL4(0x800731BCu, 0, 0x90, 0, 0xFFFF);
+        GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        GV(u16, t + 0xE) = GV(u16, SLIDE_OBJ + 0x1A0);
+        GV(u8, SLIDE_B + 0x2A) = 2;
+        break;
+    case 1:
+        GV(s32, SLIDE_B + 0x1A0) -= GV(s16, t + 0xC);
+        GV(s32, SLIDE_OBJ + 0x1A0) -= GV(s16, t + 0xA);
+        GV(s32, SLIDE_A + 0x1A0) -= GV(s16, t + 0xA);
+        if (GV(s32, SLIDE_A + 0x1A0) < -2069) GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        break;
+    case 2: {
+        u16 c = GV(u16, t + 0xC), a = GV(u16, t + 0xA);
+        u16 c2 = (u16)(c - (u32)((s32)(s16)c >> 2));
+        u16 a2 = (u16)(a - (u32)((s32)(s16)a >> 2));
+        GV(u16, t + 0xA) = a2;
+        GV(u16, t + 0xC) = c2;
+        if ((s16)a2 < 11) {
+            GV(u16, t + 0xA) = 10;
+            GV(u16, t + 0xC) = 11;
+        }
+        GV(s32, SLIDE_B + 0x1A0) -= GV(s16, t + 0xC);
+        GV(s32, SLIDE_OBJ + 0x1A0) -= GV(s16, t + 0xA);
+        GV(s32, SLIDE_A + 0x1A0) -= GV(s16, t + 0xA);
+        if (GV(s32, SLIDE_A + 0x1A0) < -2299) {
+            GV(s32, SLIDE_A + 0x1A0) = -2300;
+            GV(s32, SLIDE_B + 0x1A0) = -2700;
+            GV(s32, SLIDE_OBJ + 0x1A0) = GV(s16, t + 0xE) - 2300;
+            GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        }
+        break;
+    }
+    case 3:
+        GCALL4(0x800731BCu, 0, 0x90, 0, 0);
+        GV(s32, GV(u32, 0x800AB52C) + 0xE4) = -100;
+        GV(u8, SLIDE_B + 0x2A) = 2;
+        GV(u16, t + 4) = (u16)(GV(u16, t + 4) + 1);
+        break;
+    case 4:
+        GV(u32, t) += 4;
+        V0 = 0;
+        return;
+    }
+    GV(u32, SLIDE_A + 0x180) = 0;
+    GV(u32, SLIDE_B + 0x180) = 0;
+    GV(u32, SLIDE_OBJ + 0x180) = 0;
+    V0 = 1;
 }

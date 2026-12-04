@@ -20,6 +20,8 @@ void n_aim_TargetVisible(void);
 void n_aim_UpdateTarget(void);
 void n_alligator_AnimEvent(void);
 void n_alligator_AnimEvent_A(void);
+void n_alligator_CanGrab(void);
+void n_alligator_CanGrab_A(void);
 void n_alligator_Damage(void);
 void n_alligator_Damage_A(void);
 void n_alligator_Dive(void);
@@ -35,6 +37,10 @@ void n_alligator_EntranceBPre(void);
 void n_alligator_EntranceBPre_A(void);
 void n_alligator_EntranceB_A(void);
 void n_alligator_Lunge(void);
+void n_alligator_LungeA(void);
+void n_alligator_LungeAPre(void);
+void n_alligator_LungeAPre_A(void);
+void n_alligator_LungeA_A(void);
 void n_alligator_LungePre(void);
 void n_alligator_LungePre_A(void);
 void n_alligator_Lunge_A(void);
@@ -42,12 +48,18 @@ void n_alligator_OnHit(void);
 void n_alligator_OnHit_A(void);
 void n_alligator_PlayerInCone(void);
 void n_alligator_PlayerInCone_A(void);
+void n_alligator_Recover(void);
+void n_alligator_RecoverPre(void);
+void n_alligator_RecoverPre_A(void);
+void n_alligator_Recover_A(void);
 void n_alligator_Setup(void);
 void n_alligator_Setup_A(void);
 void n_alligator_StateActive(void);
 void n_alligator_StateActive_A(void);
 void n_alligator_StateDying(void);
 void n_alligator_StateDying_A(void);
+void n_alligator_StateHit(void);
+void n_alligator_StateHit_A(void);
 void n_alligator_StateNone(void);
 void n_alligator_StateNone_A(void);
 void n_alligator_Swim(void);
@@ -153,6 +165,10 @@ void n_cerberus_Circle(void);
 void n_cerberus_Circle_A(void);
 void n_cerberus_CrossedWall(void);
 void n_cerberus_CrossedWall_A(void);
+void n_cerberus_EndStep(void);
+void n_cerberus_EndStep_A(void);
+void n_cerberus_HowlEnd(void);
+void n_cerberus_HowlEnd_A(void);
 void n_cerberus_HowlStep(void);
 void n_cerberus_HowlStep_A(void);
 void n_cerberus_JointHook(void);
@@ -2454,6 +2470,7 @@ void n_stage27_InReach(void);
 void n_stage27_InitHooks(void);
 void n_stage27_MusicCheck(void);
 void n_stage27_NotFiring(void);
+void n_stage27_OpSlide(void);
 void n_stage27_Room10Frame(void);
 void n_stage27_Room10Near(void);
 void n_stage27_Room5Clear(void);
@@ -7171,8 +7188,8 @@ static const RtFunc tab_ovl35[] = {
     {0x800FA1BCu, n_cerberus_KnockStep_A, 0, &in_ovl35[14]},
     {0x800FA2D4u, n_cerberus_LeapStep_A, 0, &in_ovl35[15]},
     {0x800FA65Cu, n_cerberus_BiteStep_A, 0, &in_ovl35[16]},
-    {0x800FA88Cu, 0, 0, &in_ovl35[17]},
-    {0x800FA99Cu, 0, 0, &in_ovl35[18]},
+    {0x800FA88Cu, n_cerberus_EndStep_A, 0, &in_ovl35[17]},
+    {0x800FA99Cu, n_cerberus_HowlEnd_A, 0, &in_ovl35[18]},
     {0x800FAAE8u, n_cerberus_OnHit_A, 0, &in_ovl35[19]},
     {0x800FAD58u, 0, 0, &in_ovl35[20]},
     {0x800FADA0u, 0, 0, &in_ovl35[21]},
@@ -7907,7 +7924,7 @@ static const RtFunc tab_ovl40[] = {
     {0x800F8030u, 0, 0, &in_ovl40[0]},
     {0x800F8034u, 0, 0, &in_ovl40[1]},
     {0x800F8078u, n_alligator_AnimEvent_A, 0, &in_ovl40[2]},
-    {0x800F80DCu, 0, 0, &in_ovl40[3]},
+    {0x800F80DCu, n_alligator_CanGrab_A, 0, &in_ovl40[3]},
     {0x800F8104u, n_alligator_PlayerInCone_A, 0, &in_ovl40[4]},
     {0x800F828Cu, n_alligator_TryLunge_A, 0, &in_ovl40[5]},
     {0x800F8338u, n_alligator_Tire_A, 0, &in_ovl40[6]},
@@ -7931,12 +7948,12 @@ static const RtFunc tab_ovl40[] = {
     {0x800F8AD4u, n_alligator_EntranceB_A, 0, &in_ovl40[24]},
     {0x800F8FD0u, n_alligator_SwimPre_A, 0, &in_ovl40[25]},
     {0x800F8FFCu, n_alligator_Swim_A, 0, &in_ovl40[26]},
-    {0x800F90E4u, 0, 0, &in_ovl40[27]},
-    {0x800F90F0u, 0, 0, &in_ovl40[28]},
+    {0x800F90E4u, n_alligator_LungeAPre_A, 0, &in_ovl40[27]},
+    {0x800F90F0u, n_alligator_LungeA_A, 0, &in_ovl40[28]},
     {0x800F91E4u, n_alligator_LungePre_A, 0, &in_ovl40[29]},
     {0x800F91F0u, n_alligator_Lunge_A, 0, &in_ovl40[30]},
-    {0x800F92E4u, 0, 0, &in_ovl40[31]},
-    {0x800F92ECu, 0, 0, &in_ovl40[32]},
+    {0x800F92E4u, n_alligator_RecoverPre_A, 0, &in_ovl40[31]},
+    {0x800F92ECu, n_alligator_Recover_A, 0, &in_ovl40[32]},
     {0x800F935Cu, n_alligator_DivePre_A, 0, &in_ovl40[33]},
     {0x800F9364u, n_alligator_Dive_A, 0, &in_ovl40[34]},
     {0x800F94C0u, 0, 0, &in_ovl40[35]},
@@ -7947,7 +7964,7 @@ static const RtFunc tab_ovl40[] = {
     {0x800F97C0u, n_alligator_OnHit_A, 0, &in_ovl40[40]},
     {0x800F98ACu, 0, 0, &in_ovl40[41]},
     {0x800F98B8u, n_alligator_StateActive_A, 0, &in_ovl40[42]},
-    {0x800F9984u, 0, 0, &in_ovl40[43]},
+    {0x800F9984u, n_alligator_StateHit_A, 0, &in_ovl40[43]},
     {0x800F9A04u, n_alligator_StateDying_A, 0, &in_ovl40[44]},
     {0x800F9A84u, n_alligator_StateNone_A, 0, &in_ovl40[45]},
     {0x800F9A8Cu, 0, 0, &in_ovl40[46]},
@@ -9520,8 +9537,8 @@ static const RtFunc tab_ovl51[] = {
     {0x801021BCu, n_cerberus_KnockStep, 0, &in_ovl51[14]},
     {0x801022D4u, n_cerberus_LeapStep, 0, &in_ovl51[15]},
     {0x8010265Cu, n_cerberus_BiteStep, 0, &in_ovl51[16]},
-    {0x8010288Cu, 0, 0, &in_ovl51[17]},
-    {0x8010299Cu, 0, 0, &in_ovl51[18]},
+    {0x8010288Cu, n_cerberus_EndStep, 0, &in_ovl51[17]},
+    {0x8010299Cu, n_cerberus_HowlEnd, 0, &in_ovl51[18]},
     {0x80102AE8u, n_cerberus_OnHit, 0, &in_ovl51[19]},
     {0x80102D58u, 0, 0, &in_ovl51[20]},
     {0x80102DA0u, 0, 0, &in_ovl51[21]},
@@ -10256,7 +10273,7 @@ static const RtFunc tab_ovl56[] = {
     {0x80100030u, 0, 0, &in_ovl56[0]},
     {0x80100034u, 0, 0, &in_ovl56[1]},
     {0x80100078u, n_alligator_AnimEvent, 0, &in_ovl56[2]},
-    {0x801000DCu, 0, 0, &in_ovl56[3]},
+    {0x801000DCu, n_alligator_CanGrab, 0, &in_ovl56[3]},
     {0x80100104u, n_alligator_PlayerInCone, 0, &in_ovl56[4]},
     {0x8010028Cu, n_alligator_TryLunge, 0, &in_ovl56[5]},
     {0x80100338u, n_alligator_Tire, 0, &in_ovl56[6]},
@@ -10280,12 +10297,12 @@ static const RtFunc tab_ovl56[] = {
     {0x80100AD4u, n_alligator_EntranceB, 0, &in_ovl56[24]},
     {0x80100FD0u, n_alligator_SwimPre, 0, &in_ovl56[25]},
     {0x80100FFCu, n_alligator_Swim, 0, &in_ovl56[26]},
-    {0x801010E4u, 0, 0, &in_ovl56[27]},
-    {0x801010F0u, 0, 0, &in_ovl56[28]},
+    {0x801010E4u, n_alligator_LungeAPre, 0, &in_ovl56[27]},
+    {0x801010F0u, n_alligator_LungeA, 0, &in_ovl56[28]},
     {0x801011E4u, n_alligator_LungePre, 0, &in_ovl56[29]},
     {0x801011F0u, n_alligator_Lunge, 0, &in_ovl56[30]},
-    {0x801012E4u, 0, 0, &in_ovl56[31]},
-    {0x801012ECu, 0, 0, &in_ovl56[32]},
+    {0x801012E4u, n_alligator_RecoverPre, 0, &in_ovl56[31]},
+    {0x801012ECu, n_alligator_Recover, 0, &in_ovl56[32]},
     {0x8010135Cu, n_alligator_DivePre, 0, &in_ovl56[33]},
     {0x80101364u, n_alligator_Dive, 0, &in_ovl56[34]},
     {0x801014C0u, 0, 0, &in_ovl56[35]},
@@ -10296,7 +10313,7 @@ static const RtFunc tab_ovl56[] = {
     {0x801017C0u, n_alligator_OnHit, 0, &in_ovl56[40]},
     {0x801018ACu, 0, 0, &in_ovl56[41]},
     {0x801018B8u, n_alligator_StateActive, 0, &in_ovl56[42]},
-    {0x80101984u, 0, 0, &in_ovl56[43]},
+    {0x80101984u, n_alligator_StateHit, 0, &in_ovl56[43]},
     {0x80101A04u, n_alligator_StateDying, 0, &in_ovl56[44]},
     {0x80101A84u, n_alligator_StateNone, 0, &in_ovl56[45]},
     {0x80101A8Cu, 0, 0, &in_ovl56[46]},
@@ -12153,7 +12170,7 @@ static const RtFunc tab_ovl27[] = {
     {0x800F4704u, n_stage27_Room10Frame, 0, &in_ovl27[9]},
     {0x800F488Cu, n_stage27_Room10Near, 0, &in_ovl27[10]},
     {0x800F4978u, n_stage27_Room8Frame, 0, &in_ovl27[11]},
-    {0x800F4A6Cu, 0, 0, &in_ovl27[12]},
+    {0x800F4A6Cu, n_stage27_OpSlide, 0, &in_ovl27[12]},
     {0x800F4CA0u, 0, 0, &in_ovl27[13]},
 };
 static const uint32_t patch_ovl27[] = {0};
