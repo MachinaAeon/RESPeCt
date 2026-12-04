@@ -1311,7 +1311,7 @@ static void copy12(u32 d, u32 s) { for (u32 i = 0; i < 12; i++) MEM_W8(d + i, ME
  * 0x22), else split it four ways (midpoints 80043670, each part emitted
  * by 80043524 and recursed into one level deeper, or straight to the
  * deepest when it fits in 1023 x 511). The original's s-registers. */
-void n_gs_DivTriGT3R(void) {
+static void div_tri_gt3(u32 f_off, u32 f_mid, u32 f_pkt, u32 f_self) {
     FRAME(0x48);
     u32 sv[8];
     for (int i = 0; i < 8; i++) { sv[i] = R[16 + i]; MEM_W32(sp + 0x20 + (u32)i * 4, sv[i]); }
@@ -1339,7 +1339,7 @@ void n_gs_DivTriGT3R(void) {
     gte_swc2(tp + 0x20, 14);
     gte_command(0x158002Du);
     MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
-    if (gcall(0x800433D4u, tp, w, R[6], R[7]) != 0) goto out;
+    if (gcall(f_off, tp, w, R[6], R[7]) != 0) goto out;
     int emit = 0;
     if (MEM_R32(w) == R[23]) {
         V0 = MEM_R32(w + 0x24) & 0x7F85E000u;
@@ -1379,25 +1379,30 @@ void n_gs_DivTriGT3R(void) {
     R[18] = R[30] + 0xC;
     R[16] = R[21] + 0xC;
     copy12(R[30], R[21]);
-    gcall(0x80043670u, R[18], R[21], R[16], R[7]);
+    gcall(f_mid, R[18], R[21], R[16], R[7]);
     R[19] = R[30] + 0x18;
     R[17] = R[21] + 0x18;
-    gcall(0x80043670u, R[19], R[21], R[17], R[7]);
-    gcall(0x80043524u, R[21], R[16], R[18], R[20]);
-    gcall(0x80042FB0u, R[22], R[20], R[23], R[7]);
-    gcall(0x80043670u, R[30], R[16], R[17], R[7]);
-    gcall(0x80042FB0u, R[22], R[20], R[23], R[7]);
+    gcall(f_mid, R[19], R[21], R[17], R[7]);
+    gcall(f_pkt, R[21], R[16], R[18], R[20]);
+    gcall(f_self, R[22], R[20], R[23], R[7]);
+    gcall(f_mid, R[30], R[16], R[17], R[7]);
+    gcall(f_self, R[22], R[20], R[23], R[7]);
     copy12(R[30] + 0x18, R[21] + 0xC);
-    gcall(0x80043524u, R[16], R[17], R[30], R[20]);
-    gcall(0x80042FB0u, R[22], R[20], R[23], R[7]);
+    gcall(f_pkt, R[16], R[17], R[30], R[20]);
+    gcall(f_self, R[22], R[20], R[23], R[7]);
     copy12(R[30] + 0xC, R[21] + 0x18);
-    gcall(0x80043670u, R[19], R[21], R[17], R[7]);
-    gcall(0x80043524u, R[17], R[21], R[19], R[20]);
-    gcall(0x80042FB0u, R[22], R[20], R[23], R[7]);
+    gcall(f_mid, R[19], R[21], R[17], R[7]);
+    gcall(f_pkt, R[17], R[21], R[19], R[20]);
+    gcall(f_self, R[22], R[20], R[23], R[7]);
 out:
     for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
     R[30] = sfp;
 }
+void n_gs_DivTriGT3R(void) { div_tri_gt3(0x800433D4u, 0x80043670u, 0x80043524u, 0x80042FB0u); }
+
+/* 8004FF50: the same, a second copy of the code with its own off-screen
+ * test (80050374), midpoint (80050610) and packet (800504C4). */
+void n_gs_DivTriGT3R2(void) { div_tri_gt3(0x80050374u, 0x80050610u, 0x800504C4u, 0x8004FF50u); }
 
 /* 8003E334 (args): lit, gouraud-shaded triangles (POLY_G3, 7 words), a
  * normal per corner: each 0x10-byte polygon a colour word and three
@@ -4381,4 +4386,287 @@ void n_gs_DriverG4LitDQ(void) {
 #undef NORM
     GV(u32, 0x80065C08u) = pk;
     V0 = MEM_R32(a) + 4;
+}
+
+/* 80043BCC (quad, work, depth): the recursive subdivision of a flat
+ * quad (four 8-byte vertices at quad; the children built at quad +
+ * 0x20, which the frame keeps at +0x10): project it into the template at
+ * work + 0x3C (flags work + 0x28, the fourth vertex's work + 0x24, SZ3 / 4
+ * in work + 0x18); off screen (80044010): nothing. At the deepest level
+ * (work + 0) emit it as a POLY_F4 when the GTE flags allow; otherwise
+ * emit it when it is small enough (under work + 0x20 / 0x22), else split
+ * it four ways (midpoints 800442CC, each part set up by 800441D0 and
+ * recursed into one level deeper, or straight to the deepest when it
+ * fits in 1023 x 511). */
+
+void n_gs_DivQuadF4R(void) {
+    FRAME(0x40);
+    u32 sv[8];
+    for (int i = 0; i < 8; i++) { sv[i] = R[16 + i]; MEM_W32(sp + 0x18 + (u32)i * 4, sv[i]); }
+    const u32 sfp = R[30];
+    MEM_W32(sp + 0x38, sfp);
+    MEM_W32(sp + 0x3C, R[31]);
+    const u32 q = A0, w = A1;
+    R[22] = q; R[21] = w; R[30] = A2;
+    R[23] = q + 0x20;
+    MEM_W32(sp + 0x10, R[23]);
+    gte_write_data(0, MEM_R32(q));
+    gte_write_data(1, MEM_R32(q + 4));
+    gte_write_data(2, MEM_R32(q + 8));
+    gte_write_data(3, MEM_R32(q + 0xC));
+    gte_write_data(4, MEM_R32(q + 0x10));
+    gte_write_data(5, MEM_R32(q + 0x14));
+    gte_command(0x0280030u);
+    const u32 tp = w + 0x3C;
+    R[16] = tp;
+    MEM_W32(w + 0x28, gte_read_ctrl(31));
+    gte_swc2(tp + 8, 12);
+    gte_swc2(tp + 0xC, 13);
+    gte_swc2(tp + 0x10, 14);
+    gte_write_data(0, MEM_R32(q + 0x18));
+    gte_write_data(1, MEM_R32(q + 0x1C));
+    gte_command(0x0180001u);
+    MEM_W32(w + 0x24, gte_read_ctrl(31));
+    gte_swc2(w + 0x50, 14);
+    gte_command(0x168002Eu);
+    MEM_W32(w + 0x28, MEM_R32(w + 0x28) | MEM_R32(w + 0x24));
+    MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
+    if (gcall_ra(0x80043CC8u, 0x80044010u, tp, R[5], R[6], R[7]) != 0) goto out;
+    int emit = 0;
+    if (MEM_R32(w) == R[30]) {
+        V0 = MEM_R32(w + 0x28) & 0x7F85E000u;
+        if (V0 != 0) goto out;
+        emit = 1;
+    } else if ((s32)MEM_R32(w + 0x28) < 0) {
+        R[30]++;
+    } else {
+        const s32 dx = (s16)MEM_R16(w + 0x30) - (s16)MEM_R16(w + 0x2C);
+        const s32 dy = (s16)MEM_R16(w + 0x32) - (s16)MEM_R16(w + 0x2E);
+        if (dx < (s16)MEM_R16(w + 0x20) && dy < (s16)MEM_R16(w + 0x22)) emit = 1;
+        else if (!(dx < 1023)) R[30]++;
+        else if (!(dy < 511)) R[30]++;
+        else R[30] = MEM_R32(w);
+    }
+    if (emit) {
+        for (u32 k = 0; k < 0x18; k += 4) MEM_W32(MEM_R32(w + 0x14) + k, MEM_R32(tp + k));
+        const u32 tag = MEM_R32(w + 0x10) + ((u32)((s32)MEM_R32(w + 0x18) >> (MEM_R32(w + 0xC) & 31)) << 2);
+        MEM_W32(w + 0x38, tag);
+        MEM_W32(MEM_R32(w + 0x14), (MEM_R32(tag) & 0xFFFFFFu) | 0x05000000u);
+        MEM_W32(MEM_R32(w + 0x38), MEM_R32(w + 0x14) & 0xFFFFFFu);
+        V0 = MEM_R32(w + 0x14) + 0x18;
+        MEM_W32(w + 0x14, V0);
+        goto out;
+    }
+    {
+        const u32 c = MEM_R32(sp + 0x10);
+#define MID(ra, d, a, b) gcall_ra((ra), 0x800442CCu, (d), (a), (b), R[7])
+#define SETUP(ra, a, b, d) gcall_ra((ra), 0x800441D0u, (a), (b), (d), w)
+#define RECURSE(ra) gcall_ra((ra), 0x80043BCCu, R[23], w, R[30], R[7])
+        R[17] = q + 8;
+        R[20] = c + 8;
+        copy8(c, q);
+        MID(0x80043E80u, R[20], q, R[17]);
+        R[18] = q + 0x10;
+        R[19] = c + 0x10;
+        MID(0x80043E9Cu, R[19], q, R[18]);
+        R[16] = q + 0x18;
+        MID(0x80043EB4u, c + 0x18, q, R[16]);
+        SETUP(0x80043EC8u, q, R[17], R[20]);
+        RECURSE(0x80043ED8u);
+        copy8(MEM_R32(sp + 0x10), q + 8);
+        MID(0x80043F0Cu, R[19], R[17], R[16]);
+        SETUP(0x80043F20u, R[17], R[16], R[19]);
+        RECURSE(0x80043F30u);
+        copy8(MEM_R32(sp + 0x10), q + 0x18);
+        MID(0x80043F64u, R[20], R[16], R[18]);
+        SETUP(0x80043F78u, R[16], R[18], R[20]);
+        RECURSE(0x80043F88u);
+        copy8(MEM_R32(sp + 0x10), q + 0x10);
+        MID(0x80043FBCu, R[19], q, R[18]);
+        SETUP(0x80043FD0u, R[18], q, R[19]);
+        RECURSE(0x80043FE0u);
+#undef MID
+#undef SETUP
+#undef RECURSE
+    }
+out:
+    for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
+    R[30] = sfp;
+}
+
+/* 8002B338 (grid, packets, ot, ot shift; on the stack: depth cue off,
+ * back-face cull, clip rect, work): a grid of vertices (rows of grid+0x14
+ * vertices, grid+0x10 rows, from grid+0) drawn as textured quads (0x28
+ * bytes each, their UVs already in the packets): each row projected three
+ * vertices at a time, the screen positions and clip-rect outcodes kept
+ * per vertex in the work area (the previous row) and after it (the
+ * three just projected, with the row count at +0x18 and the far limit,
+ * rect+0x14, at +0x20). Each pair of rows gives its quads; a triple
+ * whose GTE flags overflow or whose SZ3 is past the far limit skips its
+ * packets; the colour is grey 0x2C808080 depth-cued (IR0 0 when depth
+ * cue is off); with culling on, quads facing away (NCLIP) are skipped;
+ * quads wholly outside one edge of the rect too. The ordering-table
+ * entry from SZ2 or SZ3 shifted by 16 - shift. Hand-written: it keeps
+ * $s0-$s7 in 0x800604FC.. instead of a frame. */
+void n_gs_SortGridFT4(void) {
+    for (u32 k = 0; k < 8; k++) GV(u32, 0x800604FCu + k * 4) = R[16 + k];
+    const u32 g = A0;
+    u32 pk = A1;
+    const u32 ot = A2, shf = 16 - A3;
+    const u32 n = MEM_R32(g + 0x14);
+    const u32 dq = MEM_R32(R[29] + 0x10), cull = MEM_R32(R[29] + 0x14);
+    gte_write_data(6, 0x2C808080u);
+    u32 v = MEM_R32(g);
+    u32 w = MEM_R32(R[29] + 0x1C);
+    const u32 cur = w + (n << 3);
+    MEM_W32(cur + 0x18, MEM_R32(g + 0x10));
+    const u32 rect = MEM_R32(R[29] + 0x18);
+    const s32 xmin = (s32)MEM_R32(rect), xmax = (s32)MEM_R32(rect + 4);
+    const s32 ymin = (s32)MEM_R32(rect + 8), ymax = (s32)MEM_R32(rect + 0xC);
+    MEM_W32(cur + 0x20, MEM_R32(rect + 0x14));
+#define RTPT3() do { for (u32 k_ = 0; k_ < 6; k_++) gte_write_data(k_, MEM_R32(v + k_ * 4)); \
+        gte_command(0x0280030u); } while (0)
+#define OUTCODES(b) do { for (u32 k_ = 0; k_ < 0x18; k_ += 8) { \
+        const s32 x_ = (s16)MEM_R16((b) + k_), y_ = (s16)MEM_R16((b) + k_ + 2); \
+        MEM_W32((b) + k_ + 4, (u32)(x_ < xmin) | (u32)(xmax < x_) << 1 \
+                              | (u32)(y_ < ymin) << 2 | (u32)(ymax < y_) << 3); } } while (0)
+#define STORE3(b) do { gte_swc2((b), 12); gte_swc2((b) + 8, 13); gte_swc2((b) + 0x10, 14); } while (0)
+#define LINK(z) do { const u32 t_ = ot + ((u32)((s32)(z) >> (shf & 31)) << 2); \
+        const u32 p_ = pk & 0xFFFFFFu; \
+        MEM_W32(p_, MEM_R32(t_) | 0x09000000u); MEM_W32(t_, p_); } while (0)
+    u32 i = 0;
+    for (;;) {
+        RTPT3();
+        STORE3(w);
+        OUTCODES(w);
+        i += 3; v += 0x18; w += 0x18;
+        if (!((s32)i < (s32)n)) break;
+        LOOP_POLL(0x8002B4B8u);
+    }
+    u32 row = 1;
+    u32 p15 = 0, p23 = 0;
+    for (;;) {
+        /* the row's first triple: two quads */
+        RTPT3();
+        w = MEM_R32(R[29] + 0x1C);
+        u32 o0 = MEM_R32(w), o1 = MEM_R32(w + 8), o2 = MEM_R32(w + 0x10);
+        MEM_W32(pk + 8, o0);
+        MEM_W32(pk + 0x10, o1);
+        STORE3(cur);
+        OUTCODES(cur);
+        if ((gte_read_ctrl(31) & 0x60000u) != 0 || !((s32)gte_read_data(19) < (s32)MEM_R32(cur + 0x20))) {
+            pk += 0x28;
+        } else {
+            if (dq == 0) gte_write_data(8, 0);
+            gte_command(0x0780010u);
+            int skip = 0;
+            if (cull != 0) {
+                gte_write_data(14, o1);
+                gte_command(0x1400006u);
+                skip = (s32)gte_read_data(24) >= 0;
+            }
+            if (!skip && (MEM_R32(w + 4) & MEM_R32(w + 0xC) & MEM_R32(cur + 4) & MEM_R32(cur + 0xC)) == 0) {
+                gte_swc2(pk + 4, 22);
+                gte_swc2(pk + 0x18, 12);
+                gte_swc2(pk + 0x20, 13);
+                LINK(gte_read_data(18));
+            }
+            pk += 0x28;
+            skip = 0;
+            if (cull != 0) {
+                gte_write_data(12, MEM_R32(cur + 0x10));
+                gte_command(0x1400006u);
+                skip = (s32)gte_read_data(24) <= 0;
+            }
+            if (!skip && (MEM_R32(w + 0xC) & MEM_R32(w + 0x14) & MEM_R32(cur + 0xC) & MEM_R32(cur + 0x14)) == 0) {
+                gte_swc2(pk + 4, 22);
+                MEM_W32(pk + 8, o1);
+                MEM_W32(pk + 0x10, o2);
+                MEM_W32(pk + 0x18, MEM_R32(cur + 8));
+                MEM_W32(pk + 0x20, MEM_R32(cur + 0x10));
+                LINK(gte_read_data(19));
+            }
+        }
+        pk += 0x28;
+        p15 = MEM_R32(w + 0x10);
+        p23 = MEM_R32(w + 0x14);
+        for (u32 k = 0; k < 0x18; k += 4) MEM_W32(w + k, MEM_R32(cur + k));
+        v += 0x18; w += 0x18;
+        i = 3;
+        /* the rest of the row: three quads per triple */
+        for (;;) {
+            RTPT3();
+            o0 = MEM_R32(w); o1 = MEM_R32(w + 8); o2 = MEM_R32(w + 0x10);
+            MEM_W32(pk + 8, p15);
+            MEM_W32(pk + 0x10, o0);
+            MEM_W32(pk + 0x18, MEM_R32(w - 8));
+            STORE3(cur);
+            OUTCODES(cur);
+            if ((gte_read_ctrl(31) & 0x60000u) != 0 || !((s32)gte_read_data(19) < (s32)MEM_R32(cur + 0x20))) {
+                pk += 0x50;
+            } else {
+                if (dq == 0) gte_write_data(8, 0);
+                gte_command(0x0780010u);
+                int skip = 0;
+                if (cull != 0) {
+                    gte_write_data(13, o0);
+                    gte_write_data(14, p15);
+                    gte_command(0x1400006u);
+                    skip = (s32)gte_read_data(24) >= 0;
+                }
+                if (!skip && (p23 & MEM_R32(w + 4) & MEM_R32(w - 4) & MEM_R32(cur + 4)) == 0) {
+                    gte_swc2(pk + 4, 22);
+                    gte_swc2(pk + 0x20, 12);
+                    LINK(gte_read_data(18));
+                }
+                pk += 0x28;
+                skip = 0;
+                if (cull != 0) {
+                    gte_write_data(14, o1);
+                    gte_command(0x1400006u);
+                    skip = (s32)gte_read_data(24) <= 0;
+                }
+                if (!skip && (MEM_R32(w + 4) & MEM_R32(w + 0xC) & MEM_R32(cur + 4) & MEM_R32(cur + 0xC)) == 0) {
+                    gte_swc2(pk + 4, 22);
+                    MEM_W32(pk + 8, o0);
+                    MEM_W32(pk + 0x10, o1);
+                    MEM_W32(pk + 0x18, MEM_R32(cur));
+                    MEM_W32(pk + 0x20, MEM_R32(cur + 8));
+                    LINK(gte_read_data(18));
+                }
+                pk += 0x28;
+                skip = 0;
+                if (cull != 0) {
+                    gte_write_data(12, MEM_R32(cur + 0x10));
+                    gte_write_data(13, MEM_R32(cur + 8));
+                    gte_command(0x1400006u);
+                    skip = (s32)gte_read_data(24) <= 0;
+                }
+                if (!skip && (MEM_R32(w + 0xC) & MEM_R32(w + 0x14) & MEM_R32(cur + 0xC) & MEM_R32(cur + 0x14)) == 0) {
+                    gte_swc2(pk + 4, 22);
+                    MEM_W32(pk + 8, o1);
+                    MEM_W32(pk + 0x10, o2);
+                    MEM_W32(pk + 0x18, MEM_R32(cur + 8));
+                    MEM_W32(pk + 0x20, MEM_R32(cur + 0x10));
+                    LINK(gte_read_data(19));
+                }
+            }
+            pk += 0x28;
+            p15 = MEM_R32(w + 0x10);
+            p23 = MEM_R32(w + 0x14);
+            for (u32 k = 0; k < 0x18; k += 4) MEM_W32(w + k, MEM_R32(cur + k));
+            v += 0x18; w += 0x18;
+            i += 3;
+            if (!((s32)i < (s32)n)) break;
+            LOOP_POLL(0x8002BADCu);
+        }
+        row++;
+        if (!((s32)row < (s32)MEM_R32(cur + 0x18))) break;
+        LOOP_POLL(0x8002BAF0u);
+    }
+#undef RTPT3
+#undef OUTCODES
+#undef STORE3
+#undef LINK
+    V0 = i;
 }

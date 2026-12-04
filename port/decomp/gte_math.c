@@ -1800,3 +1800,82 @@ void n_gte_ScaleDown6(void) {
         for (int k = 0; k < 6; k++) MEM_W32(out + (u32)k * 4, (u32)((s32)MEM_R32(src[k]) >> sh));
     }
 }
+
+/* 80030988 (view): the same view set-up for a view point and reference
+ * given in coordinate systems of their own (view+0x18 for the view
+ * point, view+0x1C for the reference, the reference's position at
+ * params+0x14): the reference brought into the view point's system
+ * (GetLw both, TransposeMatrix, ApplyMatrixLV), scaled with the view
+ * point into 16 bits (ScaleDown6); then the twist and the two axis
+ * rotations as in 800303A8 (the second only when the horizontal distance
+ * is over 16), the view point applied and composed with the inverse of
+ * the view point's system. The result into 0x80065BB0 and 0x80065B70.
+ * *view + 4. The original's s-registers. */
+void n_gs_SetRefView2L(void) {
+    FRAME(0xF8);
+    u32 sv[8];
+    for (int i = 0; i < 8; i++) { sv[i] = R[16 + i]; MEM_W32(sp + 0xD0 + (u32)i * 4, sv[i]); }
+    MEM_W32(sp + 0xF0, R[31]);
+    const u32 c = A0, M = 0x80065BB0u;
+#define SV(o) MEM_R32(sp + (o))
+#define CALL(ra, f, a, b, cc, d) gcall_ra((ra), (f), (u32)(a), (u32)(b), (u32)(cc), (u32)(d))
+    R[23] = c;
+    R[17] = sp + 0x90;
+    const u32 p = MEM_R32(c + 0x14);
+    R[20] = p;
+    CALL(0x800309C8u, 0x80033728u, MEM_R32(c + 0x18), sp + 0x90, R[6], R[7]);
+    R[16] = sp + 0x50;
+    CALL(0x800309D8u, 0x80033728u, MEM_R32(c + 0x1C), sp + 0x50, R[6], R[7]);
+    R[22] = sp + 0x70;
+    CALL(0x800309E8u, 0x80030948u, sp + 0x90, sp + 0x70, R[6], R[7]);
+    R[21] = sp + 0xB0;
+    CALL(0x800309FCu, 0x8002D348u, sp + 0x50, p + 0x14, sp + 0xB0, R[7]);
+    MEM_W32(sp + 0xB0, SV(0xB0) + (SV(0x64) - SV(0xA4)));
+    MEM_W32(sp + 0xB4, SV(0xB4) + (SV(0x68) - SV(0xA8)));
+    MEM_W32(sp + 0xB8, SV(0xB8) + (SV(0x6C) - SV(0xAC)));
+    R[16] = sp + 0xC0;
+    CALL(0x80030A58u, 0x8002D348u, sp + 0x70, sp + 0xB0, sp + 0xC0, R[7]);
+    R[19] = M;
+    for (u32 i = 0; i < 0x20; i += 4) MEM_W32(M + i, GV(u32, 0x80065BD0u + i));
+    CALL(0x80030AB8u, 0x800302E8u, M, 0u - MEM_R32(p + 4), R[6], R[7]);
+    CALL(0x80030AC8u, 0x80030DF0u, p + 8, sp + 0xC0, sp + 0x10, R[7]);
+    u32 dx = SV(0x1C) - SV(0x10), dy = SV(0x20) - SV(0x14), dz = SV(0x24) - SV(0x18);
+    const u32 d = CALL(0x80030B1Cu, 0x8002A3D8u, dx * dx + dy * dy + dz * dz, R[5], R[6], R[7]);
+    R[18] = d;
+    if (d != 0) {
+        R[17] = SV(0x14) - SV(0x20);
+        R[16] = (u32)-mips_div((s32)(R[17] << 12), (s32)d);
+        dx = SV(0x1C) - SV(0x10); dz = SV(0x24) - SV(0x18);
+        const u32 h = CALL(0x80030BA4u, 0x8002A3D8u, dx * dx + dz * dz, R[5], R[6], R[7]);
+        R[17] = h;
+        const u32 cs = (u32)mips_div((s32)(h << 12), (s32)d);
+        R[18] = sp + 0x30;
+        R[16] <<= 16;
+        CALL(0x80030BF8u, 0x8002E138u, sp + 0x30, (u32)((s32)R[16] >> 16), (u32)(s32)(s16)cs, 0x78);
+        CALL(0x80030C04u, 0x8002D4A8u, M, sp + 0x30, R[6], R[7]);
+        R[16] = h;
+        if (!((s32)h < 17)) {
+            R[17] = SV(0x1C) - SV(0x10);
+            const u32 a5 = (u32)mips_div((s32)(R[17] << 12), (s32)h);
+            R[17] = SV(0x24) - SV(0x18);
+            const u32 a6 = (u32)mips_div((s32)(R[17] << 12), (s32)h);
+            CALL(0x80030CB0u, 0x8002E138u, sp + 0x30, (u32)(s32)(s16)(0u - a5), (u32)(s32)(s16)a6, 0x79);
+            CALL(0x80030CBCu, 0x8002D4A8u, M, sp + 0x30, R[6], R[7]);
+        }
+        MEM_W32(sp + 0xB0, 0u - MEM_R32(p + 8));
+        MEM_W32(sp + 0xB4, 0u - MEM_R32(p + 0xC));
+        MEM_W32(sp + 0xB8, 0u - MEM_R32(p + 0x10));
+        CALL(0x80030CF0u, 0x8002D348u, M, sp + 0xB0, M + 0x14, R[7]);
+        CALL(0x80030D00u, 0x8002D348u, sp + 0x70, sp + 0xA4, sp + 0xB0, R[7]);
+        MEM_W32(sp + 0x84, 0u - SV(0xB0));
+        MEM_W32(sp + 0x8C, 0u - SV(0xB8));
+        MEM_W32(sp + 0x88, 0u - SV(0xB4));
+        CALL(0x80030D30u, 0x8002D094u, M, sp + 0x70, R[6], R[7]);
+        for (u32 i = 0; i < 0x20; i += 4) MEM_W32(M + i, SV(0x70 + i));
+        for (u32 i = 0; i < 0x20; i += 4) GV(u32, 0x80065B70u + i) = MEM_R32(M + i);
+    }
+#undef SV
+#undef CALL
+    V0 = MEM_R32(c) + 4;
+    for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
+}

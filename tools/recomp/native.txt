@@ -2227,6 +2227,10 @@ kernel    8003DF90  gs_DriverF3Lit
 kernel    8004BA2C  gs_DriverFT4Lit1
 kernel    8004B24C  gs_DriverG3LitDQ
 kernel    8004BC78  gs_DriverG4LitDQ
+kernel    8004FF50  gs_DivTriGT3R2
+kernel    80043BCC  gs_DivQuadF4R
+kernel    80030988  gs_SetRefView2L
+kernel    8002B338  gs_SortGridFT4
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks

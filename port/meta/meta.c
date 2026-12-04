@@ -1010,6 +1010,7 @@ void n_gs_DivOffscreenF_8005741C(void);
 void n_gs_DivOffscreen_8004ABBC(void);
 void n_gs_DivOffscreen_80055168(void);
 void n_gs_DivOffscreen_8005825C(void);
+void n_gs_DivQuadF4R(void);
 void n_gs_DivQuadFT4(void);
 void n_gs_DivQuadFT4b(void);
 void n_gs_DivQuadFT4f(void);
@@ -1023,6 +1024,7 @@ void n_gs_DivTriFT3R(void);
 void n_gs_DivTriFT3b(void);
 void n_gs_DivTriGT3(void);
 void n_gs_DivTriGT3R(void);
+void n_gs_DivTriGT3R2(void);
 void n_gs_DivTriGT3S(void);
 void n_gs_DivTriGT3b(void);
 void n_gs_DrawOt(void);
@@ -1088,6 +1090,7 @@ void n_gs_SetDrawOffset(void);
 void n_gs_SetOffset(void);
 void n_gs_SetProjectionMode(void);
 void n_gs_SetRefView2(void);
+void n_gs_SetRefView2L(void);
 void n_gs_SetRefViewL(void);
 void n_gs_SetScreenSize(void);
 void n_gs_SetWorkBase(void);
@@ -1096,6 +1099,7 @@ void n_gs_SharedGT4(void);
 void n_gs_SortBoxFill(void);
 void n_gs_SortClear(void);
 void n_gs_SortFastSprite(void);
+void n_gs_SortGridFT4(void);
 void n_gs_SortOt(void);
 void n_gs_SortPacket(void);
 void n_gs_SortSprite(void);
@@ -4722,7 +4726,7 @@ static const RtFunc tab_kernel[] = {
     {0x8002ACF8u, n_gte_RotMatrixY, 0, &in_kernel[483]},
     {0x8002AE98u, n_gte_RotMatrixYZX, 0, &in_kernel[484]},
     {0x8002B128u, n_gte_RotMatrixGPF, 0, &in_kernel[485]},
-    {0x8002B338u, 0, 0, &in_kernel[486]},
+    {0x8002B338u, n_gs_SortGridFT4, 0, &in_kernel[486]},
     {0x8002BB48u, n_gte_ratan2, 0, &in_kernel[487]},
     {0x8002BCC8u, n_gs_PatchBios, 0, &in_kernel[488]},
     {0x8002BD74u, 0, 0, &in_kernel[489]},
@@ -4807,7 +4811,7 @@ static const RtFunc tab_kernel[] = {
     {0x80030864u, n_gs_MaxAbs6At8, 0, &in_kernel[568]},
     {0x8003092Cu, n_gs_BitWidth_8003092C, 0, &in_kernel[569]},
     {0x80030948u, n_gte_TransposeMatrix, 0, &in_kernel[570]},
-    {0x80030988u, 0, 0, &in_kernel[571]},
+    {0x80030988u, n_gs_SetRefView2L, 0, &in_kernel[571]},
     {0x80030DF0u, n_gte_ScaleDown6, 0, &in_kernel[572]},
     {0x80030EE8u, n_gte_MaxAbs6, 0, &in_kernel[573]},
     {0x80030FB0u, n_gs_BitWidth_80030FB0, 0, &in_kernel[574]},
@@ -5166,7 +5170,7 @@ static const RtFunc tab_kernel[] = {
     {0x80043524u, n_gs_TriGT3Packet, 0, &in_kernel[927]},
     {0x80043670u, n_gs_DivMidpoint2, 0, &in_kernel[928]},
     {0x80043758u, n_gs_DriverF4Div, 0, &in_kernel[929]},
-    {0x80043BCCu, 0, 0, &in_kernel[930]},
+    {0x80043BCCu, n_gs_DivQuadF4R, 0, &in_kernel[930]},
     {0x80044010u, n_gs_DivOffscreenF4, 0, &in_kernel[931]},
     {0x800441D0u, n_gs_DivF3, 0, &in_kernel[932]},
     {0x800442CCu, n_gs_Midpoint3S, 0, &in_kernel[933]},
@@ -5225,7 +5229,7 @@ static const RtFunc tab_kernel[] = {
     {0x8004EC24u, n_gs_TriFT3Packet_8004EC24, 0, &in_kernel[986]},
     {0x8004ED58u, n_gs_DivMidpointF_8004ED58, 0, &in_kernel[987]},
     {0x8004EDECu, n_gs_WaterGT3Fog, 0, &in_kernel[988]},
-    {0x8004FF50u, 0, 0, &in_kernel[989]},
+    {0x8004FF50u, n_gs_DivTriGT3R2, 0, &in_kernel[989]},
     {0x80050374u, n_gs_TriOffscreen_80050374, 0, &in_kernel[990]},
     {0x800504C4u, n_gs_TriGT3Packet_800504C4, 0, &in_kernel[991]},
     {0x80050610u, n_gs_DivMidpoint_80050610, 0, &in_kernel[992]},
