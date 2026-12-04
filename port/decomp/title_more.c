@@ -497,3 +497,110 @@ void n_save_Question(void) {
     R[16] = s0v;
     R[17] = s1v;
 }
+
+#define LD_IMAGE   GV(u32, 0x800824A4u)
+#define LD_STEP    GV(u32, 0x80082478u)
+#define LD_PAD     GV(u32, 0x800824C0u)
+#define LD_PAD_CNT GV(u32, 0x800824C4u)
+
+/* 800743E8 (sprite update): the LOAD GAME screen's two backdrop halves
+ * (+0x26 which): freed when the image is -1, hidden at -2; on a new
+ * image (0x800824A4) its descriptor (0x8007F728, 20 bytes each) set and
+ * the half's width and position fixed up for the image's colour mode;
+ * images 7 (without a mouse) and 11 shifted one texel, image 4 a line
+ * shorter. */
+void n_load_Backdrop(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x10, R[16]);
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, R[17]);
+    const u32 s0v = R[16], s1v = R[17];
+    R[16] = 0x80080000u;
+    const u32 v = LD_IMAGE;
+    if (v == 0xFFFFFFFFu) { free_cur(); goto out; }
+    R[17] = 0x80080000u;
+    if (v == 0xFFFFFFFEu) {
+        const u32 s = T_CUR;
+        MEM_W16(s + 0x24, 0xFFFE);
+        V0 = MEM_R16(s + 0x20) & 0xFFFDu;
+        MEM_W16(s + 0x20, V0);
+        goto out;
+    }
+    {
+        u32 s = T_CUR;
+        if (MEM_R16(s + 0x24) == v) goto out;
+        MEM_W16(s + 0x24, GV(u16, 0x800824A4u));
+        MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 2u);
+        gcall_ra(0x80074494u, F_SPRITE_SET_IMAGE, s, 0x8007F728u + MEM_R16(s + 0x24) * 20, R[6], R[7]);
+        s = T_CUR;
+        if (MEM_R16(s + 0x26) == 0) {
+            const u32 wd = MEM_R16(s) == 2 ? 0x100 : 0xFF;
+            MEM_W16(s + 8, wd);
+            MEM_W16(s + 0x14, wd);
+            goto out;
+        }
+        if (MEM_R16(s) == 2) {
+            MEM_W16(s + 0x14, 0x3F);
+            MEM_W16(s + 8, 0x3F);
+            MEM_W16(s + 0x10, 0x1000);
+            MEM_W16(s + 2, MEM_R16(s + 2) + 4u);
+            goto out;
+        }
+        MEM_W16(s + 0x14, 0x40);
+        MEM_W16(s + 8, 0x40);
+        MEM_W16(s + 0x10, 0xFF0);
+        MEM_W16(s + 2, MEM_R16(s + 2) + 2u);
+        const u32 im = LD_IMAGE;
+        if ((im == 7 && T_MOUSE_SAVE != 0x200000u) || im == 0xB) {
+            const u32 c = T_CUR;
+            MEM_W16(c + 4, MEM_R16(c + 4) + 1u);
+        }
+        if (LD_IMAGE == 4) {
+            const u32 c = T_CUR;
+            MEM_W16(c + 0x16, MEM_R16(c + 0x16) - 1u);
+        }
+    }
+out:
+    R[16] = s0v;
+    R[17] = s1v;
+}
+
+/* 800740DC: the LOAD GAME screen's frame: on entering (screen 8) its
+ * step 5 (sub-step 0 when black), the window position kept
+ * (0x80080618 to 0x800824DC) and the pad type taken; while shown at full
+ * brightness, a change of pad type (a DualShock's analogue modes counted
+ * as 0x400000) counted for 16 frames (none when going from 0x400000 to
+ * a digital pad) and then, if it differs from the screen's, the screen
+ * rebuilt (step 1, sub-step 4). Then the step of the table at 0x8007FE8C
+ * and the frame count (0x800824B8). */
+void n_load_Frame(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+#define PAD_TYPE() ((GV(u32, 0x80062ED0u) & 0x3000) ? 0x400000u : GV(u32, 0x80062E38u))
+    if (T_SCREEN == 8) {
+        LD_STEP = 5;
+        if (T_FADE == 0) GV(u32, 0x8008247Cu) = 0;
+        GV(u32, 0x800824DCu) = GV(u32, 0x80080618u);
+        LD_PAD_CNT = 0;
+        T_MOUSE_SAVE = PAD_TYPE();
+        GV(u32, 0x800824C8u) = 0xFFFFFFFFu;
+        LD_PAD = T_MOUSE_SAVE;
+    }
+    if (LD_STEP != 0 && !(T_FADE < 128)) {
+        const u32 pad = PAD_TYPE();
+        if (pad != LD_PAD) {
+            LD_PAD = pad;
+            LD_PAD_CNT = (T_MOUSE_SAVE == 0x400000u && pad == 0x80000u) ? 0 : 0x10;
+        }
+        if (!((s32)LD_PAD_CNT < 16) && T_MOUSE_SAVE != LD_PAD) {
+            LD_STEP = 1;
+            GV(u32, 0x8008247Cu) = 4;
+            GV(u32, 0x80082480u) = 0;
+            GV(u32, 0x800824B0u) = 0;
+        }
+    }
+#undef PAD_TYPE
+    gcall_ra(0x80074288u, GV(u32, 0x8007FE8Cu + (LD_STEP << 2)), R[4], R[5], R[6], R[7]);
+    V0 = GV(u32, 0x800824B8u) + 1;
+    GV(u32, 0x800824B8u) = V0;
+}
