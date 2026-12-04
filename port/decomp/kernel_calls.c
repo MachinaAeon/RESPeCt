@@ -3219,3 +3219,178 @@ void n_kc_80034910(void) {
 out:
     R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7]; R[30] = sv[8];
 }
+/* FntPrint's character store: the stream's next byte; 1 when the stream
+ * has overflowed (count past +0x1C) */
+static int kc_fnt_put(u32 st, u32 c) {
+    V0 = MEM_R32(st + 0x28);
+    R[3] = MEM_R32(st + 0x24) + V0;
+    MEM_W8(R[3], c);
+    R[3] = MEM_R32(st + 0x1C);
+    V0++;
+    MEM_W32(st + 0x28, V0);
+    return (s32)R[3] < (s32)V0;
+}
+/* 80034C2C: FntPrint: formatted text (%d, %x/%X, %c, %s with a width, 0
+ * padding for numbers) added to a debug text stream (the given one, or
+ * the current one when the first argument isn't a stream number). The
+ * stream's length, or -1 when it's full or not open */
+void n_kc_80034C2C(void) {
+    const u32 csp = R[29];
+    MEM_W32(csp, A0); MEM_W32(csp + 4, A1); MEM_W32(csp + 8, A2); MEM_W32(csp + 0xC, A3);
+    FRAME(0x238);
+    const u32 sv[6] = { R[16], R[17], R[18], R[19], R[20], R[21] };
+    MEM_W32(sp + 0x230, R[31]);
+    MEM_W32(sp + 0x22C, sv[5]); MEM_W32(sp + 0x228, sv[4]); MEM_W32(sp + 0x224, sv[3]);
+    MEM_W32(sp + 0x220, sv[2]); MEM_W32(sp + 0x21C, sv[1]); MEM_W32(sp + 0x218, sv[0]);
+    MEM_W32(sp + 0x238, A0);
+    MEM_W32(sp + 0x210, sp + 0x23C);
+    if ((s32)A0 < 0 || !((s32)A0 < (s32)MEM_R32(0x80060EECu))) {
+        V0 = MEM_R32(0x80060EF0u);
+        R[3] = MEM_R32(0x80060D90u + V0 * 48u);
+        R[19] = A0;
+        MEM_W32(sp + 0x238, V0);
+        if (R[3] == 0) goto fail;
+    } else {
+        R[19] = MEM_R32(sp + 0x23C);
+        MEM_W32(sp + 0x210, sp + 0x240);
+    }
+    {
+        const u32 st = MEM_R32(sp + 0x238) * 48u + 0x80060D6Cu;
+        R[17] = st;
+        if ((s32)MEM_R32(st + 0x1C) < (s32)MEM_R32(st + 0x28)) { LOOP_POLL(0x80034CF4u); goto fail; }
+        R[4] = (u32)(s32)(s8)MEM_R8(R[19]);
+        if (R[4] == 0) goto end;
+        R[20] = 0x25; R[21] = 0xCCCCCCCDu;
+        for (;;) {
+            if (R[4] == 0x25) {
+                R[19]++;
+                R[4] = (u32)(s32)(s8)MEM_R8(R[19]);
+                R[18] = 0;
+                if (R[4] != 0x25) goto spec;
+            }
+            if (kc_fnt_put(st, R[4])) goto fail;
+            goto next;
+        spec:
+            R[6] = R[4] == 0x30;
+            while (R[4] - 0x30 < 10) {
+                LOOP_POLL(0x80034D98u);
+                R[18] = R[18] * 10 - 0x30 + R[4];
+                R[19]++;
+                R[4] = (u32)(s32)(s8)MEM_R8(R[19]);
+            }
+            if (!((s32)R[18] > 0)) R[18] = 1;
+            R[3] = R[4] - 0x58;
+            R[16] = sp + 0x210;
+            if (R[3] < 0x21) {
+                LOOP_POLL(0x80034DCCu);
+                switch (R[4]) {
+                case 'd':
+                    V0 = MEM_R32(sp + 0x210);
+                    R[4] = MEM_R32(V0);
+                    MEM_W32(sp + 0x210, V0 + 4);
+                    if ((s32)R[4] < 0) { R[4] = 0u - R[4]; R[6] = 0x2D; } else R[6] = 0;
+                    R[5] = 0;
+                    for (;;) {
+                        const uint64_t p = (uint64_t)R[4] * R[21];
+                        LO = (u32)p; HI = (u32)(p >> 32);
+                        R[16]--;
+                        R[5]++;
+                        R[7] = HI;
+                        R[3] = R[7] >> 3;
+                        MEM_W8(R[16], R[4] - R[3] * 10 + 0x30);
+                        R[4] = R[3];
+                        if (R[5] == 0) { LOOP_POLL(0x80034E2Cu); continue; }
+                        if (R[4] != 0) { LOOP_POLL(0x80034E34u); continue; }
+                        break;
+                    }
+                    V0 = (s32)R[5] < (s32)R[18];
+                    if (R[6] == 0) goto f10;
+                    R[16]--;
+                    MEM_W8(R[16], R[6]);
+                    R[5]++;
+                    goto f0c;
+                case 'X': case 'x':
+                    V0 = MEM_R32(sp + 0x210);
+                    R[5] = 0;
+                    R[4] = MEM_R32(V0);
+                    MEM_W32(sp + 0x210, V0 + 4);
+                    R[16]--;
+                    for (;;) {
+                        R[3] = MEM_R32(0x800618F8u) + (R[4] & 0xF);
+                        R[4] >>= 4;
+                        R[5]++;
+                        MEM_W8(R[16], MEM_R8(R[3]));
+                        if (R[5] == 0) { LOOP_POLL(0x80034E88u); R[16]--; continue; }
+                        R[16]--;
+                        if (R[4] != 0) { LOOP_POLL(0x80034E90u); continue; }
+                        break;
+                    }
+                    R[16]++;
+                    if (R[6] == 0) goto f0c;
+                    if (!((s32)R[5] < (s32)R[18])) goto f50;
+                    R[3] = 0x30;
+                    for (;;) {
+                        R[16]--;
+                        R[5]++;
+                        MEM_W8(R[16], R[3]);
+                        if (!((s32)R[5] < (s32)R[18])) break;
+                        LOOP_POLL(0x80034EBCu);
+                    }
+                    V0 = 0;
+                    goto f10;
+                case 'c':
+                    R[16]--;
+                    V0 = MEM_R32(sp + 0x210);
+                    R[5] = 1;
+                    MEM_W8(R[16], MEM_R8(V0));
+                    MEM_W32(sp + 0x210, V0 + 4);
+                    goto f0c;
+                case 's':
+                    V0 = MEM_R32(sp + 0x210);
+                    R[16] = MEM_R32(V0);
+                    MEM_W32(sp + 0x210, V0 + 4);
+                    R[5] = gcall_ra(0x80034F08u, 0x80039858u, R[16], R[5], R[6], R[7]);
+                    goto f0c;
+                default: goto f0c;
+                }
+            }
+        f0c:
+            V0 = (s32)R[5] < (s32)R[18];
+        f10:
+            if (V0 != 0) {
+                for (;;) {
+                    if (kc_fnt_put(st, 0x20)) { LOOP_POLL(0x80034F38u); goto fail; }
+                    R[18]--;
+                    if (!((s32)R[5] < (s32)R[18])) break;
+                    LOOP_POLL(0x80034F48u);
+                }
+            }
+        f50:
+            R[5]--;
+            if (R[5] != 0xFFFFFFFFu) {
+                R[6] = 0xFFFFFFFFu;
+                for (;;) {
+                    R[4] = MEM_R8(R[16]);
+                    R[16]++;
+                    if (kc_fnt_put(st, R[4])) { LOOP_POLL(0x80034F88u); goto fail; }
+                    R[5]--;
+                    if (R[5] == R[6]) break;
+                    LOOP_POLL(0x80034F94u);
+                }
+            }
+        next:
+            R[19]++;
+            R[4] = (u32)(s32)(s8)MEM_R8(R[19]);
+            if (R[4] == 0) break;
+            LOOP_POLL(0x80034FA8u);
+        }
+    end:
+        MEM_W8(MEM_R32(st + 0x24) + MEM_R32(st + 0x28), 0);
+        V0 = MEM_R32(st + 0x28);
+        goto out;
+    }
+fail:
+    V0 = 0xFFFFFFFFu;
+out:
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5];
+}

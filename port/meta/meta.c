@@ -1675,6 +1675,7 @@ void n_kc_80031EB8(void);
 void n_kc_800345B8(void);
 void n_kc_80034658(void);
 void n_kc_80034910(void);
+void n_kc_80034C2C(void);
 void n_kc_8003516C(void);
 void n_kc_800351C8(void);
 void n_kc_8003527C(void);
@@ -5212,7 +5213,7 @@ static const RtFunc tab_kernel[] = {
     {0x800345B8u, n_kc_800345B8, 0, &in_kernel[605]},
     {0x80034658u, n_kc_80034658, 0, &in_kernel[606]},
     {0x80034910u, n_kc_80034910, 0, &in_kernel[607]},
-    {0x80034C2Cu, 0, 0, &in_kernel[608]},
+    {0x80034C2Cu, n_kc_80034C2C, 0, &in_kernel[608]},
     {0x80034FF8u, n_libgpu_ResetGraph, 0, &in_kernel[609]},
     {0x8003516Cu, n_kc_8003516C, 0, &in_kernel[610]},
     {0x800351C8u, n_kc_800351C8, 0, &in_kernel[611]},
