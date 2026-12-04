@@ -1571,6 +1571,7 @@ void n_item_Take(void);
 void n_item_TakeKept(void);
 void n_kc_8001101C(void);
 void n_kc_8001133C(void);
+void n_kc_800113B4(void);
 void n_kc_8001331C(void);
 void n_kc_80013D7C(void);
 void n_kc_80014A3C(void);
@@ -1589,6 +1590,8 @@ void n_kc_80015970(void);
 void n_kc_80016D00(void);
 void n_kc_80017D20(void);
 void n_kc_80017E8C(void);
+void n_kc_80018000(void);
+void n_kc_80018248(void);
 void n_kc_80018A94(void);
 void n_kc_80018E40(void);
 void n_kc_80019CE8(void);
@@ -4609,7 +4612,7 @@ static const RtFunc tab_kernel[] = {
     {0x80011298u, n_kl_80011298, 0, &in_kernel[16]},
     {0x8001131Cu, n_kl_8001131C, 0, &in_kernel[17]},
     {0x8001133Cu, n_kc_8001133C, 0, &in_kernel[18]},
-    {0x800113B4u, 0, 0, &in_kernel[19]},
+    {0x800113B4u, n_kc_800113B4, 0, &in_kernel[19]},
     {0x80011548u, n_kl_80011548, 0, &in_kernel[20]},
     {0x80011558u, n_kernel_SetFrameCallback, 0, &in_kernel[21]},
     {0x80011564u, n_kernel_SetFrameCallback2, 0, &in_kernel[22]},
@@ -4727,9 +4730,9 @@ static const RtFunc tab_kernel[] = {
     {0x80017C30u, n_modchk_CdSend, 0, &in_kernel[134]},
     {0x80017D20u, n_kc_80017D20, 0, &in_kernel[135]},
     {0x80017E8Cu, n_kc_80017E8C, 0, &in_kernel[136]},
-    {0x80018000u, 0, 0, &in_kernel[137]},
+    {0x80018000u, n_kc_80018000, 0, &in_kernel[137]},
     {0x800181B4u, n_kl_800181B4, 0, &in_kernel[138]},
-    {0x80018248u, 0, 0, &in_kernel[139]},
+    {0x80018248u, n_kc_80018248, 0, &in_kernel[139]},
     {0x800183D8u, n_libspu_SetKey, 0, &in_kernel[140]},
     {0x80018598u, n_libspu_Init, 0, &in_kernel[141]},
     {0x80018818u, n_libspu_WriteByHand, 0, &in_kernel[142]},

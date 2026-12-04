@@ -2265,3 +2265,195 @@ void n_kc_80017D20(void) {
     V0 = gcall_ra(0x80017E78u, 0x800397E8u, R[4], R[5], R[6], R[7]);
     R[16] = s0; R[17] = s1;
 }
+
+/* 80018248: the boot logo: sixteen rings of four-point polygons from the
+ * radius table (0x80059724) and the direction bytes at 0x80010180, then
+ * the centre quad */
+void n_kc_80018248(void) {
+    FRAME(0x50);
+    const u32 sv[7] = { R[16], R[17], R[18], R[19], R[20], R[21], R[22] };
+    MEM_W32(sp + 0x38, sv[2]); R[18] = 0;
+    MEM_W32(sp + 0x40, sv[4]); R[20] = sp + 0x10;
+    MEM_W32(sp + 0x48, sv[6]); R[22] = sp + 0x28;
+    MEM_W32(sp + 0x44, sv[5]); R[21] = 0x10;
+    MEM_W32(sp + 0x3C, sv[3]); R[19] = 0x80059724u;
+    MEM_W32(sp + 0x4C, R[31]);
+    MEM_W32(sp + 0x34, sv[1]);
+    MEM_W32(sp + 0x30, sv[0]);
+    MEM_W32(sp + 0x10, 0x05000000u);
+    MEM_W32(sp + 0x14, 0x280000FFu);
+    for (;;) {
+        R[17] = 0;
+        R[16] = R[22];
+        for (;;) {
+            R[5] = 0x80010180u;
+            R[2] = rt_lwr(rt_lwl(R[2], R[5] + 3), R[5]);
+            R[3] = rt_lwr(rt_lwl(R[3], R[5] + 7), R[5] + 4);
+            rt_swl(sp + 0x2B, R[2]); rt_swr(sp + 0x28, R[2]);
+            rt_swl(sp + 0x2F, R[3]); rt_swr(sp + 0x2C, R[3]);
+            R[6] = 0; R[9] = R[16]; R[8] = R[20];
+            for (;;) {
+                R[5] = (u32)((s32)(R[6] + 2) >> 2);
+                R[3] = R[18] + (R[6] & 1);
+                R[2] = MEM_R8(((R[21] - R[3]) << 1) + R[19] + R[5]);
+                R[4] = (u32)(s32)(s8)MEM_R8(R[9] + 1);
+                int64_t p = (int64_t)(int32_t)R[4] * (int32_t)R[2];
+                LO = (u32)p; HI = (u32)(p >> 32);
+                R[3] = (R[3] << 1) + R[19] + R[5];
+                R[4] = (u32)(s32)(s8)MEM_R8(R[9]);
+                R[7] = LO;
+                R[2] = MEM_R8(R[3]);
+                p = (int64_t)(int32_t)R[4] * (int32_t)R[2];
+                LO = (u32)p; HI = (u32)(p >> 32);
+                R[6]++;
+                R[2] = (R[7] + 0x78) << 16;
+                R[3] = LO + 0xA0;
+                R[2] |= R[3];
+                MEM_W32(R[8] + 8, R[2]);
+                R[2] = (s32)R[6] < 4;
+                R[8] += 4;
+                if (!R[2]) break;
+                LOOP_POLL(0x80018344u);
+            }
+            gcall_ra(0x80018354u, 0x8003590Cu, sp + 0x10, R[5], R[6], R[7]);
+            R[17]++;
+            R[16] += 2;
+            if (!((s32)R[17] < 4)) break;
+            LOOP_POLL(0x8001835Cu);
+        }
+        R[18]++;
+        R[6] = 0x00500000u;
+        if (!((s32)R[18] < 16)) break;
+        LOOP_POLL(0x8001836Cu);
+    }
+    R[6] = 0x00500070u;
+    R[5] = 0x00480078u;
+    R[3] = 0x00A800C8u;
+    R[2] = 0x00A000D0u;
+    MEM_W32(sp + 0x18, R[6]);
+    MEM_W32(sp + 0x1C, R[5]);
+    MEM_W32(sp + 0x20, R[3]);
+    MEM_W32(sp + 0x24, R[2]);
+    V0 = gcall_ra(0x800183A8u, 0x8003590Cu, sp + 0x10, R[5], R[6], R[7]);
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6];
+}
+/* one axis of 800113B4: the raw value less its origin; small moves (under
+ * 20 from the last) are cut to a third */
+static void kc_axis(u32 v, u32 org, u32 cen, u32 cur, u32 out) {
+    R[4] = v;
+    if ((s32)R[4] < 0) { MEM_W32(cur, R[4]); MEM_W32(out, R[4]); return; }
+    R[3] = (u32)(s32)(s16)MEM_R16(org);
+    R[6] = (u32)(s32)(s16)MEM_R16(cen);
+    R[4] -= R[3];
+    R[5] = MEM_R32(cur) - R[6];
+    R[3] = R[4] - R[5];
+    V0 = (s32)R[3] >= 0 ? R[3] : 0u - R[3];
+    if ((s32)V0 < 20) {
+        const int64_t p = (int64_t)(int32_t)R[3] * 0x55555556;
+        LO = (u32)p; HI = (u32)(p >> 32);
+        R[7] = HI;
+        R[4] = R[5] + (R[7] - (u32)((s32)R[3] >> 31));
+    }
+    V0 = R[4] + R[6];
+    MEM_W32(cur, V0);
+    MEM_W32(out, V0);
+}
+/* 800113B4: the gun's position from port 1 (pad_GetAxes): x scaled to
+ * 320 wide less 0x40, y less 0x10; frame counted */
+void n_kc_800113B4(void) {
+    FRAME(0x18);
+    const u32 gp = R[28];
+    MEM_W32(sp + 0x10, R[31]);
+    const u32 v = gcall_ra(0x800113C4u, 0x80013D18u, 0, A1, A2, A3);
+    R[5] = 0x057619F1u;
+    R[4] = ((v >> 8) & 0xFF00u) | (v >> 24);
+    R[3] = R[4] * 320u;
+    const uint64_t p = (uint64_t)R[3] * R[5];
+    LO = (u32)p; HI = (u32)(p >> 32);
+    MEM_W32(0x80062DD8u, v);
+    R[7] = HI;
+    kc_axis((R[7] >> 3) - 0x40, 0x80062E18u, 0x80062DACu, gp + 0x134, 0x80062DDCu);
+    V0 = MEM_R32(0x80062DD8u);
+    R[3] = ((V0 & 0xFF) << 8) | ((V0 & 0xFF00) >> 8);
+    kc_axis(R[3] - 0x10, 0x80062E1Au, 0x80062DAEu, gp + 0x138, 0x80062DE0u);
+    V0 = MEM_R8(0x80062E2Cu) + 1;
+    R[3] = 1;
+    MEM_W8(0x80062E40u, 1);
+    MEM_W8(0x80062E2Cu, V0);
+}
+/* 80018000: a 15-row ROM-font glyph drawn as 1-pixel-high images: each
+ * row's bits (A3 high / low halves give the bit range) become 16-bit
+ * pixels (colour or 0), sent twice (x and x+1) */
+void n_kc_80018000(void) {
+    FRAME(0x70);
+    const u32 sv[9] = { R[16], R[17], R[18], R[19], R[20], R[21], R[22], R[23], R[30] };
+    const u32 pos = A0, col = A2, bits = A3;
+    MEM_W32(sp + 0x4C, sv[1]); R[17] = pos;
+    MEM_W32(sp + 0x50, sv[2]); R[18] = A1;
+    MEM_W32(sp + 0x60, sv[6]); R[22] = col;
+    MEM_W32(sp + 0x64, sv[7]); R[23] = bits;
+    MEM_W32(sp + 0x58, sv[4]); R[20] = bits >> 16;
+    MEM_W32(sp + 0x6C, R[31]);
+    MEM_W32(sp + 0x68, sv[8]);
+    MEM_W32(sp + 0x5C, sv[5]);
+    MEM_W32(sp + 0x54, sv[3]);
+    MEM_W32(sp + 0x48, sv[0]);
+    R[30] = (u32)(s32)(s16)MEM_R16(pos);
+    R[8] = (u32)(s32)(s16)MEM_R16(pos + 2);
+    R[19] = 0;
+    MEM_W32(sp + 0x40, R[8]);
+    V0 = (u32)(s32)(s16)MEM_R16(pos + 4);
+    MEM_W32(sp + 0x14, 0xA0000000u);
+    MEM_W32(sp + 0x10, ((u32)((s32)(V0 + 1) >> 1) + 3) << 24);
+    V0 = MEM_R32(pos + 4);
+    R[21] = R[20] & 0xFFFF;
+    MEM_W32(sp + 0x1C, V0);
+    for (;;) {
+        R[7] = sp + 0x20;
+        R[16] = 0;
+        if (MEM_R8(0x8005970Cu + MEM_R32(0x800645B4u) * 12) != 0) {
+            for (;;) {
+                R[4] = bits & 0xFFFF;
+                if (!((s32)R[4] < (s32)R[21])) {
+                    R[6] = R[20] & 0xFFFF;
+                    for (;;) {
+                        R[5] = R[7];
+                        R[7] = R[5] + 2;
+                        R[3] = ((u32)((s32)MEM_R8(R[18]) >> (R[4] & 31)) & 1) ? col : 0;
+                        R[4]--;
+                        MEM_W16(R[5], R[3]);
+                        if ((s32)R[4] < (s32)R[6]) break;
+                        LOOP_POLL(0x800180ECu);
+                    }
+                }
+                R[16]++;
+                R[18]++;
+                if (!((s32)R[16] < (s32)MEM_R8(0x8005970Cu + MEM_R32(0x800645B4u) * 12))) break;
+                LOOP_POLL(0x80018120u);
+            }
+        }
+        R[16] = 0;
+        for (;;) {
+            MEM_W32(sp + 0x18, MEM_R32(pos));
+            gcall_ra(0x8001813Cu, 0x8003590Cu, sp + 0x10, R[5], R[6], R[7]);
+            R[16]++;
+            MEM_W16(pos, MEM_R16(pos) + 1);
+            if (!((s32)R[16] < 2)) break;
+            LOOP_POLL(0x80018150u);
+        }
+        V0 = MEM_R16(pos + 2);
+        R[19]++;
+        MEM_W16(pos, R[30]);
+        MEM_W16(pos + 2, V0 + 1);
+        V0 = (s32)R[19] < 15;
+        if (!V0) break;
+        LOOP_POLL(0x80018170u);
+    }
+    R[8] = MEM_R16(sp + 0x40);
+    MEM_W16(pos + 2, R[8]);
+    /* restored from the frame, as the original does (a wide bit range
+     * writes past the row buffer into it) */
+    R[30] = MEM_R32(sp + 0x68); R[23] = MEM_R32(sp + 0x64); R[22] = MEM_R32(sp + 0x60);
+    R[21] = MEM_R32(sp + 0x5C); R[20] = MEM_R32(sp + 0x58); R[19] = MEM_R32(sp + 0x54);
+    R[18] = MEM_R32(sp + 0x50); R[17] = MEM_R32(sp + 0x4C); R[16] = MEM_R32(sp + 0x48);
+}
