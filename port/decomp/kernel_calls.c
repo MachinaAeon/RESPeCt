@@ -312,3 +312,167 @@ void n_kc_80014A3C(void) {
     MEM_W32(gp + 0x58, 0);
     V0 = 0;
 }
+
+/* 800230E8 / 800231A8: a byte of the selected program's record (+1 / +4),
+ * or -1 */
+static void kc_prog(u32 ra, u32 off) {
+    FRAME(0x18);
+    const u32 s0 = R[16], p = (u32)(s32)(s16)A1;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = p;
+    MEM_W32(sp + 0x14, R[31]);
+    if (gcall_ra(ra, 0x80023F78u, (u32)(s32)(s16)A0, p, A2, A3) != 0) V0 = 0xFFFFFFFFu;
+    else { R[3] = MEM_R32(0x80065724u); V0 = MEM_R8((p << 4) + R[3] + off); }
+    R[16] = s0;
+}
+void n_kc_800230E8(void) { kc_prog(0x8002310Cu, 1); }
+void n_kc_800231A8(void) { kc_prog(0x800231CCu, 4); }
+/* 8003C10C: card port state check */
+void n_kc_8003C10C(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    if (MEM_R8(A0 + 0x53) == 0) {
+        gcall_ra(0x8003C158u, MEM_R32(0x80062A78u), A0, A1, A2, A3);
+        V0 = 0;
+        return;
+    }
+    R[3] = MEM_R8(A0 + 0x46);
+    if (R[3] == 2) { V0 = 1; return; }
+    MEM_W8(A0 + 0x46, 0xFE);
+    V0 = 0;
+}
+/* 80013D7C: a handler from the 0x80059684 table, on the 0x1A0 (type 0) or
+ * 0x1A4 (type 0x10) object; -1 for other types */
+void n_kc_80013D7C(void) {
+    FRAME(0x18);
+    const u32 t = A0 & 0xFF;
+    MEM_W32(sp + 0x10, R[31]);
+    u32 o;
+    if (t == 0) o = MEM_R32(R[28] + 0x1A0);
+    else if (t == 0x10) o = MEM_R32(R[28] + 0x1A4);
+    else { V0 = 0xFFFFFFFFu; return; }
+    R[3] = 0x80059684u;
+    V0 = gcall_ra(0x80013DCCu, MEM_R32(0x80059684u + ((A1 & 0xFF) << 2)), o, A1, A2, A3);
+}
+/* 80029054: the CD position after the last one read; -1 while busy */
+void n_kc_80029054(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], p = A0;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = p;
+    MEM_W32(sp + 0x14, R[31]);
+    if (MEM_R32(0x80065988u) != 0) { V0 = 0xFFFFFFFFu; R[16] = s0; return; }
+    const u32 n = gcall_ra(0x8002907Cu, 0x80029F0Cu, 0x80065990u, A1, A2, A3);
+    gcall_ra(0x80029088u, 0x80029E08u, n + 1, p, R[6], R[7]);
+    V0 = MEM_R32(0x80065994u);
+    R[16] = s0;
+}
+/* 8003527C: libgpu's debug value set (printed at level 2+); the old one */
+void n_kc_8003527C(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], v = A0;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = 0x8006194Eu;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    R[17] = v;
+    if (MEM_R8(0x8006194Eu) >= 2) gcall_ra(0x800352C0u, MEM_R32(0x80061948u), 0x8001091Cu, v, A2, A3);
+    V0 = MEM_R32(0x80061958u);
+    MEM_W32(0x80061958u, v);
+    R[16] = s0; R[17] = s1;
+}
+/* 80014BE4: queue a CD request (ring of 16-byte entries) */
+void n_kc_80014BE4(void) {
+    const u32 gp = R[28];
+    R[5] = MEM_R16(gp + 0x1E2);
+    R[3] = R[5] + 1;
+    rt_div(R[3], MEM_R16(gp + 0x1E0) + 1u);
+    R[6] = HI;
+    const u32 e = (R[5] << 4) + MEM_R32(gp + 0x58);
+    R[5] = e;
+    MEM_W16(e, 0x200);
+    MEM_W32(e + 4, A0);
+    MEM_W16(gp + 0x1E2, R[6]);
+    V0 = R[6] & 0xFFFFu;
+}
+/* 8003516C: libgpu's debug level set (reported when nonzero); the old one */
+void n_kc_8003516C(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], old = MEM_R8(0x8006194Eu);
+    MEM_W32(sp + 0x14, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    R[16] = old;
+    MEM_W8(0x8006194Eu, A0);
+    if ((A0 & 0xFF) != 0)
+        gcall_ra(0x800351B4u, MEM_R32(0x80061948u), 0x800108DCu, MEM_R8(0x8006194Eu), MEM_R8(0x8006194Cu), MEM_R8(0x8006194Fu));
+    V0 = old;
+    R[16] = s0;
+}
+/* 8002D194: printf of nine shorts of a record */
+void n_kc_8002D194(void) {
+    FRAME(0x30);
+    const u32 a = A0;
+    MEM_W32(sp + 0x28, R[31]);
+    MEM_W32(sp + 0x10, (u32)(s32)(s16)MEM_R16(a + 6));
+    MEM_W32(sp + 0x14, (u32)(s32)(s16)MEM_R16(a + 8));
+    MEM_W32(sp + 0x18, (u32)(s32)(s16)MEM_R16(a + 0xA));
+    MEM_W32(sp + 0x1C, (u32)(s32)(s16)MEM_R16(a + 0xC));
+    MEM_W32(sp + 0x20, (u32)(s32)(s16)MEM_R16(a + 0xE));
+    V0 = (u32)(s32)(s16)MEM_R16(a + 0x10);
+    MEM_W32(sp + 0x24, V0);
+    V0 = gcall_ra(0x8002D1F4u, 0x800398C8u, 0x800106F0u, (u32)(s32)(s16)MEM_R16(a),
+                  (u32)(s32)(s16)MEM_R16(a + 2), (u32)(s32)(s16)MEM_R16(a + 4));
+}
+/* 8003A318: the BIOS card state words cleared (B0 57's table + 0x16C,
+ * + 0x62C), caches flushed; $ra kept in 0x8006BD40 */
+void n_kc_8003A318(void) {
+    MEM_W32(0x8006BD40u, R[31]);
+    gcall_ra(0x8003A328u, 0x80039A08u, A0, A1, A2, A3);
+    R[9] = 0x57; R[10] = 0xB0;
+    R[31] = 0x8003A338u;
+    rt_call(0xB0u);
+    R[10] = 9;
+    R[2] = MEM_R32(V0 + 0x16C);
+    R[3] = R[2] + 0x62C;
+    for (;;) {
+        MEM_W32(R[3], 0);
+        R[3] += 4;
+        if (--R[10] == 0) break;
+        LOOP_POLL(0x8003A354u);
+    }
+    gcall_ra(0x8003A364u, 0x800398E8u, R[4], R[5], R[6], R[7]);
+    gcall_ra(0x8003A36Cu, 0x80039A18u, R[4], R[5], R[6], R[7]);
+    R[31] = MEM_R32(0x8006BD40u);
+}
+/* 80018E40: SPU transfer: start address, mode 0, then write */
+void n_kc_80018E40(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], src = A0, n = A1;
+    MEM_W32(sp + 0x14, s1);
+    R[17] = src;
+    MEM_W32(sp + 0x10, s0);
+    R[16] = n;
+    MEM_W32(sp + 0x18, R[31]);
+    gcall_ra(0x80018E74u, 0x80018B3Cu, 2, (u32)MEM_R16(0x8005976Cu) << (MEM_R32(0x8005977Cu) & 31), A2, A3);
+    gcall_ra(0x80018E7Cu, 0x80018B3Cu, 0, R[5], R[6], R[7]);
+    gcall_ra(0x80018E8Cu, 0x80018B3Cu, 3, src, n, R[7]);
+    V0 = n;
+    R[16] = s0; R[17] = s1;
+}
+/* 80038018: a 16x1 CLUT loaded at (x, y); its id */
+void n_kc_80038018(void) {
+    FRAME(0x28);
+    const u32 s0 = R[16], s1 = R[17], src = A0, x = A1, y = A2;
+    MEM_W32(sp + 0x18, s0);
+    R[16] = x;
+    MEM_W32(sp + 0x1C, s1);
+    R[17] = y;
+    MEM_W16(sp + 0x14, 0x10);
+    MEM_W32(sp + 0x20, R[31]);
+    MEM_W16(sp + 0x10, x);
+    MEM_W16(sp + 0x12, y);
+    MEM_W16(sp + 0x16, 1);
+    gcall_ra(0x80038058u, 0x80035620u, sp + 0x10, src, y, A3);
+    V0 = gcall_ra(0x80038064u, 0x800381C8u, x, y, R[6], R[7]) & 0xFFFFu;
+    R[16] = s0; R[17] = s1;
+}
