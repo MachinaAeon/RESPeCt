@@ -2414,6 +2414,37 @@ kernel    8003BADC  kl_8003BADC
 kernel    8003D750  kl_8003D750
 kernel    8002F0F8  kl_8002F0F8
 kernel    8002FB0C  kl_8002FB0C
+kernel    8003921C  kc_8003921C
+kernel    8003A278  kc_8003A278
+kernel    8003A28C  kc_8003A28C
+kernel    8003DCB8  kc_8003DCB8
+kernel    8001331C  kc_8001331C
+kernel    8001D198  kc_8001D198
+kernel    8001D5F8  kc_8001D5F8
+kernel    8003A3C8  kc_8003A3C8
+kernel    8001A858  kc_8001A858
+kernel    80029FD4  kc_80029FD4
+kernel    800386F4  kc_800386F4
+kernel    80031BC4  kc_80031BC4
+kernel    800370E8  kc_800370E8
+kernel    8001C6D8  kc_8001C6D8
+kernel    80039018  api_B0_4E
+kernel    80039028  api_B0_50
+kernel    80039158  api_B0_4C
+kernel    800397C8  api_B0_4F
+kernel    800397D8  api_B0_5C
+kernel    800397E8  api_B0_38
+kernel    80039858  api_A0_1B
+kernel    80039998  api_B0_0D
+kernel    800399E8  api_B0_18
+kernel    80039A58  api_B0_34
+kernel    80039A98  api_B0_51
+kernel    80039EF8  api_A0_17
+kernel    80039F08  api_B0_42
+kernel    8003A218  api_B0_12
+kernel    8003A228  api_B0_13
+kernel    8003A238  api_B0_14
+kernel    8003A248  api_B0_15
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks

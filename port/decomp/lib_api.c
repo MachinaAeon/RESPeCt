@@ -92,3 +92,22 @@ void n_api_C0_0A(void) { R[10] = 0xC0u; R[9] = 0xAu; rt_call(0xC0u); }
 void n_api_C0_02(void) { R[10] = 0xC0u; R[9] = 0x2u; rt_call(0xC0u); }
 /* 8003A268 */
 void n_api_C0_03(void) { R[10] = 0xC0u; R[9] = 0x3u; rt_call(0xC0u); }
+
+/* ---- more BIOS call stubs (function-tested against the translation) ---- */
+void n_api_B0_4E(void) { R[10] = 0xB0u; R[9] = 0x4Eu; rt_call(0xB0u); }   /* 80039018 */
+void n_api_B0_50(void) { R[10] = 0xB0u; R[9] = 0x50u; rt_call(0xB0u); }   /* 80039028 */
+void n_api_B0_4C(void) { R[10] = 0xB0u; R[9] = 0x4Cu; rt_call(0xB0u); }   /* 80039158 */
+void n_api_B0_4F(void) { R[10] = 0xB0u; R[9] = 0x4Fu; rt_call(0xB0u); }   /* 800397C8 */
+void n_api_B0_5C(void) { R[10] = 0xB0u; R[9] = 0x5Cu; rt_call(0xB0u); }   /* 800397D8 */
+void n_api_B0_38(void) { R[10] = 0xB0u; R[9] = 0x38u; rt_call(0xB0u); }   /* 800397E8 */
+void n_api_A0_1B(void) { R[10] = 0xA0u; R[9] = 0x1Bu; rt_call(0xA0u); }   /* 80039858 */
+void n_api_B0_0D(void) { R[10] = 0xB0u; R[9] = 0x0Du; rt_call(0xB0u); }   /* 80039998 */
+void n_api_B0_18(void) { R[10] = 0xB0u; R[9] = 0x18u; rt_call(0xB0u); }   /* 800399E8 */
+void n_api_B0_34(void) { R[10] = 0xB0u; R[9] = 0x34u; rt_call(0xB0u); }   /* 80039A58 */
+void n_api_B0_51(void) { R[10] = 0xB0u; R[9] = 0x51u; rt_call(0xB0u); }   /* 80039A98 */
+void n_api_A0_17(void) { R[10] = 0xA0u; R[9] = 0x17u; rt_call(0xA0u); }   /* 80039EF8 */
+void n_api_B0_42(void) { R[10] = 0xB0u; R[9] = 0x42u; rt_call(0xB0u); }   /* 80039F08 */
+void n_api_B0_12(void) { R[10] = 0xB0u; R[9] = 0x12u; rt_call(0xB0u); }   /* 8003A218 */
+void n_api_B0_13(void) { R[10] = 0xB0u; R[9] = 0x13u; rt_call(0xB0u); }   /* 8003A228 */
+void n_api_B0_14(void) { R[10] = 0xB0u; R[9] = 0x14u; rt_call(0xB0u); }   /* 8003A238 */
+void n_api_B0_15(void) { R[10] = 0xB0u; R[9] = 0x15u; rt_call(0xB0u); }   /* 8003A248 */
