@@ -2244,6 +2244,15 @@ conpau_e  800CDADC  status_MapModel
 conpau_e  800CE1A4  status_MapToggleIcon
 conpau_e  800CE200  status_MapInput
 conpau_e  800CE9F0  status_MapMarker
+conpau_e  800CDBA8  cpl_800CDBA8
+conpau_e  800C9084  cpl_800C9084
+conpau_e  800C7840  cpl_800C7840
+conpau_e  800CE6F8  cpl_800CE6F8
+conpau_e  800CD860  cpl_800CD860
+conpau_e  800CB060  cpl_800CB060
+conpau_e  800CD4C0  cpl_800CD4C0
+conpau_e  800CD80C  cpl_800CD80C
+conpau_e  800CE148  cpl_800CE148
 test      80072F74  test_DisplayReset
 test      80088614  script_StageOp
 test      8006CAA0  test_Main

@@ -496,6 +496,15 @@ void n_continue_Update(void);
 void n_coord_RotToStep(void);
 void n_coord_SetMatrix(void);
 void n_coord_Update(void);
+void n_cpl_800C7840(void);
+void n_cpl_800C9084(void);
+void n_cpl_800CB060(void);
+void n_cpl_800CD4C0(void);
+void n_cpl_800CD80C(void);
+void n_cpl_800CD860(void);
+void n_cpl_800CDBA8(void);
+void n_cpl_800CE148(void);
+void n_cpl_800CE6F8(void);
 void n_credits_DrawLines(void);
 void n_credits_DrawText(void);
 void n_credits_End(void);
@@ -13265,7 +13274,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C74CCu, n_status_MenuSlideIn, 0, &in_conpau_e[43]},
     {0x800C7634u, n_status_HideMenu, 0, &in_conpau_e[44]},
     {0x800C7704u, n_status_MenuSlideOut, 0, &in_conpau_e[45]},
-    {0x800C7840u, 0, 0, &in_conpau_e[46]},
+    {0x800C7840u, n_cpl_800C7840, 0, &in_conpau_e[46]},
     {0x800C7888u, n_status_Equip, 0, &in_conpau_e[47]},
     {0x800C7998u, n_status_CombineStart, 0, &in_conpau_e[48]},
     {0x800C7AE0u, n_status_Combine, 0, &in_conpau_e[49]},
@@ -13279,7 +13288,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C8D70u, n_status_CheckZoomIn, 0, &in_conpau_e[57]},
     {0x800C8E58u, n_status_CheckWait, 0, &in_conpau_e[58]},
     {0x800C8F44u, n_status_CheckZoomOut, 0, &in_conpau_e[59]},
-    {0x800C9084u, 0, 0, &in_conpau_e[60]},
+    {0x800C9084u, n_cpl_800C9084, 0, &in_conpau_e[60]},
     {0x800C90B8u, n_status_MenuReset, 0, &in_conpau_e[61]},
     {0x800C90F4u, n_status_BuildItems, 0, &in_conpau_e[62]},
     {0x800C92E0u, n_status_BuildPrompts, 0, &in_conpau_e[63]},
@@ -13296,7 +13305,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CAE78u, n_status_PlaceCount, 0, &in_conpau_e[74]},
     {0x800CAEECu, n_status_ClipPanel, 0, &in_conpau_e[75]},
     {0x800CAFB4u, n_status_ClipBar, 0, &in_conpau_e[76]},
-    {0x800CB060u, 0, 0, &in_conpau_e[77]},
+    {0x800CB060u, n_cpl_800CB060, 0, &in_conpau_e[77]},
     {0x800CB0B4u, n_status_CheckLoad, 0, &in_conpau_e[78]},
     {0x800CB11Cu, 0, 0, &in_conpau_e[79]},
     {0x800CB410u, 0, 0, &in_conpau_e[80]},
@@ -13313,27 +13322,27 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CC8F4u, n_map_LoadFloor, 0, &in_conpau_e[91]},
     {0x800CCD58u, n_map_Arrows, 0, &in_conpau_e[92]},
     {0x800CCF64u, n_map_Input, 0, &in_conpau_e[93]},
-    {0x800CD4C0u, 0, 0, &in_conpau_e[94]},
+    {0x800CD4C0u, n_cpl_800CD4C0, 0, &in_conpau_e[94]},
     {0x800CD50Cu, 0, 0, &in_conpau_e[95]},
     {0x800CD6C8u, 0, 0, &in_conpau_e[96]},
     {0x800CD78Cu, 0, 0, &in_conpau_e[97]},
-    {0x800CD80Cu, 0, 0, &in_conpau_e[98]},
-    {0x800CD860u, 0, 0, &in_conpau_e[99]},
+    {0x800CD80Cu, n_cpl_800CD80C, 0, &in_conpau_e[98]},
+    {0x800CD860u, n_cpl_800CD860, 0, &in_conpau_e[99]},
     {0x800CD8A0u, 0, 0, &in_conpau_e[100]},
     {0x800CD928u, 0, 0, &in_conpau_e[101]},
     {0x800CDADCu, n_status_MapModel, 0, &in_conpau_e[102]},
-    {0x800CDBA8u, 0, 0, &in_conpau_e[103]},
+    {0x800CDBA8u, n_cpl_800CDBA8, 0, &in_conpau_e[103]},
     {0x800CDBC8u, 0, 0, &in_conpau_e[104]},
     {0x800CDF20u, 0, 0, &in_conpau_e[105]},
     {0x800CDFE4u, 0, 0, &in_conpau_e[106]},
     {0x800CE0A4u, 0, 0, &in_conpau_e[107]},
-    {0x800CE148u, 0, 0, &in_conpau_e[108]},
+    {0x800CE148u, n_cpl_800CE148, 0, &in_conpau_e[108]},
     {0x800CE1A4u, n_status_MapToggleIcon, 0, &in_conpau_e[109]},
     {0x800CE200u, n_status_MapInput, 0, &in_conpau_e[110]},
     {0x800CE438u, 0, 0, &in_conpau_e[111]},
     {0x800CE4E0u, 0, 0, &in_conpau_e[112]},
     {0x800CE5D0u, 0, 0, &in_conpau_e[113]},
-    {0x800CE6F8u, 0, 0, &in_conpau_e[114]},
+    {0x800CE6F8u, n_cpl_800CE6F8, 0, &in_conpau_e[114]},
     {0x800CE72Cu, 0, 0, &in_conpau_e[115]},
     {0x800CE920u, 0, 0, &in_conpau_e[116]},
     {0x800CE9F0u, n_status_MapMarker, 0, &in_conpau_e[117]},
