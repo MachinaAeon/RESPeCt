@@ -766,3 +766,110 @@ void n_tl_80082200(void) {
     V0 = gcall_ra(0x800822A8u, 0x8007C04Cu, sp + 0x28, sp + 0x38, MEM_R32(o + 0x198), MEM_R32(o + 0x1A0));
     R[16] = s0; R[17] = s1;
 }
+/* 80071C0C: a sound command written to a byte stream: the entry of the
+ * area's sound list (0x800A8880, count +0x40; 8-byte records at
+ * 0x800AF800) matching the id, or the special id 8 (0xF, 1, then 0xB or
+ * 5 by the 0x80062DF8 mode); returns the stream's end */
+void n_tl_80071C0C(void) {
+    R[3] = 0;
+    R[7] = (u32)(s32)(s16)MEM_R16(0x800A88C0u);
+    R[11] = A1;
+    if ((s32)R[7] > 0) {
+        R[10] = 0x800A8880u; R[9] = 0x800AF800u;
+        R[8] = (u32)(s32)(s16)A1;
+        R[5] = R[7];
+        V0 = R[3] + R[10];
+        for (;;) {
+            V0 = MEM_R8(V0) << 3;
+            R[6] = V0 + R[9];
+            V0 = (u32)(s32)(s16)MEM_R16(R[6]);
+            const u32 hit = V0 == R[8];
+            R[3]++;
+            if (hit) break;
+            V0 = (s32)R[3] < (s32)R[5];
+            if (!V0) break;
+            LOOP_POLL(0x80071C68u);
+            V0 = R[3] + R[10];
+        }
+    }
+    V0 = MEM_R8(R[6]);
+    R[3] = 8;
+    MEM_W8(A0, V0);
+    V0 = (u32)(s32)(s16)R[11];
+    R[4] = A0 + 1;
+    if (V0 != R[3]) {
+        MEM_W8(R[4], MEM_R8(R[6] + 4));
+        V0 = MEM_R16(R[6] + 2);
+        R[4]++;
+        MEM_W16(R[4], V0);
+        V0 = MEM_R16(R[6] + 6);
+        R[4] += 2;
+    } else {
+        MEM_W8(R[4], 0xF);
+        R[4]++;
+        MEM_W16(R[4], 1);
+        R[3] = MEM_R32(0x80062DF8u);
+        R[4] += 2;
+        V0 = R[3] != 1 ? 5 : 0xB;
+    }
+    MEM_W16(R[4], V0);
+    R[4] += 2;
+    V0 = R[4];
+}
+static inline void tl_mul(u32 a, u32 b) { const int64_t p = (int64_t)(int32_t)a * (int32_t)b; LO = (u32)p; HI = (u32)(p >> 32); }
+/* 8007BEF4: where two lines (p1-p2, p3-p4, x/z words at +0 and +8)
+ * cross; nothing when parallel */
+void n_tl_8007BEF4(void) {
+    const u32 p1 = A0, p2 = A1, p3 = A2, p4 = A3;
+    R[3] = MEM_R32(p2);
+    R[13] = MEM_R32(p1);
+    R[9] = MEM_R32(p4 + 8);
+    V0 = MEM_R32(p3 + 8);
+    R[14] = R[3] - R[13];
+    R[10] = R[9] - V0;
+    tl_mul(R[14], R[10]);
+    R[4] = MEM_R32(p1 + 8);
+    R[12] = MEM_R32(p3);
+    V0 = MEM_R32(p2 + 8);
+    R[3] = MEM_R32(p4);
+    R[8] = LO;
+    R[11] = V0 - R[4];
+    R[5] = R[3] - R[12];
+    tl_mul(R[11], R[5]);
+    V0 = LO;
+    R[8] -= V0;
+    R[4] -= R[9];
+    if (R[8] == 0) return;
+    tl_mul(R[4], R[5]);
+    V0 = LO;
+    R[3] = R[13] - R[3];
+    tl_mul(R[3], R[10]);
+    R[9] = LO;
+    V0 -= R[9];
+    tl_mul(R[5], V0);
+    V0 = LO << 12;
+    rt_div(V0, R[8]);
+    V0 = LO;
+    tl_mul(R[4], R[14]);
+    R[4] = LO;
+    tl_mul(R[3], R[11]);
+    R[3] = R[12] << 12;
+    R[9] = LO;
+    V0 += R[3];
+    R[3] = MEM_R32(R[29] + 0x10);
+    V0 = (u32)((s32)V0 >> 12);
+    MEM_W32(R[3], V0);
+    V0 = MEM_R32(p4 + 8);
+    R[3] = MEM_R32(p3 + 8);
+    R[4] -= R[9];
+    V0 -= R[3];
+    tl_mul(V0, R[4]);
+    V0 = LO << 12;
+    rt_div(V0, R[8]);
+    V0 = LO;
+    R[3] <<= 12;
+    V0 += R[3];
+    R[3] = MEM_R32(R[29] + 0x14);
+    V0 = (u32)((s32)V0 >> 12);
+    MEM_W32(R[3], V0);
+}

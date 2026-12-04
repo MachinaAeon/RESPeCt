@@ -3287,6 +3287,7 @@ void n_tl_8006EB64(void);
 void n_tl_8006EB70(void);
 void n_tl_8006F1C0(void);
 void n_tl_8006F44C(void);
+void n_tl_80071C0C(void);
 void n_tl_80073228(void);
 void n_tl_8007652C(void);
 void n_tl_80077690(void);
@@ -3295,6 +3296,7 @@ void n_tl_80077968(void);
 void n_tl_80078004(void);
 void n_tl_8007804C(void);
 void n_tl_800796A8(void);
+void n_tl_8007BEF4(void);
 void n_tl_8007C0C4(void);
 void n_tl_8007C44C(void);
 void n_tl_8007C4C4(void);
@@ -6417,7 +6419,7 @@ static const RtFunc tab_test[] = {
     {0x80071584u, n_input_SampleFrame, 0, &in_test[50]},
     {0x80071738u, n_checkpoint_NewGameItems, 0, &in_test[51]},
     {0x800717E8u, n_checkpoint_Make, 0, &in_test[52]},
-    {0x80071C0Cu, 0, 0, &in_test[53]},
+    {0x80071C0Cu, n_tl_80071C0C, 0, &in_test[53]},
     {0x80071CF4u, n_checkpoint_Restore, 0, &in_test[54]},
     {0x80072DC8u, n_display_Init, 0, &in_test[55]},
     {0x80072F74u, n_test_DisplayReset, 0, &in_test[56]},
@@ -6509,7 +6511,7 @@ static const RtFunc tab_test[] = {
     {0x8007BC7Cu, n_aim_SnapReticle, 0, &in_test[142]},
     {0x8007BDDCu, n_geom_Distance, 0, &in_test[143]},
     {0x8007BE48u, n_geom_PointLineDist, 0, &in_test[144]},
-    {0x8007BEF4u, 0, 0, &in_test[145]},
+    {0x8007BEF4u, n_tl_8007BEF4, 0, &in_test[145]},
     {0x8007BFF0u, n_geom_SnapToAxisLine, 0, &in_test[146]},
     {0x8007C04Cu, n_geom_SideOfLine, 0, &in_test[147]},
     {0x8007C084u, n_geom_Cross2D, 0, &in_test[148]},
