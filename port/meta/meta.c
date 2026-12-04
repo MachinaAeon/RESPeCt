@@ -3232,7 +3232,9 @@ void n_til_800737C8(void);
 void n_til_80073DF0(void);
 void n_til_80073F08(void);
 void n_til_80079478(void);
+void n_til_8007952C(void);
 void n_til_80079640(void);
+void n_til_8007A53C(void);
 void n_til_8007A654(void);
 void n_til_8007A868(void);
 void n_til_8007A9AC(void);
@@ -7300,12 +7302,12 @@ static const RtFunc tab_title[] = {
     {0x80078020u, 0, 0, &in_title[99]},
     {0x800792A0u, 0, 0, &in_title[100]},
     {0x80079478u, n_til_80079478, 0, &in_title[101]},
-    {0x8007952Cu, 0, 0, &in_title[102]},
+    {0x8007952Cu, n_til_8007952C, 0, &in_title[102]},
     {0x80079640u, n_til_80079640, 0, &in_title[103]},
     {0x800796FCu, 0, 0, &in_title[104]},
     {0x800798D8u, 0, 0, &in_title[105]},
     {0x80079A44u, 0, 0, &in_title[106]},
-    {0x8007A53Cu, 0, 0, &in_title[107]},
+    {0x8007A53Cu, n_til_8007A53C, 0, &in_title[107]},
     {0x8007A654u, n_til_8007A654, 0, &in_title[108]},
     {0x8007A718u, 0, 0, &in_title[109]},
     {0x8007A7D0u, n_title_FreeAtBlack, 0, &in_title[110]},

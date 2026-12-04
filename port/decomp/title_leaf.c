@@ -491,3 +491,49 @@ void n_til_800736E4(void) {
 out:
     R[16] = s0; R[17] = s1; R[18] = s2;
 }
+/* 8007952C / 8007A53C: a slider item on page 3 (hidden on the selected
+ * row 0x80082494): raised 0x10 unless it's the active one, shown with bit
+ * 1 and placed by the bar's value (0x80082488) when within 48 steps */
+static void til_slider(int alt, u32 base) {
+    if (til_item_hidden()) return;
+    R[3] = MEM_R32(0x8008247Cu);
+    V0 = 3;
+    if (R[3] != V0 || MEM_R32(0x80082494u) != 0) {
+        R[3] = MEM_R32(0x80080E50u);
+        V0 = MEM_R16(R[3] + 0x20) & 0xFFFD;
+        MEM_W16(R[3] + 0x20, V0);
+        return;
+    }
+    int act = 0;
+    if (MEM_R32(0x8008248Cu) != 0) {
+        R[4] = MEM_R32(0x80080E50u);
+        V0 = alt ? MEM_R32(0x80082498u) ^ 1 : MEM_R32(0x8008249Cu);
+        R[3] = MEM_R16(R[4] + 0x24);
+        act = V0 == R[3];
+    }
+    if (act) { V0 = MEM_R16(R[4] + 0x28); MEM_W16(R[4] + 6, V0); }
+    else {
+        R[3] = MEM_R32(0x80080E50u);
+        V0 = MEM_R16(R[3] + 0x28) + 0x10;
+        MEM_W16(R[3] + 6, V0);
+    }
+    R[5] = MEM_R32(0x80080E50u);
+    R[4] = MEM_R32(0x80082488u);
+    R[3] = MEM_R16(R[5] + 0x26);
+    V0 = R[3] + base;
+    if ((s32)R[4] < 0) R[4] = 0u - R[4];
+    R[3] = V0 + R[4];
+    V0 = (s32)R[3] < 48;
+    R[3] <<= 4;
+    if (V0) {
+        V0 = MEM_R16(R[5] + 0x20) & 0xFFFD;
+        MEM_W16(R[5] + 0x20, V0);
+        return;
+    }
+    V0 = MEM_R16(R[5] + 0x20);
+    MEM_W16(R[5] + 0x10, R[3]);
+    V0 |= 2;
+    MEM_W16(R[5] + 0x20, V0);
+}
+void n_til_8007952C(void) { til_slider(0, 0xFFFFFF6Du); }
+void n_til_8007A53C(void) { til_slider(1, 0xFFFFFF69u); }
