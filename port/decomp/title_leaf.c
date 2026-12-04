@@ -119,3 +119,81 @@ void n_til_80073DF0(void) {
     MEM_W32(0x800823C8u, R[4]);
     MEM_W32(0x800823C4u, V0);
 }
+/* 80079478: the bar (as 8007ABC8) shown only in page 3 on the selected
+ * item */
+void n_til_80079478(void) {
+    if (til_item_hidden()) return;
+    R[3] = MEM_R32(0x8008247Cu);
+    V0 = 0x80080000u;
+    int show = 0;
+    if (R[3] == 3) {
+        R[4] = MEM_R32(0x80080E50u);
+        V0 = MEM_R32(0x80082494u);
+        R[3] = MEM_R16(R[4] + 0x24);
+        if (V0 == R[3]) {
+            R[3] = MEM_R32(0x80082488u);
+            show = R[3] != 0;
+        }
+        V0 = 0x80080000u;
+    }
+    if (!show) {
+        R[3] = MEM_R32(0x80080E50u);
+        V0 = MEM_R16(R[3] + 0x20) & 0xFFFD;
+        MEM_W16(R[3] + 0x20, V0);
+        return;
+    }
+    V0 = MEM_R16(R[4] + 0x20) | 2;
+    MEM_W16(R[4] + 0x20, V0);
+    if ((s32)R[3] < 0) R[3] = 0u - R[3];
+    V0 = 0xE0 - R[3];
+    MEM_W16(R[4] + 4, V0);
+    MEM_W16(R[4] + 0x14, R[3]);
+    MEM_W16(R[4] + 8, R[3]);
+}
+/* 8007AB20: style by 0x80082494, the y (0x4C0 / 0x500) and text by the
+ * language (0x80062DA4, table 0x8007FDC4) */
+void n_til_8007AB20(void) {
+    if (til_item_hidden()) return;
+    V0 = MEM_R32(0x80082494u);
+    R[3] = MEM_R32(0x80080E50u);
+    V0 = V0 != 0 ? 3 : 1;
+    MEM_W16(R[3] + 0xE, V0);
+    V0 = MEM_R32(0x80062DA4u);
+    R[3] = MEM_R32(0x80080E50u);
+    V0 = V0 != 0 ? 0x500 : 0x4C0;
+    MEM_W16(R[3] + 0x10, V0);
+    R[4] = 0x80080000u;
+    R[3] = 0x8007FDC4u;
+    V0 = (MEM_R32(0x80062DA4u) << 2) + R[3];
+    R[3] = MEM_R32(0x80080E50u);
+    V0 = MEM_R32(V0);
+    MEM_W32(R[3] + 0x30, V0);
+}
+/* 80079640: an item linked to a record (+0x26, 56-byte records at
+ * 0x800813E0): shown with bit 1 when the record's is, styled by the
+ * selection (0x80082498), its y offset by the record's */
+void n_til_80079640(void) {
+    if (til_item_hidden()) return;
+    R[5] = MEM_R32(0x80080E50u);
+    V0 = MEM_R16(R[5] + 0x26);
+    R[6] = V0 * 56u + 0x800813E0u;
+    V0 = MEM_R16(R[6] + 0x20) & 2;
+    R[3] = 0x80080000u;
+    if (V0 == 0) {
+        V0 = MEM_R16(R[5] + 0x20) & 0xFFFD;
+        MEM_W16(R[5] + 0x20, V0);
+        return;
+    }
+    V0 = MEM_R16(R[5] + 0x20);
+    R[4] = MEM_R16(R[5] + 0x24);
+    R[3] = MEM_R32(0x80082498u);
+    V0 |= 2;
+    MEM_W16(R[5] + 0x20, V0);
+    V0 = R[3] != R[4] ? 3 : 1;
+    MEM_W16(R[5] + 0xE, V0);
+    R[4] = MEM_R32(0x80080E50u);
+    V0 = MEM_R16(R[6] + 0x10);
+    R[3] = MEM_R16(R[4] + 0x28);
+    V0 += R[3];
+    MEM_W16(R[4] + 0x10, V0);
+}

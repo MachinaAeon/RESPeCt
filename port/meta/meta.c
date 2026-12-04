@@ -3227,9 +3227,12 @@ void n_thread_Set(void);
 void n_til_8006CF00(void);
 void n_til_8006F528(void);
 void n_til_80073DF0(void);
+void n_til_80079478(void);
+void n_til_80079640(void);
 void n_til_8007A868(void);
 void n_til_8007A9AC(void);
 void n_til_8007AACC(void);
+void n_til_8007AB20(void);
 void n_til_8007ABC8(void);
 void n_til_8007EB10(void);
 void n_tim_Load(void);
@@ -7288,9 +7291,9 @@ static const RtFunc tab_title[] = {
     {0x80077F3Cu, n_load_MouseArrow, 0, &in_title[98]},
     {0x80078020u, 0, 0, &in_title[99]},
     {0x800792A0u, 0, 0, &in_title[100]},
-    {0x80079478u, 0, 0, &in_title[101]},
+    {0x80079478u, n_til_80079478, 0, &in_title[101]},
     {0x8007952Cu, 0, 0, &in_title[102]},
-    {0x80079640u, 0, 0, &in_title[103]},
+    {0x80079640u, n_til_80079640, 0, &in_title[103]},
     {0x800796FCu, 0, 0, &in_title[104]},
     {0x800798D8u, 0, 0, &in_title[105]},
     {0x80079A44u, 0, 0, &in_title[106]},
@@ -7305,7 +7308,7 @@ static const RtFunc tab_title[] = {
     {0x8007A9ACu, n_til_8007A9AC, 0, &in_title[115]},
     {0x8007AA00u, 0, 0, &in_title[116]},
     {0x8007AACCu, n_til_8007AACC, 0, &in_title[117]},
-    {0x8007AB20u, 0, 0, &in_title[118]},
+    {0x8007AB20u, n_til_8007AB20, 0, &in_title[118]},
     {0x8007ABC8u, n_til_8007ABC8, 0, &in_title[119]},
     {0x8007AC54u, n_card_OpenEvents, 0, &in_title[120]},
     {0x8007AE08u, n_card_State, 0, &in_title[121]},
