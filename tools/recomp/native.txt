@@ -2774,6 +2774,11 @@ test      800942E4  tl_800942E4
 test      800A0568  tl_800A0568
 test      800796A8  tl_800796A8
 test      80091D08  tl_80091D08
+test      80091D8C  tl_80091D8C
+test      80089510  tl_80089510
+test      8008C35C  tl_8008C35C
+test      80092654  tl_80092654
+test      8006C9FC  tl_8006C9FC
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall

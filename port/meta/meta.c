@@ -3278,6 +3278,7 @@ void n_title_UploadTim(void);
 void n_title_Wait1(void);
 void n_title_Wait2(void);
 void n_title_WheelItemUpdate(void);
+void n_tl_8006C9FC(void);
 void n_tl_8006E97C(void);
 void n_tl_8006EB40(void);
 void n_tl_8006EB4C(void);
@@ -3326,14 +3327,18 @@ void n_tl_80088604(void);
 void n_tl_8008860C(void);
 void n_tl_80088F54(void);
 void n_tl_80089270(void);
+void n_tl_80089510(void);
 void n_tl_800895E8(void);
 void n_tl_8008A0E4(void);
 void n_tl_8008B53C(void);
+void n_tl_8008C35C(void);
 void n_tl_8008D934(void);
 void n_tl_8008DC8C(void);
 void n_tl_80090C2C(void);
 void n_tl_80090C5C(void);
 void n_tl_80091D08(void);
+void n_tl_80091D8C(void);
+void n_tl_80092654(void);
 void n_tl_80092AF0(void);
 void n_tl_80092C90(void);
 void n_tl_800942E4(void);
@@ -6356,7 +6361,7 @@ static const InFunc in_test[] = {
     {0x800A05F4u, 653, 1, 960, 0, 0, 0},
 };
 static const RtFunc tab_test[] = {
-    {0x8006C9FCu, 0, 0, &in_test[0]},
+    {0x8006C9FCu, n_tl_8006C9FC, 0, &in_test[0]},
     {0x8006CAA0u, n_test_Main, 0, &in_test[1]},
     {0x8006D068u, n_render_ClearOts, 0, &in_test[2]},
     {0x8006D158u, n_render_AddObject, 0, &in_test[3]},
@@ -6695,7 +6700,7 @@ static const RtFunc tab_test[] = {
     {0x8008934Cu, n_op_ActorHold, 0, &in_test[336]},
     {0x800893D0u, n_op_ActorRelease, 0, &in_test[337]},
     {0x80089450u, n_op_ActorAnim, 0, &in_test[338]},
-    {0x80089510u, 0, 0, &in_test[339]},
+    {0x80089510u, n_tl_80089510, 0, &in_test[339]},
     {0x8008959Cu, n_op_StartThread, 0, &in_test[340]},
     {0x800895E8u, n_tl_800895E8, 0, &in_test[341]},
     {0x80089608u, n_op_ActorSetPos, 0, &in_test[342]},
@@ -6744,7 +6749,7 @@ static const RtFunc tab_test[] = {
     {0x8008BFB8u, n_op_CameraWalk, 0, &in_test[385]},
     {0x8008C118u, n_op_CameraWalkStep, 0, &in_test[386]},
     {0x8008C24Cu, n_op_ActorGlow, 0, &in_test[387]},
-    {0x8008C35Cu, 0, 0, &in_test[388]},
+    {0x8008C35Cu, n_tl_8008C35C, 0, &in_test[388]},
     {0x8008C3E4u, n_script_MusicStart, 0, &in_test[389]},
     {0x8008C4E0u, n_script_MusicLoad, 0, &in_test[390]},
     {0x8008C600u, n_script_MusicStop, 0, &in_test[391]},
@@ -6827,7 +6832,7 @@ static const RtFunc tab_test[] = {
     {0x80091554u, n_scenery_SetArea, 0, &in_test[468]},
     {0x80091938u, 0, 0, &in_test[469]},
     {0x80091D08u, n_tl_80091D08, 0, &in_test[470]},
-    {0x80091D8Cu, 0, 0, &in_test[471]},
+    {0x80091D8Cu, n_tl_80091D8C, 0, &in_test[471]},
     {0x80091E10u, n_scenery_Stream, 0, &in_test[472]},
     {0x80091F98u, 0, 0, &in_test[473]},
     {0x80092164u, n_room_ObjectFile, 0, &in_test[474]},
@@ -6836,7 +6841,7 @@ static const RtFunc tab_test[] = {
     {0x8009250Cu, n_room_FreeObjects, 0, &in_test[477]},
     {0x8009256Cu, n_room_AllocObject, 0, &in_test[478]},
     {0x800925C4u, n_seq_Rewind, 0, &in_test[479]},
-    {0x80092654u, 0, 0, &in_test[480]},
+    {0x80092654u, n_tl_80092654, 0, &in_test[480]},
     {0x800926FCu, n_area_InQuad, 0, &in_test[481]},
     {0x800927D8u, n_room_InitModels, 0, &in_test[482]},
     {0x80092878u, n_hud_UnpackImages, 0, &in_test[483]},

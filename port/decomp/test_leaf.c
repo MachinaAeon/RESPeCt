@@ -555,12 +555,12 @@ void n_tl_800796A8(void) {
     V0 = (~V0) >> 31;
     R[16] = s0; R[17] = s1;
 }
-/* 80091D08: the index of the lowest of the room's distance entries
- * (6-byte records at 0x800BCFC8, count at +6 of 0x800A89B0's record),
- * last first; below 1000 */
-void n_tl_80091D08(void) {
+/* 80091D08 / 80091D8C: the index of the lowest (below 1000) / highest
+ * (above -1) of the room's distance entries (6-byte records at
+ * 0x800BCFC8, count at +6 of 0x800A89B0's record), last first */
+static void tl_room_extreme(int hi, u32 pc) {
     V0 = MEM_R8(MEM_R32(0x800A89B0u) + 6) - 1;
-    R[6] = 0x3E8;
+    R[6] = hi ? 0xFFFFFFFFu : 0x3E8;
     R[5] = V0; R[7] = V0;
     if ((s32)V0 >= 0) {
         R[8] = 0x800BCFC8u;
@@ -570,13 +570,117 @@ void n_tl_80091D08(void) {
             V0 = (u32)(s32)(s16)R[6];
             R[4] = (u32)(s32)(s16)MEM_R16(R[3]);
             R[3] = MEM_R16(R[3]);
-            if ((s32)R[4] < (s32)V0) { R[7] = R[5]; R[6] = R[3]; }
+            if (hi ? (s32)V0 < (s32)R[4] : (s32)R[4] < (s32)V0) { R[7] = R[5]; R[6] = R[3]; }
             V0 = R[5] - 1;
             R[5] = V0;
             V0 <<= 16;
             if (!((s32)V0 >= 0)) break;
-            LOOP_POLL(0x80091D78u);
+            LOOP_POLL(pc);
         }
     }
     V0 = (u32)(s32)(s16)R[7];
+}
+void n_tl_80091D08(void) { tl_room_extreme(0, 0x80091D78u); }
+void n_tl_80091D8C(void) { tl_room_extreme(1, 0x80091DFCu); }
+/* script ops on an actor (script_FindActor on the stream's short;
+ * records of 0x8C4 at 0x800AB510) */
+static u32 tl_actor(u32 o, u32 ra) {
+    R[4] = (u32)(s32)(s16)MEM_R16(MEM_R32(o) + 2);
+    R[16] = MEM_R32(0x800AB510u);
+    return gcall_ra(ra, 0x800892D8u, R[4], A1, A2, A3);
+}
+/* 80089510: wait while the actor's +0x320 has bit 2 without bit 3 (1);
+ * else stream past a word, 2 */
+void n_tl_80089510(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], o = A0;
+    MEM_W32(sp + 0x14, s1); R[17] = o;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    R[3] = tl_actor(o, 0x8008953Cu);
+    if ((s32)R[3] >= 0) {
+        R[16] += R[3] * 0x8C4u;
+        R[3] = MEM_R32(R[16] + 0x320);
+        if ((R[3] & 4) && !(R[3] & 8)) { V0 = 1; goto out; }
+    }
+    R[3] = MEM_R32(o) + 4;
+    V0 = 2;
+    MEM_W32(o, R[3]);
+out:
+    R[16] = s0; R[17] = s1;
+}
+/* 8008C35C: the actor's model (+0x8BC) +0xD4 set to the stream's flag
+ * inverted; stream past six bytes; 2 */
+void n_tl_8008C35C(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], o = A0;
+    MEM_W32(sp + 0x14, s1); R[17] = o;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    R[3] = tl_actor(o, 0x8008C388u);
+    if ((s32)R[3] >= 0) {
+        V0 = R[3] * 0x8C4u;
+        R[3] = MEM_R32(o);
+        R[16] += V0;
+        V0 = MEM_R16(R[3] + 4) ^ 1;
+        R[3] = MEM_R32(R[16] + 0x8BC);
+        MEM_W16(R[3] + 0xD4, V0);
+    }
+    R[3] = MEM_R32(o) + 6;
+    MEM_W32(o, R[3]);
+    V0 = 2;
+    R[16] = s0; R[17] = s1;
+}
+/* 80092654: an object's parts reset (bounds -1, frame copied back one,
+ * colour from +0x1A, alpha 0xF0); each part's +0x18 noted in the
+ * object's list at +0x274 */
+void n_tl_80092654(void) {
+    R[6] = 0;
+    R[7] = MEM_R32(A0 + 0x1D0);
+    V0 = A0 + 0x1D4;
+    if ((s32)R[7] <= 0) return;
+    R[8] = 0xFFFF; R[9] = 0xFFFFFFF0u; R[5] = V0;
+    for (;;) {
+        MEM_W32(R[4] + 0x274, MEM_R32(R[5]) + 0x18);
+        MEM_W16(MEM_R32(R[5]) + 8, R[8]);
+        MEM_W16(MEM_R32(R[5]) + 0xA, R[8]);
+        R[3] = MEM_R32(R[5]);
+        MEM_W16(R[3] + 0x16, MEM_R16(R[3] + 0x14));
+        R[3] = MEM_R32(R[5]);
+        MEM_W16(R[3] + 0x14, MEM_R16(R[3] + 0x14) - 1);
+        R[3] = MEM_R32(R[5]);
+        R[6]++;
+        V0 = MEM_R8(R[3] + 0x1A);
+        R[4] += 4;
+        MEM_W8(R[3] + 0xC, V0);
+        MEM_W8(MEM_R32(R[5]) + 0xD, R[9]);
+        V0 = (s32)R[6] < (s32)R[7];
+        R[5] += 4;
+        if (!V0) break;
+        LOOP_POLL(0x800926ECu);
+    }
+}
+/* 8006C9FC: the music volume set: in room 2 of area 7 on both sequences
+ * that are playing (kl_8001AD28), else on the current one (0x80062E78);
+ * nothing in sound mode 8 */
+void n_tl_8006C9FC(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], v = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = v;
+    R[3] = (u32)(s32)(s16)MEM_R16(0x80062E7Cu);
+    V0 = 8;
+    MEM_W32(sp + 0x14, R[31]);
+    if (R[3] == V0) goto out;
+    if (MEM_R32(0x800A866Cu) != 7 || MEM_R32(0x800B3F08u) != 2) {
+        V0 = 0x80060000u;
+        V0 = gcall_ra(0x8006CA90u, 0x80011FF8u, (u32)(s32)(s16)MEM_R16(0x80062E78u), v, A2, A3);
+        goto out;
+    }
+    V0 = gcall_ra(0x8006CA50u, 0x8001AD28u, 0, 0, A2, A3) << 16;
+    if (V0 != 0) gcall_ra(0x8006CA64u, 0x80011FF8u, 0, v, R[6], R[7]);
+    V0 = gcall_ra(0x8006CA70u, 0x8001AD28u, 1, 0, R[6], R[7]) << 16;
+    if (V0 == 0) goto out;
+    V0 = gcall_ra(0x8006CA90u, 0x80011FF8u, 1, v, R[6], R[7]);
+out:
+    R[16] = s0;
 }
