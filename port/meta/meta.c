@@ -3224,6 +3224,14 @@ void n_thread_Release(void);
 void n_thread_Return(void);
 void n_thread_Run(void);
 void n_thread_Set(void);
+void n_til_8006CF00(void);
+void n_til_8006F528(void);
+void n_til_80073DF0(void);
+void n_til_8007A868(void);
+void n_til_8007A9AC(void);
+void n_til_8007AACC(void);
+void n_til_8007ABC8(void);
+void n_til_8007EB10(void);
 void n_tim_Load(void);
 void n_title_ArrowUpdate(void);
 void n_title_BigText(void);
@@ -7192,7 +7200,7 @@ static const RtFunc tab_title[] = {
     {0x8006CD74u, 0, 0, &in_title[10]},
     {0x8006CE20u, n_title_LoadPics, 0, &in_title[11]},
     {0x8006CEB0u, 0, 0, &in_title[12]},
-    {0x8006CF00u, 0, 0, &in_title[13]},
+    {0x8006CF00u, n_til_8006CF00, 0, &in_title[13]},
     {0x8006CF24u, n_title_Frame, 0, &in_title[14]},
     {0x8006D094u, n_title_RunSprites, 0, &in_title[15]},
     {0x8006D11Cu, n_title_Picture, 0, &in_title[16]},
@@ -7217,7 +7225,7 @@ static const RtFunc tab_title[] = {
     {0x8006F498u, n_title_FadeOut4, 0, &in_title[35]},
     {0x8006F4D0u, n_title_LoadStep, 0, &in_title[36]},
     {0x8006F4F0u, n_title_LoadFadeIn, 0, &in_title[37]},
-    {0x8006F528u, 0, 0, &in_title[38]},
+    {0x8006F528u, n_til_8006F528, 0, &in_title[38]},
     {0x8006F56Cu, n_title_UploadTim, 0, &in_title[39]},
     {0x8006F620u, n_title_ToDemo, 0, &in_title[40]},
     {0x8006F65Cu, n_title_SaveFade, 0, &in_title[41]},
@@ -7258,7 +7266,7 @@ static const RtFunc tab_title[] = {
     {0x8007398Cu, 0, 0, &in_title[76]},
     {0x80073CD8u, n_save_Step, 0, &in_title[77]},
     {0x80073DACu, n_save_CheckStart, 0, &in_title[78]},
-    {0x80073DF0u, 0, 0, &in_title[79]},
+    {0x80073DF0u, n_til_80073DF0, 0, &in_title[79]},
     {0x80073E38u, n_save_CardsIn, 0, &in_title[80]},
     {0x80073E98u, n_save_PointerUpdate, 0, &in_title[81]},
     {0x80073F08u, 0, 0, &in_title[82]},
@@ -7291,14 +7299,14 @@ static const RtFunc tab_title[] = {
     {0x8007A718u, 0, 0, &in_title[109]},
     {0x8007A7D0u, n_title_FreeAtBlack, 0, &in_title[110]},
     {0x8007A7F8u, n_load_PointerUpdate, 0, &in_title[111]},
-    {0x8007A868u, 0, 0, &in_title[112]},
+    {0x8007A868u, n_til_8007A868, 0, &in_title[112]},
     {0x8007A8C4u, n_load_SlotFrame, 0, &in_title[113]},
     {0x8007A958u, n_title_SlotHighlight, 0, &in_title[114]},
-    {0x8007A9ACu, 0, 0, &in_title[115]},
+    {0x8007A9ACu, n_til_8007A9AC, 0, &in_title[115]},
     {0x8007AA00u, 0, 0, &in_title[116]},
-    {0x8007AACCu, 0, 0, &in_title[117]},
+    {0x8007AACCu, n_til_8007AACC, 0, &in_title[117]},
     {0x8007AB20u, 0, 0, &in_title[118]},
-    {0x8007ABC8u, 0, 0, &in_title[119]},
+    {0x8007ABC8u, n_til_8007ABC8, 0, &in_title[119]},
     {0x8007AC54u, n_card_OpenEvents, 0, &in_title[120]},
     {0x8007AE08u, n_card_State, 0, &in_title[121]},
     {0x8007B178u, 0, 0, &in_title[122]},
@@ -7327,7 +7335,7 @@ static const RtFunc tab_title[] = {
     {0x8007E928u, n_save_CountOurs, 0, &in_title[145]},
     {0x8007E9B0u, n_save_FreeBlocks, 0, &in_title[146]},
     {0x8007E9F8u, 0, 0, &in_title[147]},
-    {0x8007EB10u, 0, 0, &in_title[148]},
+    {0x8007EB10u, n_til_8007EB10, 0, &in_title[148]},
     {0x8007EB54u, n_save_NoUpdate, 0, &in_title[149]},
     {0x8007EB5Cu, n_save_CheckCards, 0, &in_title[150]},
     {0x8007EBBCu, n_save_MouseSpriteUpdate, 0, &in_title[151]},

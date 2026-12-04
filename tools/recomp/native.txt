@@ -2176,6 +2176,14 @@ title     80070254  title_CodeText
 title     80077824  load_MouseSetup
 title     800745B4  load_Wheel
 title     80075508  load_ScreenAdjust
+title     8006CF00  til_8006CF00
+title     8007EB10  til_8007EB10
+title     8006F528  til_8006F528
+title     8007AACC  til_8007AACC
+title     8007A868  til_8007A868
+title     8007ABC8  til_8007ABC8
+title     8007A9AC  til_8007A9AC
+title     80073DF0  til_80073DF0
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End
