@@ -240,6 +240,8 @@ void n_children_Act9Step(void);
 void n_children_Act9Step_A(void);
 void n_children_AnimEvent(void);
 void n_children_AnimEvent_A(void);
+void n_children_BoxStep(void);
+void n_children_BoxStep_A(void);
 void n_children_CallLott(void);
 void n_children_CallLott_A(void);
 void n_children_CallOther(void);
@@ -248,12 +250,20 @@ void n_children_CallPre(void);
 void n_children_CallPre_A(void);
 void n_children_CallStep(void);
 void n_children_CallStep_A(void);
+void n_children_CatchUp(void);
 void n_children_CatchUp2(void);
 void n_children_CatchUp2_A(void);
+void n_children_CatchUp_A(void);
+void n_children_ChaseStep(void);
+void n_children_ChaseStep_A(void);
 void n_children_CrossedWall(void);
 void n_children_CrossedWall_A(void);
+void n_children_DodgeStep(void);
+void n_children_DodgeStep_A(void);
 void n_children_DuckB(void);
 void n_children_DuckB_A(void);
+void n_children_DuckStep(void);
+void n_children_DuckStep_A(void);
 void n_children_EventFrame(void);
 void n_children_EventFrame_A(void);
 void n_children_FindArea(void);
@@ -264,6 +274,8 @@ void n_children_FollowB(void);
 void n_children_FollowB_A(void);
 void n_children_GetUp(void);
 void n_children_GetUp_A(void);
+void n_children_HangStep(void);
+void n_children_HangStep_A(void);
 void n_children_HeightAt(void);
 void n_children_HeightAt_A(void);
 void n_children_HoldPlayer(void);
@@ -286,6 +298,22 @@ void n_children_KeepOffWalls(void);
 void n_children_KeepOffWalls_A(void);
 void n_children_LeftBehind(void);
 void n_children_LeftBehind_A(void);
+void n_children_Nop1(void);
+void n_children_Nop1_A(void);
+void n_children_Nop2(void);
+void n_children_Nop2_A(void);
+void n_children_Nop3(void);
+void n_children_Nop3_A(void);
+void n_children_Nop4(void);
+void n_children_Nop4_A(void);
+void n_children_Nop5(void);
+void n_children_Nop5_A(void);
+void n_children_Nop6(void);
+void n_children_Nop6_A(void);
+void n_children_Nop7(void);
+void n_children_Nop7_A(void);
+void n_children_Nop8(void);
+void n_children_Nop8_A(void);
 void n_children_NotFacing(void);
 void n_children_NotFacing_A(void);
 void n_children_Offset(void);
@@ -316,6 +344,8 @@ void n_children_ScriptLift(void);
 void n_children_ScriptLift_A(void);
 void n_children_ScriptRoom(void);
 void n_children_ScriptRoom_A(void);
+void n_children_SetActive(void);
+void n_children_SetActive_A(void);
 void n_children_SetAnimDir(void);
 void n_children_SetAnimDir_A(void);
 void n_children_ShadowNew(void);
@@ -330,6 +360,8 @@ void n_children_SpawnMark(void);
 void n_children_SpawnMark_A(void);
 void n_children_SpawnPuff(void);
 void n_children_SpawnPuff_A(void);
+void n_children_StairStep(void);
+void n_children_StairStep_A(void);
 void n_children_StartAnim(void);
 void n_children_StartAnim_A(void);
 void n_children_StartCall(void);
@@ -376,8 +408,12 @@ void n_children_VoiceStop(void);
 void n_children_VoiceStop_A(void);
 void n_children_VoiceTimer(void);
 void n_children_VoiceTimer_A(void);
+void n_children_WaitLeft(void);
+void n_children_WaitLeft_A(void);
 void n_children_WaitPre(void);
 void n_children_WaitPre_A(void);
+void n_children_WalkOn(void);
+void n_children_WalkOn_A(void);
 void n_children_WalkPre(void);
 void n_children_WalkPre_A(void);
 void n_children_WalkStep(void);
@@ -8898,7 +8934,7 @@ static const RtFunc tab_ovl45[] = {
     {0x800FA484u, n_children_ScriptLift_A, 0, &in_ovl45[56]},
     {0x800FA648u, n_children_GetUp_A, 0, &in_ovl45[57]},
     {0x800FA67Cu, n_children_CatchUp2_A, 0, &in_ovl45[58]},
-    {0x800FA904u, 0, 0, &in_ovl45[59]},
+    {0x800FA904u, n_children_CatchUp_A, 0, &in_ovl45[59]},
     {0x800FAB78u, n_children_WantsGo_A, 0, &in_ovl45[60]},
     {0x800FAC1Cu, n_children_WantsStop_A, 0, &in_ovl45[61]},
     {0x800FAC40u, n_children_PickMove_A, 0, &in_ovl45[62]},
@@ -8929,33 +8965,33 @@ static const RtFunc tab_ovl45[] = {
     {0x800FC6C8u, n_children_Act11Step_A, 0, &in_ovl45[87]},
     {0x800FC6D0u, n_children_Act12Pre_A, 0, &in_ovl45[88]},
     {0x800FC770u, n_children_Act12Step_A, 0, &in_ovl45[89]},
-    {0x800FC778u, 0, 0, &in_ovl45[90]},
-    {0x800FC7F4u, 0, 0, &in_ovl45[91]},
-    {0x800FC7FCu, 0, 0, &in_ovl45[92]},
-    {0x800FC838u, 0, 0, &in_ovl45[93]},
+    {0x800FC778u, n_children_DuckStep_A, 0, &in_ovl45[90]},
+    {0x800FC7F4u, n_children_Nop1_A, 0, &in_ovl45[91]},
+    {0x800FC7FCu, n_children_WalkOn_A, 0, &in_ovl45[92]},
+    {0x800FC838u, n_children_Nop2_A, 0, &in_ovl45[93]},
     {0x800FC840u, n_children_VanishPre_A, 0, &in_ovl45[94]},
     {0x800FC98Cu, n_children_VanishStep_A, 0, &in_ovl45[95]},
-    {0x800FC994u, 0, 0, &in_ovl45[96]},
-    {0x800FCA74u, 0, 0, &in_ovl45[97]},
+    {0x800FC994u, n_children_DodgeStep_A, 0, &in_ovl45[96]},
+    {0x800FCA74u, n_children_Nop3_A, 0, &in_ovl45[97]},
     {0x800FCA7Cu, n_children_ReturnPre_A, 0, &in_ovl45[98]},
     {0x800FCE64u, n_children_ReturnStep_A, 0, &in_ovl45[99]},
-    {0x800FCE6Cu, 0, 0, &in_ovl45[100]},
-    {0x800FCF5Cu, 0, 0, &in_ovl45[101]},
-    {0x800FCF64u, 0, 0, &in_ovl45[102]},
-    {0x800FD3A8u, 0, 0, &in_ovl45[103]},
-    {0x800FD3B0u, 0, 0, &in_ovl45[104]},
-    {0x800FD40Cu, 0, 0, &in_ovl45[105]},
-    {0x800FD414u, 0, 0, &in_ovl45[106]},
-    {0x800FD534u, 0, 0, &in_ovl45[107]},
+    {0x800FCE6Cu, n_children_ChaseStep_A, 0, &in_ovl45[100]},
+    {0x800FCF5Cu, n_children_Nop4_A, 0, &in_ovl45[101]},
+    {0x800FCF64u, n_children_HangStep_A, 0, &in_ovl45[102]},
+    {0x800FD3A8u, n_children_Nop5_A, 0, &in_ovl45[103]},
+    {0x800FD3B0u, n_children_WaitLeft_A, 0, &in_ovl45[104]},
+    {0x800FD40Cu, n_children_Nop6_A, 0, &in_ovl45[105]},
+    {0x800FD414u, n_children_StairStep_A, 0, &in_ovl45[106]},
+    {0x800FD534u, n_children_Nop7_A, 0, &in_ovl45[107]},
     {0x800FD53Cu, n_children_WaitPre_A, 0, &in_ovl45[108]},
     {0x800FD6D4u, n_children_Act22Step_A, 0, &in_ovl45[109]},
     {0x800FD6DCu, 0, 0, &in_ovl45[110]},
     {0x800FD858u, 0, 0, &in_ovl45[111]},
-    {0x800FD860u, 0, 0, &in_ovl45[112]},
-    {0x800FD8B4u, 0, 0, &in_ovl45[113]},
+    {0x800FD860u, n_children_BoxStep_A, 0, &in_ovl45[112]},
+    {0x800FD8B4u, n_children_Nop8_A, 0, &in_ovl45[113]},
     {0x800FD8BCu, 0, 0, &in_ovl45[114]},
     {0x800FD8F4u, 0, 0, &in_ovl45[115]},
-    {0x800FD914u, 0, 0, &in_ovl45[116]},
+    {0x800FD914u, n_children_SetActive_A, 0, &in_ovl45[116]},
     {0x800FD920u, n_children_StateActive_A, 0, &in_ovl45[117]},
     {0x800FD99Cu, n_children_StateHit_A, 0, &in_ovl45[118]},
     {0x800FDA04u, n_children_StateDying_A, 0, &in_ovl45[119]},
@@ -11247,7 +11283,7 @@ static const RtFunc tab_ovl61[] = {
     {0x80102484u, n_children_ScriptLift, 0, &in_ovl61[56]},
     {0x80102648u, n_children_GetUp, 0, &in_ovl61[57]},
     {0x8010267Cu, n_children_CatchUp2, 0, &in_ovl61[58]},
-    {0x80102904u, 0, 0, &in_ovl61[59]},
+    {0x80102904u, n_children_CatchUp, 0, &in_ovl61[59]},
     {0x80102B78u, n_children_WantsGo, 0, &in_ovl61[60]},
     {0x80102C1Cu, n_children_WantsStop, 0, &in_ovl61[61]},
     {0x80102C40u, n_children_PickMove, 0, &in_ovl61[62]},
@@ -11278,33 +11314,33 @@ static const RtFunc tab_ovl61[] = {
     {0x801046C8u, n_children_Act11Step, 0, &in_ovl61[87]},
     {0x801046D0u, n_children_Act12Pre, 0, &in_ovl61[88]},
     {0x80104770u, n_children_Act12Step, 0, &in_ovl61[89]},
-    {0x80104778u, 0, 0, &in_ovl61[90]},
-    {0x801047F4u, 0, 0, &in_ovl61[91]},
-    {0x801047FCu, 0, 0, &in_ovl61[92]},
-    {0x80104838u, 0, 0, &in_ovl61[93]},
+    {0x80104778u, n_children_DuckStep, 0, &in_ovl61[90]},
+    {0x801047F4u, n_children_Nop1, 0, &in_ovl61[91]},
+    {0x801047FCu, n_children_WalkOn, 0, &in_ovl61[92]},
+    {0x80104838u, n_children_Nop2, 0, &in_ovl61[93]},
     {0x80104840u, n_children_VanishPre, 0, &in_ovl61[94]},
     {0x8010498Cu, n_children_VanishStep, 0, &in_ovl61[95]},
-    {0x80104994u, 0, 0, &in_ovl61[96]},
-    {0x80104A74u, 0, 0, &in_ovl61[97]},
+    {0x80104994u, n_children_DodgeStep, 0, &in_ovl61[96]},
+    {0x80104A74u, n_children_Nop3, 0, &in_ovl61[97]},
     {0x80104A7Cu, n_children_ReturnPre, 0, &in_ovl61[98]},
     {0x80104E64u, n_children_ReturnStep, 0, &in_ovl61[99]},
-    {0x80104E6Cu, 0, 0, &in_ovl61[100]},
-    {0x80104F5Cu, 0, 0, &in_ovl61[101]},
-    {0x80104F64u, 0, 0, &in_ovl61[102]},
-    {0x801053A8u, 0, 0, &in_ovl61[103]},
-    {0x801053B0u, 0, 0, &in_ovl61[104]},
-    {0x8010540Cu, 0, 0, &in_ovl61[105]},
-    {0x80105414u, 0, 0, &in_ovl61[106]},
-    {0x80105534u, 0, 0, &in_ovl61[107]},
+    {0x80104E6Cu, n_children_ChaseStep, 0, &in_ovl61[100]},
+    {0x80104F5Cu, n_children_Nop4, 0, &in_ovl61[101]},
+    {0x80104F64u, n_children_HangStep, 0, &in_ovl61[102]},
+    {0x801053A8u, n_children_Nop5, 0, &in_ovl61[103]},
+    {0x801053B0u, n_children_WaitLeft, 0, &in_ovl61[104]},
+    {0x8010540Cu, n_children_Nop6, 0, &in_ovl61[105]},
+    {0x80105414u, n_children_StairStep, 0, &in_ovl61[106]},
+    {0x80105534u, n_children_Nop7, 0, &in_ovl61[107]},
     {0x8010553Cu, n_children_WaitPre, 0, &in_ovl61[108]},
     {0x801056D4u, n_children_Act22Step, 0, &in_ovl61[109]},
     {0x801056DCu, 0, 0, &in_ovl61[110]},
     {0x80105858u, 0, 0, &in_ovl61[111]},
-    {0x80105860u, 0, 0, &in_ovl61[112]},
-    {0x801058B4u, 0, 0, &in_ovl61[113]},
+    {0x80105860u, n_children_BoxStep, 0, &in_ovl61[112]},
+    {0x801058B4u, n_children_Nop8, 0, &in_ovl61[113]},
     {0x801058BCu, 0, 0, &in_ovl61[114]},
     {0x801058F4u, 0, 0, &in_ovl61[115]},
-    {0x80105914u, 0, 0, &in_ovl61[116]},
+    {0x80105914u, n_children_SetActive, 0, &in_ovl61[116]},
     {0x80105920u, n_children_StateActive, 0, &in_ovl61[117]},
     {0x8010599Cu, n_children_StateHit, 0, &in_ovl61[118]},
     {0x80105A04u, n_children_StateDying, 0, &in_ovl61[119]},
