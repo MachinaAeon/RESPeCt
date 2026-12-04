@@ -1084,3 +1084,134 @@ void n_kc_8003C020(void) {
     }
     R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
 }
+
+/* 80018A94: SPU DMA write started (address, the block count in the high
+ * half, channel 4 control 0x01000200) */
+void n_kc_80018A94(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], a = A0, n = A2;
+    MEM_W32(sp + 0x14, s1); R[17] = a;
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W16(MEM_R32(0x80059754u) + 0x1A6, A1);
+    R[16] = n;
+    gcall_ra(0x80018ABCu, 0x80019070u, A0, A1, A2, A3);
+    R[3] = MEM_R32(0x80059754u);
+    MEM_W16(R[3] + 0x1AA, MEM_R16(R[3] + 0x1AA) | 0x30);
+    R[16] = n << 16;
+    gcall_ra(0x80018AE0u, 0x80019070u, R[4], R[5], R[6], R[7]);
+    gcall_ra(0x80018AE8u, 0x80019048u, R[4], R[5], R[6], R[7]);
+    MEM_W32(MEM_R32(0x80059758u), a);
+    R[16] |= 0x10;
+    MEM_W32(MEM_R32(0x8005975Cu), R[16]);
+    R[3] = MEM_R32(0x80059760u);
+    V0 = 1;
+    MEM_W32(0x800597A4u, 1);
+    MEM_W32(R[3], 0x01000200u);
+    R[16] = s0; R[17] = s1;
+}
+/* 8001C408 / 8001C598 / 8001C638: a VAG's attribute set from the ninth
+ * argument (a short at +8 with +0xE = 1, or a byte at +5 / +6), through
+ * 8001BF24's conversion */
+static void kc_vagatr2(u32 base, u32 kind) {
+    FRAME(0x40);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20];
+    const u32 a = (u32)(s32)(s16)A0, b = (u32)(s32)(s16)A1, c = (u32)(s32)(s16)A2;
+    MEM_W32(sp + 0x30, s2); R[18] = a;
+    MEM_W32(sp + 0x2C, s1); R[17] = b;
+    MEM_W32(sp + 0x28, s0); R[16] = c;
+    MEM_W32(sp + 0x34, s3);
+    const u32 v = kind == 0 ? MEM_R8(sp + 0x70) : MEM_R32(sp + 0x70);
+    R[19] = v;
+    MEM_W32(sp + 0x38, s4);
+    const u32 at = sp + 0x4C;
+    R[20] = at;
+    MEM_W32(at, A3);
+    MEM_W32(sp + 0x3C, R[31]);
+    gcall_ra(base + 0x54, 0x8001EB78u, a, b, c, at);
+    if (kind == 0) { V0 = 1; MEM_W16(sp + 0x1E, 1); MEM_W16(sp + 0x18, v); }
+    else MEM_W8(sp + 0x54 + kind, v);
+    gcall_ra(base + (kind == 0 ? 0x70 : 0x68), 0x8001BF24u, sp + 0x10, sp + 0x5C, sp + 0x5E, R[7]);
+    V0 = gcall_ra(base + (kind == 0 ? 0x84 : 0x7C), 0x80020398u, a, b, c, at);
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4;
+}
+void n_kc_8001C408(void) { kc_vagatr2(0x8001C408u, 0); }
+void n_kc_8001C598(void) { kc_vagatr2(0x8001C598u, 1); }
+void n_kc_8001C638(void) { kc_vagatr2(0x8001C638u, 2); }
+/* 800345B8: the debug font: its CLUT and texture page loaded, the text
+ * stream cleared */
+void n_kc_800345B8(void) {
+    FRAME(0x30);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], x = A0, y = A1;
+    MEM_W32(sp + 0x28, s2); R[18] = x;
+    MEM_W32(sp + 0x24, s1); R[17] = y;
+    MEM_W32(sp + 0x20, s0); R[16] = 0x80060EF4u;
+    MEM_W32(sp + 0x2C, R[31]);
+    V0 = gcall_ra(0x800345ECu, 0x80038018u, 0x80060EF4u, x, y + 0x80, A3);
+    MEM_W16(0x8006A0B2u, V0);
+    MEM_W32(sp + 0x14, 0x80);
+    MEM_W32(sp + 0x10, y);
+    MEM_W32(sp + 0x18, 0x20);
+    V0 = gcall_ra(0x8003461Cu, 0x80037F28u, 0x800610F4u, 0, 0, x);
+    MEM_W16(0x8006A0B0u, V0);
+    MEM_W32(0x80060EECu, 0);
+    V0 = gcall_ra(0x80034640u, 0x80039898u, 0x80060D6Cu, 0, 0x180, R[7]);
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
+/* 80016D00: a run of TIMs (type 0x10) loaded to VRAM: CLUT (flag 8),
+ * then pixels */
+void n_kc_80016D00(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18];
+    MEM_W32(sp + 0x10, s0); R[16] = A0;
+    MEM_W32(sp + 0x18, s2); R[18] = A1;
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    for (;;) {
+        R[3] = MEM_R8(R[16]);
+        V0 = 0x10;
+        R[16] += 8;
+        if (R[3] != 0x10) break;
+        R[3] = MEM_R32(R[16]);
+        V0 = R[3] - 12;
+        if (R[3] & 8) {
+            R[17] = V0 >> 2;
+            R[16] += 4;
+            const u32 r = R[16];
+            R[16] += 8;
+            gcall_ra(0x80016D58u, 0x80035620u, r, R[16], A2, A3);
+            R[16] += R[17] << 2;
+        }
+        V0 = MEM_R32(R[16]);
+        R[16] += 4;
+        const u32 r = R[16];
+        R[16] += 8;
+        R[17] = (V0 - 9) >> 2;
+        gcall_ra(0x80016D80u, 0x80035620u, r, R[16], R[6], R[7]);
+        V0 = R[17] << 2;
+        R[18]--;
+        R[16] += V0;
+        if (R[18] == 0) break;
+        LOOP_POLL(0x80016D88u);
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
+/* 8001B688: a sequence's reverb on (depth below 0x40: 80020BD8) or off
+ * (80020BE8), then the delta */
+void n_kc_8001B688(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], a = A0, b = A1;
+    MEM_W32(sp + 0x14, s1); R[17] = a;
+    MEM_W32(sp + 0x18, s2); R[18] = b;
+    const u32 a4 = (u32)((s32)(a << 16) >> 14), bs = (u32)(s32)(s16)b;
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    const u32 q = MEM_R32(0x80064678u + a4) + bs * 0xB0u;
+    R[16] = q;
+    const u32 on = (A2 & 0xFF) < 0x40;
+    if (on) gcall_ra(0x8001B6ECu, 0x80020BD8u, a4, bs, 1, A3);
+    else gcall_ra(0x8001B6FCu, 0x80020BE8u, a4, bs, 0, A3);
+    V0 = gcall_ra(0x8001B710u, 0x8001A4A8u, (u32)(s32)(s16)a, bs, R[6], R[7]);
+    MEM_W32(q + 0x90, V0);
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
