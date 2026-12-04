@@ -191,6 +191,44 @@ static uint32_t lz_pack(const uint8_t *d, uint32_t n, uint8_t *out) {
     return o;
 }
 
+/* OPTTIM.BIN's last two pictures (the pad screens of the US set, the one
+ * RESPeCt shows) as the USA code reads them: the PAL disc keeps each alone
+ * (38 sectors); the USA one has each with a strip of its own last 66
+ * columns for the next texture page (46 sectors). Made so from the disc's:
+ * b grows from 1572 sectors to 1588. */
+#define PAD_FIRST 1496u                                /* the first pad screen's sector on both */
+#define PAD_PAL 38u
+#define PAD_USA 46u
+static int usa_layout(uint8_t **b, uint32_t *n) {
+    if (*n != (PAD_FIRST + 2 * PAD_PAL) * 2048u) return 0;
+    uint8_t *out = calloc(1, (PAD_FIRST + 2 * PAD_USA) * 2048u);
+    if (!out) return 0;
+    memcpy(out, *b, PAD_FIRST * 2048u);
+    for (uint32_t k = 0; k < 2; k++) {
+        const uint8_t *part = *b + (PAD_FIRST + k * PAD_PAL) * 2048u, *tim = part + 8;
+        uint32_t cl = rd32(tim + 8), w = rd16(tim + 8 + cl + 8), h = rd16(tim + 8 + cl + 10);
+        uint32_t tl = 8 + cl + rd32(tim + 8 + cl);
+        if (rd32(part) != 1 || rd32(part + 4) != 8 || rd32(tim) != 0x10 || w * 2 < 320 || 12 + tl + 8 + cl + 12 + 66 * h > PAD_USA * 2048u) {
+            free(out);
+            return 0;
+        }
+        uint8_t *o = out + (PAD_FIRST + k * PAD_USA) * 2048u, *s = o + 12 + tl;
+        wr32(o, 2);
+        wr32(o + 4, 12);
+        wr32(o + 8, 12 + tl);
+        memcpy(o + 12, tim, tl);
+        memcpy(s, tim, 8 + cl);                        /* the strip: the same header and palette, */
+        s += 8 + cl;
+        wr32(s, 12 + 66 * h);                          /* its texels at 832,256: the picture's columns 254-319 */
+        wr16(s + 4, 832); wr16(s + 6, 256); wr16(s + 8, 33); wr16(s + 10, (uint16_t)h);
+        for (uint32_t y = 0; y < h; y++) memcpy(s + 12 + 66 * y, tim + 8 + cl + 12 + (size_t)y * w * 2 + 254, 66);
+    }
+    free(*b);
+    *b = out;
+    *n = (PAD_FIRST + 2 * PAD_USA) * 2048u;
+    return 1;
+}
+
 /* The translation's letters (OPTTIM's first font's rows) put in the other
  * fonts of OPTTIM.BIN or TITTIM.BIN (b, n bytes): a packed one, packed
  * again where it was, if it still ends in the sector it ended in and only
@@ -283,8 +321,9 @@ int pal_spanish_build(const char *disc_path, const char *out_dir, char *why, siz
         uint32_t n;
         uint8_t *b = pal_disc_read(&d, data_files[i], &n);
         if (b) put_letters(data_files[i], b, n, letters);
+        int ok_layout = !b || strcmp(data_files[i], "OPTTIM.BIN") || usa_layout(&b, &n);
         snprintf(path, sizeof path, "%s/%s", out_dir, data_files[i]);
-        int w = b && pal_write(path, b, n);
+        int w = b && ok_layout && pal_write(path, b, n);
         free(b);
         if (!w) { snprintf(why, wn, "couldn't copy %s", data_files[i]); goto done; }
     }

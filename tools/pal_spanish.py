@@ -212,6 +212,25 @@ def put_letters(name, b, letters):
 _ACCENTS = "AaIiOoUu?!Nn" "eEe" "oa\"\"Uu" "OoUuUuCc"     # cells 87..114 without accents
 
 
+def usa_layout(b):
+    """OPTTIM.BIN's last two pictures (the US set's pad screens, the set
+    RESPeCt shows) as the USA code reads them: the PAL disc keeps each alone
+    (38 sectors), the USA one with a strip of its own last 66 columns for
+    the next texture page (46 sectors). As pal_spanish.c's usa_layout."""
+    first, pal, usa = 1496, 38, 46
+    out = bytearray(b[:first * 2048])
+    for k in range(2):
+        part = b[(first + k * pal) * 2048:]
+        tim = part[8:]
+        cl = struct.unpack_from("<I", tim, 8)[0]
+        il, _, _, w, h = struct.unpack_from("<IHHHH", tim, 8 + cl)
+        tim = tim[:8 + cl + il]
+        px = tim[8 + cl + 12:]
+        strip = tim[:8 + cl] + struct.pack("<IHHHH", 12 + 66 * h, 832, 256, 33, h) +             b"".join(px[y * w * 2 + 254:y * w * 2 + 320] for y in range(h))
+        out += (struct.pack("<III", 2, 12, 12 + len(tim)) + tim + strip).ljust(usa * 2048, b"\0")
+    return bytes(out)
+
+
 def plain_glyph(g):
     """A Spanish font cell with its accent dropped, as a font cell."""
     if not 87 <= g <= 114:
@@ -323,8 +342,9 @@ def main():
     for name in DATA_FILES:
         dst = os.path.join(out, *name.split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
+        data = put_letters(name, disc.read(name), letters)
         with open(dst, "wb") as f:
-            f.write(put_letters(name, disc.read(name), letters))
+            f.write(usa_layout(data) if name == "OPTTIM.BIN" else data)
 
     os.makedirs(os.path.join(out, "text"), exist_ok=True)
     with open(os.path.join(out, "text", "GAME.txt"), "w", encoding="utf-8", newline="\n") as f:
