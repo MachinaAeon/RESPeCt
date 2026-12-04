@@ -17,6 +17,31 @@ void n_e62_WallsAround(void);
 void n_e62_WallToPlayer(void);
 void n_e62_PlayerBetween(void);
 void n_e62_NotFacing(void);
+void n_e62_TurnTo(void);
+void n_e62_PartsSet(void);
+void n_e62_Grab(void);
+void n_e62_Approach(void);
+void n_e62_PlayerAhead(void);
+void n_e62_CanAttack(void);
+void n_e62_Walk(void);
+void n_e62_Attack(void);
+void n_e62_Stand(void);
+void n_e62_OnHit(void);
+void n_e62_IdleStep(void);
+void n_e62_WalkStep(void);
+void n_e62_Nop1(void);
+void n_e62_AttackStep(void);
+void n_e62_Nop2(void);
+void n_e62_StandStep(void);
+void n_e62_Nop3(void);
+void n_e62_RecoilStep(void);
+void n_e62_Nop4(void);
+void n_e62_DieStep(void);
+void n_e62_Nop5(void);
+void n_e62_StateActive(void);
+void n_e62_StateHit(void);
+void n_e62_Nop6(void);
+void n_e62_Update(void);
 
 /* 80100004 (e, anim, blend): start animation `anim`: shown, wanted
  * (+0x860), +0x85C = 1, the blend frames, +0x320 bits 2, 3, 15 cleared. */
@@ -158,4 +183,367 @@ void n_e62_NotFacing(void) {
     if (d < 0) d = -d;
     const u16 a = (u16)d;
     V0 = (a < 0x47D || !(a < 0xB84)) ? 1 : 0;
+}
+
+#define E62_WORK        GV(u32, 0x800FB3CC)   /* the current one's work block */
+#define g_gameMode_     GV(s32, 0x800BB19C)
+#define E62_ANIM(e)     GV(s16, (e) + 0x85E)
+
+static u32 e62_call(void (*f)(void), u32 a0, u32 a1, u32 a2) { A0 = a0; A1 = a1; A2 = a2; f(); return V0; }
+static s32 e62_side(u32 e, u32 p, s32 x, s32 z) { return (s32)GCALL4(0x8007C04Cu, EN_POS(e), p, (u32)x, (u32)z); }
+
+/* 80100F5C (e, mode, step, yaw off, [quick]): turn towards a target:
+ * mode -1 a fixed point (0x1CC8, -0x684), 0 the player, else the point
+ * mode x 1000 off the player at their yaw + yaw off. Unless quick, it
+ * doesn't turn when the player is already ahead and faced. Turning by
+ * step towards the target's side (work flags +3 or +1), then on the
+ * odd/even frame for its slot once more (twice), each time halving the
+ * turn while it stays on that side. Returns the turn. */
+void n_e62_TurnTo(void) {
+    FRAME(0x48);
+    const u32 e = A0;
+    const s32 mode = (s32)A1;
+    const u16 step = (u16)A2;
+    const u32 quick = GS(u32, sp + 0x58);
+    const u32 t = sp + 0x18, v = sp + 0x28;
+    GS(u16, sp + 0x38) = 0;
+    if (mode == -1) {
+        GS(u32, t + 0) = 0x1CC8;
+        GS(u32, t + 4) = 0;
+        GS(u32, t + 8) = (u32)-0x684;
+    } else if (mode == 0) {
+        GS(u32, t + 0) = GV(u32, 0x800A85D8);
+        GS(u32, t + 4) = GV(u32, 0x800A85DC);
+        GS(u32, t + 8) = GV(u32, 0x800A85E0);
+    } else {
+        GS(u16, sp + 0x10) = GV(u16, 0x800A8604);
+        GS(u16, sp + 0x12) = (u16)((GV(u16, 0x800A8606) + (u16)A3) & 0xFFF);
+        GS(u16, sp + 0x14) = GV(u16, 0x800A8608);
+        GCALL3(F_ROT_STEP, sp + 0x10, t, (u32)-100);
+        GS(s32, t + 0) = (s32)((u32)GS(s32, t + 0) * 10u * (u32)mode) + GV(s32, 0x800A85D8);
+        GS(s32, t + 8) = (s32)((u32)GS(s32, t + 8) * 10u * (u32)mode) + GV(s32, 0x800A85E0);
+    }
+    if (quick == 0 && e62_call(n_e62_PlayerBetween, e, 2, 0) != 0 && e62_call(n_e62_NotFacing, e, 0, 0) == 0) {
+        V0 = 0;
+        return;
+    }
+    GCALL3(F_ROT_STEP, EN_ROT(e), v, (u32)-100);
+    GS(s32, v + 0) += GV(s32, e + 0x198);
+    GS(s32, v + 8) += GV(s32, e + 0x1A0);
+    GS(u16, sp + 0x3A) = GV(u16, e + 0x1C6);
+    GS(u16, sp + 0x3C) = ((GV(u8, e + 0x314) ^ GV(u32, 0x800C3A90)) & 1) ? 1 : 0;
+    const s32 tx = GS(s32, t + 0), tz = GS(s32, t + 8);
+    if (e62_side(e, v, tx, tz) >= 0) {
+        GS(u16, sp + 0x38) = step;
+        GV(u16, E62_WORK) |= 3;
+        while (GS(s16, sp + 0x3C) >= 0) {
+            GV(u16, e + 0x1C6) = (u16)((GV(u16, e + 0x1C6) + step) & 0xFFF);
+            GCALL3(F_ROT_STEP, EN_ROT(e), v, (u32)-100);
+            GS(s32, v + 0) += GV(s32, e + 0x198);
+            GS(s32, v + 8) += GV(s32, e + 0x1A0);
+            if (e62_side(e, v, GS(s32, t + 0), GS(s32, t + 8)) >= 0) break;
+            GS(u16, sp + 0x38) = (u16)(GS(s16, sp + 0x38) / 2);
+            GS(u16, sp + 0x3C) = (u16)(GS(u16, sp + 0x3C) - 1);
+            LOOP_POLL(0x8010131Cu);
+        }
+    } else {
+        GS(u16, sp + 0x38) = (u16)(0u - step);
+        GV(u16, E62_WORK) |= 1;
+        while (GS(s16, sp + 0x3C) >= 0) {
+            GV(u16, e + 0x1C6) = (u16)((GV(u16, e + 0x1C6) - step) & 0xFFF);
+            GCALL3(F_ROT_STEP, EN_ROT(e), v, (u32)-100);
+            GS(s32, v + 0) += GV(s32, e + 0x198);
+            GS(s32, v + 8) += GV(s32, e + 0x1A0);
+            if (e62_side(e, v, GS(s32, t + 0), GS(s32, t + 8)) < 0) break;
+            GS(u16, sp + 0x38) = (u16)(GS(s16, sp + 0x38) / 2);
+            GS(u16, sp + 0x3C) = (u16)(GS(u16, sp + 0x3C) - 1);
+            LOOP_POLL(0x80101460u);
+        }
+    }
+    GV(u16, e + 0x1C6) = (u16)((GS(u16, sp + 0x3A) + GS(u16, sp + 0x38)) & 0xFFF);
+    V0 = (u32)(s32)GS(s16, sp + 0x38);
+}
+
+/* 80101824 (e, v): every animated part's mode to v, its time to 0. */
+void n_e62_PartsSet(void) {
+    const u32 e = A0;
+    const u8 v = (u8)A1;
+    const s32 n = EN_NPARTS(e);
+    for (s32 i = 0;; ) {
+        if (!(i < n)) break;
+        GV(u8, EN_ANIMPART(e, i) + 0xD) = v;
+        GV(u16, EN_ANIMPART(e, i) + 0x10) = 0;
+        i++;
+        LOOP_POLL(0x801018E4u);
+    }
+}
+
+/* 80101900 (e, kind): grab the player when the game allows it. */
+void n_e62_Grab(void) {
+    FRAME(0x18);
+    const u32 e = A0, k = A1;
+    if (g_gameMode_ != 1 || GV(u32, 0x800A28D0) != 0) return;
+    GCALL3(FN_EN_GRAB_PLAYER, e, k, 0);
+    GCALL1(FN_EN_GRAB_START, e);
+}
+
+/* 80101A34 (e): closing in: turning to the player (to the fixed point
+ * round a wall, faster); walking (animation 1, on at 20) or running (2,
+ * 80); a footstep at the animation's events. */
+void n_e62_Approach(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    GS(u32, sp + 0x10) = 0;
+    if (e62_call(n_e62_WallToPlayer, e, 0, 0)) { A0 = e; A1 = (u32)-1; A2 = 0xC0; A3 = 0; }
+    else { A0 = e; A1 = 0; A2 = 0x60; A3 = 0; }
+    n_e62_TurnTo();
+    if (E62_ANIM(e) == 1) {
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-20);
+        GS(u32, sp + 0x18) = 8;
+        GS(u32, sp + 0x1C) = 0;
+    } else if (E62_ANIM(e) == 2) {
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x50);
+        GS(u32, sp + 0x18) = 9;
+        GS(u32, sp + 0x1C) = 2;
+    }
+    if (e62_call(n_e62_AnimEvent, e, 1, 2) || e62_call(n_e62_AnimEvent, e, 1, 10))
+        GCALL3(0x8008127Cu, e, GS(u32, sp + 0x1C), GS(u32, sp + 0x18));
+}
+
+/* 80101BB8 (e): is the player in its wide cone? */
+void n_e62_PlayerAhead(void) {
+    FRAME(0x18);
+    V0 = e62_call(n_e62_PlayerBetween, A0, 1, 0);
+}
+
+/* 80101C04 (e): may it attack: within 1600 (or 2200, 19 times in 20),
+ * faced, the player in its narrow cone, not in game mode 3? */
+void n_e62_CanAttack(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 d = (u32)EN_DIST(e);
+    if (!(d < 0x641)) {
+        if (!(d < 0x899)) { V0 = 0; return; }
+        const s32 r = (s32)GCALL0(0x80011570u);
+        if (r % 20 == 0) { V0 = 0; return; }
+    }
+    if (e62_call(n_e62_NotFacing, e, 0, 0) != 0) { V0 = 0; return; }
+    if (e62_call(n_e62_PlayerBetween, e, 0, 0) == 0) { V0 = 0; return; }
+    V0 = g_gameMode_ == 3 ? 0 : 1;
+}
+
+/* 80101D08 (e, run): to walking (action 1): unless already walking or
+ * running, animation 2 to run (asked, or farther than 80000), else 1;
+ * the animation noted in the work block (+6). */
+void n_e62_Walk(void) {
+    FRAME(0x18);
+    const u32 e = A0, run = A1;
+    if (E62_ANIM(e) != 1 && E62_ANIM(e) != 2) {
+        if (run != 0 || 0x13880u < (u32)EN_DIST(e)) e62_call(n_e62_StartAnim, e, 2, 0x10);
+        else e62_call(n_e62_StartAnim, e, 1, 0x10);
+    }
+    GV(u16, e + 0x318) = 1;
+    GV(u8, E62_WORK + 6) = GV(u8, e + 0x85E);
+}
+
+/* 80101E6C (e): an attack by distance (odds from 0x8010335C, 0x80103362
+ * or 0x80103368, under 1800 / 2000 / beyond): animation 4, 3 or 5;
+ * action 2, its speed not yet set (work +7). */
+void n_e62_Attack(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s32 r = (s32)GCALL0(0x80011570u);
+    s32 m = (r >> 3) % 100;
+    const u32 d = (u32)EN_DIST(e);
+    const u32 t = d < 0x708 ? 0x8010335Cu : d < 0x7D0 ? 0x80103362u : 0x80103368u;
+    GS(u32, sp + 0x10) = t;
+    m -= GV(s16, t);
+    if (m < 0) {
+        e62_call(n_e62_StartAnim, e, 4, 0x10);
+    } else {
+        m -= GV(s16, t + 2);
+        e62_call(n_e62_StartAnim, e, m < 0 ? 3 : 5, 0x10);
+    }
+    GS(s32, sp + 0x14) = m;
+    GV(u16, e + 0x318) = 2;
+    GV(u8, E62_WORK + 7) = 0;
+}
+
+/* 8010200C (e): standing (animation 0, action 3) for 15 frames. */
+void n_e62_Stand(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    e62_call(n_e62_StartAnim, e, 0, 0x10);
+    GV(u16, E62_WORK + 4) = 0xF;
+    GV(u16, e + 0x318) = 3;
+}
+
+/* 80102138 (e): shot: the hits off its health and onto its stagger
+ * count (work +8); dead, 0x80102068; staggered (125 or more, unless
+ * attacking) it recoils (by the weapon: 6/7 light, 8/9 heavy; facing or
+ * not), action 4. */
+void n_e62_OnHit(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (EN_STATE(e) == 3) return;
+    s32 sum = 0;
+    for (s32 i = 0;; ) {
+        if (EN_NHITS(e) < i) break;
+        sum += EN_HIT_DMG(e, i);
+        GV(u16, e + 0x31E) = (u16)(GV(u16, e + 0x31E) - GV(u16, e + 0x330 + (u32)i * 2));
+        GV(u16, E62_WORK + 8) = (u16)(GV(u16, E62_WORK + 8) + GV(u16, e + 0x330 + (u32)i * 2));
+        i++;
+        LOOP_POLL(0x80102248u);
+    }
+    GS(s32, sp + 0x10) = sum;
+    EN_NHITS(e) = -1;
+    GCALL1(FN_EN_HIT_PRE, e);
+    if (EN_ACTION(e) == 2) return;
+    if (EN_HP(e) <= 0) { GCALL1(0x80102068u, e); return; }
+    if (GV(u16, E62_WORK + 8) < 0x7D) return;
+    GV(u16, E62_WORK + 8) = (u16)(GV(u16, E62_WORK + 8) - 0x7D);
+    const int nf = e62_call(n_e62_NotFacing, e, 0, 0) != 0;
+    if (GV(s16, GV(u32, 0x800A8580)) < 4) e62_call(n_e62_StartAnim, e, nf ? 7 : 6, 0x10);
+    else e62_call(n_e62_StartAnim, e, nf ? 9 : 8, 0x10);
+    GV(u16, e + 0x318) = 4;
+}
+
+/* 801023D4 (e): standing about: after its wait, the player in its wide
+ * cone sets it walking; standing (0) when it can, it walks off (1);
+ * walking, 0x80101978. */
+void n_e62_IdleStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (GV(u16, E62_WORK + 4) != 0) {
+        GV(u16, E62_WORK + 4) = (u16)(GV(u16, E62_WORK + 4) - 1);
+    } else if (e62_call(n_e62_PlayerAhead, e, 0, 0)) {
+        e62_call(n_e62_Walk, e, 0, 0);
+        return;
+    }
+    if (E62_ANIM(e) == 0) {
+        if (EN_FLAGS(e) & 0x40) e62_call(n_e62_StartAnim, e, 1, 0x10);
+    } else if (E62_ANIM(e) == 1) {
+        GCALL1(0x80101978u, e);
+    }
+}
+
+/* 80102518 (e): walking: in game mode 3, 0x801020EC; able to, it attacks;
+ * beyond 8000 it runs (work +6 2); closing in. */
+void n_e62_WalkStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (g_gameMode_ == 3) { GCALL1(0x801020ECu, e); return; }
+    if (e62_call(n_e62_CanAttack, e, 0, 0)) { e62_call(n_e62_Attack, e, 0, 0); return; }
+    if (!((u32)EN_DIST(e) < 0x1F41u) && GV(u8, E62_WORK + 6) != 2) {
+        e62_call(n_e62_StartAnim, e, 2, 0x10);
+        GV(u8, E62_WORK + 6) = 2;
+    }
+    e62_call(n_e62_Approach, e, 0, 0);
+}
+
+/* 801025FC / 801028E0 (e): nothing. */
+void n_e62_Nop1(void) {}
+void n_e62_Nop2(void) {}
+
+/* 80102620 (e): attacking (animations 3-5): its speed at the event 9 (3)
+ * or 5 ahead; at the end standing (or dead, 0x80102068); at the strike
+ * (9 or 7 ahead) it grabs the player (kind 7, 8 or 6) within 2200 when
+ * it can, faced and in its narrow cone. */
+void n_e62_AttackStep(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    GS(u32, sp + 0x20) = E62_ANIM(e) == 3 ? 9 : 5;
+    if (e62_call(n_e62_AnimEvent, e, 1, GS(u32, sp + 0x20)) && GV(u8, E62_WORK + 7) == 0) {
+        const s32 a = E62_ANIM(e);
+        if (a == 3) GS(u32, sp + 0x18) = 4;
+        else if (!(a < 3) && a < 6) GS(u32, sp + 0x18) = 5;
+        GCALL2(0x80080718u, e, GS(u32, sp + 0x18));
+        GV(u8, E62_WORK + 7) = 1;
+    }
+    GS(u32, sp + 0x1C) = E62_ANIM(e) == 3 ? 9 : 7;
+    if (e62_call(n_e62_AnimEvent, e, 1, 1)) {
+        if (EN_HP(e) <= 0) GCALL1(0x80102068u, e);
+        else e62_call(n_e62_Stand, e, 0, 0);
+        return;
+    }
+    if (!e62_call(n_e62_AnimEvent, e, 1, GS(u32, sp + 0x1C))) return;
+    switch (E62_ANIM(e)) {
+    case 3: GS(u32, sp + 0x10) = 7; GS(u32, sp + 0x14) = 0x898; break;
+    case 4: GS(u32, sp + 0x10) = 8; GS(u32, sp + 0x14) = 0x898; break;
+    case 5: GS(u32, sp + 0x10) = 6; GS(u32, sp + 0x14) = 0x898; break;
+    }
+    if (!((u32)EN_DIST(e) < GS(u32, sp + 0x14))) return;
+    if (!(EN_FLAGS(e) & 0x40)) return;
+    if (e62_call(n_e62_NotFacing, e, 0, 0) != 0) return;
+    if (e62_call(n_e62_PlayerBetween, e, 0, 0) == 0) return;
+    e62_call(n_e62_Grab, e, GS(u32, sp + 0x10), 0);
+}
+
+/* 80102904 (e): standing: when its wait runs out it attacks if it can,
+ * else runs at the player. */
+void n_e62_StandStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u16 w = (u16)(GV(u16, E62_WORK + 4) - 1);
+    GV(u16, E62_WORK + 4) = w;
+    if (w != 0) return;
+    if (e62_call(n_e62_CanAttack, e, 0, 0)) e62_call(n_e62_Attack, e, 0, 0);
+    else e62_call(n_e62_Walk, e, 1, 0);
+}
+
+/* 801029A4 / 80102A50 / 80102B3C / 80102D7C (e): nothing. */
+void n_e62_Nop3(void) {}
+void n_e62_Nop4(void) {}
+void n_e62_Nop5(void) {}
+void n_e62_Nop6(void) {}
+
+/* 801029C8 (e): recoiling: at the animation's event (20 ahead for
+ * animation 6, else 2) it runs at the player. */
+void n_e62_RecoilStep(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    GS(u32, sp + 0x10) = E62_ANIM(e) == 6 ? 0x14 : 2;
+    if (e62_call(n_e62_AnimEvent, e, 1, GS(u32, sp + 0x10))) e62_call(n_e62_Walk, e, 1, 0);
+}
+
+/* 80102A74 (e): dying: at the animation's end its parts still and it is
+ * done (+0x320 | 0x10007). */
+void n_e62_DieStep(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    if (!e62_call(n_e62_AnimEvent, e, 1, 1)) return;
+    e62_call(n_e62_PartsSet, e, 0, 0);
+    EN_FLAGS(e) |= 4;
+    EN_FLAGS(e) |= 1;
+    EN_FLAGS(e) |= 0x10000;
+    EN_FLAGS(e) |= 2;
+}
+
+/* 80102BD8 / 80102CF0 (e): states 1 and 2: the action's two handlers
+ * (0x80103370, 0x8010338C). */
+static void e62_action(u32 e) {
+    GCALL1(GV(u32, 0x80103370u + (u32)((s32)EN_ACTION(e) << 2)), e);
+    GCALL1(GV(u32, 0x8010338Cu + (u32)((s32)EN_ACTION(e) << 2)), e);
+}
+void n_e62_StateActive(void) { FRAME(0x18); e62_action(A0); }
+void n_e62_StateHit(void) { FRAME(0x18); e62_action(A0); }
+
+/* 80102E54 (e): every frame: its work block (0x800FB3C0; last frame's
+ * flags kept at +2), the state's handler (0x801033A8), the hits (then
+ * 0x800800E0 and speed 6) and the push off the walls. */
+void n_e62_Update(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    GS(u32, sp + 0x10) = e;
+    E62_WORK = 0x800FB3C0u;
+    GV(u16, E62_WORK + 2) = GV(u16, E62_WORK);
+    GV(u16, E62_WORK) = 0;
+    GCALL1(GV(u32, 0x801033A8u + (u32)((s32)EN_STATE(e) << 2)), e);
+    if (EN_FLAGS(e) & 0x10) {
+        EN_FLAGS(e) &= ~0x10u;
+        e62_call(n_e62_OnHit, e, 0, 0);
+        GCALL1(0x800800E0u, e);
+        GCALL2(0x80080718u, e, 6);
+    }
+    e62_call(n_e62_WallsAround, e, 0, 0);
 }
