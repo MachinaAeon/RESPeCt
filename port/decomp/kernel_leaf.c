@@ -1137,3 +1137,62 @@ void n_kl_8004B034(void) {
     GV(u32, 0x80065C08u) = pk;
     V0 = MEM_R32(a) + 4;
 }
+
+/* 8004B810 (args, newer layout): flat quads lit by one normal and
+ * depth-cued (records of 0x10: colour, vertex 0 << 16 | normal, vertex
+ * 2 << 16 | vertex 1, vertex 3), the fourth vertex by RTPS after the
+ * three, NCDS then DPCS on the result */
+void n_kl_8004B810(void) {
+    FRAME(0x10);
+    MEM_W32(sp + 8, R[18]);
+    MEM_W32(sp + 4, R[17]);
+    MEM_W32(sp + 0, R[16]);
+    const u32 a = A0, hdr = MEM_R32(a);
+    u32 pk = MEM_R32(a + 0x10);
+    const u32 verts = MEM_R32(a + 0x18), norms = MEM_R32(a + 0x1C);
+    const u32 n = MEM_R16(hdr + 2);
+    MEM_W32(a, hdr + 4);
+    u32 rec = MEM_R32(a + 0x14) + ((MEM_R32(hdr + 4) & 0xFFFFFFu) << 2);
+#define LV(r, i) do { const u32 p_ = verts + ((u32)(i) << 3); gte_write_data(r, MEM_R32(p_)); gte_write_data((r) + 1, MEM_R32(p_ + 4)); } while (0)
+    u32 w1 = MEM_R32(rec + 8), w0 = MEM_R32(rec + 4);
+    LV(2, w1 & 0xFFFF);
+    LV(4, (u32)((s32)w1 >> 16));
+    const u32 base = MEM_R32(MEM_R32(a + 4) + 4), zoff = MEM_R32(a + 0xC), sh = MEM_R32(a + 8);
+    for (u32 i = 0; i < n;) {
+        LV(0, (u32)((s32)w0 >> 16));
+        gte_command(0x0280030u);
+        const u32 ni = w0 & 0xFFFF;
+        w1 = MEM_R32(rec + 0x18); w0 = MEM_R32(rec + 0x14);
+        LV(2, w1 & 0xFFFF);
+        LV(4, (u32)((s32)w1 >> 16));
+        if ((s32)gte_read_ctrl(31) >= 0) {
+            gte_command(0x1400006u);
+            if ((s32)gte_read_data(24) > 0) {
+                LV(0, MEM_R16(rec + 0xC));
+                gte_swc2(pk + 8, 12); gte_swc2(pk + 0xC, 13); gte_swc2(pk + 0x10, 14);
+                gte_command(0x0180001u);
+                gte_write_data(6, MEM_R32(rec));
+                (void)gte_read_ctrl(31);
+                gte_command(0x168002Eu);
+                const u32 pn = norms + (ni << 3);
+                gte_write_data(0, MEM_R32(pn)); gte_write_data(1, MEM_R32(pn + 4));
+                const u32 z = gte_read_data(7);
+                gte_command(0x108041Bu);
+                const u32 tag = base + ((u32)((s32)(z - zoff) >> (sh & 31)) << 2);
+                gte_write_data(6, gte_read_data(22));
+                gte_command(0x0780010u);
+                MEM_W32(pk, (MEM_R32(tag) & 0xFFFFFFu) | 0x05000000u);
+                gte_swc2(pk + 0x14, 14);
+                gte_swc2(pk + 4, 22);
+                MEM_W32(tag, pk & 0xFFFFFFu);
+                pk += 0x18;
+            }
+        }
+        i++; rec += 0x10;
+        if (!(i < n)) break;
+        LOOP_POLL(0x8004BA00u);
+    }
+#undef LV
+    GV(u32, 0x80065C08u) = pk;
+    V0 = MEM_R32(a) + 4;
+}
