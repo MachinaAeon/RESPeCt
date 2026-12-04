@@ -1646,6 +1646,7 @@ void n_kl_8002CEE8(void);
 void n_kl_8002D238(void);
 void n_kl_800301FC(void);
 void n_kl_800316CC(void);
+void n_kl_800317C0(void);
 void n_kl_8003190C(void);
 void n_kl_80031BE8(void);
 void n_kl_80034578(void);
@@ -1683,8 +1684,10 @@ void n_kl_8003DCAC(void);
 void n_kl_8003DCDC(void);
 void n_kl_8003DCE8(void);
 void n_kl_8003DCF4(void);
+void n_kl_8003F944(void);
 void n_kl_8003FB04(void);
 void n_kl_8003FC00(void);
+void n_kl_800403B8(void);
 void n_kl_80040508(void);
 void n_kl_80040604(void);
 void n_kl_80041B98(void);
@@ -1698,10 +1701,13 @@ void n_kl_80041F48(void);
 void n_kl_80041F68(void);
 void n_kl_80041F8C(void);
 void n_kl_8004203C(void);
+void n_kl_8004CBF8(void);
 void n_kl_8004CDB8(void);
 void n_kl_8004CEB4(void);
+void n_kl_8004D640(void);
 void n_kl_8004D790(void);
 void n_kl_8004D88C(void);
+void n_kl_80050F6C(void);
 void n_kl_8005112C(void);
 void n_kl_80051228(void);
 void n_kl_800537B4(void);
@@ -4983,7 +4989,7 @@ static const RtFunc tab_kernel[] = {
     {0x80030FD8u, 0, 0, &in_kernel[575]},
     {0x80031340u, 0, 0, &in_kernel[576]},
     {0x800316CCu, n_kl_800316CC, 0, &in_kernel[577]},
-    {0x800317C0u, 0, 0, &in_kernel[578]},
+    {0x800317C0u, n_kl_800317C0, 0, &in_kernel[578]},
     {0x8003190Cu, n_kl_8003190C, 0, &in_kernel[579]},
     {0x800319C8u, n_gs_MimeBlock, 0, &in_kernel[580]},
     {0x80031BA0u, n_gs_CallObj28, 0, &in_kernel[581]},
@@ -5300,12 +5306,12 @@ static const RtFunc tab_kernel[] = {
     {0x8003EDE8u, n_gs_DriverGT4Lit, 0, &in_kernel[892]},
     {0x8003F084u, 0, 0, &in_kernel[893]},
     {0x8003F500u, 0, 0, &in_kernel[894]},
-    {0x8003F944u, 0, 0, &in_kernel[895]},
+    {0x8003F944u, n_kl_8003F944, 0, &in_kernel[895]},
     {0x8003FB04u, n_kl_8003FB04, 0, &in_kernel[896]},
     {0x8003FC00u, n_kl_8003FC00, 0, &in_kernel[897]},
     {0x8003FC64u, 0, 0, &in_kernel[898]},
     {0x80040038u, 0, 0, &in_kernel[899]},
-    {0x800403B8u, 0, 0, &in_kernel[900]},
+    {0x800403B8u, n_kl_800403B8, 0, &in_kernel[900]},
     {0x80040508u, n_kl_80040508, 0, &in_kernel[901]},
     {0x80040604u, n_kl_80040604, 0, &in_kernel[902]},
     {0x80040668u, n_gs_WaterFT3, 0, &in_kernel[903]},
@@ -5380,12 +5386,12 @@ static const RtFunc tab_kernel[] = {
     {0x8004BFF0u, n_gs_FogGT4Lit, 0, &in_kernel[972]},
     {0x8004C344u, 0, 0, &in_kernel[973]},
     {0x8004C7B4u, 0, 0, &in_kernel[974]},
-    {0x8004CBF8u, 0, 0, &in_kernel[975]},
+    {0x8004CBF8u, n_kl_8004CBF8, 0, &in_kernel[975]},
     {0x8004CDB8u, n_kl_8004CDB8, 0, &in_kernel[976]},
     {0x8004CEB4u, n_kl_8004CEB4, 0, &in_kernel[977]},
     {0x8004CF18u, 0, 0, &in_kernel[978]},
     {0x8004D2C0u, 0, 0, &in_kernel[979]},
-    {0x8004D640u, 0, 0, &in_kernel[980]},
+    {0x8004D640u, n_kl_8004D640, 0, &in_kernel[980]},
     {0x8004D790u, n_kl_8004D790, 0, &in_kernel[981]},
     {0x8004D88Cu, n_kl_8004D88C, 0, &in_kernel[982]},
     {0x8004D8F0u, n_gs_WaterFT3Fog, 0, &in_kernel[983]},
@@ -5400,7 +5406,7 @@ static const RtFunc tab_kernel[] = {
     {0x80050610u, n_gs_DivMidpoint_80050610, 0, &in_kernel[992]},
     {0x800506F8u, 0, 0, &in_kernel[993]},
     {0x80050B28u, 0, 0, &in_kernel[994]},
-    {0x80050F6Cu, 0, 0, &in_kernel[995]},
+    {0x80050F6Cu, n_kl_80050F6C, 0, &in_kernel[995]},
     {0x8005112Cu, n_kl_8005112C, 0, &in_kernel[996]},
     {0x80051228u, n_kl_80051228, 0, &in_kernel[997]},
     {0x8005128Cu, n_gs_WaterFT4Fog, 0, &in_kernel[998]},

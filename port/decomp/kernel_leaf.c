@@ -767,3 +767,37 @@ void n_kl_8002D238(void) {
     gte_swc2(o + 0x10, 11);
     V0 = o;
 }
+
+/* ---- batch 8: off-screen tests ---- */
+
+/* (verts, work): the screen bounding box of n projected vertices (x at
+ * +8 + k*stride, y 2 bytes on) into work (x min / max at mnx / mnx + 4,
+ * y at mnx + 2 / mnx + 6), outside the limits (work + lim, + lim + 2,
+ * each +-) -> 1. The y tests' early-outs are backward branches in some
+ * copies (polled at pcy1 / pcy2). */
+static int kl_span(u32 v, u32 w, u32 o, u32 stride, int n, u32 mn, u32 lim) {
+    const u32 a = MEM_R16(v + o), b = MEM_R16(v + o + stride);
+    if ((s16)b < (s16)a) { MEM_W16(w + mn + 4, a); MEM_W16(w + mn, b); }
+    else { MEM_W16(w + mn, a); MEM_W16(w + mn + 4, b); }
+    for (int k = 2; k < n; k++) {
+        const u32 c = MEM_R16(v + o + stride * (u32)k);
+        if ((s16)MEM_R16(w + mn + 4) < (s16)c) MEM_W16(w + mn + 4, c);
+        else if ((s16)c < (s16)MEM_R16(w + mn)) MEM_W16(w + mn, c);
+    }
+    const s32 l = (s16)MEM_R16(w + lim);
+    if ((s16)MEM_R16(w + mn + 4) < -l) return 1;
+    if (l < (s16)MEM_R16(w + mn)) return 2;
+    return 0;
+}
+static void kl_offscreen(u32 stride, int n, u32 mn, u32 lim, u32 pcy1, u32 pcy2) {
+    if (kl_span(A0, A1, 8, stride, n, mn, lim)) { V0 = 1; return; }
+    const int r = kl_span(A0, A1, 0xA, stride, n, mn + 2, lim + 2);
+    if (r && pcy1) LOOP_POLL(r == 1 ? pcy1 : pcy2);
+    V0 = r ? 1 : 0;
+}
+void n_kl_800403B8(void) { kl_offscreen(4, 3, 0x28, 0x30, 0x800404E4u, 0x800404F8u); }
+void n_kl_8004D640(void) { kl_offscreen(4, 3, 0x28, 0x30, 0x8004D76Cu, 0x8004D780u); }
+void n_kl_8003F944(void) { kl_offscreen(4, 4, 0x2C, 0x34, 0x8003FAE0u, 0x8003FAF4u); }
+void n_kl_8004CBF8(void) { kl_offscreen(4, 4, 0x2C, 0x34, 0x8004CD94u, 0x8004CDA8u); }
+void n_kl_80050F6C(void) { kl_offscreen(4, 4, 0x2C, 0x34, 0x80051108u, 0x8005111Cu); }
+void n_kl_800317C0(void) { kl_offscreen(8, 3, 0x28, 0x30, 0, 0); }
