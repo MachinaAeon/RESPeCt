@@ -1641,6 +1641,8 @@ void n_kl_8002A8A0(void);
 void n_kl_8002A8B4(void);
 void n_kl_8002CE78(void);
 void n_kl_8002CEE8(void);
+void n_kl_800301FC(void);
+void n_kl_800316CC(void);
 void n_kl_8003190C(void);
 void n_kl_80031BE8(void);
 void n_kl_80034578(void);
@@ -1677,7 +1679,9 @@ void n_kl_8003DCAC(void);
 void n_kl_8003DCDC(void);
 void n_kl_8003DCE8(void);
 void n_kl_8003DCF4(void);
+void n_kl_8003FB04(void);
 void n_kl_8003FC00(void);
+void n_kl_80040508(void);
 void n_kl_80040604(void);
 void n_kl_80041B98(void);
 void n_kl_80041E48(void);
@@ -1690,9 +1694,13 @@ void n_kl_80041F48(void);
 void n_kl_80041F68(void);
 void n_kl_80041F8C(void);
 void n_kl_8004203C(void);
+void n_kl_8004CDB8(void);
 void n_kl_8004CEB4(void);
+void n_kl_8004D790(void);
 void n_kl_8004D88C(void);
+void n_kl_8005112C(void);
 void n_kl_80051228(void);
+void n_kl_800537B4(void);
 void n_kl_800538C4(void);
 void n_libcard_ClearState(void);
 void n_libcard_CopyLow(void);
@@ -4956,7 +4964,7 @@ static const RtFunc tab_kernel[] = {
     {0x8002FDE8u, n_gs_ScreenBlock, 0, &in_kernel[560]},
     {0x8002FE28u, 0, 0, &in_kernel[561]},
     {0x80030110u, 0, 0, &in_kernel[562]},
-    {0x800301FCu, 0, 0, &in_kernel[563]},
+    {0x800301FCu, n_kl_800301FC, 0, &in_kernel[563]},
     {0x800302C4u, n_gs_BitWidth_800302C4, 0, &in_kernel[564]},
     {0x800302E8u, n_gs_RotateZDeg, 0, &in_kernel[565]},
     {0x800303A8u, n_gs_SetRefViewL, 0, &in_kernel[566]},
@@ -4970,7 +4978,7 @@ static const RtFunc tab_kernel[] = {
     {0x80030FB0u, n_gs_BitWidth_80030FB0, 0, &in_kernel[574]},
     {0x80030FD8u, 0, 0, &in_kernel[575]},
     {0x80031340u, 0, 0, &in_kernel[576]},
-    {0x800316CCu, 0, 0, &in_kernel[577]},
+    {0x800316CCu, n_kl_800316CC, 0, &in_kernel[577]},
     {0x800317C0u, 0, 0, &in_kernel[578]},
     {0x8003190Cu, n_kl_8003190C, 0, &in_kernel[579]},
     {0x800319C8u, n_gs_MimeBlock, 0, &in_kernel[580]},
@@ -5289,12 +5297,12 @@ static const RtFunc tab_kernel[] = {
     {0x8003F084u, 0, 0, &in_kernel[893]},
     {0x8003F500u, 0, 0, &in_kernel[894]},
     {0x8003F944u, 0, 0, &in_kernel[895]},
-    {0x8003FB04u, 0, 0, &in_kernel[896]},
+    {0x8003FB04u, n_kl_8003FB04, 0, &in_kernel[896]},
     {0x8003FC00u, n_kl_8003FC00, 0, &in_kernel[897]},
     {0x8003FC64u, 0, 0, &in_kernel[898]},
     {0x80040038u, 0, 0, &in_kernel[899]},
     {0x800403B8u, 0, 0, &in_kernel[900]},
-    {0x80040508u, 0, 0, &in_kernel[901]},
+    {0x80040508u, n_kl_80040508, 0, &in_kernel[901]},
     {0x80040604u, n_kl_80040604, 0, &in_kernel[902]},
     {0x80040668u, n_gs_WaterFT3, 0, &in_kernel[903]},
     {0x800414B4u, n_gs_DivTriFT3R, 0, &in_kernel[904]},
@@ -5369,12 +5377,12 @@ static const RtFunc tab_kernel[] = {
     {0x8004C344u, 0, 0, &in_kernel[973]},
     {0x8004C7B4u, 0, 0, &in_kernel[974]},
     {0x8004CBF8u, 0, 0, &in_kernel[975]},
-    {0x8004CDB8u, 0, 0, &in_kernel[976]},
+    {0x8004CDB8u, n_kl_8004CDB8, 0, &in_kernel[976]},
     {0x8004CEB4u, n_kl_8004CEB4, 0, &in_kernel[977]},
     {0x8004CF18u, 0, 0, &in_kernel[978]},
     {0x8004D2C0u, 0, 0, &in_kernel[979]},
     {0x8004D640u, 0, 0, &in_kernel[980]},
-    {0x8004D790u, 0, 0, &in_kernel[981]},
+    {0x8004D790u, n_kl_8004D790, 0, &in_kernel[981]},
     {0x8004D88Cu, n_kl_8004D88C, 0, &in_kernel[982]},
     {0x8004D8F0u, n_gs_WaterFT3Fog, 0, &in_kernel[983]},
     {0x8004E708u, 0, 0, &in_kernel[984]},
@@ -5389,7 +5397,7 @@ static const RtFunc tab_kernel[] = {
     {0x800506F8u, 0, 0, &in_kernel[993]},
     {0x80050B28u, 0, 0, &in_kernel[994]},
     {0x80050F6Cu, 0, 0, &in_kernel[995]},
-    {0x8005112Cu, 0, 0, &in_kernel[996]},
+    {0x8005112Cu, n_kl_8005112C, 0, &in_kernel[996]},
     {0x80051228u, n_kl_80051228, 0, &in_kernel[997]},
     {0x8005128Cu, n_gs_WaterFT4Fog, 0, &in_kernel[998]},
     {0x8005224Cu, n_gs_DivQuadFT4b, 0, &in_kernel[999]},
@@ -5399,7 +5407,7 @@ static const RtFunc tab_kernel[] = {
     {0x80052A88u, 0, 0, &in_kernel[1003]},
     {0x80053140u, 0, 0, &in_kernel[1004]},
     {0x800535F4u, n_gs_DivOffscreenF_800535F4, 0, &in_kernel[1005]},
-    {0x800537B4u, 0, 0, &in_kernel[1006]},
+    {0x800537B4u, n_kl_800537B4, 0, &in_kernel[1006]},
     {0x800538C4u, n_kl_800538C4, 0, &in_kernel[1007]},
     {0x80053978u, n_gs_WaterGT4Fog, 0, &in_kernel[1008]},
     {0x80054C48u, n_gs_DivQuadGT4c, 0, &in_kernel[1009]},

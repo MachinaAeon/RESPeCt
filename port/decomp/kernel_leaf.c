@@ -581,3 +581,87 @@ void n_kl_8001BF24(void) {
     MEM_W16(A1, a);
     MEM_W16(A2, V0);
 }
+
+/* ---- batch 6: subdivision emit helpers ---- */
+
+/* (v0, v1, v2, work): project a flat triangle (RTPT; flags into work
+ * + fo, give up if negative; with nclip, also if facing edge-on) and
+ * emit it as a POLY_F3 (colour work + cs) linked into the ordering table
+ * (the entry kept in work + to) at SZ3 / 4 shifted */
+static void kl_emit_f3(u32 cs, u32 fo, u32 to, int nclip) {
+    const u32 w = A3;
+    gte_write_data(0, MEM_R32(A0)); gte_write_data(1, MEM_R32(A0 + 4));
+    gte_write_data(2, MEM_R32(A1)); gte_write_data(3, MEM_R32(A1 + 4));
+    gte_write_data(4, MEM_R32(A2)); gte_write_data(5, MEM_R32(A2 + 4));
+    gte_command(0x0280030u);
+    const u32 p = MEM_R32(w + 0x14);
+    MEM_W32(p + 4, MEM_R32(w + cs));
+    MEM_W8(p + 3, 4);
+    MEM_W8(p + 7, 0x20);
+    MEM_W32(w + fo, gte_read_ctrl(31));
+    V0 = MEM_R32(w + fo);
+    if ((s32)V0 < 0) return;
+    if (nclip) {
+        gte_command(0x1400006u);
+        if (gte_read_data(24) == 0) return;
+    }
+    gte_command(0x158002Du);
+    gte_swc2(p + 8, 12); gte_swc2(p + 0xC, 13); gte_swc2(p + 0x10, 14);
+    gte_swc2(w + 0x18, 7);
+    const u32 tag = MEM_R32(w + 0x10) + ((u32)((s32)MEM_R32(w + 0x18) >> (MEM_R32(w + 0xC) & 31)) << 2);
+    MEM_W32(w + to, tag);
+    MEM_W32(p, (MEM_R32(tag) & 0xFFFFFFu) | 0x04000000u);
+    MEM_W32(MEM_R32(w + to), p & 0xFFFFFFu);
+    V0 = MEM_R32(w + 0x14) + 0x14;
+    MEM_W32(w + 0x14, V0);
+}
+void n_kl_8003FB04(void) { kl_emit_f3(0x40, 0x28, 0x38, 1); }
+void n_kl_8004CDB8(void) { kl_emit_f3(0x40, 0x28, 0x38, 1); }
+void n_kl_8005112C(void) { kl_emit_f3(0x40, 0x28, 0x38, 1); }
+void n_kl_80040508(void) { kl_emit_f3(0x3C, 0x24, 0x34, 1); }
+void n_kl_8004D790(void) { kl_emit_f3(0x3C, 0x24, 0x34, 1); }
+
+/* the same for a Gouraud triangle (POLY_G3, each vertex's colour at +8) */
+static void kl_emit_g3(u32 fo, u32 to, int nclip) {
+    const u32 w = A3;
+    gte_write_data(0, MEM_R32(A0)); gte_write_data(1, MEM_R32(A0 + 4));
+    gte_write_data(2, MEM_R32(A1)); gte_write_data(3, MEM_R32(A1 + 4));
+    gte_write_data(4, MEM_R32(A2)); gte_write_data(5, MEM_R32(A2 + 4));
+    gte_command(0x0280030u);
+    const u32 p = MEM_R32(w + 0x14);
+    MEM_W32(p + 4, MEM_R32(A0 + 8));
+    MEM_W8(p + 3, 6);
+    MEM_W8(p + 7, 0x30);
+    MEM_W32(w + fo, gte_read_ctrl(31));
+    V0 = MEM_R32(w + fo);
+    if ((s32)V0 < 0) return;
+    if (nclip) {
+        gte_command(0x1400006u);
+        if (gte_read_data(24) == 0) return;
+    }
+    gte_command(0x158002Du);
+    gte_swc2(p + 8, 12); gte_swc2(p + 0x10, 13); gte_swc2(p + 0x18, 14);
+    gte_swc2(w + 0x18, 7);
+    MEM_W32(p + 0xC, MEM_R32(A1 + 8));
+    MEM_W32(p + 0x14, MEM_R32(A2 + 8));
+    const u32 tag = MEM_R32(w + 0x10) + ((u32)((s32)MEM_R32(w + 0x18) >> (MEM_R32(w + 0xC) & 31)) << 2);
+    MEM_W32(w + to, tag);
+    MEM_W32(p, (MEM_R32(tag) & 0xFFFFFFu) | 0x06000000u);
+    MEM_W32(MEM_R32(w + to), p & 0xFFFFFFu);
+    V0 = MEM_R32(w + 0x14) + 0x1C;
+    MEM_W32(w + 0x14, V0);
+}
+void n_kl_800316CC(void) { kl_emit_g3(0x24, 0x34, 0); }
+void n_kl_800537B4(void) { kl_emit_g3(0x28, 0x38, 1); }
+
+/* 800301FC (m): the largest magnitude of the words at +8..+0x1C */
+void n_kl_800301FC(void) {
+    u32 r = MEM_R32(A0 + 8);
+    if ((s32)r < 0) r = 0u - r;
+    for (u32 o = 0xC; o <= 0x1C; o += 4) {
+        u32 v = MEM_R32(A0 + o);
+        if ((s32)v < 0) v = 0u - v;
+        if ((s32)r < (s32)v) r = v;
+    }
+    V0 = r;
+}
