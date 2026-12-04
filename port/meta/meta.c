@@ -2046,6 +2046,9 @@ void n_line_Blocks(void);
 void n_line_FirstCrossing(void);
 void n_load_BuildText(void);
 void n_load_FindSave(void);
+void n_load_MouseArrow(void);
+void n_load_Open(void);
+void n_load_PartUpdate(void);
 void n_load_PointerUpdate(void);
 void n_load_SlotFrame(void);
 void n_load_SlotText(void);
@@ -2398,16 +2401,19 @@ void n_save_CheckStart(void);
 void n_save_Confirm(void);
 void n_save_CountOurs(void);
 void n_save_FindCard(void);
+void n_save_FirstCheck(void);
 void n_save_Frame(void);
 void n_save_FreeBlocks(void);
 void n_save_MouseSpriteUpdate(void);
 void n_save_NoUpdate(void);
+void n_save_Open(void);
 void n_save_PointerUpdate(void);
 void n_save_Pressed(void);
 void n_save_ReadDir(void);
 void n_save_Reset(void);
 void n_save_SlotSelect(void);
 void n_save_SlotsUsed(void);
+void n_save_Step(void);
 void n_save_Write(void);
 void n_save_WriteFile(void);
 void n_scene_Alloc(void);
@@ -6818,8 +6824,8 @@ static const RtFunc tab_title[] = {
     {0x80071604u, n_text_Cursor, 0, &in_title[61]},
     {0x800716E0u, 0, 0, &in_title[62]},
     {0x800717BCu, n_title_DrawWindow, 0, &in_title[63]},
-    {0x800718A4u, 0, 0, &in_title[64]},
-    {0x800719C0u, 0, 0, &in_title[65]},
+    {0x800718A4u, n_save_Open, 0, &in_title[64]},
+    {0x800719C0u, n_save_FirstCheck, 0, &in_title[65]},
     {0x80071AC4u, 0, 0, &in_title[66]},
     {0x80071C44u, 0, 0, &in_title[67]},
     {0x80071E90u, 0, 0, &in_title[68]},
@@ -6831,7 +6837,7 @@ static const RtFunc tab_title[] = {
     {0x800737C8u, 0, 0, &in_title[74]},
     {0x800738A0u, 0, 0, &in_title[75]},
     {0x8007398Cu, 0, 0, &in_title[76]},
-    {0x80073CD8u, 0, 0, &in_title[77]},
+    {0x80073CD8u, n_save_Step, 0, &in_title[77]},
     {0x80073DACu, n_save_CheckStart, 0, &in_title[78]},
     {0x80073DF0u, 0, 0, &in_title[79]},
     {0x80073E38u, n_save_CardsIn, 0, &in_title[80]},
@@ -6839,11 +6845,11 @@ static const RtFunc tab_title[] = {
     {0x80073F08u, 0, 0, &in_title[82]},
     {0x80073FD8u, 0, 0, &in_title[83]},
     {0x800740DCu, 0, 0, &in_title[84]},
-    {0x800742A4u, 0, 0, &in_title[85]},
+    {0x800742A4u, n_load_Open, 0, &in_title[85]},
     {0x800743E8u, 0, 0, &in_title[86]},
     {0x800745B4u, 0, 0, &in_title[87]},
     {0x80075040u, 0, 0, &in_title[88]},
-    {0x800751A4u, 0, 0, &in_title[89]},
+    {0x800751A4u, n_load_PartUpdate, 0, &in_title[89]},
     {0x80075274u, 0, 0, &in_title[90]},
     {0x80075508u, 0, 0, &in_title[91]},
     {0x80076120u, n_load_SlotText, 0, &in_title[92]},
@@ -6852,7 +6858,7 @@ static const RtFunc tab_title[] = {
     {0x800774E4u, 0, 0, &in_title[95]},
     {0x80077674u, 0, 0, &in_title[96]},
     {0x80077824u, 0, 0, &in_title[97]},
-    {0x80077F3Cu, 0, 0, &in_title[98]},
+    {0x80077F3Cu, n_load_MouseArrow, 0, &in_title[98]},
     {0x80078020u, 0, 0, &in_title[99]},
     {0x800792A0u, 0, 0, &in_title[100]},
     {0x80079478u, 0, 0, &in_title[101]},

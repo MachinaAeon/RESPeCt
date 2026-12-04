@@ -221,3 +221,192 @@ void n_save_CountOurs(void) {
     V0 = R[18];
     for (int k = 0; k < 5; k++) R[16 + k] = sv[k];
 }
+
+/* 800751A4 (sprite update): a part placed on its parent sprite (+0x24):
+ * freed at black; shown, at the parent's position plus the offsets
+ * (+0x26, +0x28) scaled by the parent's scale, one slot in front of it,
+ * with its scale and the parent's red as all three colours. */
+void n_load_PartUpdate(void) {
+    if (T_FADE == 0) { free_cur(); return; }
+    const u32 s = T_CUR;
+    MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 2u);
+    const u32 p = SPR(MEM_R16(s + 0x24));
+    MEM_W16(s + 0x10, MEM_R16(p + 0x10) + (u32)((s32)(MEM_R16(s + 0x26) * MEM_R16(p + 0x22)) >> 4));
+    MEM_W16(s + 0x12, MEM_R16(p + 0x12) + (u32)((s32)(MEM_R16(s + 0x28) * MEM_R16(p + 0x22)) >> 4));
+    MEM_W16(s + 0x18, MEM_R16(p + 0x18) - 2u);
+    MEM_W16(s + 0x22, MEM_R16(p + 0x22));
+    V0 = MEM_R16(p + 0x1A);
+    MEM_W16(s + 0x1E, V0);
+    MEM_W16(s + 0x1C, V0);
+    MEM_W16(s + 0x1A, V0);
+}
+
+/* 80077F3C (sprite update): the mouse arrow on the load screen: freed
+ * at black; shown at the mouse (0x80062DDC / DE0) relative to the
+ * window (0x800824D0 / D2 against 0x800824DC / DE, less 6 / 7) while
+ * the mouse is in use (0x80082484) and on screen; hidden otherwise. */
+void n_load_MouseArrow(void) {
+    if (T_FADE == 0) { free_cur(); return; }
+    if (GV(u32, 0x80082484u) != 0 && (s32)GV(u32, 0x80062DDCu) >= 0 && (s32)GV(u32, 0x80062DE0u) >= 0) {
+        const u32 s = T_CUR;
+        MEM_W16(s + 0x10, (GV(u16, 0x80062DDCu) + (GV(u16, 0x800824DCu) - 6u) - GV(u16, 0x800824D0u)) << 4);
+        MEM_W16(s + 0x18, 0);
+        MEM_W16(s + 0x12, (GV(u16, 0x80062DE0u) + (GV(u16, 0x800824DEu) - 7u) - GV(u16, 0x800824D2u)) << 4);
+        V0 = MEM_R16(s + 0x20) | 2u;
+        MEM_W16(s + 0x20, V0);
+        return;
+    }
+    show_cur(0);
+}
+
+/* 80073CD8: the save screen's step: with a port being watched
+ * (0x800823C4 negative, port in bit 0), a card newly put in (its state
+ * at 0x800823B0 not yet 2) is read again (80073DF0) and marked 2; no
+ * card marks it 0. Then the step of the table at 0x8007F6F0 by
+ * 0x80082474. */
+void n_save_Step(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x10, R[16]);
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x18, R[18]);
+    MEM_W32(sp + 0x14, R[17]);
+    const u32 s0v = R[16], s1v = R[17], s2v = R[18];
+    R[16] = 0x80080000u;
+    const u32 w = GV(u32, 0x800823C4u);
+    if ((s32)w < 0) {
+        if (gcall_ra(0x80073D00u, 0x8007E570u, w & 1, R[5], R[6], R[7]) != 0) {
+            R[18] = 0x800823B0u;
+            R[17] = 2;
+            if (GV(u32, 0x800823B0u + ((GV(u32, 0x800823C4u) & 1) << 2)) != 2)
+                gcall_ra(0x80073D34u, 0x80073DF0u, R[4], R[5], R[6], R[7]);
+            GV(u32, 0x800823B0u + ((GV(u32, 0x800823C4u) & 1) << 2)) = 2;
+        } else {
+            GV(u32, 0x800823B0u + ((GV(u32, 0x800823C4u) & 1) << 2)) = 0;
+        }
+    }
+    V0 = gcall_ra(0x80073D94u, GV(u32, 0x8007F6F0u + (GV(u32, 0x80082474u) << 2)), R[4], R[5], R[6], R[7]);
+    R[16] = s0v; R[17] = s1v; R[18] = s2v;
+}
+
+#define SV_STEP  GV(u32, 0x80082474u)
+#define SV_PORTS GV(u32, 0x800823C4u)
+
+/* 800719C0: the save screen's first card check (80073E38): with cards
+ * in both ports, step 3 (0x800823C8 from 0x8007F6C0); otherwise the
+ * watched port is the one with a card (bit 0 of 0x800823C4), step 6
+ * (0x800823CC that port) with one card, 5 with none. */
+void n_save_FirstCheck(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    gcall_ra(0x800719D0u, 0x80073E38u, R[4], R[5], R[6], R[7]);
+    const u32 a = GV(u32, 0x800823B0u), b = GV(u32, 0x800823B4u);
+    if (a == 2 && b == 2) {
+        SV_STEP = 3;
+        T_STATE = 0;
+        V0 = GV(u32, 0x8007F6C0u);
+        GV(u32, 0x800823C8u) = V0;
+        return;
+    }
+    if (a == 0) SV_PORTS &= 0xFFFFFFFEu;
+    else SV_PORTS |= 1;
+    if (GV(u32, 0x800823B0u) == 2 || GV(u32, 0x800823B4u) == 2) {
+        SV_STEP = 6;
+        GV(u32, 0x800823CCu) = SV_PORTS & 1;
+    } else {
+        SV_STEP = 5;
+    }
+    T_STATE = 0;
+    V0 = 0x80080000u;
+}
+
+/* 800718A4: the save screen's opening: fade out 8 a frame; at black
+ * (T_FLAGS bit 0 set) wait three frames, then unpack images 6..8 and
+ * 10, clear a 2 x 4 block at (0x17E, 0x1E3), and fade back in 8 a frame
+ * to step 2. */
+void n_save_Open(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x18, R[31]);
+    if (T_STATE == 0) {
+        const s32 f = T_FADE - 8;
+        T_FADE = f;
+        if (f <= 0) {
+            T_STATE = 1;
+            T_FADE = 0;
+            T_STATE2 = 0;
+            T_FLAGS |= 1;
+        }
+        return;
+    }
+    const s32 s = T_STATE2;
+    if (s < 3) {
+        T_STATE2 = s + 1;
+        if (s + 1 != 3) return;
+        gcall_ra(0x80071928u, F_T_LOAD_IMAGES, 6, 3, R[6], R[7]);
+        gcall_ra(0x80071934u, F_T_LOAD_IMAGES, 10, 1, R[6], R[7]);
+        T_PICS = 6;
+        MEM_W16(sp + 0x10, 0x17E);
+        MEM_W16(sp + 0x12, 0x1E3);
+        MEM_W16(sp + 0x14, 2);
+        MEM_W16(sp + 0x16, 4);
+        V0 = gcall_ra(0x80071974u, F_CLEAR_IMAGE, sp + 0x10, 0, 0, 0);
+        return;
+    }
+    const s32 f = T_FADE + 8;
+    T_FADE = f;
+    if (f < 128) return;
+    T_FADE = 0x80;
+    SV_STEP = 2;
+    T_STATE = 0;
+}
+
+/* 800742A4: the LOAD GAME screen's fade out 8 a frame; at black, the
+ * images and text dropped and its two slot sprites made (update
+ * 800743E8, x 0 and 0xFF0, slot 5, numbers 0 and 1), and its state set
+ * up: the pad type (0x800824BC, a DualShock's analogue modes counted as
+ * 0x400000) kept twice. */
+void n_load_Open(void) {
+    FRAME(0x28);
+    MEM_W32(sp + 0x20, R[31]);
+    MEM_W32(sp + 0x1C, R[19]);
+    MEM_W32(sp + 0x18, R[18]);
+    MEM_W32(sp + 0x14, R[17]);
+    MEM_W32(sp + 0x10, R[16]);
+    u32 sv[4];
+    for (int k = 0; k < 4; k++) sv[k] = R[16 + k];
+    const s32 f = T_FADE - 8;
+    T_FADE = f;
+    if (f <= 0) {
+        R[16] = 0;
+        R[19] = 0xFFFFFFFFu;
+        T_FADE = 0;
+        T_PICS = -1;
+        T_FLAGS |= 1;
+        gcall_ra(0x800742FCu, F_TEXT_CLEAR, R[4], R[5], R[6], R[7]);
+        R[18] = SPRITES;
+        R[17] = 0x800743E8u;
+        for (;;) {
+            const u32 i = gcall_ra(0x80074314u, F_SPRITE_ALLOC, R[4], R[5], R[6], R[7]);
+            if (i != 0xFFFFFFFFu) {
+                const u32 s = SPR(i);
+                MEM_W16(s + 0x10, R[16] != 0 ? 0xFF0 : 0);
+                MEM_W16(s + 0x18, 5);
+                MEM_W16(s + 0x12, 0);
+                MEM_W16(s + 0x24, 0xFFFF);
+                MEM_W16(s + 0x26, R[16]);
+                MEM_W32(s + 0x34, 0x800743E8u);
+            }
+            R[16]++;
+            if (!((s32)R[16] < 2)) break;
+            LOOP_POLL(0x80074364u);
+        }
+        GV(u32, 0x800824A4u) = 0xFFFFFFFEu;
+        GV(u32, 0x80082478u) = 1;
+        GV(u32, 0x8008247Cu) = 0;
+        GV(u32, 0x80082480u) = 0;
+        GV(u32, 0x800824BCu) = GV(u32, 0x80062E38u);
+        if (GV(u32, 0x80062ED0u) & 0x3000) GV(u32, 0x800824BCu) = 0x400000u;
+        GV(u32, 0x800824C4u) = 0;
+        GV(u32, 0x800824C0u) = GV(u32, 0x800824BCu);
+    }
+    for (int k = 0; k < 4; k++) R[16 + k] = sv[k];
+}

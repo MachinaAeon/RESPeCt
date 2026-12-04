@@ -2159,6 +2159,12 @@ title     80076120  load_SlotText
 title     80073E38  save_CardsIn
 title     8007E8A4  save_ReadDir
 title     8007E928  save_CountOurs
+title     800751A4  load_PartUpdate
+title     80077F3C  load_MouseArrow
+title     80073CD8  save_Step
+title     800719C0  save_FirstCheck
+title     800718A4  save_Open
+title     800742A4  load_Open
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End
