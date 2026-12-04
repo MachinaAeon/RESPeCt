@@ -187,6 +187,23 @@ void plat_frame(void) {
         /* RT_CLICK_EVERY=n: click repeatedly (n frames down, n up) */
         const char *ce = getenv("RT_CLICK_EVERY");
         if (ce && g_input.mouse_left) g_input.mouse_left = ((g_frame - (uint32_t)cfrom) / (uint32_t)atoi(ce)) % 2 == 0;
+        /* RT_GUN=x,y[,dx,dy]: a light gun pointing there (-1,-1: off
+         * screen), or moving by dx,dy a frame and there at the click; the
+         * click its trigger, Left/Right (pad bits 0x80/0x20) its A/B */
+        static int gparsed, gx, gy, gdx, gdy;
+        if (!gparsed) {
+            gparsed = 1;
+            const char *g = getenv("RT_GUN");
+            if (g && sscanf(g, "%d,%d,%d,%d", &gx, &gy, &gdx, &gdy) >= 2) g_input.gun = 1;
+        }
+        if (g_input.gun) {
+            int t = (int)g_frame - cfrom;
+            g_input.gun_x = gx < 0 ? gx : gx + gdx * t;
+            g_input.gun_y = gy < 0 ? gy : gy + gdy * t;
+            g_input.gun_trigger = g_input.mouse_left;
+            g_input.gun_a = (b & 0x80) != 0;
+            g_input.gun_b = (b & 0x20) != 0;
+        }
         { extern int g_audio_same_sample; if (getenv("RT_SAME_SAMPLE")) g_audio_same_sample = atoi(getenv("RT_SAME_SAMPLE")); }
         /* RT_CHEATS=god,ammo,noreload  RT_RELOAD_AT=frame  RT_POKE16=frame:addr=val */
         extern int g_cheat_god, g_cheat_infinite_ammo, g_cheat_no_reload;

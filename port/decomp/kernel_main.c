@@ -12,6 +12,8 @@
  * (checked with tools/eq). See kernel.h for the frame conventions. */
 #include "kernel.h"
 
+int port_light_gun(void);   /* port/src/sio.c: the light gun is on */
+
 #define k_mode         GV(u8, 0x80062DFC)   /* game mode wanted (0: none) */
 #define k_frameCb      GV(u32, 0x80062E28)  /* per-frame callback (render_Flip) */
 #define k_frameCb2     GV(u32, 0x80062E14)
@@ -84,6 +86,65 @@ void n_kernel_ReadWait(void) {
     JAL(0x80013248u, 0x80015AE8u, 0, A1, A2, A3);
 }
 
+/* 800110D8, the GunCon's frame (the original's: the port's mods put
+ * player_Update's walking step in its place, src/mods/kernel): while the
+ * player can act, the gun's buttons (0x80062DC4, the frame before's at
+ * 0x80062DA0) and where it points; then the shot's step (0x80062E2C, the
+ * handlers at 0x80010000: waiting for the trigger, the screen's flash,
+ * where the shot hit, done).
+ * The game follows the point smoothly (moves under 20 pixels go a third
+ * of the way each frame), against a real gun's shaking; here and in
+ * where the shot hit (800113B4). The gun is the mouse, which doesn't
+ * shake: followed that way a moving cursor's shot landed behind it. So
+ * the point is kept on the cursor at every frame (in the menus too, where
+ * the options read it through 800113B4), and 800113B4 finds nothing left
+ * to follow. And the shot's steps that can follow each other run in the
+ * same frame (the flash's still waits for its frame, 0x80062DF0): a step
+ * a frame put the shot a few frames behind the trigger, far behind a
+ * moving cursor. The flash itself (the screen cleared white, for a CRT
+ * gun to see its spot) isn't drawn: the mouse needs none, and every
+ * click, a menu's or a walk's too, flashed. */
+#define k_gunButtons     GV(u32, 0x80062DC4)
+#define k_gunButtonsPrev GV(u32, 0x80062DA0)
+#define k_gunRaw         GV(u32, 0x80062DD8)
+#define k_gunX           GV(s32, 0x80062E50)
+#define k_gunY           GV(s32, 0x80062E54)
+#define k_gunCalX        GV(s16, 0x80062E18)
+#define k_gunCalY        GV(s16, 0x80062E1A)
+#define k_gunShotPhase   GV(u8, 0x80062E2C)
+#define k_gunOfsX        GV(s16, 0x80062DAC)
+#define k_gunOfsY        GV(s16, 0x80062DAE)
+
+/* The point as 800113B4 makes it: v the beam's position less the
+ * picture's start, below 0 off the picture (kept as it is). */
+static s32 gun_point(s32 v, s32 cal, s32 ofs) { return v < 0 ? v : v - cal + ofs; }
+
+static void kernel_GunCon(void) {
+    FRAME(0x30);
+    GS(u32, sp + 0x28) = R[31];
+    for (u32 i = 0; i < 5; i++) GS(u32, sp + 0x10 + i * 4) = GV(u32, 0x80010000u + i * 4);
+    k_gunButtonsPrev = k_gunButtons;
+    if (GV(u8, 0x80062DEC)) {
+        u32 b = JAL(0x80011138u, 0x80013A5Cu, 0, A1, A2, A3);
+        k_gunButtons = JAL(0x80011140u, 0x8001189Cu, b, A1, A2, A3);
+    }
+    u32 raw = JAL(0x80011164u, 0x80013D18u, 0, A1, A2, A3);
+    if (k_gunShotPhase != 3) k_gunRaw = raw;
+    u32 x = ((raw >> 8) & 0xFF00) | (raw >> 24);
+    u32 y = ((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF);
+    s32 sx = (s32)((u32)(((uint64_t)(x * 320u) * 0x057619F1u) >> 32) >> 3);
+    k_gunX = gun_point(sx - 64, k_gunCalX, k_gunOfsX);
+    k_gunY = gun_point((s32)y - 16, k_gunCalY, k_gunOfsY);
+    for (u32 was = k_gunShotPhase;;) {
+        if (was == 1) {   /* 8001133C without its white screen: a CRT gun's, no use to the mouse (and seen at every click) */
+            if (GV(u32, 0x80062DF0)) k_gunShotPhase++;
+        } else
+            JAL(0x80011288u, GS(u32, sp + 0x10 + was * 4), A0, A1, A2, A3);
+        if (k_gunShotPhase == was || k_gunShotPhase >= 4) break;
+        was = k_gunShotPhase;
+    }
+}
+
 /* 80010F20: the vertical-blank callback: controller types (fixed to a
  * digital pad in the attract demo; a GunCon on port 1 counts as 0x8000),
  * the pads, the sound updates (when 0x80062D35), the sound library's
@@ -97,7 +158,9 @@ void n_kernel_VSyncCallback(void) {
     } else {
         k_padTypeBit = JAL(0x80010F50u, 0x80013B90u, 0, A1, A2, A3);
         k_padTypeBit2 = JAL(0x80010F5Cu, 0x80013B90u, 1, A1, A2, A3);
-        if (k_padTypeBit == 0x200000) k_padTypeBit = 0x8000;
+        /* The NA build's one change that turns its GunCon play off (the
+         * PAL builds don't make it); the port's light gun keeps it on. */
+        if (k_padTypeBit == 0x200000 && !port_light_gun()) k_padTypeBit = 0x8000;
     }
     JAL(0x80010F7Cu, 0x800136B0u, A0, A1, A2, A3);
     if (GV(u8, 0x80062D35)) {
@@ -106,7 +169,7 @@ void n_kernel_VSyncCallback(void) {
     }
     JAL(0x80010FA8u, 0x80019868u, A0, A1, A2, A3);
     GV(u32, 0x80062E48) = JAL(0x80010FB0u, 0x800163E8u, A0, A1, A2, A3);
-    if (k_padTypeBit == 0x200000) JAL(0x80010FCCu, 0x800110D8u, A0, A1, A2, A3);
+    if (k_padTypeBit == 0x200000) kernel_GunCon();
     if (k_frameCb) JAL(0x80010FE4u, k_frameCb, A0, A1, A2, A3);
 }
 

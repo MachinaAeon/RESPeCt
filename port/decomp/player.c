@@ -309,11 +309,46 @@ static void update_turn_speed(void) {
     D_800B4DFE = g_playerYawVel;
 }
 
+#define GUN_TRIGGER 0x20                    /* g_gunButtons */
+#define GUN_A       0x800                   /* g_buttons, through the configuration */
+#define GUN_B       0x40
+#define g_gunButtons GV(u32, 0x80062DC4)
+#define g_gunShotPhase GV(u8, 0x80062E2C)   /* KERNEL 0x800110D8: 0 waiting for the trigger */
+#define g_gunShotRead  GV(u8, 0x80062E40)   /* a shot's position has been read */
+
+/* GunCon (the original's, which the NA build never reaches; the port's
+ * light gun does): A turns left, B right (both held: the one pressed
+ * last, or the turn kept); the trigger pulled with the gun off screen
+ * walks (field_input.c times running and stepping back). turn: the turn
+ * flags of the frame before. */
+static void guncon_section(u32 turn) {
+    u32 ab = g_buttons & (GUN_A | GUN_B);
+    u32 f = g_playerMoveFlags & ~(MOVE_TURN_RIGHT | MOVE_TURN_LEFT);
+    if (ab == GUN_A) f |= MOVE_TURN_LEFT;
+    else if (ab == GUN_B) f |= MOVE_TURN_RIGHT;
+    else if (ab) {
+        if ((g_buttons & GUN_A) && !(g_buttonsPrev & GUN_A)) f |= MOVE_TURN_LEFT;
+        else if ((g_buttons & GUN_B) && !(g_buttonsPrev & GUN_B)) f |= MOVE_TURN_RIGHT;
+        else f |= turn;
+    }
+    g_playerMoveFlags = f;
+    if (f & MOVE_TURN_LEFT) D_800B4E01 = 0;
+    if (f & MOVE_TURN_RIGHT) D_800B4E01 = 0xFF;
+    if (!g_gunShotRead && g_gunShotPhase) return;
+    if (g_reticleX >= 0 && g_reticleY >= 0) return;
+    g_playerMoveFlags |= MOVE_WALK;
+    if ((g_gunButtons & GUN_TRIGGER) && D_80062DEC && g_weaponState < 4) g_playerMoveFlags |= MOVE_FWD;
+}
+
 void n_player_Control(void) {
     s32 fps = fps_active();
+    u32 turn = g_playerMoveFlags & (MOVE_TURN_RIGHT | MOVE_TURN_LEFT);
     g_playerMoveFlags = 0;
     GCALL0(F_CONTROL_PRE);
     switch (g_padTypeBit) {
+    case 0x200000:                           /* GunCon */
+        if (D_80062DEC) guncon_section(turn);
+        break;
     case 0x400000:                           /* DualShock, analog mode */
         if (D_80062DEC) {
             dualshock_section();

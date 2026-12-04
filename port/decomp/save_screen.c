@@ -17,6 +17,8 @@
  * with tools/eq). */
 #include "title.h"
 
+u32 modfs_screen_text(u32 original, int tag);   /* modfs: text/SCREENS.txt's version of a menu string */
+
 #define SV_STEP        GV(s32, 0x80082534)
 #define SV_SUB         GV(s32, 0x80082538)
 #define SV_WAIT        GV(s32, 0x8008253C)
@@ -719,13 +721,17 @@ static u32 copy_string(u32 dst, u32 src, u32 pc) {
 /* 8007D70C: build the slot list's text in window 0: the title (which
  * card), five slots from SV_TOP (number; "back", a message for free /
  * unusable / other slots, or the save's clears as pips, completion and
- * time), the cursor on SV_SLOT; then the step's message (SV_MSG). */
+ * time), the cursor on SV_SLOT; then the step's message (SV_MSG). A mod's
+ * text/SCREENS.txt can give its strings, "back" by the address of the
+ * code that writes it (0x8007D8EC). */
+#define SV_BACK_TEXT 0x8007D8ECu
+static u32 list_back(u32 a);
 void n_save_BuildText(void) {
     u32 a = TEXT_BUF;
     GV(u8, a) = 0xF8;
     a++;
     GV(u8, a) = 0xF;
-    u32 src = 0x800804F0u;
+    u32 src = modfs_screen_text(0x800804F0u, 12);
     u8 c = GV(u8, src);
     a++;
     if (c != 0xFF) {
@@ -753,8 +759,7 @@ void n_save_BuildText(void) {
             GV(u8, a) = 0;
         a++;
         if (slot == 0xF) {                            /* "back" */
-            static const u8 back[] = {0xFA, 0x2E, 0, 0x21, 0, 0x34, 0, 0x25, 0, 0x30, 0xFE};
-            for (u32 k = 0; k < sizeof back; k++) GV(u8, a++) = back[k];
+            a = list_back(a);
             goto next;
         }
         {
@@ -771,7 +776,7 @@ void n_save_BuildText(void) {
             u8 st = GV(u8, SV_SLOTS + (u32)slot);
             s32 kind = st == 0xFE ? -2 : st;
             if (kind < 2) {                           /* a message */
-                u32 s = kind == -2 ? GV(u32, 0x800804C0u + 8) : GV(u32, 0x800804C0u + (u32)kind * 4);
+                u32 s = modfs_screen_text(kind == -2 ? GV(u32, 0x800804C0u + 8) : GV(u32, 0x800804C0u + (u32)kind * 4), 12);
                 u8 ch = GV(u8, s);
                 s++;
                 GV(u8, a) = ch;
@@ -798,7 +803,7 @@ void n_save_BuildText(void) {
             GV(u8, a++) = 0xFA;
             GV(u8, a++) = 0xF8;
             GV(u8, a++) = 0xE;
-            a = copy_string(a, 0x800804CCu, 0x8007DA20);
+            a = copy_string(a, modfs_screen_text(0x800804CCu, 12), 0x8007DA20);
             s32 pips = GV(s16, SV_INFO + (u32)slot * 2);
             if (pips >= 9) pips = 8;
             s32 i = 0;
@@ -820,7 +825,7 @@ void n_save_BuildText(void) {
             GV(u8, a++) = 0xFE;
             GV(u8, a++) = 0xFA;
             GV(u8, a++) = 0x30;
-            a = copy_string(a, 0x800804D8u, 0x8007DAC8);
+            a = copy_string(a, modfs_screen_text(0x800804D8u, 12), 0x8007DAC8);
             s32 pct = (s16)GV(u16, SV_INFO + (u32)slot * 2 + 0x1E);
             GV(u8, a++) = 0;
             if (pct >= 0x64) {
@@ -843,7 +848,7 @@ void n_save_BuildText(void) {
             GV(u8, a++) = pc_[0];
             GV(u8, a++) = (u8)(pct + 0xC);
             for (u32 k = 2; k < sizeof pc_; k++) GV(u8, a++) = pc_[k];
-            a = copy_string(a, 0x800804E4u, 0x8007DBFC);
+            a = copy_string(a, modfs_screen_text(0x800804E4u, 12), 0x8007DBFC);
             s32 tm = GV(s16, SV_INFO + (u32)slot * 2 + 0x3C);
             if (tm >= 0x3E8) tm = 0x3E7;
             GV(u8, a++) = 0;
@@ -872,7 +877,7 @@ void n_save_BuildText(void) {
     }
     static const u8 foot[] = {0xF9, 0x80, 0xF8, 0xF, 0xF7, 0xFA, 0xFA, 8, 0xFC, 1, 0, 0xB, 0xFC, 0, 0xF6, 0xFA, 0x1A};
     for (u32 k = 0; k < sizeof foot; k++) GV(u8, a++) = foot[k];
-    u32 m = SV_MSG;
+    u32 m = modfs_screen_text(SV_MSG, 12);
     for (;;) {
         u8 ch = GV(u8, m);
         m++;
@@ -884,6 +889,166 @@ void n_save_BuildText(void) {
         GV(u8, a++) = 0x30;
         LOOP_POLL(0x8007DE54);
     }
+    T_LINE_H = 0xF;
+    V0 = 0xF;
+}
+
+/* The slot list's strings as a mod gives them (text/SCREENS.txt), "back"
+ * by the address of the code that writes it: shared by the save and load
+ * screens' lists (the load one's back is the same words). */
+static u32 list_back(u32 a) {
+    u32 mod = modfs_screen_text(SV_BACK_TEXT, 12);
+    if (mod != SV_BACK_TEXT) return copy_string(a, mod, SV_BACK_TEXT);
+    static const u8 back[] = {0xFA, 0x2E, 0, 0x21, 0, 0x34, 0, 0x25, 0, 0x30, 0xFE};
+    for (u32 k = 0; k < sizeof back; k++) GV(u8, a++) = back[k];
+    return a;
+}
+
+#define LD_FLAGS       GV(u32, 0x800823C4)   /* 1: the second card */
+#define LD_SLOT        GV(s32, 0x800823CC)   /* the cursor, 0..15 (15: back) */
+#define LD_TOP         GV(s32, 0x800823D0)   /* first slot shown */
+#define LD_SLOTS       0x800823D8u           /* per slot: 0 free, 1 can't, 2+ used, 0xFE other */
+#define LD_INFO        0x80082408u           /* per slot: s16 +0 clears, +0x1E %, +0x3C time; u8 +0x5A flag */
+#define LD_MSG         GV(s32, 0x800823F4)   /* the step's message, in the table at 0x8007F6BC */
+
+/* 80072CF8: LOAD GAME's slot list, as save_BuildText builds the save
+ * screen's (its own cursor, slots and message; a used slot's line is
+ * coloured by its flag only, a slot of another game's never). */
+void n_load_BuildText(void) {
+    u32 a = TEXT_BUF;
+    GV(u8, a++) = 0xF8;
+    GV(u8, a++) = 0xF;
+    u32 src = modfs_screen_text(0x800804F0u, 12);
+    u8 c = GV(u8, src);
+    if (c != 0xFF) {
+        for (;;) {
+            GV(u8, a++) = GV(u8, src);
+            src++;
+            c = GV(u8, src);
+            if (c == 0xFF) break;
+            LOOP_POLL(0x80072D44);
+        }
+    }
+    if (LD_FLAGS & 1) GV(u8, a - 1) = (u8)(GV(u8, a - 1) + 1);
+    static const u8 nl[] = {0xFE, 0xF7, 8, 0xF8, 0x1E};
+    for (u32 k = 0; k < sizeof nl; k++) GV(u8, a++) = nl[k];
+    s32 slot = LD_TOP;
+    u32 st = LD_SLOTS + (u32)slot;
+    for (s32 row = 0; row < 5; row++, slot++, st++) {
+        if (row) LOOP_POLL(0x80073360);
+        if (slot >= 0x10) { slot = 0; st = LD_SLOTS; }
+        GV(u8, a++) = 0xF9;
+        GV(u8, a++) = slot == LD_SLOT ? 0x80 : 0x20;
+        GV(u8, a++) = 0xFC;
+        u8 k = GV(u8, st);
+        GV(u8, a++) = slot == 0xF || (k >= 2 && k != 0xFE && GV(u8, LD_INFO + (u32)slot + 0x5A) != 0);
+        if (slot == 0xF) {                            /* "back" */
+            a = list_back(a);
+            continue;
+        }
+        {
+            s32 d;
+            GV(u8, a++) = 0;
+            if (slot >= 9) { GV(u8, a++) = 0xD; d = slot - 0xA; }
+            else { GV(u8, a++) = 0xC; d = slot; }
+            GV(u8, a++) = 0;
+            GV(u8, a++) = (u8)(d + 0xD);
+            GV(u8, a++) = 0xFA;
+            GV(u8, a++) = 0x14;
+        }
+        k = GV(u8, st);
+        if (k < 2 || k == 0xFE) {                     /* a message */
+            u32 m = modfs_screen_text(k == 0xFE ? GV(u32, 0x800804C0u + 8) : GV(u32, 0x800804C0u + (u32)GV(u8, st) * 4), 12);
+            for (;;) {
+                u8 ch = GV(u8, m);
+                m++;
+                if (ch == 0xFF) break;
+                GV(u8, a++) = ch;
+                LOOP_POLL(0x80072FB4);
+            }
+            GV(u8, a++) = 0xFE;
+            continue;
+        }
+        static const u8 head[] = {0xF7, 0xFA, 0xF8, 0xE};
+        for (u32 j = 0; j < sizeof head; j++) GV(u8, a++) = head[j];
+        a = copy_string(a, modfs_screen_text(0x800804CCu, 12), 0x80073000);
+        s32 pips = GV(s16, LD_INFO + (u32)slot * 2);
+        if (pips >= 9) pips = 8;
+        s32 i = 0;
+        for (; i < pips; i++) {
+            if (i) LOOP_POLL(0x80073044);
+            GV(u8, a++) = 1;
+            GV(u8, a++) = 0;
+        }
+        for (; i < 8; i++) {
+            LOOP_POLL(0x8007306C);
+            GV(u8, a++) = 1;
+            GV(u8, a++) = 1;
+        }
+        GV(u8, a++) = 0xFE;
+        GV(u8, a++) = 0xFA;
+        GV(u8, a++) = 0x30;
+        a = copy_string(a, modfs_screen_text(0x800804D8u, 12), 0x800730A8);
+        s32 pct = (s16)GV(u16, LD_INFO + (u32)slot * 2 + 0x1E);
+        GV(u8, a++) = 0;
+        if (pct >= 100) {
+            s32 q = pct / 100;
+            GV(u8, a++) = (u8)(q + 0xC);
+            pct -= q * 100;
+        } else {
+            GV(u8, a++) = 0;
+        }
+        s32 q = pct / 10;
+        GV(u8, a++) = 0;
+        if (q != 0) {
+            GV(u8, a++) = (u8)(q + 0xC);
+            pct -= q * 10;
+        } else {
+            u8 d = GV(u8, a - 2) != 0 ? 0xC : 0;
+            GV(u8, a++) = d;
+        }
+        static const u8 pc_[] = {0, 0, 0, 0xFF, 0, 0};
+        GV(u8, a++) = pc_[0];
+        GV(u8, a++) = (u8)(pct + 0xC);
+        for (u32 j = 2; j < sizeof pc_; j++) GV(u8, a++) = pc_[j];
+        a = copy_string(a, modfs_screen_text(0x800804E4u, 12), 0x800731F8);
+        s32 tm = GV(s16, LD_INFO + (u32)slot * 2 + 0x3C);
+        if (tm >= 1000) tm = 999;
+        GV(u8, a++) = 0;
+        if (tm >= 100) {
+            s32 h = tm / 100;
+            GV(u8, a++) = (u8)(h + 0xC);
+            tm -= h * 100;
+        } else {
+            GV(u8, a++) = 0;
+        }
+        GV(u8, a++) = 0;
+        if (GV(u8, a - 2) == 0 && tm / 10 == 0) {
+            GV(u8, a++) = 0;
+        } else {
+            s32 t = tm / 10;
+            GV(u8, a++) = (u8)(t + 0xC);
+            tm -= t * 10;
+        }
+        GV(u8, a++) = 0;
+        GV(u8, a++) = (u8)(tm + 0xC);
+        static const u8 tail[] = {0xFE, 0xF7, 8, 0xF8, 0x1E};
+        for (u32 j = 0; j < sizeof tail; j++) GV(u8, a++) = tail[j];
+    }
+    static const u8 foot[] = {0xF9, 0x80, 0xF8, 0xF, 0xF7, 0xFA, 0xFA, 8, 0xFC, 1, 0, 0xB, 0xFC, 0, 0xF6, 0xFA, 0x1A};
+    for (u32 k = 0; k < sizeof foot; k++) GV(u8, a++) = foot[k];
+    u32 m = modfs_screen_text(GV(u32, 0x8007F6BCu + (u32)LD_MSG * 4), 12);
+    for (;;) {
+        u8 ch = GV(u8, m);
+        m++;
+        if (ch == 0xFF) break;
+        GV(u8, a++) = ch;
+        if (ch != 0xFE) { LOOP_POLL(0x80073464); continue; }
+        GV(u8, a++) = 0xFA;
+        GV(u8, a++) = 0x30;
+        LOOP_POLL(0x80073480);
+    }
+    GV(u8, a) = 0xFF;
     T_LINE_H = 0xF;
     V0 = 0xF;
 }

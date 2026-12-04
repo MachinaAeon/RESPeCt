@@ -49,7 +49,11 @@ FR_NAME_PTRS = 0x3B0B8         # French TEST.BIN: the item names' pointers
 # menus' words, laid out otherwise there, are RESPeCt's own, in the French
 # release's terms. Kinds as the Spanish builder's: "w" 16-bit codes, "a" the
 # same without accents (the results' font), "n" the small font's 8-bit
-# codes, "b" blank; and "t" the title's 8-bit codes.
+# codes, "b" blank; and "t" the title's 8-bit codes; "g" the light gun's
+# messages (the big font's 8-bit codes, its glyph's number + 0x10: its
+# letters have the accents the small one lacks; 13-pixel lines, three to a
+# box); "x" bytes as given (the slot list's QUITTER, as the French
+# release's code writes it: keyed by the USA code's address).
 SCREENS_FROM_DISC = [
     ("TEST.BIN", 0x800A2ECC, 0x800A3098, "w"), ("TEST.BIN", 0x800A2E84, 0x800A3054, "w"),
     ("TEST.BIN", 0x800A2EF4, 0x800A30C8, "w"), ("TEST.BIN", 0x800A2F14, 0x800A30F0, "w"),
@@ -66,7 +70,10 @@ SCREENS_FROM_DISC = [
     (0x80080064, 0x8007FF20), (0x800800F0, 0x8007FFBC), (0x80080120, 0x8007FFDC), (0x80080188, 0x80080044),
     (0x800801C0, 0x80080080), (0x800801FC, 0x800800B8), (0x80080224, 0x800800CC), (0x80080268, 0x800800E8),
     (0x800802B4, 0x8008012C), (0x800802EC, 0x80080164), (0x80080318, 0x8008017C), (0x80080350, 0x800801B8),
-    (0x80080388, 0x800801E0)]]
+    (0x80080388, 0x800801E0),
+    # their slot list's words (save_screen.c n_save_BuildText)
+    (0x80080480, 0x800802C8), (0x80080490, 0x800802D8), (0x800804A8, 0x800802EC), (0x800804CC, 0x80080310),
+    (0x800804D8, 0x80080318), (0x800804E4, 0x80080320), (0x800804F0, 0x80080328)]]
 # The file viewer's strings (CONPAU_E: packed in STAGPROG.BIN at 0x21800 on
 # both discs, the French one unpacked at 0x800C41E8): the header of the text
 # after reading a file, and the files' names, the USA ones' addresses in
@@ -87,9 +94,22 @@ SCREENS_OWN = [
     (0x800CC9E8, "w", "{color 1}OUI{color 0}/{color 1}NON"), (0x800CCAE0, "w", "OPTIONS"),
     (0x8007FCB4, "w", " SON"), (0x8007FCC0, "w", "LUMIERE"), (0x8007FCD0, "w", "REGLAGE"),
     (0x8007FCE0, "w", "LES"), (0x8007FCE8, "w", "TOUCHES"), (0x8007FCF8, "w", "REGLAGE"),
-    (0x8007FD10, "w", "ECRAN"), (0x8007FEB0, "w", "OPTIONS"),
+    (0x8007FD08, "w", "G-CON"),
+    (0x8007FD10, "w", "ECRAN"), (0x8007FEB0, "w", "OPTIONS"), (0x8007F874, "n", "HORIZONTAL"),
+    (0x8007F880, "n", "VERTICAL"), (0x8007F888, "n", "DEFAUT"),
     (0x8007FD8C, "n", "STEREO"), (0x8007FEF4, "n", "TYPE A"), (0x8007FEFB, "n", "TYPE B"),
     (0x8007FF02, "n", "TYPE C"), (0x800CC474, "w", " OK"), (0x8007F868, "w", " OK"),
+    (0x8007D8EC, "x", "fa2e002d00310025003000300021002efe"),
+    (0x8007F8A0, "g", "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour finir le réglage."),
+    (0x8007F920, "g", "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour annuler."),
+    (0x8007F9A0, "g", "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour finir le réglage."),
+    (0x8007FA20, "g", "Sélectionnez un type de commandes\navec A ou B. Pressez A et B\nsimultanément pour finir le réglage."),
+    (0x8007FA8C, "g", "Le viseur apparaît-il\nà l'endroit visé ?"),
+    (0x8007FAB8, "g", "Vérifiez que le G-Con 45 est bien\nbranché, puis pointez-le vers\nl'écran."),
+    (0x8007FB0C, "g", "Tirez sur la croix pour régler le\npistolet. Pressez A et B\nsimultanément pour finir le réglage."),
+    (0x8007FB84, "g", "Tirez de nouveau sur la croix pour\naffiner le réglage. Pressez A et B\nsimultanément pour finir le réglage."),
+    (0x8007FC04, "g", "Visez la croix au centre de l'écran\net pressez la gâchette."),
+    (0x8007FC44, "g", "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour quitter."),
 ]
 
 
@@ -248,6 +268,10 @@ def screens(files):
             codes = b"\x00\x00\xff\xff"
         elif kind == "n":
             codes = bytes(ord(c) - 0x20 for c in text) + b"\xff"
+        elif kind == "x":
+            codes = bytes.fromhex(text) + b"\xff"
+        elif kind == "g":
+            codes = b"\xf8\x0d" + bytes(0xFE if c == "\n" else GLYPHS.index(c) + 0x10 for c in text) + b"\xff"
         else:
             codes = encode(text)
         lines += ["@%08X" % usa, codes.hex()]

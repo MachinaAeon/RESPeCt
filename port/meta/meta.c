@@ -1818,6 +1818,7 @@ void n_licker_WanderStep(void);
 void n_licker_WanderStep_A(void);
 void n_line_Blocks(void);
 void n_line_FirstCrossing(void);
+void n_load_BuildText(void);
 void n_load_FindSave(void);
 void n_loader_Begin(void);
 void n_loader_BeginItems(void);
@@ -6465,7 +6466,7 @@ static const RtFunc tab_title[] = {
     {0x80071E90u, 0, 0, &in_title[68]},
     {0x80072430u, 0, 0, &in_title[69]},
     {0x800727ACu, 0, 0, &in_title[70]},
-    {0x80072CF8u, 0, 0, &in_title[71]},
+    {0x80072CF8u, n_load_BuildText, 0, &in_title[71]},
     {0x800734A0u, 0, 0, &in_title[72]},
     {0x800736E4u, 0, 0, &in_title[73]},
     {0x800737C8u, 0, 0, &in_title[74]},

@@ -452,7 +452,7 @@ static void set_capture(int on) {
         GetClientRect(hwnd, &r);
         MapWindowPoints(hwnd, NULL, (POINT *)&r, 2);
         ClipCursor(&r);
-        while (ShowCursor(FALSE) >= 0) {}
+        if (!g_cfg.light_gun || !g_cfg.light_gun_sight) while (ShowCursor(FALSE) >= 0) {}
     } else {
         ClipCursor(NULL);
         while (ShowCursor(TRUE) < 0) {}
@@ -493,15 +493,25 @@ static int gpu_shows(void) {
     return 1;
 }
 
-static void grab_frame(void) {
-    extern int g_display_w, g_display_h, g_display_smooth, g_display_keep_gpu;
-    g_display_keep_gpu = gpu_shows();
+/* Where the picture is in the window: 4:3 (16:9 in widescreen), centred
+ * with black bars. */
+static void picture_area(int *x, int *y, int *w, int *h) {
     RECT r;
     GetClientRect(hwnd, &r);
     int cw = r.right, ch = r.bottom;
     int an = g_widescreen ? 16 : 4, ad = g_widescreen ? 9 : 3;
-    int dw = cw, dh = cw * ad / an;
-    if (dh > ch) { dh = ch; dw = ch * an / ad; }
+    *w = cw;
+    *h = cw * ad / an;
+    if (*h > ch) { *h = ch; *w = ch * an / ad; }
+    *x = (cw - *w) / 2;
+    *y = (ch - *h) / 2;
+}
+
+static void grab_frame(void) {
+    extern int g_display_w, g_display_h, g_display_smooth, g_display_keep_gpu;
+    g_display_keep_gpu = gpu_shows();
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
     g_display_w = dw > 0 ? dw : 0;
     g_display_h = dh > 0 ? dh : 0;
     g_display_smooth = g_cfg.smooth_scaling;
@@ -572,13 +582,8 @@ static void overlay_cb(void *hdc, void *with_menu) {
 static int gpu_show(int with_menu) {
     extern int g_display_kept;
     if (!gpu_shows()) return 0;
-    RECT r;
-    GetClientRect(hwnd, &r);
-    int cw = r.right, ch = r.bottom;
-    int an = g_widescreen ? 16 : 4, ad = g_widescreen ? 9 : 3;
-    int dw = cw, dh = cw * ad / an;
-    if (dh > ch) { dh = ch; dw = ch * an / ad; }
-    int dx = (cw - dw) / 2, dy = (ch - dh) / 2;
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
     if (rgpu_present(g_display_kept ? NULL : frame_buf, frame_w, frame_h, dx, dy, dw, dh, g_cfg.smooth_scaling, overlay_cb,
                      with_menu ? (void *)1 : NULL))
         return 1;
@@ -591,11 +596,8 @@ static void paint(HDC dc) {
     RECT r;
     GetClientRect(hwnd, &r);
     int cw = r.right, ch = r.bottom;
-    /* 4:3 picture (16:9 in widescreen), centred with black bars */
-    int an = g_widescreen ? 16 : 4, ad = g_widescreen ? 9 : 3;
-    int dw = cw, dh = cw * ad / an;
-    if (dh > ch) { dh = ch; dw = ch * an / ad; }
-    int dx = (cw - dw) / 2, dy = (ch - dh) / 2;
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
     BITMAPINFO bi = {0};
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
     bi.bmiHeader.biWidth = frame_w;
@@ -621,11 +623,9 @@ static void paint(HDC dc) {
 static void draw_overlays(HDC dc) {
     RECT r;
     GetClientRect(hwnd, &r);
-    int cw = r.right, ch = r.bottom;
-    int an = g_widescreen ? 16 : 4, ad = g_widescreen ? 9 : 3;
-    int dw = cw, dh = cw * ad / an;
-    if (dh > ch) { dh = ch; dw = ch * an / ad; }
-    int dx = (cw - dw) / 2, dy = (ch - dh) / 2;
+    int ch = r.bottom;
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
     {   /* the fast-forward hint */
         const char *hint = NULL;
         if (g_cfg.fast_forward_hint && !menu_open && cutscene_frames > 90 && !ff_held()) {
@@ -727,6 +727,13 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_ERASEBKGND: return 1;
+    case WM_SETCURSOR:
+        /* light gun: the cursor is its sight (or hidden) */
+        if (g_cfg.light_gun && captured && LOWORD(lp) == HTCLIENT) {
+            SetCursor(g_cfg.light_gun_sight ? LoadCursor(NULL, IDC_CROSS) : NULL);
+            return TRUE;
+        }
+        break;
     case WM_ACTIVATE:
         if (LOWORD(wp) == WA_INACTIVE) set_capture(0);
         return 0;
@@ -1059,11 +1066,36 @@ static int digit_bound(int d) {
     return 0;
 }
 
+/* Light gun: where the cursor is in the game's 320x240 picture (off
+ * screen outside it, or while the mouse isn't the game's), the left button
+ * the trigger. Walking is the trigger pulled off screen, so the right
+ * button and forward do that; left and right are A and B, Start both (the
+ * status screen), Select both with the trigger (the map). */
+static void gun_input(uint16_t b) {
+    int on = captured && !suppress_keys && !menu_open;
+    int x = -1, y = -1;
+    POINT p;
+    if (on && GetCursorPos(&p) && ScreenToClient(hwnd, &p)) {
+        int px, py, pw, ph;
+        picture_area(&px, &py, &pw, &ph);   /* (widescreen too: the game's 320 across it) */
+        if (p.x >= px && p.x < px + pw && p.y >= py && p.y < py + ph) {
+            x = (p.x - px) * 320 / pw;
+            y = (p.y - py) * 240 / ph;
+        }
+    }
+    int walk = on && (key_down(VK_RBUTTON) || (b & (PS_UP | PS_SELECT)));
+    g_input.gun_trigger = (on && key_down(VK_LBUTTON)) || walk;
+    g_input.gun_x = walk ? -1 : x;
+    g_input.gun_y = walk ? -1 : y;
+    g_input.gun_a = on && (b & (PS_LEFT | PS_START | PS_SELECT));
+    g_input.gun_b = on && (b & (PS_RIGHT | PS_START | PS_SELECT));
+}
+
 static void read_input(void) {
     uint16_t b = 0;
     int focused = GetForegroundWindow() == hwnd;
     int playing = game_player_in_control();
-    int menu = g_cfg.menu_mouse && !playing;
+    int menu = g_cfg.menu_mouse && !playing && !g_cfg.light_gun;
     long dx = pending_dx, dy = pending_dy;
     pending_dx = pending_dy = 0;
     if (focused) {
@@ -1096,6 +1128,8 @@ static void read_input(void) {
     double pad_dx = 0, pad_dy = 0;
     if (focused && !suppress_keys) b |= pad_input(playing, &pad_fire, &pad_dx, &pad_dy);
     if (b) any_key_pressed = 1;
+    g_input.gun = g_cfg.light_gun;
+    if (g_input.gun) gun_input(b);
     g_input.mouse_present = 1;
     if (menu) {
         if (captured) {
@@ -1109,7 +1143,7 @@ static void read_input(void) {
         frac_x = frac_y = 0;
     } else {
         menu_acc_x = menu_acc_y = 0;
-        g_input.mouse_left = (captured && !suppress_keys && key_down(VK_LBUTTON)) || pad_fire;
+        g_input.mouse_left = (captured && !suppress_keys && !g_cfg.light_gun && key_down(VK_LBUTTON)) || pad_fire;
         g_input.mouse_right = 0;
         int mx = scaled(&frac_x, dx * 2.0 * g_cfg.sens_x) + scaled(&pad_fx, pad_dx);
         int my = scaled(&frac_y, dy * 2.0 * g_cfg.sens_y * (g_cfg.invert_y ? -1 : 1)) + scaled(&pad_fy, pad_dy);
@@ -1262,6 +1296,10 @@ static void menu_build(void) {
              "The mouse moves menu cursors: left click = OK, right click = cancel.");
     add_item(0, IT_INT, "Menu cursor distance", &g_cfg.menu_mouse_step, 40, 800, 20,
              "Mouse movement per menu step. Lower = faster cursor.");
+    add_item(0, IT_BOOL, "Light gun", &g_cfg.light_gun, 0, 1, 1,
+             "The mouse is a GunCon, as on the European release: aim and left click to shoot. Right click or forward walks, left/right turn, Start opens the status screen.");
+    add_item(0, IT_BOOL, "Light gun sight", &g_cfg.light_gun_sight, 0, 1, 1,
+             "The cursor shown as a cross while the light gun aims. Off: no sight, as on the console.");
     add_item(0, IT_BOOL, "Controller", &g_cfg.pad_enabled, 0, 1, 1,
              "Xbox controllers (others through Steam). Buttons can be changed in resurv.ini, [controller].");
     add_item(0, IT_INT, "Controller turn speed", &g_cfg.pad_look_speed, 50, 1000, 25, "Degrees per second with the right stick all the way over.");
