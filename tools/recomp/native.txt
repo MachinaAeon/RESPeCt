@@ -2580,6 +2580,8 @@ kernel    80015288  kc_80015288
 kernel    8003D368  kc_8003D368
 kernel    80015970  kc_80015970
 kernel    80027D78  kc_80027D78
+kernel    80017E8C  kc_80017E8C
+kernel    80017D20  kc_80017D20
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks

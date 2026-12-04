@@ -1587,6 +1587,8 @@ void n_kc_800154B8(void);
 void n_kc_8001558C(void);
 void n_kc_80015970(void);
 void n_kc_80016D00(void);
+void n_kc_80017D20(void);
+void n_kc_80017E8C(void);
 void n_kc_80018A94(void);
 void n_kc_80018E40(void);
 void n_kc_80019CE8(void);
@@ -4723,8 +4725,8 @@ static const RtFunc tab_kernel[] = {
     {0x80017124u, n_modchk_Step, 0, &in_kernel[132]},
     {0x80017A5Cu, n_modchk_CdPoll, 0, &in_kernel[133]},
     {0x80017C30u, n_modchk_CdSend, 0, &in_kernel[134]},
-    {0x80017D20u, 0, 0, &in_kernel[135]},
-    {0x80017E8Cu, 0, 0, &in_kernel[136]},
+    {0x80017D20u, n_kc_80017D20, 0, &in_kernel[135]},
+    {0x80017E8Cu, n_kc_80017E8C, 0, &in_kernel[136]},
     {0x80018000u, 0, 0, &in_kernel[137]},
     {0x800181B4u, n_kl_800181B4, 0, &in_kernel[138]},
     {0x80018248u, 0, 0, &in_kernel[139]},

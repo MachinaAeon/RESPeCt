@@ -2162,3 +2162,106 @@ void n_kc_80027D78(void) {
     }
     R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4;
 }
+/* 80017E8C: a string drawn with the BIOS ROM font: newline (back to the
+ * start column, 0x12 down), Shift-JIS through B0 51 (language 0), else
+ * space (8 wide) or an ASCII glyph (15-byte entries at 0xBFC7F8DE) */
+void n_kc_80017E8C(void) {
+    FRAME(0x30);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20], s5 = R[21], s6 = R[22];
+    const u32 str = A0, pos = A1, col = A2;
+    MEM_W32(sp + 0x18, s2); R[18] = str;
+    MEM_W32(sp + 0x14, s1); R[17] = pos;
+    MEM_W32(sp + 0x1C, s3); R[19] = col;
+    MEM_W32(sp + 0x2C, R[31]);
+    MEM_W32(sp + 0x28, s6);
+    MEM_W32(sp + 0x24, s5);
+    MEM_W32(sp + 0x20, s4);
+    MEM_W32(sp + 0x10, s0);
+    const u32 n = gcall_ra(0x80017EC0u, 0x80039858u, A0, A1, A2, A3);
+    R[20] = n;
+    R[21] = (u32)(s32)(s16)MEM_R16(pos);
+    R[22] = str;
+    V0 = str < str + n;
+    while (V0) {
+        R[3] = MEM_R8(R[18]);
+        if (R[3] == 0xA) {
+            V0 = MEM_R16(pos + 2);
+            MEM_W16(pos, R[21]);
+            MEM_W16(pos + 2, V0 + 0x12);
+        } else if (MEM_R32(0x800645B4u) == 0) {
+            R[4] = MEM_R8(R[18]);
+            R[18]++;
+            R[4] = MEM_R8(R[18]) | (R[4] << 8);
+            V0 = gcall_ra(0x80017F28u, 0x80039A98u, R[4], R[5], R[6], R[7]);
+            gcall_ra(0x80017F3Cu, 0x80018000u, pos, V0, col, 7);
+            V0 = MEM_R16(pos) + 1;
+            R[3] = MEM_R16(pos + 4);
+            MEM_W16(pos, R[3] + V0);
+        } else if (R[3] == 0x20) {
+            MEM_W16(pos, MEM_R16(pos) + 8);
+        } else {
+            R[3] = MEM_R8(R[18]) - 0x21;
+            R[16] = R[3] * 15 + 0xBFC7F8DEu;
+            const u32 w = gcall_ra(0x80017F8Cu, 0x800181B4u, R[16], R[5], R[6], R[7]);
+            MEM_W16(pos + 4, w - (w >> 16) + 1);
+            gcall_ra(0x80017FB0u, 0x80018000u, pos, R[16], col, w);
+            V0 = MEM_R16(pos) + 2;
+            R[3] = MEM_R16(pos + 4);
+            MEM_W16(pos, R[3] + V0);
+        }
+        R[18]++;
+        V0 = R[18] < R[22] + R[20];
+        if (!V0) break;
+        LOOP_POLL(0x80017FD0u);
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4; R[21] = s5; R[22] = s6;
+}
+/* 80017D20: the boot message screen: GPU reset, a 320x240 environment,
+ * the screen cleared, two lines from the language's table (0x8005970C)
+ * drawn with 80017E8C, 80018248, display on */
+void n_kc_80017D20(void) {
+    FRAME(0xF8);
+    const u32 s0 = R[16], s1 = R[17];
+    MEM_W32(sp + 0xF0, R[31]);
+    MEM_W32(sp + 0xEC, s1);
+    MEM_W32(sp + 0xE8, s0);
+    gcall_ra(0x80017D38u, 0x80034FF8u, 1, A1, A2, A3);
+    R[16] = 0xF0;
+    gcall_ra(0x80017D40u, 0x800258FCu, R[4], R[5], R[6], R[7]);
+    gcall_ra(0x80017D48u, 0x80034FF8u, 5, R[5], R[6], R[7]);
+    MEM_W16(0x1F801DAAu, 0);
+    MEM_W32(sp + 0x10, R[16]);
+    gcall_ra(0x80017D68u, 0x80038088u, sp + 0x18, 0, 0, 0x140);
+    R[17] = sp + 0x78;
+    MEM_W32(sp + 0x10, R[16]);
+    gcall_ra(0x80017D84u, 0x80038148u, sp + 0x78, 0, 0, 0x140);
+    R[16] = sp + 0x90;
+    MEM_W8(sp + 0x30, 1);
+    gcall_ra(0x80017D9Cu, 0x800361C0u, sp + 0x90, sp + 0x18, R[6], R[7]);
+    gcall_ra(0x80017DA4u, 0x8003590Cu, sp + 0x90, R[5], R[6], R[7]);
+    gcall_ra(0x80017DACu, 0x80035BA4u, sp + 0x78, R[5], R[6], R[7]);
+    MEM_W32(sp + 0xD0, 0x02000000u);
+    MEM_W32(sp + 0xD4, 0xE6000002u);
+    MEM_W32(sp + 0xD8, 0);
+    gcall_ra(0x80017DCCu, 0x8003590Cu, sp + 0xD0, R[5], R[6], R[7]);
+    R[6] = 0xFFFF;
+    R[3] = MEM_R32(0x800645B4u);
+    R[16] = 0;
+    MEM_W16(sp + 0xE6, 1);
+    MEM_W16(sp + 0xE4, MEM_R8(0x8005970Eu + R[3] * 12));
+    for (;;) {
+        R[3] = MEM_R32(0x800645B4u) * 12;
+        const u32 k = R[16];
+        MEM_W16(sp + 0xE0, MEM_R16(0x80059710u + R[3]) + k);
+        MEM_W16(sp + 0xE2, MEM_R16(0x80059712u + R[3]) + k);
+        R[16] = k + 1;
+        gcall_ra(0x80017E54u, 0x80017E8Cu, MEM_R32(0x80059714u + R[3]), sp + 0xE0, R[6], R[7]);
+        R[6] = 0x8000;
+        if (!((s32)R[16] < 2)) break;
+        LOOP_POLL(0x80017E58u);
+    }
+    gcall_ra(0x80017E68u, 0x80018248u, R[4], R[5], R[6], R[7]);
+    gcall_ra(0x80017E70u, 0x800352DCu, 1, R[5], R[6], R[7]);
+    V0 = gcall_ra(0x80017E78u, 0x800397E8u, R[4], R[5], R[6], R[7]);
+    R[16] = s0; R[17] = s1;
+}
