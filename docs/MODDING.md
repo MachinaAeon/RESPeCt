@@ -274,6 +274,13 @@ only knows where to look. The translation is Tío Victor's work; they are
 not affiliated with RESPeCt; problems with the mod in RESPeCt are ours, so
 report them in RESPeCt's issues.
 
+RESPeCt adds its own (`port/res/espanol.bin`, see below): the US set of
+the option pictures in Spanish (the disc translated only its UK set, which
+RESPeCt doesn't show) and in the USA layout, the files' names on two lines
+as their first pages give them, the closed file's message, the option
+buttons' words, the story before a new game with its accented letters,
+and the movies' subtitles.
+
 `text/SCREENS.txt` replaces strings the menus draw (options, title, results,
 credits, doors): `@address` (the string's USA RAM address), then the bytes
 the game reads, in hex, end code included. `@FILE address` also repoints
@@ -305,6 +312,34 @@ after the opening movie, the button hints, YOU DIED), lays them out as it
 does (the title, the continue screen, the hints, the pick-up and key
 messages), and shows the voices' subtitles, which the USA release hides.
 Everything else comes from the player's own disc.
+
+### Portuguese: RESPeCt's own translation
+
+There is no Portuguese release. F1 > Mods > "Build the Portuguese mod"
+takes the player's USA disc and writes `mods/portugues`: RESPeCt's
+translation (texts, the movies' subtitles) and what it changes in the
+disc's files (the menus' fonts and pictures, the font pages' accented
+letters, the continue screen, the opening's lines, the typewriter's
+letters), made from the player's own files.
+
+The builders' own files are bundles in the exe (`port/res/portugues.bin`,
+`port/res/espanol.bin`, made by `tools/lang_bundle.py` from a finished mod):
+a file of the translation's own whole, a disc file or a file the builder
+made as its changed bytes, a disc picture as its changed pixels. To change
+the Portuguese mod, edit it in a mods folder and run `lang_bundle.py
+port/res/portugues.bin USA.bin mods/portugues`; for the Spanish one, give
+the builder's own output too (`... ES.bin mods/espanol BUILT/espanol`).
+
+### Story, subtitles
+
+`text/STORY.txt` is the story typed before a new game: lines of the
+typewriter's glyphs (a-z, A-Z, 0-9, comma, full stop, hyphen), and a line
+`@CHARS ÁÉÍÓÚ...` naming the letters a mod draws in the free cells of
+TYPE_TIM.BIN's first picture (from the cell after the hyphen).
+`text/LANGUAGE.txt` saying `subtitles` shows the voices' subtitles (the
+USA release hides them) without the French release's pictures.
+`M/OPENING.STR/S0344-0366.png` is a subtitle: a see-through picture laid
+over the movie while it shows frames 344 to 366.
 
 ### HD texture packs and translations
 

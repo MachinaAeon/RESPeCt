@@ -1335,6 +1335,8 @@ static void menu_build(void) {
              "Have the Spanish PAL disc (SLES-02732)? Pick its .cue, .bin or .chd and its Spanish text is made into mods\\espanol, from your own disc. Next start.");
     add_item(6, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
              "Have the French PAL disc (SLES-02744)? Pick its .cue, .bin or .chd and its French text and subtitled movies are made into mods\\francais, from your own disc. Next start.");
+    add_item(6, IT_ACTION, "Build the Portuguese mod", (void *)8, 0, 0, 0,
+             "RESPeCt's own Portuguese translation: pick your USA disc's .cue, .bin or .chd and it is made into mods\portugues, from your own disc. Next start.");
     add_item(6, IT_ACTION, "Write the originals", (void *)5, 0, 0, 0,
              "Makes an extract folder; on the next start every file a mod can replace is written there, named as a mod names it.");
     add_item(4, IT_SLOT, "Slot", &save_slot, 1, SAVE_SLOTS, 1,
@@ -1421,6 +1423,7 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
 typedef int (*LanguageBuilder)(const char *disc, const char *out_dir, char *why, size_t wn);
 int pal_spanish_build(const char *disc, const char *out_dir, char *why, size_t wn);
 int pal_french_build(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_portuguese_build(const char *disc, const char *out_dir, char *why, size_t wn);
 static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
     extern char g_mods_dir[1024];
     char disc[1024] = "", out[1100], title[160], why[256], m[400];
@@ -1471,6 +1474,8 @@ static void change(int i, int dir) {
             build_language_mod(pal_spanish_build, "Spanish", "Spain, SLES-02732", "espanol");
         } else if ((intptr_t)it->val == 7) {
             build_language_mod(pal_french_build, "French", "France, SLES-02744", "francais");
+        } else if ((intptr_t)it->val == 8) {
+            build_language_mod(pal_portuguese_build, "Portuguese", "USA, SLUS-01087", "portugues");
         }
         else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
         else show_toast("Weapons can be given while you're playing");

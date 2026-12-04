@@ -27,6 +27,7 @@ const DFile *pal_disc_file(const Disc *d, const char *name);
 uint8_t *pal_disc_read(Disc *d, const char *name, uint32_t *size);   /* a whole file (malloc'd; 4 bytes of 0xFF after it) */
 FILE *pal_create(const char *path);                                   /* the folders on the way made */
 int pal_write(const char *path, const void *data, size_t n);         /* a whole file, so; 1 if written */
+int pal_write_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h);   /* an RGBA picture, as a PNG */
 
 static inline uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 static inline uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }

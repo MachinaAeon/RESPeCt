@@ -43,6 +43,9 @@ extern uint32_t g_room_win_base, g_room_win_end;
 /* A mod's text/LANGUAGE.txt asks for the French release's ways: its
  * pictures, laid out as it does (modfs_texts.inc). */
 int modfs_french(void);
+int modfs_subtitles(void);
+/* A mod's text/STORY.txt: the story's codes (game address), or 0. */
+uint32_t modfs_story_text(void);
 
 /* Game address -> host pointer: main RAM, or the scratchpad (1 KB of fast
  * RAM at 0x1F800000, where the game sometimes keeps its stack). */
