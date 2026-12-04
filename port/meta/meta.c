@@ -2413,6 +2413,7 @@ void n_save_Open(void);
 void n_save_PointerUpdate(void);
 void n_save_Pressed(void);
 void n_save_Question(void);
+void n_save_ReadCard(void);
 void n_save_ReadDir(void);
 void n_save_Reset(void);
 void n_save_SlotSelect(void);
@@ -6835,7 +6836,7 @@ static const RtFunc tab_title[] = {
     {0x80071AC4u, n_save_Question, 0, &in_title[66]},
     {0x80071C44u, 0, 0, &in_title[67]},
     {0x80071E90u, 0, 0, &in_title[68]},
-    {0x80072430u, 0, 0, &in_title[69]},
+    {0x80072430u, n_save_ReadCard, 0, &in_title[69]},
     {0x800727ACu, 0, 0, &in_title[70]},
     {0x80072CF8u, n_load_BuildText, 0, &in_title[71]},
     {0x800734A0u, 0, 0, &in_title[72]},

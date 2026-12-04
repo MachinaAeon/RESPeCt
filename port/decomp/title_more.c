@@ -744,3 +744,111 @@ void n_title_BigText(void) {
     }
     for (int k = 0; k < 8; k++) R[16 + k] = sv[k];
 }
+
+#define SV_PORT   GV(u32, 0x800823CCu)
+#define SV_TRIES(p) GV(u32, 0x800823A8u + ((p) << 2))
+#define SV_CARD(p)  GV(u32, 0x800823B0u + ((p) << 2))
+#define SV_MSG    GV(u32, 0x800823C8u)
+
+/* 80072430: the save screen reading the card in the chosen port
+ * (0x800823CC): first its message (0x8007F6BC); after two frames, the
+ * card's state (0x8007AE08) until it reads the same five times; then:
+ * 1 or 2, or 3, step 3 or 3 with their messages (0x8007F6D4, 0x8007F6C0,
+ * 0x8007F6CC); 0 (a formatted card) reads its directory: with none of
+ * the game's files, step 3 (0x8007F6C8); else the slot list is built
+ * (80073F08, 8007E9F8 into 0x800823D8), as many empty slots (0xFF) as
+ * there are free blocks marked 0, the rest 1, and step 7. */
+void n_save_ReadCard(void) {
+    FRAME(0x38);
+    MEM_W32(sp + 0x28, R[20]);
+    MEM_W32(sp + 0x30, R[31]);
+    MEM_W32(sp + 0x2C, R[21]);
+    MEM_W32(sp + 0x24, R[19]);
+    MEM_W32(sp + 0x20, R[18]);
+    MEM_W32(sp + 0x1C, R[17]);
+    MEM_W32(sp + 0x18, R[16]);
+    u32 sv[6];
+    for (int k = 0; k < 6; k++) sv[k] = R[16 + k];
+    R[20] = 0x80080000u;
+    if (T_STATE == 0) {
+        gcall_ra(0x80072474u, F_TEXT_SET, GV(u32, 0x8007F6BCu), 0, 0x30, 0xA8);
+        T_LINE_H = 0xF;
+        T_STATE2 = 0;
+        T_STATE = T_STATE + 1;
+        const u32 p = SV_PORT;
+        SV_TRIES(p) = 0;
+        SV_CARD(p) = 0xFFFFFFFFu;
+        goto out;
+    }
+    if (T_STATE2 < 2) { T_STATE2 = T_STATE2 + 1; goto out; }
+    R[21] = 0x80080000u;
+    {
+        const u32 p = SV_PORT;
+        R[16] = 0x800823A8u;
+        if ((s32)SV_TRIES(p) < 5) {
+            const s32 r = (s16)gcall_ra(0x8007251Cu, 0x8007AE08u, p, R[5], R[6], R[7]);
+            if (r == -1) goto out;
+            const u32 q = SV_PORT;
+            if ((u32)r != SV_CARD(q)) { SV_TRIES(q) = 0; SV_CARD(q) = (u32)r; }
+            SV_TRIES(SV_PORT) = SV_TRIES(SV_PORT) + 1;
+            goto out;
+        }
+        R[17] = SV_CARD(p);
+        const s32 st = (s32)R[17];
+        if (st == 1) { SV_STEP = 3; T_STATE = 0; SV_MSG = GV(u32, 0x8007F6D4u); goto out; }
+        if (st == 2) { SV_STEP = 3; T_STATE = 0; SV_MSG = GV(u32, 0x8007F6C0u); goto out; }
+        if (st == 3) { SV_STEP = 3; T_STATE = 0; SV_MSG = GV(u32, 0x8007F6CCu); goto out; }
+        if (st != 0) goto out;
+        R[19] = 0x80084628u;
+        R[16] = (u32)(s32)(s16)gcall_ra(0x800725E4u, 0x8007E8A4u, GV(u32, 0x8007F720u + (p << 2)), R[19], R[6], R[7]);
+        R[18] = gcall_ra(0x800725F8u, 0x8007E9B0u, R[19], R[16], R[6], R[7]);
+        if (gcall_ra(0x80072604u, 0x8007E928u, R[16], R[5], R[6], R[7]) == 0) {
+            SV_STEP = 3;
+            T_STATE = 0;
+            SV_MSG = GV(u32, 0x8007F6C8u);
+        } else {
+            gcall_ra(0x80072634u, 0x80073F08u, R[16], R[5], R[6], R[7]);
+            const u32 n = R[16];
+            R[16] = 0x800823D8u;
+            MEM_W32(sp + 0x10, R[16]);
+            gcall_ra(0x80072658u, 0x8007E9F8u, 0x80082408u, R[19], n, SV_PORT);
+            const u32 slots = 0x800823D8u;
+            s32 used = 0, i = 0;
+            const s32 fr = (s32)R[18];
+            if (0 < fr) {
+                for (;;) {
+                    i = 0;
+                    int done = 0;
+                    for (;;) {
+                        if (MEM_R8(slots + (u32)i) == 0xFF) {
+                            used++;
+                            MEM_W8(slots + (u32)i, 0);
+                            if (!(used < fr)) { done = 1; break; }
+                        }
+                        i++;
+                        if (!(i < 15)) break;
+                        LOOP_POLL(0x800726A0u);
+                    }
+                    if (done || !(used < fr)) break;
+                    LOOP_POLL(0x800726A8u);
+                }
+            }
+            if (i < 15) {
+                for (;;) {
+                    if (MEM_R8(slots + (u32)i) == 0xFF) MEM_W8(slots + (u32)i, 1);
+                    i++;
+                    if (!(i < 15)) break;
+                    LOOP_POLL(0x800726E8u);
+                }
+            }
+            GV(u8, 0x800823E7u) = 0xFF;
+            SV_PORT = 0;
+            GV(u32, 0x800823D0u) = 0xF;
+            SV_STEP = 7;
+            T_STATE = 0;
+        }
+        SV_PORTS |= 0x80000000u;
+    }
+out:
+    for (int k = 0; k < 6; k++) R[16 + k] = sv[k];
+}
