@@ -2610,3 +2610,141 @@ void n_kc_8001DED8(void) {
     V0 = MEM_R32(R[3] + 0x98) & R[4];
     MEM_W32(R[3] + 0x98, V0);
 }
+/* 80019AD8: a sequence's crescendo / decrescendo step: the volume change
+ * due by now (+0x48 over +0x9C ticks) applied to both channels (0..127);
+ * the fading bit (0x10) cleared at the end or at a limit; volumes kept in
+ * +0x5C / +0x5E */
+void n_kc_80019AD8(void) {
+    FRAME(0x38);
+    const u32 sv[6] = { R[16], R[17], R[18], R[19], R[20], R[21] };
+    const u32 a = A0, b = A1;
+    R[8] = 0x80064678u + (u32)((s32)(a << 16) >> 14);
+    R[7] = (u32)(s32)(s16)b * 0xB0u;
+    MEM_W32(sp + 0x2C, sv[5]); R[21] = a;
+    MEM_W32(sp + 0x30, R[31]);
+    MEM_W32(sp + 0x28, sv[4]);
+    MEM_W32(sp + 0x24, sv[3]);
+    MEM_W32(sp + 0x20, sv[2]);
+    MEM_W32(sp + 0x1C, sv[1]);
+    MEM_W32(sp + 0x18, sv[0]);
+    R[20] = b;
+    const u32 q = MEM_R32(R[8]) + R[7];
+    R[18] = q;
+    R[6] = MEM_R32(q + 0xA0) + 1;
+    R[3] = MEM_R32(q + 0x9C);
+    MEM_W32(q + 0xA0, R[6]);
+    const u32 id = (u32)(s32)(s16)(a | (b << 8));
+    int clear = 0;
+    if ((s32)R[3] < (s32)R[6]) clear = 1;
+    else {
+        int64_t p = (int64_t)(int32_t)(u32)(s32)(s16)MEM_R16(q + 0x48) * (int32_t)R[6];
+        LO = (u32)p; HI = (u32)(p >> 32);
+        rt_div(LO, R[3]);
+        R[16] = LO - (u32)(s32)(s16)MEM_R16(q + 0x4A);
+        R[3] = MEM_R16(q + 0x4A);
+        if (R[16] != 0) {
+            R[19] = id;
+            MEM_W16(q + 0x4A, R[3] + R[16]);
+            gcall_ra(0x80019BD8u, 0x80023764u, id, sp + 0x10, sp + 0x12, R[7]);
+            R[17] = MEM_R16(sp + 0x10) + R[16];
+            if (!((s32)R[17] < 128)) R[17] = 0x7F;
+            if ((s32)R[17] < 0) R[17] = 0;
+            R[16] = MEM_R16(sp + 0x12) + R[16];
+            if (!((s32)R[16] < 128)) R[16] = 0x7F;
+            if ((s32)R[16] < 0) R[16] = 0;
+            gcall_ra(0x80019C38u, 0x800231F8u, id, R[17] & 0xFFFF, R[16] & 0xFFFF, 1);
+            if ((R[17] == 0x7F && R[16] == R[17]) || (R[17] == 0 && R[16] == 0)) {
+                R[2] = (u32)(s32)(s16)b * 0xB0u + MEM_R32(0x80064678u + (u32)((s32)(a << 16) >> 14));
+                clear = 2;
+            }
+        }
+    }
+    if (clear) {
+        if (clear == 1) R[2] = MEM_R32(R[8]) + R[7];
+        R[4] = 0xFFFFFFEFu;
+        R[3] = MEM_R32(R[2] + 0x98) & R[4];
+        MEM_W32(R[2] + 0x98, R[3]);
+    }
+    V0 = gcall_ra(0x80019CBCu, 0x80023764u, id, q + 0x5C, q + 0x5E, R[7]);
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5];
+}
+/* 8003B6B8: a card port's reply check by state (2: directory header,
+ * 3: file size, 4: a data block; the last block runs the checksum
+ * (8003B928) and starts the write-back (8003B960) or reports an error
+ * through the 0x80062A78 hook); 1 when a stage is complete, else 0 */
+void n_kc_8003B6B8(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], p = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = p;
+    MEM_W32(sp + 0x14, R[31]);
+    R[3] = MEM_R8(p + 0x46);
+    V0 = 1;
+    if (R[3] == 2) {
+        R[4] = MEM_R32(p + 0x3C);
+        if (MEM_R8(R[4] + 7) != 0) V0 = 0;
+        else {
+            if (MEM_R8(p + 0xE3) != MEM_R8(R[4] + 3) || MEM_R8(p + 0xE4) != MEM_R8(R[4] + 4) ||
+                MEM_R8(p + 0xE9) != MEM_R8(R[4] + 5) || MEM_R8(p + 0xEA) != MEM_R8(R[4] + 6))
+                MEM_W16(p + 0xEE, 0xFFFF);
+            else MEM_W16(p + 0xEE, 0);
+            R[3] = MEM_R32(p + 0x3C);
+            MEM_W8(p + 0xE3, MEM_R8(MEM_R32(p + 0x3C) + 3));
+            MEM_W16(p + 0xE6, 0);
+            MEM_W8(p + 0xE4, MEM_R8(R[3] + 4));
+            MEM_W8(p + 0xE9, MEM_R8(MEM_R32(p + 0x3C) + 5));
+            R[2] = MEM_R8(MEM_R32(p + 0x3C) + 6);
+            R[3] = MEM_R16(p + 0xEE);
+            MEM_W16(p + 0xEC, 0);
+            MEM_W8(p + 0xEA, R[2]);
+            if (R[3] != 0) V0 = 0;
+            else { MEM_W8(p + 0xEB, 0); V0 = 1; }
+        }
+    } else if (R[3] == 3) {
+        R[3] = MEM_R32(p + 0x3C);
+        if (MEM_R8(R[3] + 2) != 0 || MEM_R8(R[3] + 3) != 0) V0 = 0;
+        else {
+            R[4] = MEM_R8(R[3] + 5) + (MEM_R8(R[3] + 4) << 8);
+            R[3] = MEM_R16(p + 0xEE);
+            MEM_W16(p + 0xE6, R[4]);
+            if (R[3] == (R[4] & 0xFFFF)) {
+                MEM_W16(p + 0xEE, 0xFFFF);
+                MEM_W8(p + 0xEB, 0);
+                MEM_W8(p + 0x47, 0);
+                V0 = 1;
+            } else { MEM_W16(p + 0xEE, R[4]); V0 = 0; }
+        }
+    } else if (R[3] == 4) {
+        R[3] = MEM_R32(p + 0x3C);
+        if (MEM_R8(R[3] + 2) != 0 || MEM_R8(R[3] + 3) != 0) V0 = 0;
+        else {
+            R[4] = MEM_R16(p + 0xEC) + 8 + ((MEM_R8(R[3] + 4) + 3) & 0x1FC);
+            R[3] = MEM_R8(p + 0xEA);
+            R[2] = MEM_R8(p + 0x47) + 1;
+            MEM_W8(p + 0x47, R[2]);
+            MEM_W16(p + 0xEC, R[4]);
+            V0 = 0;
+            if (!((R[2] & 0xFF) < R[3])) {
+                if (!((s32)gcall_ra(0x8003B894u, 0x8003B928u, p, R[5], R[6], R[7]) < 129)) {
+                    gcall_ra(0x8003B8B4u, MEM_R32(0x80062A78u), p, R[5], R[6], R[7]);
+                    MEM_W8(p + 0x46, 0xFE);
+                    MEM_W8(p + 0x49, 2);
+                } else {
+                    R[3] = MEM_R16(p + 0xEC);
+                    if (MEM_R16(p + 0xEE) != R[3]) {
+                        MEM_W16(p + 0xEE, R[3]);
+                        MEM_W8(p + 0x47, 0);
+                        MEM_W16(p + 0xEC, 0);
+                    } else {
+                        MEM_W16(p + 0xEE, 0);
+                        MEM_W8(p + 0xEB, 0);
+                        MEM_W8(p + 0x46, 0xFF);
+                        gcall_ra(0x8003B908u, 0x8003B960u, p, p + 0x63, R[6], R[7]);
+                        MEM_W8(p + 0x46, 2);
+                    }
+                }
+                V0 = 0;
+            }
+        }
+    }
+    R[16] = s0;
+}

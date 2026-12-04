@@ -1594,6 +1594,7 @@ void n_kc_80018000(void);
 void n_kc_80018248(void);
 void n_kc_80018A94(void);
 void n_kc_80018E40(void);
+void n_kc_80019AD8(void);
 void n_kc_80019CE8(void);
 void n_kc_8001A858(void);
 void n_kc_8001AFF8(void);
@@ -1716,6 +1717,7 @@ void n_kc_8003A774(void);
 void n_kc_8003A7AC(void);
 void n_kc_8003A848(void);
 void n_kc_8003AC64(void);
+void n_kc_8003B6B8(void);
 void n_kc_8003B960(void);
 void n_kc_8003BA34(void);
 void n_kc_8003BED4(void);
@@ -4761,7 +4763,7 @@ static const RtFunc tab_kernel[] = {
     {0x80019468u, n_libspu_SetCommonAttr, 0, &in_kernel[162]},
     {0x800197E8u, n_libspu_SetVoiceVol, 0, &in_kernel[163]},
     {0x80019868u, n_libsnd_SeqCalledTbyT, 0, &in_kernel[164]},
-    {0x80019AD8u, 0, 0, &in_kernel[165]},
+    {0x80019AD8u, n_kc_80019AD8, 0, &in_kernel[165]},
     {0x80019CE8u, n_kc_80019CE8, 0, &in_kernel[166]},
     {0x80019D88u, n_libsnd_SeqPlayTick, 0, &in_kernel[167]},
     {0x80019DB8u, n_libsnd_SeqTick, 0, &in_kernel[168]},
@@ -5427,7 +5429,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003B618u, n_libpad_SetPending, 0, &in_kernel[828]},
     {0x8003B624u, n_kl_8003B624, 0, &in_kernel[829]},
     {0x8003B634u, n_libpad_StepCommand, 0, &in_kernel[830]},
-    {0x8003B6B8u, 0, 0, &in_kernel[831]},
+    {0x8003B6B8u, n_kc_8003B6B8, 0, &in_kernel[831]},
     {0x8003B928u, n_kl_8003B928, 0, &in_kernel[832]},
     {0x8003B960u, n_kc_8003B960, 0, &in_kernel[833]},
     {0x8003BA34u, n_kc_8003BA34, 0, &in_kernel[834]},
