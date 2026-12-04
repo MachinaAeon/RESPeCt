@@ -3278,6 +3278,30 @@ void n_title_UploadTim(void);
 void n_title_Wait1(void);
 void n_title_Wait2(void);
 void n_title_WheelItemUpdate(void);
+void n_tl_8006E97C(void);
+void n_tl_8006EB40(void);
+void n_tl_8006EB4C(void);
+void n_tl_8006EB58(void);
+void n_tl_8006EB64(void);
+void n_tl_8006EB70(void);
+void n_tl_8007C0C4(void);
+void n_tl_8007EF44(void);
+void n_tl_8008214C(void);
+void n_tl_80087930(void);
+void n_tl_80087A00(void);
+void n_tl_80087A08(void);
+void n_tl_80087A10(void);
+void n_tl_80087A18(void);
+void n_tl_80088348(void);
+void n_tl_800885EC(void);
+void n_tl_800885F4(void);
+void n_tl_800885FC(void);
+void n_tl_80088604(void);
+void n_tl_8008860C(void);
+void n_tl_80088F54(void);
+void n_tl_8008D934(void);
+void n_tl_8008DC8C(void);
+void n_tl_8009FE1C(void);
 void n_trigger_Check(void);
 void n_trigger_Facing(void);
 void n_trigger_Outside(void);
@@ -6309,16 +6333,16 @@ static const RtFunc tab_test[] = {
     {0x8006E294u, n_room_Start, 0, &in_test[12]},
     {0x8006E304u, n_model_Bind, 0, &in_test[13]},
     {0x8006E890u, n_model_DriverEnvelope, 0, &in_test[14]},
-    {0x8006E97Cu, 0, 0, &in_test[15]},
+    {0x8006E97Cu, n_tl_8006E97C, 0, &in_test[15]},
     {0x8006E984u, n_model_DriverCat4, 0, &in_test[16]},
     {0x8006E9FCu, n_model_DriverAnim, 0, &in_test[17]},
     {0x8006EA18u, n_model_BindAnimDrivers, 0, &in_test[18]},
     {0x8006EB04u, n_model_DriverCat1, 0, &in_test[19]},
-    {0x8006EB40u, 0, 0, &in_test[20]},
-    {0x8006EB4Cu, 0, 0, &in_test[21]},
-    {0x8006EB58u, 0, 0, &in_test[22]},
-    {0x8006EB64u, 0, 0, &in_test[23]},
-    {0x8006EB70u, 0, 0, &in_test[24]},
+    {0x8006EB40u, n_tl_8006EB40, 0, &in_test[20]},
+    {0x8006EB4Cu, n_tl_8006EB4C, 0, &in_test[21]},
+    {0x8006EB58u, n_tl_8006EB58, 0, &in_test[22]},
+    {0x8006EB64u, n_tl_8006EB64, 0, &in_test[23]},
+    {0x8006EB70u, n_tl_8006EB70, 0, &in_test[24]},
     {0x8006EB78u, n_model_PolyDriver, 0, &in_test[25]},
     {0x8006F16Cu, n_model_DriverShared, 0, &in_test[26]},
     {0x8006F1C0u, 0, 0, &in_test[27]},
@@ -6443,7 +6467,7 @@ static const RtFunc tab_test[] = {
     {0x8007BFF0u, n_geom_SnapToAxisLine, 0, &in_test[146]},
     {0x8007C04Cu, n_geom_SideOfLine, 0, &in_test[147]},
     {0x8007C084u, n_geom_Cross2D, 0, &in_test[148]},
-    {0x8007C0C4u, 0, 0, &in_test[149]},
+    {0x8007C0C4u, n_tl_8007C0C4, 0, &in_test[149]},
     {0x8007C0D4u, n_geom_SegmentsCross, 0, &in_test[150]},
     {0x8007C290u, n_geom_SegmentsCrossXZ, 0, &in_test[151]},
     {0x8007C44Cu, 0, 0, &in_test[152]},
@@ -6474,7 +6498,7 @@ static const RtFunc tab_test[] = {
     {0x8007EB48u, n_model_MimeSetBuffer, 0, &in_test[177]},
     {0x8007EB5Cu, n_model_MimeBuffer, 0, &in_test[178]},
     {0x8007EBDCu, 0, 0, &in_test[179]},
-    {0x8007EF44u, 0, 0, &in_test[180]},
+    {0x8007EF44u, n_tl_8007EF44, 0, &in_test[180]},
     {0x8007EF50u, n_pad_CheckRemoved, 0, &in_test[181]},
     {0x8007F028u, n_hint_Setup, 0, &in_test[182]},
     {0x8007F16Cu, n_hint_DrawIcon, 0, &in_test[183]},
@@ -6521,7 +6545,7 @@ static const RtFunc tab_test[] = {
     {0x80081618u, n_enemy_PushApart, 0, &in_test[224]},
     {0x80081C80u, n_player_PushFromEnemies, 0, &in_test[225]},
     {0x80081FF0u, n_body_CirclePush, 0, &in_test[226]},
-    {0x8008214Cu, 0, 0, &in_test[227]},
+    {0x8008214Cu, n_tl_8008214C, 0, &in_test[227]},
     {0x8008216Cu, n_enemy_HitSide, 0, &in_test[228]},
     {0x80082200u, 0, 0, &in_test[229]},
     {0x800822BCu, n_line_Blocks, 0, &in_test[230]},
@@ -6588,28 +6612,28 @@ static const RtFunc tab_test[] = {
     {0x80086BF8u, n_op_PickUp, 0, &in_test[291]},
     {0x80086E9Cu, n_pickup_Step, 0, &in_test[292]},
     {0x80087818u, 0, 0, &in_test[293]},
-    {0x80087930u, 0, 0, &in_test[294]},
+    {0x80087930u, n_tl_80087930, 0, &in_test[294]},
     {0x80087938u, n_op_FlagOp, 0, &in_test[295]},
-    {0x80087A00u, 0, 0, &in_test[296]},
-    {0x80087A08u, 0, 0, &in_test[297]},
-    {0x80087A10u, 0, 0, &in_test[298]},
-    {0x80087A18u, 0, 0, &in_test[299]},
+    {0x80087A00u, n_tl_80087A00, 0, &in_test[296]},
+    {0x80087A08u, n_tl_80087A08, 0, &in_test[297]},
+    {0x80087A10u, n_tl_80087A10, 0, &in_test[298]},
+    {0x80087A18u, n_tl_80087A18, 0, &in_test[299]},
     {0x80087A20u, n_door_FindKey, 0, &in_test[300]},
     {0x80087AF0u, n_door_Sound, 0, &in_test[301]},
     {0x80087C28u, n_op_Door, 0, &in_test[302]},
     {0x80088030u, n_op_DoorState, 0, &in_test[303]},
     {0x80088128u, n_op_DoorEnter1, 0, &in_test[304]},
     {0x80088238u, n_op_DoorEnter2, 0, &in_test[305]},
-    {0x80088348u, 0, 0, &in_test[306]},
+    {0x80088348u, n_tl_80088348, 0, &in_test[306]},
     {0x80088350u, n_script_BlockLength, 0, &in_test[307]},
     {0x80088510u, n_op_IfFlag, 0, &in_test[308]},
     {0x80088594u, n_op_Else, 0, &in_test[309]},
     {0x800885D4u, n_op_EndIf, 0, &in_test[310]},
-    {0x800885ECu, 0, 0, &in_test[311]},
-    {0x800885F4u, 0, 0, &in_test[312]},
-    {0x800885FCu, 0, 0, &in_test[313]},
-    {0x80088604u, 0, 0, &in_test[314]},
-    {0x8008860Cu, 0, 0, &in_test[315]},
+    {0x800885ECu, n_tl_800885EC, 0, &in_test[311]},
+    {0x800885F4u, n_tl_800885F4, 0, &in_test[312]},
+    {0x800885FCu, n_tl_800885FC, 0, &in_test[313]},
+    {0x80088604u, n_tl_80088604, 0, &in_test[314]},
+    {0x8008860Cu, n_tl_8008860C, 0, &in_test[315]},
     {0x80088614u, n_script_StageOp, 0, &in_test[316]},
     {0x80088678u, n_op_WhiteOut, 0, &in_test[317]},
     {0x8008870Cu, n_op_VramCopy, 0, &in_test[318]},
@@ -6620,7 +6644,7 @@ static const RtFunc tab_test[] = {
     {0x80088DD4u, n_scene_Alloc, 0, &in_test[323]},
     {0x80088E90u, n_scene_FrameHook, 0, &in_test[324]},
     {0x80088EB0u, n_scene_Buffers, 0, &in_test[325]},
-    {0x80088F54u, 0, 0, &in_test[326]},
+    {0x80088F54u, n_tl_80088F54, 0, &in_test[326]},
     {0x80088F5Cu, n_item_TakeKept, 0, &in_test[327]},
     {0x80089010u, n_item_Take, 0, &in_test[328]},
     {0x8008909Cu, n_op_IfItem, 0, &in_test[329]},
@@ -6706,12 +6730,12 @@ static const RtFunc tab_test[] = {
     {0x8008D7F0u, n_item_RemoveC, 0, &in_test[409]},
     {0x8008D8ACu, n_script_HoldBlock, 0, &in_test[410]},
     {0x8008D8F4u, n_script_SetFromVar, 0, &in_test[411]},
-    {0x8008D934u, 0, 0, &in_test[412]},
+    {0x8008D934u, n_tl_8008D934, 0, &in_test[412]},
     {0x8008D93Cu, n_script_TriggerEnemy, 0, &in_test[413]},
     {0x8008DA00u, n_script_TriggerFlag, 0, &in_test[414]},
     {0x8008DA74u, n_script_TriggerZone, 0, &in_test[415]},
     {0x8008DAD0u, n_room_LoadEvents, 0, &in_test[416]},
-    {0x8008DC8Cu, 0, 0, &in_test[417]},
+    {0x8008DC8Cu, n_tl_8008DC8C, 0, &in_test[417]},
     {0x8008DC94u, n_enemy_ProgramSlot, 0, &in_test[418]},
     {0x8008DE84u, n_enemy_CallProgram, 0, &in_test[419]},
     {0x8008DF08u, n_fire_AtScreen, 0, &in_test[420]},
@@ -6931,7 +6955,7 @@ static const RtFunc tab_test[] = {
     {0x8009FB00u, n_fx_DripEmitter, 0, &in_test[634]},
     {0x8009FBF8u, n_fx_DropUpdate, 0, &in_test[635]},
     {0x8009FE14u, n_stub_ReturnZero, 0, &in_test[636]},
-    {0x8009FE1Cu, 0, 0, &in_test[637]},
+    {0x8009FE1Cu, n_tl_8009FE1C, 0, &in_test[637]},
     {0x8009FE24u, n_stub_PartSever, 0, &in_test[638]},
     {0x8009FE2Cu, n_fx_Debris, 0, &in_test[639]},
     {0x8009FF1Cu, n_fx_SparkMove, 0, &in_test[640]},

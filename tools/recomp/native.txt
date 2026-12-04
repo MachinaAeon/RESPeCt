@@ -2712,6 +2712,30 @@ test      8008CE60  op_ScreenRect
 test      80091554  scenery_SetArea
 test      8009FA40  fx_Smoke
 test      800A05F4  fx_Glow
+test      8006E97C  tl_8006E97C
+test      8006EB70  tl_8006EB70
+test      80087930  tl_80087930
+test      80087A00  tl_80087A00
+test      80087A08  tl_80087A08
+test      80087A10  tl_80087A10
+test      80087A18  tl_80087A18
+test      80088348  tl_80088348
+test      800885EC  tl_800885EC
+test      800885F4  tl_800885F4
+test      800885FC  tl_800885FC
+test      80088604  tl_80088604
+test      8008860C  tl_8008860C
+test      80088F54  tl_80088F54
+test      8008D934  tl_8008D934
+test      8008DC8C  tl_8008DC8C
+test      8009FE1C  tl_8009FE1C
+test      8006EB40  tl_8006EB40
+test      8006EB4C  tl_8006EB4C
+test      8006EB58  tl_8006EB58
+test      8006EB64  tl_8006EB64
+test      8007EF44  tl_8007EF44
+test      8007C0C4  tl_8007C0C4
+test      8008214C  tl_8008214C
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall
