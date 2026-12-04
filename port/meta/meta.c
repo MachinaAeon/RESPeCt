@@ -3226,15 +3226,19 @@ void n_thread_Run(void);
 void n_thread_Set(void);
 void n_til_8006CF00(void);
 void n_til_8006F528(void);
+void n_til_800716E0(void);
 void n_til_80073DF0(void);
 void n_til_80079478(void);
 void n_til_80079640(void);
+void n_til_8007A654(void);
 void n_til_8007A868(void);
 void n_til_8007A9AC(void);
 void n_til_8007AACC(void);
 void n_til_8007AB20(void);
 void n_til_8007ABC8(void);
+void n_til_8007D4CC(void);
 void n_til_8007EB10(void);
+void n_til_8007EC2C(void);
 void n_tim_Load(void);
 void n_title_ArrowUpdate(void);
 void n_title_BigText(void);
@@ -7252,7 +7256,7 @@ static const RtFunc tab_title[] = {
     {0x8007154Cu, n_text_Set, 0, &in_title[59]},
     {0x800715D0u, n_text_Shown, 0, &in_title[60]},
     {0x80071604u, n_text_Cursor, 0, &in_title[61]},
-    {0x800716E0u, 0, 0, &in_title[62]},
+    {0x800716E0u, n_til_800716E0, 0, &in_title[62]},
     {0x800717BCu, n_title_DrawWindow, 0, &in_title[63]},
     {0x800718A4u, n_save_Open, 0, &in_title[64]},
     {0x800719C0u, n_save_FirstCheck, 0, &in_title[65]},
@@ -7298,7 +7302,7 @@ static const RtFunc tab_title[] = {
     {0x800798D8u, 0, 0, &in_title[105]},
     {0x80079A44u, 0, 0, &in_title[106]},
     {0x8007A53Cu, 0, 0, &in_title[107]},
-    {0x8007A654u, 0, 0, &in_title[108]},
+    {0x8007A654u, n_til_8007A654, 0, &in_title[108]},
     {0x8007A718u, 0, 0, &in_title[109]},
     {0x8007A7D0u, n_title_FreeAtBlack, 0, &in_title[110]},
     {0x8007A7F8u, n_load_PointerUpdate, 0, &in_title[111]},
@@ -7326,7 +7330,7 @@ static const RtFunc tab_title[] = {
     {0x8007CEF0u, n_save_YesNo, 0, &in_title[133]},
     {0x8007D108u, n_save_Write, 0, &in_title[134]},
     {0x8007D2C8u, n_save_Confirm, 0, &in_title[135]},
-    {0x8007D4CCu, 0, 0, &in_title[136]},
+    {0x8007D4CCu, n_til_8007D4CC, 0, &in_title[136]},
     {0x8007D590u, n_save_Pressed, 0, &in_title[137]},
     {0x8007D70Cu, n_save_BuildText, 0, &in_title[138]},
     {0x8007DE6Cu, n_save_WriteFile, 0, &in_title[139]},
@@ -7342,7 +7346,7 @@ static const RtFunc tab_title[] = {
     {0x8007EB54u, n_save_NoUpdate, 0, &in_title[149]},
     {0x8007EB5Cu, n_save_CheckCards, 0, &in_title[150]},
     {0x8007EBBCu, n_save_MouseSpriteUpdate, 0, &in_title[151]},
-    {0x8007EC2Cu, 0, 0, &in_title[152]},
+    {0x8007EC2Cu, n_til_8007EC2C, 0, &in_title[152]},
     {0x8007ECF4u, n_title_FadeToStart, 0, &in_title[153]},
     {0x8007ED38u, 0, 0, &in_title[154]},
     {0x8007EE20u, n_save_SlotsUsed, 0, &in_title[155]},
