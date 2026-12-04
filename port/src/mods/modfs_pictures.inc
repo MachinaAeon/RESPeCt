@@ -202,10 +202,12 @@ static const char *tim_from_picture(uint8_t *tim, const uint8_t *img, uint32_t w
 /* TIMs a mod changed, as they'd be in VRAM: a quick save made before the
  * mod has the old pixels there (a font loaded once a game), so loading it
  * puts the new ones in where the old still are (modfs_state_loaded). */
+/* (its pixels by their size: two enemies' skins, OBJ.DAT's types 11 and
+ * 15, say 4 bytes more than their block holds) */
 static uint32_t tim_len(const uint8_t *tim) {
     uint32_t flag = rd32(tim + 4), n = 8;
     if (flag & 8) n += rd32(tim + 8);
-    return n + rd32(tim + n);
+    return n + 12 + (uint32_t)rd16(tim + n + 8) * rd16(tim + n + 10) * 2;
 }
 
 /* The TIM's blocks (its palette, its pixels) before and after. */
@@ -277,15 +279,19 @@ static int bmp_apply(const char *mod, const char *rel, const char *up, const cha
  * with a palette, or 16 bits), in order: PICTURES/<file>/<n>.png names
  * the n-th (extract writes them all). A picture in a packed block isn't
  * one of these (its block has its own names). */
-static uint32_t tim_at(const uint8_t *d, uint32_t n, uint32_t o) {   /* its length, 0 if none there */
+/* Its length (tim_len's), 0 if none there. The pixels' block may say a
+ * few bytes more than they take (tim_len). */
+static uint32_t tim_at(const uint8_t *d, uint32_t n, uint32_t o) {
     if ((uint64_t)o + 20 > n || rd32(d + o) != 0x10) return 0;
     uint32_t flag = rd32(d + o + 4), p = o + 8;
     if (flag != 8 && flag != 9 && flag != 2) return 0;
     for (int part = flag & 8 ? 0 : 1; part < 2; part++) {
         if ((uint64_t)p + 12 > n) return 0;
         uint32_t len = rd32(d + p), x = rd16(d + p + 4), y = rd16(d + p + 6), w = rd16(d + p + 8), h = rd16(d + p + 10);
-        if (!w || !h || x >= 1024 || y >= 512 || len != 12 + w * h * 2 || len > (part ? 0x100000u : 0x20000u) || (uint64_t)p + len > n) return 0;
-        p += len;
+        uint32_t used = 12 + w * h * 2;
+        if (!w || !h || x >= 1024 || y >= 512 || len < used || len > (part ? used + 4 : used) || used > (part ? 0x100000u : 0x20000u) ||
+            (uint64_t)p + used > n) return 0;
+        p += used;
     }
     return p - o;
 }
