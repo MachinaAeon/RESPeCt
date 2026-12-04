@@ -1027,15 +1027,19 @@ void n_gs_DivTriGT3S(void);
 void n_gs_DivTriGT3b(void);
 void n_gs_DrawOt(void);
 void n_gs_DriverF3(void);
+void n_gs_DriverF3Lit(void);
 void n_gs_DriverF4Div(void);
 void n_gs_DriverF4Lit(void);
 void n_gs_DriverFT3Div(void);
 void n_gs_DriverFT3Lit(void);
 void n_gs_DriverFT4Div(void);
 void n_gs_DriverFT4Lit(void);
+void n_gs_DriverFT4Lit1(void);
 void n_gs_DriverG3Lit(void);
+void n_gs_DriverG3LitDQ(void);
 void n_gs_DriverG4Div(void);
 void n_gs_DriverG4Lit(void);
+void n_gs_DriverG4LitDQ(void);
 void n_gs_DriverG4LitQ(void);
 void n_gs_DriverGT3Div(void);
 void n_gs_DriverGT3Lit(void);
@@ -1752,6 +1756,7 @@ void n_libsnd_NoteOff(void);
 void n_libsnd_NoteOn(void);
 void n_libsnd_NotePitch(void);
 void n_libsnd_Nrpn98(void);
+void n_libsnd_NrpnData(void);
 void n_libsnd_Pitch(void);
 void n_libsnd_ProgIndex(void);
 void n_libsnd_ProgramChange(void);
@@ -1760,6 +1765,7 @@ void n_libsnd_SelectProg(void);
 void n_libsnd_SeqAttrInit(void);
 void n_libsnd_SeqCalledTbyT(void);
 void n_libsnd_SeqDelta(void);
+void n_libsnd_SeqEnd(void);
 void n_libsnd_SeqEvent(void);
 void n_libsnd_SeqGetVol(void);
 void n_libsnd_SeqOpen(void);
@@ -2075,6 +2081,7 @@ void n_map_SlideFloor(void);
 void n_map_SlideIn(void);
 void n_modchk_CdPoll(void);
 void n_modchk_CdSend(void);
+void n_modchk_Step(void);
 void n_model_AnimateTextures(void);
 void n_model_Bind(void);
 void n_model_BindAnimDrivers(void);
@@ -4361,7 +4368,7 @@ static const RtFunc tab_kernel[] = {
     {0x80016DA8u, n_cd_Recover, 0, &in_kernel[129]},
     {0x80016F78u, n_lz_Unpack, 0, &in_kernel[130]},
     {0x800170B8u, n_kernel_RegionCheck, 0, &in_kernel[131]},
-    {0x80017124u, 0, 0, &in_kernel[132]},
+    {0x80017124u, n_modchk_Step, 0, &in_kernel[132]},
     {0x80017A5Cu, n_modchk_CdPoll, 0, &in_kernel[133]},
     {0x80017C30u, n_modchk_CdSend, 0, &in_kernel[134]},
     {0x80017D20u, 0, 0, &in_kernel[135]},
@@ -4398,7 +4405,7 @@ static const RtFunc tab_kernel[] = {
     {0x80019CE8u, 0, 0, &in_kernel[166]},
     {0x80019D88u, n_libsnd_SeqPlayTick, 0, &in_kernel[167]},
     {0x80019DB8u, n_libsnd_SeqTick, 0, &in_kernel[168]},
-    {0x80019EB4u, 0, 0, &in_kernel[169]},
+    {0x80019EB4u, n_libsnd_SeqEnd, 0, &in_kernel[169]},
     {0x8001A0F8u, n_libsnd_SeqEvent, 0, &in_kernel[170]},
     {0x8001A4A8u, n_libsnd_SeqDelta, 0, &in_kernel[171]},
     {0x8001A558u, 0, 0, &in_kernel[172]},
@@ -4417,7 +4424,7 @@ static const RtFunc tab_kernel[] = {
     {0x8001AD28u, 0, 0, &in_kernel[185]},
     {0x8001AD68u, n_libsnd_SsSeqOpen, 0, &in_kernel[186]},
     {0x8001AFF8u, 0, 0, &in_kernel[187]},
-    {0x8001B078u, 0, 0, &in_kernel[188]},
+    {0x8001B078u, n_libsnd_NrpnData, 0, &in_kernel[188]},
     {0x8001B3F8u, n_libsnd_ChannelVolume, 0, &in_kernel[189]},
     {0x8001B4C8u, n_libsnd_ChannelPan, 0, &in_kernel[190]},
     {0x8001B598u, 0, 0, &in_kernel[191]},
@@ -5114,7 +5121,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003DCF4u, 0, 0, &in_kernel[882]},
     {0x8003DCFCu, 0, 0, &in_kernel[883]},
     {0x8003DF84u, n_libpad_SetGp234, 0, &in_kernel[884]},
-    {0x8003DF90u, 0, 0, &in_kernel[885]},
+    {0x8003DF90u, n_gs_DriverF3Lit, 0, &in_kernel[885]},
     {0x8003E14Cu, n_gs_DriverFT3Lit, 0, &in_kernel[886]},
     {0x8003E334u, n_gs_DriverG3Lit, 0, &in_kernel[887]},
     {0x8003E530u, n_gs_DriverGT3Lit, 0, &in_kernel[888]},
@@ -5196,11 +5203,11 @@ static const RtFunc tab_kernel[] = {
     {0x8004AD7Cu, n_gs_DivMidpoint3, 0, &in_kernel[964]},
     {0x8004AE64u, 0, 0, &in_kernel[965]},
     {0x8004B034u, 0, 0, &in_kernel[966]},
-    {0x8004B24Cu, 0, 0, &in_kernel[967]},
+    {0x8004B24Cu, n_gs_DriverG3LitDQ, 0, &in_kernel[967]},
     {0x8004B500u, n_gs_FogGT3Lit, 0, &in_kernel[968]},
     {0x8004B810u, 0, 0, &in_kernel[969]},
-    {0x8004BA2Cu, 0, 0, &in_kernel[970]},
-    {0x8004BC78u, 0, 0, &in_kernel[971]},
+    {0x8004BA2Cu, n_gs_DriverFT4Lit1, 0, &in_kernel[970]},
+    {0x8004BC78u, n_gs_DriverG4LitDQ, 0, &in_kernel[971]},
     {0x8004BFF0u, n_gs_FogGT4Lit, 0, &in_kernel[972]},
     {0x8004C344u, 0, 0, &in_kernel[973]},
     {0x8004C7B4u, 0, 0, &in_kernel[974]},

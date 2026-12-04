@@ -2696,3 +2696,151 @@ void n_gs_DriverSharedG3Lit(void) {
     GV(u32, 0x80065C08u) = pk;
     V0 = MEM_R32(args) + 8;
 }
+
+/* ---- libsnd ---- */
+
+/* 80019EB4 (seq, sep): a sequence reached its end: count the play;
+ * while plays are left (or it loops forever, +0x20 0) rewind it to its
+ * start (+0x4, or the loop point +0xC when flag 0x400 is set) and clear
+ * the delta; at the last, mark it stopped (flags -1, -8, -2, +0x200,
+ * +4), park the read pointer at the start, stop its voices (with the
+ * replay callback 8001A558 first when +0x22 has one) and reload the
+ * tempo delta from +0x54. */
+void n_libsnd_SeqEnd(void) {
+    FRAME(0x20);
+    MEM_W32(sp + 0x18, R[18]);
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x14, R[17]);
+    MEM_W32(sp + 0x10, R[16]);
+    const u32 s0v = R[16], s1v = R[17], s2v = R[18];
+    const u32 tp = 0x80064678u + (u32)((s32)(s16)A0 << 2);
+    const u32 off = (u32)((s32)(s16)A1 * 0xB0);
+    const u32 s = MEM_R32(tp) + off;
+    R[18] = A0;
+    R[17] = A1;
+    R[16] = s;
+#define SQ_FLAGS (MEM_R32(tp) + off + 0x98)
+    const u32 c = MEM_R8(s + 0x21) + 1;
+    const s32 n = (s8)MEM_R8(s + 0x20);
+    MEM_W8(s + 0x21, c);
+    if (n == 0 || (s32)(s8)c < n) {
+        MEM_W32(s + 0x88, 0);
+        MEM_W8(s + 0x1C, 0);
+        MEM_W32(s + 0x90, 0);
+        const u32 p = MEM_R32(s + ((MEM_R32(SQ_FLAGS) & 0x400) ? 0xC : 0x4));
+        MEM_W32(s + 0x0, p);
+        if (n != 0) MEM_W32(s + 0x8, p);
+        V0 = p;
+    } else {
+        MEM_W32(SQ_FLAGS, MEM_R32(SQ_FLAGS) & 0xFFFFFFFEu);
+        MEM_W32(SQ_FLAGS, MEM_R32(SQ_FLAGS) & 0xFFFFFFF7u);
+        MEM_W32(SQ_FLAGS, MEM_R32(SQ_FLAGS) & 0xFFFFFFFDu);
+        MEM_W32(SQ_FLAGS, MEM_R32(SQ_FLAGS) | 0x200);
+        MEM_W32(SQ_FLAGS, MEM_R32(SQ_FLAGS) | 0x4);
+        MEM_W8(s + 0x14, 0);
+        MEM_W32(s + 0x8, MEM_R32(s + ((MEM_R32(SQ_FLAGS) & 0x400) ? 0xC : 0x4)));
+        const u32 id = (u32)(s32)(s16)(R[18] | (R[17] << 8));
+        if ((s8)MEM_R8(s + 0x22) != -1) {
+            MEM_W8(s + 0x14, 0);
+            call_ra(0x8001A0ACu, 0x8001A558u, (u32)(s32)(s8)MEM_R8(s + 0x22),
+                    (u32)(s32)(s8)MEM_R8(s + 0x23), R[6], R[7]);
+            call_ra(0x8001A0C0u, 0x80023858u, id, R[5], R[6], R[7]);
+        }
+        call_ra(0x8001A0D4u, 0x80023858u, id, R[5], R[6], R[7]);
+        V0 = (u32)(s32)(s16)MEM_R16(s + 0x54);
+        MEM_W32(s + 0x90, V0);
+    }
+#undef SQ_FLAGS
+    R[16] = s0v;
+    R[17] = s1v;
+    R[18] = s2v;
+}
+
+/* 8001B078 (seq, sep, value): a controller's data entry. With a pending
+ * data-entry byte (+0x1C 1, +0x15 0) the value is kept in +0x1D; with
+ * the NRPN target set (+0x1E 2) it goes to each VAG attribute of the
+ * channel's program (tone mode +0x18: 0 pan, 1 and 2 envelopes, the
+ * original computes but leaves their values), written back through
+ * 80020398; with +0x1F 2 the attribute setter of the table at
+ * 0x8006461C (+0x1A) is called with the tone's attributes by value.
+ * Then the next event's delta into +0x90. */
+void n_libsnd_NrpnData(void) {
+    FRAME(0xA0);
+    MEM_W32(sp + 0x8C, R[21]);
+    MEM_W32(sp + 0x80, R[18]);
+    MEM_W32(sp + 0x7C, R[17]);
+    MEM_W32(sp + 0x9C, R[31]);
+    MEM_W32(sp + 0x98, R[30]);
+    MEM_W32(sp + 0x94, R[23]);
+    MEM_W32(sp + 0x90, R[22]);
+    MEM_W32(sp + 0x88, R[20]);
+    MEM_W32(sp + 0x84, R[19]);
+    MEM_W32(sp + 0x78, R[16]);
+    u32 sv[9];
+    for (int k = 0; k < 8; k++) sv[k] = R[16 + k];
+    sv[8] = R[30];
+    const u32 seq = A0, sep = A1, val = A2;
+    R[21] = val;
+    R[18] = (u32)(s32)(s16)seq;
+    R[17] = (u32)(s32)(s16)sep;
+    const u32 s = MEM_R32(0x80064678u + (R[18] << 2)) + R[17] * 0xB0;
+    R[23] = seq;
+    R[16] = s;
+    R[19] = MEM_R8(s + 0x17);
+    R[30] = sep;
+    call_ra(0x8001B108u, 0x8001EA68u, (u32)(s32)(s8)MEM_R8(s + 0x26),
+            MEM_R8(R[19] + s + 0x37), sp + 0x38, R[7]);
+    R[20] = val;
+    const u32 dA = (u32)(s32)(s16)seq, dB = (u32)(s32)(s16)sep;
+    u32 ra = 0x8001B3C0u;
+    if (MEM_R8(s + 0x1C) == 1 && MEM_R8(s + 0x15) == 0) {
+        MEM_W8(s + 0x1D, val);
+        MEM_W8(s + 0x1C, 0);
+        MEM_W8(s + 0x15, 1);
+    } else if (MEM_R8(s + 0x1E) == 2) {
+        if (MEM_R8(s + 0x19) == 0) {
+            R[18] = 0;
+            if (MEM_R8(sp + 0x38) != 0) {
+                const u32 v8 = val & 0xFF;
+                R[22] = R[19] + s;
+                R[21] = v8 < 0x40;
+                MEM_W32(sp + 0x68, ((val - 0x41) & 0xFF) < 0x3F);
+                R[19] = v8 * 25;
+                R[17] = 0;
+                MEM_W32(sp + 0x6C, R[19] << 8);
+                for (;;) {
+                    const u32 i = (u32)((s32)R[17] >> 16);
+                    call_ra(0x8001B1B8u, 0x8001EB78u, (u32)(s32)(s8)MEM_R8(s + 0x26),
+                            MEM_R8(R[22] + 0x37), i, sp + 0x48);
+                    if (MEM_R8(s + 0x18) == 0) {
+                        MEM_W8(sp + 0x55, val & 0x7F);
+                        MEM_W8(sp + 0x54, val & 0x7F);
+                    }
+                    R[18]++;
+                    call_ra(0x8001B270u, 0x80020398u, (u32)(s32)(s8)MEM_R8(s + 0x26),
+                            MEM_R8(R[22] + 0x37), i, sp + 0x48);
+                    R[17] += 0x10000;
+                    if (!((s32)R[18] < (s32)MEM_R8(sp + 0x38))) break;
+                    LOOP_POLL(0x8001B280u);
+                }
+            }
+        }
+        ra = 0x8001B29Cu;
+    } else if (MEM_R8(s + 0x1F) == 2) {
+        const u32 t = MEM_R8(s + 0x1A);
+        const u32 a2 = MEM_R8(s + 0x1B) == 0x10 ? 0 : MEM_R8(s + 0x1B);
+        MEM_W32(sp + 0x30, val & 0xFF);
+        MEM_W32(sp + 0x2C, t);
+        const u32 a3 = MEM_R16(sp + 0x48) | (MEM_R16(sp + 0x4A) << 16);
+        for (u32 k = 0; k < 0x1C; k += 4) MEM_W32(sp + 0x10 + k, MEM_R32(sp + 0x4C + k));
+        call_ra(0x8001B38Cu, MEM_R32(0x8006461Cu + (t << 2)), (u32)(s32)(s8)MEM_R8(s + 0x26),
+                MEM_R8(R[19] + s + 0x37), a2, a3);
+        ra = 0x8001B3A0u;
+    }
+    V0 = call_ra(ra, 0x8001A4A8u, dA, dB, R[6], R[7]);
+    MEM_W32(s + 0x90, V0);
+    if (ra == 0x8001B29Cu) MEM_W8(s + 0x1E, 0);
+    else if (ra == 0x8001B3A0u) MEM_W8(s + 0x1F, 0);
+    for (int k = 0; k < 8; k++) R[16 + k] = sv[k];
+    R[30] = sv[8];
+}
