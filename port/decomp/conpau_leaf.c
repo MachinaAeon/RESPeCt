@@ -338,3 +338,77 @@ static void cpl_zoom(int in, u32 ra, u32 fn) {
 }
 void n_cpl_800CDFE4(void) { cpl_zoom(0, 0x800CDFF4u, 0x800CE5D0u); }
 void n_cpl_800CDF20(void) { cpl_zoom(1, 0x800CDF30u, 0x800CE4E0u); }
+/* 800CE4E0: the view's x / z (+0x5C / +0x60) eased back toward 0 by the
+ * steps (0x800CFE08 / 0x800CFE0A); the number of axes that arrived */
+void n_cpl_800CE4E0(void) {
+    R[7] = 1; R[6] = 1; R[9] = 1; R[8] = 1;
+    R[4] = 0x800CFE90u;
+    R[3] = MEM_R32(R[4] + 0x5C);
+    if ((s32)R[3] < 0) {
+        R[8] = 0;
+        V0 = R[3] + (u32)(s32)(s16)MEM_R16(0x800CFE08u);
+        MEM_W32(R[4] + 0x5C, V0);
+        if ((s32)V0 <= 0) goto zax;
+        MEM_W32(R[4] + 0x5C, 0);
+        R[8] = 1;
+        R[3] = MEM_R32(R[4] + 0x5C);
+    }
+    if ((s32)R[3] > 0) {
+        R[9] = 0;
+        V0 = R[3] - (u32)(s32)(s16)MEM_R16(0x800CFE08u);
+        MEM_W32(R[4] + 0x5C, V0);
+        if ((s32)V0 < 0) { MEM_W32(R[4] + 0x5C, 0); R[9] = 1; }
+    }
+zax:
+    R[5] = 0x800CFE90u;
+    R[3] = MEM_R32(R[5] + 0x60);
+    R[4] = R[6] - 1;
+    if ((s32)R[3] < 0) {
+        R[6] = R[4];
+        V0 = R[3] + (u32)(s32)(s16)MEM_R16(0x800CFE0Au);
+        MEM_W32(R[5] + 0x60, V0);
+        if ((s32)V0 <= 0) goto done;
+        MEM_W32(R[5] + 0x60, 0);
+        R[6] = R[4] + 1;
+        R[3] = MEM_R32(R[5] + 0x60);
+    }
+    R[4] = R[7] - 1;
+    if ((s32)R[3] > 0) {
+        R[7] = R[4];
+        V0 = R[3] - (u32)(s32)(s16)MEM_R16(0x800CFE0Au);
+        MEM_W32(R[5] + 0x60, V0);
+        if ((s32)V0 < 0) { MEM_W32(R[5] + 0x60, 0); R[7] = R[4] + 1; }
+    }
+done:
+    V0 = (u32)(s32)(s16)(R[7] + R[6] + R[8] + R[9]);
+}
+/* 800CE920: the file viewer's two frame quads (textured, grey) */
+void n_cpl_800CE920(void) {
+    FRAME(0x30);
+    const u32 sv[6] = { R[16], R[17], R[18], R[19], R[20], R[21] };
+    MEM_W32(sp + 0x14, sv[1]); R[17] = 0;
+    MEM_W32(sp + 0x18, sv[2]); R[18] = 0x80;
+    MEM_W32(sp + 0x24, sv[5]); R[21] = 0x98;
+    MEM_W32(sp + 0x20, sv[4]); R[20] = 0x53;
+    MEM_W32(sp + 0x1C, sv[3]); R[19] = 0xA8;
+    MEM_W32(sp + 0x10, sv[0]); R[16] = 0x800CFE28u;
+    MEM_W32(sp + 0x28, R[31]);
+    for (;;) {
+        gcall_ra(0x800CE964u, 0x800382C8u, R[16], A1, A2, A3);
+        MEM_W8(R[16] + 6, 0x80); MEM_W8(R[16] + 5, 0x80); MEM_W8(R[16] + 4, 0x80);
+        V0 = gcall_ra(0x800CE97Cu, 0x800381C8u, 0x1A0, 0x1E3, R[6], R[7]);
+        MEM_W16(R[16] + 0xE, V0);
+        V0 = gcall_ra(0x800CE994u, 0x80038188u, 0, 0, 0x280, 0x100);
+        MEM_W16(R[16] + 0x16, V0);
+        MEM_W8(R[16] + 0xC, 0x98); MEM_W8(R[16] + 0xD, 0x53);
+        MEM_W8(R[16] + 0x14, 0xA8); MEM_W8(R[16] + 0x15, 0x53);
+        MEM_W8(R[16] + 0x1C, 0x98); MEM_W8(R[16] + 0x1D, 0x63);
+        MEM_W8(R[16] + 0x24, 0xA8); MEM_W8(R[16] + 0x25, 0x63);
+        R[17]++;
+        V0 = (s32)R[17] < 2;
+        R[16] += 0x28;
+        if (!V0) break;
+        LOOP_POLL(0x800CE9C4u);
+    }
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5];
+}
