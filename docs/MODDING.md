@@ -340,6 +340,9 @@ large item pictures. The already mapped PC picture paths (maps, title,
 results and menus) use the same HD registration as BIGTIM, and so does
 every `PICTURES/<file>/<n>.png`, packed blocks' pictures included (the
 items' and enemies' textures in `ITEMDAT.DAT`, `OBJ.DAT`, `EV_OBJ.DAT`).
+The rooms' textures in `B/STGBGn.BIN` are mostly not TIMs but the
+images of their models (HMD image primitives): they come after the
+file's TIMs, numbered on from them, and are given the same way.
 
 For all of these and diary pages, an image at least 2x the native width
 and height can also be drawn as an HD texture, at a whole scale factor.

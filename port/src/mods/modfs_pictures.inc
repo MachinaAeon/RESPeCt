@@ -306,6 +306,101 @@ static int file_pictures(const uint8_t *d, uint32_t n, uint32_t *off, int max) {
 }
 static int packed_archive(int fi);
 
+/* The rooms' models (HMD, in B/STGBGn.BIN) hold most of their textures
+ * as an image primitive's (type 0x02000001, or 0x02000000 without
+ * palettes), not as TIMs: its word after the type has bit 31, the
+ * pictures' count (bits 16-30); then each one's rect (x, y, w, h), where
+ * its pixels are in the image section (words), and with palettes the
+ * palette's rect and where it is in the palette section. The two
+ * sections are the primitive's header's (the word before its type count:
+ * a header's place in words from the HMD's start, 0x50 0 there; the
+ * header: its length, then the sections' places, bit 31 set). They come
+ * after a file's TIMs, numbered on from them. */
+typedef struct { uint32_t entry, pix, clut; } HmdPic;   /* (clut 0: none) */
+static int hmd_pictures(const uint8_t *d, uint32_t n, HmdPic *out, int max) {
+    int k = 0;
+    for (uint32_t o = 12; o + 8 <= n && k < max; o += 4) {
+        uint32_t type = rd32(d + o), c = rd32(d + o + 4), count = (c >> 16) & 0x7FFF, cl = type & 1, per = cl ? 24 : 12;
+        if ((type & ~1u) != 0x02000000u || !(rd32(d + o - 4) >> 31) || !(c >> 31) || !count || count > 1024 ||
+            (uint64_t)o + 8 + (uint64_t)count * per > n) continue;
+        uint32_t hp = rd32(d + o - 8), sect[2] = {0, 0};
+        int found = 0;
+        for (uint32_t h = o - 16, back = 0; h < o && back < 0x400000 && !found; h -= 4, back += 4) {
+            if (rd32(d + h) != 0x50 || rd32(d + h + 4) || (uint64_t)h + hp * 4ull + 12 > n) continue;
+            const uint8_t *hd = d + h + hp * 4;
+            if (rd32(hd) != 1 + cl) continue;
+            found = 1;
+            for (uint32_t j = 0; j <= cl; j++) {
+                uint32_t w = rd32(hd + 4 + 4 * j);
+                if (!(w >> 31)) found = 0;
+                sect[j] = h + (w & 0x7FFFFFFF) * 4;
+            }
+            if (!h) break;
+        }
+        if (!found) continue;
+        int first = k, good = 1;
+        for (uint32_t i = 0; i < count && good && k < max; i++) {
+            const uint8_t *e = d + o + 8 + i * per;
+            uint32_t x = rd16(e), y = rd16(e + 2), w = rd16(e + 4), h = rd16(e + 6);
+            uint64_t pix = sect[0] + (uint64_t)rd32(e + 8) * 4, clut = 0;
+            good = w && h && x + w <= 1024 && y + h <= 512 && pix + (uint64_t)w * h * 2 <= n;
+            if (good && cl) {
+                uint32_t cx = rd16(e + 12), cy = rd16(e + 14), cw = rd16(e + 16), ch = rd16(e + 18);
+                clut = sect[1] + (uint64_t)rd32(e + 20) * 4;
+                good = (cw == 16 || cw == 256) && ch && cx + cw <= 1024 && cy + ch <= 512 && clut + (uint64_t)cw * ch * 2 <= n;
+            }
+            if (good) out[k++] = (HmdPic){(uint32_t)(e - d), (uint32_t)pix, (uint32_t)clut};
+        }
+        if (!good) k = first;
+        else o += 4 + count * per;
+    }
+    return k;
+}
+
+/* A file's HMD pictures, found once (the files' copies stay where they are
+ * while the mods go in). */
+static int hmd_pictures_of(const uint8_t *d, uint32_t n, HmdPic **list) {
+    static const uint8_t *cd;
+    static uint32_t cn;
+    static HmdPic *cl;
+    static int ck;
+    if (d != cd || n != cn) {
+        free(cl);
+        cl = malloc(4096 * sizeof *cl);
+        ck = cl ? hmd_pictures(d, n, cl, 4096) : 0;
+        cd = d;
+        cn = n;
+    }
+    *list = cl;
+    return ck;
+}
+
+/* An HMD picture as a TIM of its own (malloc'd), for what works on TIMs;
+ * hmd_put puts its palette and pixels back. */
+static uint8_t *hmd_tim(const uint8_t *d, const HmdPic *p) {
+    const uint8_t *e = d + p->entry;
+    uint32_t w = rd16(e + 4), h = rd16(e + 6), cw = p->clut ? rd16(e + 16) : 0, ch = p->clut ? rd16(e + 18) : 0;
+    uint32_t cl = p->clut ? 12 + cw * ch * 2 : 0, pl = 12 + w * h * 2;
+    uint8_t *t = malloc(8 + cl + pl);
+    if (!t) return NULL;
+    wr32(t, 0x10);
+    wr32(t + 4, !p->clut ? 2 : cw == 16 ? 8 : 9);
+    if (p->clut) {
+        wr32(t + 8, cl);
+        memcpy(t + 12, e + 12, 8);
+        memcpy(t + 20, d + p->clut, cl - 12);
+    }
+    wr32(t + 8 + cl, pl);
+    memcpy(t + 12 + cl, e, 8);
+    memcpy(t + 20 + cl, d + p->pix, pl - 12);
+    return t;
+}
+static void hmd_put(uint8_t *d, const HmdPic *p, const uint8_t *t) {
+    uint32_t cl = p->clut ? rd32(t + 8) : 0;
+    if (p->clut) memcpy(d + p->clut, t + 20, cl - 12);
+    memcpy(d + p->pix, t + 20 + cl, rd32(t + 8 + cl) - 12);
+}
+
 /* Where palette p of a TIM's CLUT is (16 or 256 colours each; a row holds
  * several when it's wide enough), and how many it has. NULL past the end. */
 static const uint8_t *tim_palette(const uint8_t *tim, uint32_t p, uint32_t *count) {
@@ -421,22 +516,37 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
     }
     static uint32_t off[4096];
     int count = data ? file_pictures(data, dn, off, 4096) : 0;
-    if (!data || (int)idx >= count) {
+    HmdPic *hp = NULL;
+    int nh = data && !sub ? hmd_pictures_of(data, dn, &hp) : 0;
+    if (!data || (int)idx >= count + nh) {
         note("mods: %s/%s: %s has no picture %u (extract shows its pictures): not used", mod, rel, file, idx);
         return 1;
     }
-    uint8_t *tim = data + off[idx];
-    if (palk) return variant_apply(mod, rel, path, file, idx, tim, palk);
+    const HmdPic *own = (int)idx < count ? NULL : &hp[idx - count];
+    uint8_t *tim = own ? hmd_tim(data, own) : data + off[idx];
+    if (!tim) return 1;
+    if (palk) {
+        int r = variant_apply(mod, rel, path, file, idx, tim, palk);
+        if (own) free(tim);
+        return r;
+    }
     int shared = -1;                             /* another picture whose palette goes to the same place */
-    if (rd32(tim + 4) & 8)
+    if (rd32(tim + 4) & 8) {
         for (int k = 0; k < count && shared < 0; k++)
             if (k != (int)idx && (rd32(data + off[k] + 4) & 8) && rd32(data + off[k] + 12) == rd32(tim + 12)) shared = k;
+        for (int k = 0; k < nh && shared < 0; k++)
+            if (count + k != (int)idx && hp[k].clut && rd32(data + hp[k].entry + 12) == rd32(tim + 12)) shared = count + k;
+    }
     long n = 0;
     uint8_t *d = load(path, &n);
     int w, h, c;
     uint8_t *img = d ? stbi_load_from_memory(d, (int)n, &w, &h, &c, 4) : NULL;
     free(d);
-    if (!img) { note("mods: %s/%s: couldn't read it as a picture: not used", mod, rel); return 1; }
+    if (!img) {
+        note("mods: %s/%s: couldn't read it as a picture: not used", mod, rel);
+        if (own) free(tim);
+        return 1;
+    }
     uint32_t tl = tim_len(tim);
     uint8_t *before = malloc(tl);
     if (before) memcpy(before, tim, tl);
@@ -449,14 +559,16 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
     hd_original_tim = NULL;
     free(before);
     stbi_image_free(img);
+    if (own && !why) hmd_put(data, own, tim);
+    uint32_t tw = 0, th = 0;
+    tim_size(tim, &tw, &th);
+    if (own) free(tim);
     if (why) { note("mods: %s/%s: %s: not used", mod, rel, why); return 1; }
     if (pp) {                                    /* packed again at the end (packs_done) */
         char what[400];
         snprintf(what, sizeof what, "%s/%s", mod, rel);
         packed_note(pp, (int)pk, what);
     }
-    uint32_t tw = 0, th = 0;
-    tim_size(tim, &tw, &th);
     char shares[160] = "";
     if (shared >= 0 && !hd)
         snprintf(shares, sizeof shares, "; its palette is picture %d's too, so its colours stay: give it at 2x or more for any colour", shared);
