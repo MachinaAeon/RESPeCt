@@ -49,6 +49,22 @@ void n_tyrant_Anim_A(void);
 void n_tyrant_CanCharge_A(void);
 void n_tyrant_PlayerSide_A(void);
 void n_tyrant_Steer_A(void);
+void n_tyrant_LiftBy_A(void);
+void n_tyrant_Landed_A(void);
+void n_tyrant_ToPoint_A(void);
+void n_tyrant_LungeStep_A(void);
+void n_tyrant_Mode7_A(void);
+void n_tyrant_WanderMode_A(void);
+void n_tyrant_PounceStep_A(void);
+void n_tyrant_Mode13_A(void);
+void n_tyrant_DropStep_A(void);
+void n_tyrant_DieAct_A(void);
+void n_tyrant_AttackAct_A(void);
+void n_tyrant_RoarAct_A(void);
+void n_tyrant_Stage16Drop_A(void);
+void n_tyrant_Stage6Side_A(void);
+void n_tyrant_Stage11Room_A(void);
+void n_tyrant_Stage5Zone_A(void);
 void n_tyrant_ScriptCheck_A(void);
 void n_tyrant_PickAttack_A(void);
 void n_tyrant_WalkStep_A(void);
@@ -1376,5 +1392,469 @@ void n_tyrant_Init_A(void) {
         const u32 t = 0x800FDAA0 + slot * 0x1C;
         GV(u16, t + 0x12) = 0x3E8;
         GV(u16, t + 0x4A) = 0x3E8;
+    }
+}
+
+static void ty_step(u32 e) { GV(u16, e + 0x31C) = (u16)(GV(u16, e + 0x31C) + 1); }
+#define EVENT_FLAGS_ 0x80062FC0u
+#define TW_F16   GV(s16, TW + 0x16)   /* the frame counter (TW_FRAME) */
+#define TW_U14   GV(u16, TW + 0x14)
+
+/* 80100E70 (e, dy): up by dy (its model's height and y), no vertical
+ * movement this frame. */
+void n_tyrant_LiftBy_A(void) {
+    const u32 e = A0, dy = A1;
+    const u32 m = GV(u32, e + 0x8BC);
+    GV(u32, m + 0xB0) -= dy;
+    GV(u32, e + 0x880) = 0;
+    GV(u32, e + 0x19C) -= dy;
+}
+
+/* 80100E9C (e): still in the air (1)? Else put on the ground (0). */
+void n_tyrant_Landed_A(void) {
+    const u32 e = A0;
+    if (GV(s32, GV(u32, e + 0x8BC) + 0xB0) < 0) { V0 = 1; return; }
+    const u32 m = GV(u32, e + 0x8BC);
+    GV(u32, e + 0x19C) = 0;
+    GV(u32, m + 0xB0) = 0;
+    GV(u32, e + 0x880) = 0;
+    V0 = 0;
+}
+
+/* 8010118C (e, k): steer to point k (0x800FDAA0, 28 bytes each) as if the
+ * player were there, on at 26, its morph entry. */
+void n_tyrant_ToPoint_A(void) {
+    FRAME(0x28);
+    const u32 e = A0;
+    const u32 pl = 0x800A85C0u;
+    const u32 t = 0x800FDAA0u + A1 * 28;
+    GS(u32, sp + 0x10) = GV(u32, pl + 0x18);
+    GS(u32, sp + 0x14) = GV(u32, pl + 0x20);
+    GV(u32, pl + 0x18) = GV(u32, t + 0x14);
+    GV(u32, pl + 0x20) = GV(u32, t + 0x18);
+    ty_call(n_tyrant_Steer_A, e, A1, A2);
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x1A);
+    ty_call(n_tyrant_MorphPick_A, e, 0, 0);
+    GV(u32, pl + 0x18) = GS(u32, sp + 0x10);
+    GV(u32, pl + 0x20) = GS(u32, sp + 0x14);
+}
+
+/* 80101810 (e): the lunge (mode 2): turned to the player; from the frame
+ * counter's 12th frame thrown forward (80, then 50 growing by 40 to 250,
+ * then easing by 20); from frame 23 it grabs the player within 1500;
+ * at the animation's event it stands. */
+void n_tyrant_LungeStep_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    ty_call(n_tyrant_TurnTo_A, e, 0, A2);
+    const u32 step = (u32)(s32)EN_STEP(e);
+    if (!(step < 6)) return;
+    LOOP_POLL(0x800F9854u);
+    switch (step) {
+    case 0:
+        if (TW_F16 < 12) return;
+        TW_U14 = 0xFFB0;
+        ty_step(e);
+        return;
+    case 1:
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)(s32)GV(s16, TW + 0x14));
+        if (TW_F16 < 15) return;
+        TW_U14 = 0xFFCE;
+        ty_step(e);
+        return;
+    case 2: {
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)(s32)GV(s16, TW + 0x14));
+        const u32 w = TW;
+        const u16 v = (u16)(GV(u16, w + 0x14) - 0x28);
+        GV(u16, w + 0x14) = v;
+        if ((s16)v < -249) GV(u16, w + 0x14) = 0xFF06;
+        if (!(TW_F16 < 23)) ty_step(e);
+        break;
+    }
+    case 3: {
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)(s32)GV(s16, TW + 0x14));
+        const u32 w = TW;
+        const s32 f = GV(s16, w + 0x16);
+        GV(u16, w + 0x14) = (u16)(GV(u16, w + 0x14) + 0x14);
+        if (!(f < 29)) ty_step(e);
+        break;
+    }
+    case 4:
+        if (!ty_call(n_tyrant_AnimEvent_A, e, 1, 1)) return;
+        ty_step(e);
+        /* fall through */
+    case 5:
+        ty_anim(e, 0, 0x40);
+        return;
+    }
+    if (!((u32)EN_DIST(e) < 0x5DDu)) return;
+    ty_call(n_tyrant_Grab_A, e, 0x19, A2);
+    ty_anim(e, 0, 0x40);
+}
+
+/* 801019F4 / 80101BE8 (e): modes 7 and 13: animations 0x12 and 0x11. */
+void n_tyrant_Mode7_A(void) {
+    FRAME(0x18);
+    ty_anim(A0, 0x12, 0x10);
+}
+void n_tyrant_Mode13_A(void) {
+    FRAME(0x18);
+    ty_anim(A0, 0x11, 0x10);
+}
+
+/* 80101A18 (e): wandering (mode 8): first its parts turned and morph set
+ * A; on at 26, wandering, its morph entry. */
+void n_tyrant_WanderMode_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    if (EN_STEP(e) == 0) {
+        ty_step(e);
+        GV(u8, TW + 4) = 0;
+        ty_call(n_tyrant_SetPartsDir_A, e, 0x10, A2);
+        TW_MORPH_SET = 0x800FDB10u;
+    }
+    GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0x1A);
+    ty_call(n_tyrant_Wander_A, e, 2, 0x38);
+    ty_call(n_tyrant_MorphPick_A, e, 0, 0);
+}
+
+/* 80101AC4 (e): the pounce (mode 12): at frame 20 parts still; with the
+ * player in its view (0x200) leaping on at 250 to frame 27; at the event
+ * back to mode 0. */
+void n_tyrant_PounceStep_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 step = (u32)(s32)EN_STEP(e);
+    if (!(step < 5)) return;
+    LOOP_POLL(0x800F9AFCu);
+    switch (step) {
+    case 0:
+        if (TW_F16 < 20) return;
+        ty_call(n_tyrant_SetPartsDir_A, e, 0, A2);
+        ty_step(e);
+        return;
+    case 1:
+        if (!ty_call(n_tyrant_PlayerInCone_A, e, 0x200, A2)) return;
+        ty_call(n_tyrant_SetPartsDir_A, e, 0x10, A2);
+        ty_step(e);
+        return;
+    case 2:
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)-0xFA);
+        if (!(TW_F16 < 27)) ty_step(e);
+        return;
+    case 3:
+        if (ty_call(n_tyrant_AnimEvent_A, e, 1, 1)) ty_step(e);
+        return;
+    case 4:
+        TW_MODE = 0;
+        ty_anim(e, 0, 0x40);
+        return;
+    }
+}
+
+/* 80101C0C (e): dropping in (mode 13): at frame 20 parts still; once
+ * started (+8) its parts turn and it falls (z by 400) to frame 27; at
+ * the event back to mode 0. */
+void n_tyrant_DropStep_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 step = (u32)(s32)EN_STEP(e);
+    if (!(step < 5)) return;
+    LOOP_POLL(0x800F9C44u);
+    switch (step) {
+    case 0:
+        if (TW_F16 < 20) return;
+        ty_call(n_tyrant_SetPartsDir_A, e, 0, A2);
+        ty_step(e);
+        return;
+    case 1:
+        if (GV(u8, TW + 8) == 0) return;
+        GV(u32, e + 0x8B4) = 0;
+        ty_call(n_tyrant_SetPartsDir_A, e, 0x10, A2);
+        ty_step(e);
+        return;
+    case 2:
+        GV(u32, e + 0x1A0) += 0x190;
+        if (!(TW_F16 < 27)) ty_step(e);
+        return;
+    case 3:
+        if (ty_call(n_tyrant_AnimEvent_A, e, 1, 1)) ty_step(e);
+        return;
+    case 4:
+        TW_MODE = 0;
+        ty_anim(e, 0, 0x40);
+        return;
+    }
+}
+
+/* 80102830 (e): dying (its samples from 0x2B): still alive, back to mode
+ * 1; at frame 63 speed 5; from frame 45 its sub-object's offset; at the
+ * event hidden; then (mode 10) parts still and done (+0x320: 4, 5 unless
+ * stage 6, 0x8002). Morph set C. */
+void n_tyrant_DieAct_A(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    ty_begin(e, 0x2B, 0);
+    if (EN_HP(e) > 0) {
+        TW_MODE = 1;
+        ty_anim(e, 1, 0x10);
+        return;
+    }
+    if (ty_anim_still(e)) return;
+    ty_speed_at(e, 0x3F, 5);
+    switch (EN_STEP(e)) {
+    case 0:
+        if (TW_F16 < 45) break;
+        GV(u32, GV(u32, TW + 0x28) + 0x1CC) = GV(u32, e + 0x16C) + 0x50;
+        ty_step(e);
+        break;
+    case 1:
+        if (!ty_call(n_tyrant_AnimEvent_A, e, 1, 1)) break;
+        GV(u8, e) = 0;
+        ty_step(e);
+        break;
+    case 2:
+        if (TW_MODE != 0xA) break;
+        ty_call(n_tyrant_SetPartsDir_A, e, 0, A2);
+        {
+            const u32 f = EN_FLAGS(e);
+            EN_FLAGS(e) = f | 4;
+            if (g_stage != 6) EN_FLAGS(e) = f | 5;
+            EN_FLAGS(e) |= 0x8002;
+        }
+        break;
+    }
+    TW_MORPH_SET = 0x800FDC50u;
+    ty_call(n_tyrant_MorphPick_A, e, 0, 0);
+}
+
+/* 80102D74 (e): the attack action (samples from 0x42): by mode the lunge
+ * (2), the pounce (12), the drop (13); morph set C. */
+void n_tyrant_AttackAct_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    ty_begin(e, 0x42, 0);
+    if (ty_anim_still(e)) return;
+    switch (TW_MODE) {
+    case 2: A0 = e; n_tyrant_LungeStep_A(); break;
+    case 0xC: A0 = e; n_tyrant_PounceStep_A(); break;
+    case 0xD: A0 = e; n_tyrant_DropStep_A(); break;
+    }
+    TW_MORPH_SET = 0x800FDC50u;
+    ty_call(n_tyrant_MorphPick_A, e, 0, 0);
+}
+
+/* 80102E88 (e): the roar (samples from 0x48): at frame 38 speed 6; at
+ * the event mode 8, standing. Morph set C. */
+void n_tyrant_RoarAct_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    ty_begin(e, 0x48, 0);
+    if (ty_anim_still(e)) return;
+    ty_speed_at(e, 0x26, 6);
+    switch (EN_STEP(e)) {
+    case 0:
+        if (ty_call(n_tyrant_AnimEvent_A, e, 1, 1)) ty_step(e);
+        break;
+    case 1:
+        TW_MODE = 8;
+        ty_anim(e, 0, 0x80);
+        break;
+    }
+    TW_MORPH_SET = 0x800FDC50u;
+    ty_call(n_tyrant_MorphPick_A, e, 0, 0);
+}
+
+/* 8010353C (e): stage 16's drop: held high (1700) until frame 10; then
+ * by the frame from 27 lowered in steps (1450, 1000, 600, 200, 0 and up
+ * 1500); falling 200 a frame to the ground: a crash, a flash; the camera
+ * shake from 0x800FDEAC; at the event standing (mode 0). */
+void n_tyrant_Stage16Drop_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0:
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 1;
+        GV(s32, e + 0x19C) = 0x6A4;
+        if (TW_F16 == 10) ty_step(e);
+        return;
+    case 1: {
+        const u32 k = (u32)(s32)(s16)(u16)(GV(u16, TW + 0x16) - 27);
+        if (!(k < 5)) return;
+        LOOP_POLL(0x800FB600u);
+        switch (k) {
+        case 0: GV(s32, e + 0x19C) = 0x5AA; return;
+        case 1: GV(s32, e + 0x19C) = 0x3E8; return;
+        case 2: GV(s32, e + 0x19C) = 0x258; return;
+        case 3: GV(s32, e + 0x19C) = 0xC8; return;
+        case 4:
+            GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
+            GV(s32, e + 0x19C) = 0;
+            ty_call(n_tyrant_LiftBy_A, e, 0x5DC, A2);
+            ty_step(e);
+            return;
+        }
+        return;
+    }
+    case 2:
+        ty_call(n_tyrant_LiftBy_A, e, (u32)-200, A2);
+        if (ty_call(n_tyrant_Landed_A, e, A1, A2) != 0) return;
+        GCALL4(FN_SOUND_CUE2, 6, 3, 0x7F, 0x7F);
+        GCALL4(0x800731BCu, 0xFF, 0xFF, 0x16, 9);
+        TW_U14 = 0;
+        ty_step(e);
+        return;
+    case 3: {
+        const u32 w = TW;
+        const u16 t = GV(u16, w + 0x14);
+        GV(u16, w + 0x14) = (u16)(t + 1);
+        GV(u32, 0x800A85DC) = GV(u8, 0x800FDEAC + (u32)(s32)(s16)t);
+        if (GV(u8, 0x800FDEAC + (u32)(s32)GV(s16, w + 0x14)) == 0) ty_step(e);
+        return;
+    }
+    }
+    if (!ty_call(n_tyrant_AnimEvent_A, e, 1, 2)) return;
+    TW_MODE = 0;
+    ty_anim(e, 0, 0xA0);
+}
+
+/* 80104510 (e): stage 6: which side of the line it should be on by the
+ * player's z (0x1F798, or 0x2620A on its odd sides); if not there
+ * already, moved over (0x800FC280) and 0 returned, else 1. */
+void n_tyrant_Stage6Side_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 w = TW;
+    const s32 pz = GV(s32, 0x800A85E0);
+    u32 a1, a2;
+    if (!(GV(u8, w + 0xA) & 1)) {
+        const u32 k = (u32)(0x1F798 < pz) << 1;
+        if (GV(u8, w + 0xA) == k) { V0 = 1; return; }
+        if (k == 0) { a1 = 0; a2 = 2; } else { a1 = 2; a2 = 0; }
+    } else {
+        const u32 k = 0x2620A < pz ? 3 : 1;
+        if (GV(u8, w + 0xA) == k) { V0 = 1; return; }
+        if (k == 1) { a1 = 1; a2 = 3; } else { a1 = 3; a2 = 1; }
+    }
+    GCALL3(0x800FC280u, e, a1, a2);
+    V0 = 0;
+}
+
+/* 80104604 (e): stage 11's rooms 4 and 7: back where it was if it was
+ * already met (events 0x47, 0x48); else room 4 waits (mode 13) until the
+ * player is within 5700, room 7 starts with a roar and a flash. */
+void n_tyrant_Stage11Room_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const s32 r = g_room;
+    if (r == 4) {
+        if (GCALL2(FN_FLAG_TEST, EVENT_FLAGS_, 0x47)) {
+            TW_MODE = 0;
+            GV(s32, e + 0x1A0) = -0x1318;
+            ty_anim(e, 0, 0x10);
+            GV(u8, TW + 8) = 1;
+            GV(u8, TW + 5) = 1;
+        } else {
+            TW_MODE = 0xD;
+            GV(u32, e + 0x8B4) = 1;
+            if ((u32)EN_DIST(e) < 0x1644u) {
+                GV(u8, TW + 8) = 1;
+                GCALL2(FN_FLAG_SET, EVENT_FLAGS_, 0x47);
+            }
+        }
+    } else if (r == 7) {
+        if (GCALL2(FN_FLAG_TEST, EVENT_FLAGS_, 0x48)) {
+            GV(s32, e + 0x198) = 0x540;
+            GV(s32, e + 0x1A0) = -0x584;
+            GV(u16, e + 0x1C6) = 0x400;
+            TW_MODE = 0;
+            ty_anim(e, 0, 0x10);
+        } else {
+            GCALL2(FN_FLAG_SET, EVENT_FLAGS_, 0x48);
+            GCALL4(FN_EN_SOUND_EX, e, 6, 1, 1);
+            GCALL4(0x800731BCu, 0xFF, 0xFF, 0x16, 9);
+        }
+        GV(u8, TW + 8) = 1;
+    }
+}
+
+/* 80104DB0 (e): stages 5 and 6: its tracking record (+0x354 into
+ * 0x800B3EA8) kept up; which area it is in; outside the player's area
+ * or the next one it and its sub-object are hidden and shrunk to
+ * nothing, else shown and grown back one axis a frame. */
+void n_tyrant_Stage5Zone_A(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    const u32 tbl = 0x800B3EA8u;
+    if (GV(s32, e + 0x354) >= 0) {
+        const u32 r = tbl + (u32)GV(s32, e + 0x354) * 12;
+        if (GV(s16, r) == 1) GV(s32, e + 0x19C) = GV(s16, r + 4);
+        GV(u16, tbl + (u32)GV(s32, e + 0x354) * 12 + 2) = GV(u16, e + 0x198);
+        GV(u16, tbl + (u32)GV(s32, e + 0x354) * 12 + 6) = GV(u16, e + 0x1A0);
+        GV(u16, tbl + (u32)GV(s32, e + 0x354) * 12 + 8) = GV(u16, e + 0x1C6);
+    }
+    GV(u16, tbl + (u32)GV(s32, e + 0x354) * 12) = 0;
+    {
+        const u32 g = GV(u32, 0x800A89B0);
+        s32 i = GV(u8, g + 4);
+        if (!((s32)GV(u8, g + 5) < i)) {
+            for (;; ) {
+                if (GCALL3(0x80082CD0u, GV(u32, e + 0x198), GV(u32, e + 0x1A0), (u32)i) != 0) {
+                    GV(u16, e + 0x856) = (u16)i;
+                    LOOP_POLL(0x800FCF8Cu);
+                    break;
+                }
+                i++;
+                if ((s32)GV(u8, GV(u32, 0x800A89B0) + 5) < i) break;
+                LOOP_POLL(0x800FCED8u);
+            }
+        }
+    }
+    const s32 n = EN_NPARTS(e) - 1;
+    const s32 zone = GV(s32, 0x800A8614);
+    const s32 k = GV(s16, e + 0x856);
+    const u32 sub = GV(u32, TW + 0x28);
+    if (k < zone - 1 || zone + 1 < k) {
+        if (n > 0) {
+            for (s32 j = 0;; ) {
+                GV(u8, e + 2 + (u32)j) = 0;
+                j++;
+                if (!(j < n)) break;
+                LOOP_POLL(0x800FCF2Cu);
+            }
+        }
+        GV(u8, GV(u32, TW + 0x28) + 0x29) = 0;
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 1;
+        GV(u32, e + 0x170) = 0;
+        GV(u32, e + 0x174) = 0;
+        GV(u32, e + 0x178) = 0;
+        GV(u32, GV(u32, TW + 0x28) + 0x170) = 0;
+        GV(u32, GV(u32, TW + 0x28) + 0x174) = 0;
+        GV(u32, GV(u32, TW + 0x28) + 0x178) = 0;
+        return;
+    }
+    (void)sub;
+    if (GV(u8, e + 2) == 0) {
+        if (n > 0) {
+            for (s32 j = 0;; ) {
+                GV(u8, e + 2 + (u32)j) = 1;
+                j++;
+                if (!(j < n)) break;
+                LOOP_POLL(0x800FCFC0u);
+            }
+        }
+        GV(u8, GV(u32, TW + 0x28) + 0x29) = 1;
+    } else if (GV(u32, e + 0x170) == 0) {
+        GV(u32, e + 0x170) = 0x1000;
+    } else if (GV(u32, e + 0x174) == 0) {
+        GV(u32, e + 0x174) = 0x1000;
+    } else if (GV(u32, e + 0x178) == 0) {
+        GV(u32, e + 0x178) = 0x1000;
+    } else {
+        const u32 w = TW;
+        GV(u32, GV(u32, w + 0x28) + 0x170) = 0x1000;
+        GV(u32, GV(u32, w + 0x28) + 0x174) = 0x1000;
+        GV(u32, GV(u32, w + 0x28) + 0x178) = 0x1000;
+        GV(u16, GV(u32, e + 0x8BC) + 0xD4) = 0;
     }
 }

@@ -2740,12 +2740,18 @@ void n_tyrant_Anim(void);
 void n_tyrant_AnimEvent(void);
 void n_tyrant_AnimEvent_A(void);
 void n_tyrant_Anim_A(void);
+void n_tyrant_AttackAct(void);
+void n_tyrant_AttackAct_A(void);
 void n_tyrant_CanCharge(void);
 void n_tyrant_CanCharge_A(void);
 void n_tyrant_CrossedWall(void);
 void n_tyrant_CrossedWall_A(void);
+void n_tyrant_DieAct(void);
+void n_tyrant_DieAct_A(void);
 void n_tyrant_DodgeAct(void);
 void n_tyrant_DodgeAct_A(void);
+void n_tyrant_DropStep(void);
+void n_tyrant_DropStep_A(void);
 void n_tyrant_Flinch1Act(void);
 void n_tyrant_Flinch1Act_A(void);
 void n_tyrant_Flinch2Act(void);
@@ -2758,10 +2764,20 @@ void n_tyrant_Init(void);
 void n_tyrant_Init_A(void);
 void n_tyrant_JointHook(void);
 void n_tyrant_JointHook_A(void);
+void n_tyrant_Landed(void);
+void n_tyrant_Landed_A(void);
+void n_tyrant_LiftBy(void);
+void n_tyrant_LiftBy_A(void);
 void n_tyrant_LoadSamples(void);
 void n_tyrant_LoadSamples_A(void);
 void n_tyrant_LungeAct(void);
 void n_tyrant_LungeAct_A(void);
+void n_tyrant_LungeStep(void);
+void n_tyrant_LungeStep_A(void);
+void n_tyrant_Mode13(void);
+void n_tyrant_Mode13_A(void);
+void n_tyrant_Mode7(void);
+void n_tyrant_Mode7_A(void);
 void n_tyrant_MorphFilter(void);
 void n_tyrant_MorphFilter_A(void);
 void n_tyrant_MorphPick(void);
@@ -2780,10 +2796,14 @@ void n_tyrant_PlayerInCone(void);
 void n_tyrant_PlayerInCone_A(void);
 void n_tyrant_PlayerSide(void);
 void n_tyrant_PlayerSide_A(void);
+void n_tyrant_PounceStep(void);
+void n_tyrant_PounceStep_A(void);
 void n_tyrant_PunchAct(void);
 void n_tyrant_PunchAct_A(void);
 void n_tyrant_ReelAct(void);
 void n_tyrant_ReelAct_A(void);
+void n_tyrant_RoarAct(void);
+void n_tyrant_RoarAct_A(void);
 void n_tyrant_ScriptAct(void);
 void n_tyrant_ScriptAct_A(void);
 void n_tyrant_ScriptCheck(void);
@@ -2794,6 +2814,8 @@ void n_tyrant_Setup(void);
 void n_tyrant_Setup_A(void);
 void n_tyrant_SlamAct(void);
 void n_tyrant_SlamAct_A(void);
+void n_tyrant_Stage11Room(void);
+void n_tyrant_Stage11Room_A(void);
 void n_tyrant_Stage12Check(void);
 void n_tyrant_Stage12Check_A(void);
 void n_tyrant_Stage12Drop(void);
@@ -2804,10 +2826,16 @@ void n_tyrant_Stage15Check(void);
 void n_tyrant_Stage15Check_A(void);
 void n_tyrant_Stage16Check(void);
 void n_tyrant_Stage16Check_A(void);
+void n_tyrant_Stage16Drop(void);
+void n_tyrant_Stage16Drop_A(void);
 void n_tyrant_Stage16Room10(void);
 void n_tyrant_Stage16Room10_A(void);
 void n_tyrant_Stage2Check(void);
 void n_tyrant_Stage2Check_A(void);
+void n_tyrant_Stage5Zone(void);
+void n_tyrant_Stage5Zone_A(void);
+void n_tyrant_Stage6Side(void);
+void n_tyrant_Stage6Side_A(void);
 void n_tyrant_StageCheck(void);
 void n_tyrant_StageCheck_A(void);
 void n_tyrant_Standoff(void);
@@ -2820,6 +2848,8 @@ void n_tyrant_Steer(void);
 void n_tyrant_Steer_A(void);
 void n_tyrant_SwingAct(void);
 void n_tyrant_SwingAct_A(void);
+void n_tyrant_ToPoint(void);
+void n_tyrant_ToPoint_A(void);
 void n_tyrant_TurnTo(void);
 void n_tyrant_TurnTo_A(void);
 void n_tyrant_Update(void);
@@ -2835,6 +2865,8 @@ void n_tyrant_WallDist_A(void);
 void n_tyrant_WallToPlayer(void);
 void n_tyrant_WallToPlayer_A(void);
 void n_tyrant_Wander(void);
+void n_tyrant_WanderMode(void);
+void n_tyrant_WanderMode_A(void);
 void n_tyrant_Wander_A(void);
 void n_view_Handgun(void);
 void n_view_Init(void);
@@ -8275,35 +8307,35 @@ static const RtFunc tab_ovl42[] = {
     {0x800F8D9Cu, n_tyrant_WallToPlayer_A, 0, &in_ovl42[14]},
     {0x800F8DC8u, n_tyrant_SetPartsDir_A, 0, &in_ovl42[15]},
     {0x800F8E0Cu, n_tyrant_AnimEvent_A, 0, &in_ovl42[16]},
-    {0x800F8E70u, 0, 0, &in_ovl42[17]},
-    {0x800F8E9Cu, 0, 0, &in_ovl42[18]},
+    {0x800F8E70u, n_tyrant_LiftBy_A, 0, &in_ovl42[17]},
+    {0x800F8E9Cu, n_tyrant_Landed_A, 0, &in_ovl42[18]},
     {0x800F8ED0u, n_tyrant_Anim_A, 0, &in_ovl42[19]},
     {0x800F8F10u, n_tyrant_CanCharge_A, 0, &in_ovl42[20]},
     {0x800F8FE8u, n_tyrant_PlayerSide_A, 0, &in_ovl42[21]},
     {0x800F9088u, n_tyrant_Steer_A, 0, &in_ovl42[22]},
-    {0x800F918Cu, 0, 0, &in_ovl42[23]},
+    {0x800F918Cu, n_tyrant_ToPoint_A, 0, &in_ovl42[23]},
     {0x800F9228u, n_tyrant_ScriptCheck_A, 0, &in_ovl42[24]},
     {0x800F9368u, n_tyrant_PickAttack_A, 0, &in_ovl42[25]},
     {0x800F9404u, n_tyrant_WalkStep_A, 0, &in_ovl42[26]},
     {0x800F9708u, n_tyrant_Standoff_A, 0, &in_ovl42[27]},
-    {0x800F9810u, 0, 0, &in_ovl42[28]},
+    {0x800F9810u, n_tyrant_LungeStep_A, 0, &in_ovl42[28]},
     {0x800F985Cu, 0, 0, &in_ovl42[29]},
     {0x800F9884u, 0, 0, &in_ovl42[30]},
     {0x800F98D0u, 0, 0, &in_ovl42[31]},
     {0x800F993Cu, 0, 0, &in_ovl42[32]},
     {0x800F99A8u, 0, 0, &in_ovl42[33]},
     {0x800F99D0u, 0, 0, &in_ovl42[34]},
-    {0x800F99F4u, 0, 0, &in_ovl42[35]},
-    {0x800F9A18u, 0, 0, &in_ovl42[36]},
+    {0x800F99F4u, n_tyrant_Mode7_A, 0, &in_ovl42[35]},
+    {0x800F9A18u, n_tyrant_WanderMode_A, 0, &in_ovl42[36]},
     {0x800F9AA0u, 0, 0, &in_ovl42[37]},
-    {0x800F9AC4u, 0, 0, &in_ovl42[38]},
+    {0x800F9AC4u, n_tyrant_PounceStep_A, 0, &in_ovl42[38]},
     {0x800F9B04u, 0, 0, &in_ovl42[39]},
     {0x800F9B34u, 0, 0, &in_ovl42[40]},
     {0x800F9B58u, 0, 0, &in_ovl42[41]},
     {0x800F9B90u, 0, 0, &in_ovl42[42]},
     {0x800F9BBCu, 0, 0, &in_ovl42[43]},
-    {0x800F9BE8u, 0, 0, &in_ovl42[44]},
-    {0x800F9C0Cu, 0, 0, &in_ovl42[45]},
+    {0x800F9BE8u, n_tyrant_Mode13_A, 0, &in_ovl42[44]},
+    {0x800F9C0Cu, n_tyrant_DropStep_A, 0, &in_ovl42[45]},
     {0x800F9D34u, 0, 0, &in_ovl42[46]},
     {0x800F9E24u, n_tyrant_IdleAct_A, 0, &in_ovl42[47]},
     {0x800F9FB0u, n_tyrant_WalkAct_A, 0, &in_ovl42[48]},
@@ -8314,7 +8346,7 @@ static const RtFunc tab_ovl42[] = {
     {0x800FA680u, 0, 0, &in_ovl42[53]},
     {0x800FA688u, 0, 0, &in_ovl42[54]},
     {0x800FA790u, 0, 0, &in_ovl42[55]},
-    {0x800FA830u, 0, 0, &in_ovl42[56]},
+    {0x800FA830u, n_tyrant_DieAct_A, 0, &in_ovl42[56]},
     {0x800FAA38u, 0, 0, &in_ovl42[57]},
     {0x800FAA40u, n_tyrant_SlamAct_A, 0, &in_ovl42[58]},
     {0x800FABD0u, 0, 0, &in_ovl42[59]},
@@ -8322,13 +8354,13 @@ static const RtFunc tab_ovl42[] = {
     {0x800FABE0u, 0, 0, &in_ovl42[61]},
     {0x800FABE8u, 0, 0, &in_ovl42[62]},
     {0x800FABF0u, n_tyrant_LungeAct_A, 0, &in_ovl42[63]},
-    {0x800FAD74u, 0, 0, &in_ovl42[64]},
-    {0x800FAE88u, 0, 0, &in_ovl42[65]},
+    {0x800FAD74u, n_tyrant_AttackAct_A, 0, &in_ovl42[64]},
+    {0x800FAE88u, n_tyrant_RoarAct_A, 0, &in_ovl42[65]},
     {0x800FAFC8u, n_tyrant_ReelAct_A, 0, &in_ovl42[66]},
     {0x800FB104u, 0, 0, &in_ovl42[67]},
     {0x800FB10Cu, n_tyrant_DodgeAct_A, 0, &in_ovl42[68]},
     {0x800FB280u, n_tyrant_Stage12Drop_A, 0, &in_ovl42[69]},
-    {0x800FB53Cu, 0, 0, &in_ovl42[70]},
+    {0x800FB53Cu, n_tyrant_Stage16Drop_A, 0, &in_ovl42[70]},
     {0x800FB750u, n_tyrant_ScriptAct_A, 0, &in_ovl42[71]},
     {0x800FB85Cu, n_tyrant_OnHit_A, 0, &in_ovl42[72]},
     {0x800FBB08u, n_tyrant_JointHook_A, 0, &in_ovl42[73]},
@@ -8337,8 +8369,8 @@ static const RtFunc tab_ovl42[] = {
     {0x800FC034u, n_tyrant_Stage16Room10_A, 0, &in_ovl42[76]},
     {0x800FC1F8u, n_tyrant_Stage2Check_A, 0, &in_ovl42[77]},
     {0x800FC280u, 0, 0, &in_ovl42[78]},
-    {0x800FC510u, 0, 0, &in_ovl42[79]},
-    {0x800FC604u, 0, 0, &in_ovl42[80]},
+    {0x800FC510u, n_tyrant_Stage6Side_A, 0, &in_ovl42[79]},
+    {0x800FC604u, n_tyrant_Stage11Room_A, 0, &in_ovl42[80]},
     {0x800FC778u, n_tyrant_Stage12Check_A, 0, &in_ovl42[81]},
     {0x800FC7A8u, n_tyrant_Stage15Check_A, 0, &in_ovl42[82]},
     {0x800FC910u, n_tyrant_Stage16Check_A, 0, &in_ovl42[83]},
@@ -8350,7 +8382,7 @@ static const RtFunc tab_ovl42[] = {
     {0x800FCAB0u, n_tyrant_StateNone_A, 0, &in_ovl42[89]},
     {0x800FCAB8u, n_tyrant_LoadSamples_A, 0, &in_ovl42[90]},
     {0x800FCB34u, n_tyrant_Init_A, 0, &in_ovl42[91]},
-    {0x800FCDB0u, 0, 0, &in_ovl42[92]},
+    {0x800FCDB0u, n_tyrant_Stage5Zone_A, 0, &in_ovl42[92]},
     {0x800FD080u, n_tyrant_Setup_A, 0, &in_ovl42[93]},
     {0x800FD270u, n_tyrant_Update_A, 0, &in_ovl42[94]},
 };
@@ -10624,35 +10656,35 @@ static const RtFunc tab_ovl58[] = {
     {0x80100D9Cu, n_tyrant_WallToPlayer, 0, &in_ovl58[14]},
     {0x80100DC8u, n_tyrant_SetPartsDir, 0, &in_ovl58[15]},
     {0x80100E0Cu, n_tyrant_AnimEvent, 0, &in_ovl58[16]},
-    {0x80100E70u, 0, 0, &in_ovl58[17]},
-    {0x80100E9Cu, 0, 0, &in_ovl58[18]},
+    {0x80100E70u, n_tyrant_LiftBy, 0, &in_ovl58[17]},
+    {0x80100E9Cu, n_tyrant_Landed, 0, &in_ovl58[18]},
     {0x80100ED0u, n_tyrant_Anim, 0, &in_ovl58[19]},
     {0x80100F10u, n_tyrant_CanCharge, 0, &in_ovl58[20]},
     {0x80100FE8u, n_tyrant_PlayerSide, 0, &in_ovl58[21]},
     {0x80101088u, n_tyrant_Steer, 0, &in_ovl58[22]},
-    {0x8010118Cu, 0, 0, &in_ovl58[23]},
+    {0x8010118Cu, n_tyrant_ToPoint, 0, &in_ovl58[23]},
     {0x80101228u, n_tyrant_ScriptCheck, 0, &in_ovl58[24]},
     {0x80101368u, n_tyrant_PickAttack, 0, &in_ovl58[25]},
     {0x80101404u, n_tyrant_WalkStep, 0, &in_ovl58[26]},
     {0x80101708u, n_tyrant_Standoff, 0, &in_ovl58[27]},
-    {0x80101810u, 0, 0, &in_ovl58[28]},
+    {0x80101810u, n_tyrant_LungeStep, 0, &in_ovl58[28]},
     {0x8010185Cu, 0, 0, &in_ovl58[29]},
     {0x80101884u, 0, 0, &in_ovl58[30]},
     {0x801018D0u, 0, 0, &in_ovl58[31]},
     {0x8010193Cu, 0, 0, &in_ovl58[32]},
     {0x801019A8u, 0, 0, &in_ovl58[33]},
     {0x801019D0u, 0, 0, &in_ovl58[34]},
-    {0x801019F4u, 0, 0, &in_ovl58[35]},
-    {0x80101A18u, 0, 0, &in_ovl58[36]},
+    {0x801019F4u, n_tyrant_Mode7, 0, &in_ovl58[35]},
+    {0x80101A18u, n_tyrant_WanderMode, 0, &in_ovl58[36]},
     {0x80101AA0u, 0, 0, &in_ovl58[37]},
-    {0x80101AC4u, 0, 0, &in_ovl58[38]},
+    {0x80101AC4u, n_tyrant_PounceStep, 0, &in_ovl58[38]},
     {0x80101B04u, 0, 0, &in_ovl58[39]},
     {0x80101B34u, 0, 0, &in_ovl58[40]},
     {0x80101B58u, 0, 0, &in_ovl58[41]},
     {0x80101B90u, 0, 0, &in_ovl58[42]},
     {0x80101BBCu, 0, 0, &in_ovl58[43]},
-    {0x80101BE8u, 0, 0, &in_ovl58[44]},
-    {0x80101C0Cu, 0, 0, &in_ovl58[45]},
+    {0x80101BE8u, n_tyrant_Mode13, 0, &in_ovl58[44]},
+    {0x80101C0Cu, n_tyrant_DropStep, 0, &in_ovl58[45]},
     {0x80101D34u, 0, 0, &in_ovl58[46]},
     {0x80101E24u, n_tyrant_IdleAct, 0, &in_ovl58[47]},
     {0x80101FB0u, n_tyrant_WalkAct, 0, &in_ovl58[48]},
@@ -10663,7 +10695,7 @@ static const RtFunc tab_ovl58[] = {
     {0x80102680u, 0, 0, &in_ovl58[53]},
     {0x80102688u, 0, 0, &in_ovl58[54]},
     {0x80102790u, 0, 0, &in_ovl58[55]},
-    {0x80102830u, 0, 0, &in_ovl58[56]},
+    {0x80102830u, n_tyrant_DieAct, 0, &in_ovl58[56]},
     {0x80102A38u, 0, 0, &in_ovl58[57]},
     {0x80102A40u, n_tyrant_SlamAct, 0, &in_ovl58[58]},
     {0x80102BD0u, 0, 0, &in_ovl58[59]},
@@ -10671,13 +10703,13 @@ static const RtFunc tab_ovl58[] = {
     {0x80102BE0u, 0, 0, &in_ovl58[61]},
     {0x80102BE8u, 0, 0, &in_ovl58[62]},
     {0x80102BF0u, n_tyrant_LungeAct, 0, &in_ovl58[63]},
-    {0x80102D74u, 0, 0, &in_ovl58[64]},
-    {0x80102E88u, 0, 0, &in_ovl58[65]},
+    {0x80102D74u, n_tyrant_AttackAct, 0, &in_ovl58[64]},
+    {0x80102E88u, n_tyrant_RoarAct, 0, &in_ovl58[65]},
     {0x80102FC8u, n_tyrant_ReelAct, 0, &in_ovl58[66]},
     {0x80103104u, 0, 0, &in_ovl58[67]},
     {0x8010310Cu, n_tyrant_DodgeAct, 0, &in_ovl58[68]},
     {0x80103280u, n_tyrant_Stage12Drop, 0, &in_ovl58[69]},
-    {0x8010353Cu, 0, 0, &in_ovl58[70]},
+    {0x8010353Cu, n_tyrant_Stage16Drop, 0, &in_ovl58[70]},
     {0x80103750u, n_tyrant_ScriptAct, 0, &in_ovl58[71]},
     {0x8010385Cu, n_tyrant_OnHit, 0, &in_ovl58[72]},
     {0x80103B08u, n_tyrant_JointHook, 0, &in_ovl58[73]},
@@ -10686,8 +10718,8 @@ static const RtFunc tab_ovl58[] = {
     {0x80104034u, n_tyrant_Stage16Room10, 0, &in_ovl58[76]},
     {0x801041F8u, n_tyrant_Stage2Check, 0, &in_ovl58[77]},
     {0x80104280u, 0, 0, &in_ovl58[78]},
-    {0x80104510u, 0, 0, &in_ovl58[79]},
-    {0x80104604u, 0, 0, &in_ovl58[80]},
+    {0x80104510u, n_tyrant_Stage6Side, 0, &in_ovl58[79]},
+    {0x80104604u, n_tyrant_Stage11Room, 0, &in_ovl58[80]},
     {0x80104778u, n_tyrant_Stage12Check, 0, &in_ovl58[81]},
     {0x801047A8u, n_tyrant_Stage15Check, 0, &in_ovl58[82]},
     {0x80104910u, n_tyrant_Stage16Check, 0, &in_ovl58[83]},
@@ -10699,7 +10731,7 @@ static const RtFunc tab_ovl58[] = {
     {0x80104AB0u, n_tyrant_StateNone, 0, &in_ovl58[89]},
     {0x80104AB8u, n_tyrant_LoadSamples, 0, &in_ovl58[90]},
     {0x80104B34u, n_tyrant_Init, 0, &in_ovl58[91]},
-    {0x80104DB0u, 0, 0, &in_ovl58[92]},
+    {0x80104DB0u, n_tyrant_Stage5Zone, 0, &in_ovl58[92]},
     {0x80105080u, n_tyrant_Setup, 0, &in_ovl58[93]},
     {0x80105270u, n_tyrant_Update, 0, &in_ovl58[94]},
 };
