@@ -1648,6 +1648,7 @@ void n_kc_80023138(void);
 void n_kc_800231A8(void);
 void n_kc_800247F8(void);
 void n_kc_8002482C(void);
+void n_kc_80024DD0(void);
 void n_kc_800258CC(void);
 void n_kc_800258FC(void);
 void n_kc_8002592C(void);
@@ -1666,11 +1667,13 @@ void n_kc_8002CFD4(void);
 void n_kc_8002D004(void);
 void n_kc_8002D194(void);
 void n_kc_8002D204(void);
+void n_kc_8002FE28(void);
 void n_kc_80030110(void);
 void n_kc_80031BC4(void);
 void n_kc_80031C38(void);
 void n_kc_80031EB8(void);
 void n_kc_800345B8(void);
+void n_kc_80034658(void);
 void n_kc_8003516C(void);
 void n_kc_800351C8(void);
 void n_kc_8003527C(void);
@@ -4938,7 +4941,7 @@ static const RtFunc tab_kernel[] = {
     {0x80024D48u, n_libsnd_Wrap24D48, 0, &in_kernel[335]},
     {0x80024D78u, n_libsnd_Lock, 0, &in_kernel[336]},
     {0x80024DA4u, n_libsnd_Unlock, 0, &in_kernel[337]},
-    {0x80024DD0u, 0, 0, &in_kernel[338]},
+    {0x80024DD0u, n_kc_80024DD0, 0, &in_kernel[338]},
     {0x800250C8u, n_libsnd_KeyOnBits, 0, &in_kernel[339]},
     {0x80025194u, n_libsnd_VoiceFlagBits, 0, &in_kernel[340]},
     {0x80025264u, n_libsnd_VoiceSetVol, 0, &in_kernel[341]},
@@ -5161,7 +5164,7 @@ static const RtFunc tab_kernel[] = {
     {0x8002FD58u, n_gs_InterpBlock, 0, &in_kernel[558]},
     {0x8002FD9Cu, 0, 0, &in_kernel[559]},
     {0x8002FDE8u, n_gs_ScreenBlock, 0, &in_kernel[560]},
-    {0x8002FE28u, 0, 0, &in_kernel[561]},
+    {0x8002FE28u, n_kc_8002FE28, 0, &in_kernel[561]},
     {0x80030110u, n_kc_80030110, 0, &in_kernel[562]},
     {0x800301FCu, n_kl_800301FC, 0, &in_kernel[563]},
     {0x800302C4u, n_gs_BitWidth_800302C4, 0, &in_kernel[564]},
@@ -5206,7 +5209,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003455Cu, n_gs_BitWidth, 0, &in_kernel[603]},
     {0x80034578u, n_kl_80034578, 0, &in_kernel[604]},
     {0x800345B8u, n_kc_800345B8, 0, &in_kernel[605]},
-    {0x80034658u, 0, 0, &in_kernel[606]},
+    {0x80034658u, n_kc_80034658, 0, &in_kernel[606]},
     {0x80034910u, 0, 0, &in_kernel[607]},
     {0x80034C2Cu, 0, 0, &in_kernel[608]},
     {0x80034FF8u, n_libgpu_ResetGraph, 0, &in_kernel[609]},

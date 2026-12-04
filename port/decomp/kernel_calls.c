@@ -2870,3 +2870,243 @@ void n_kc_80031C38(void) {
     V0 = MEM_R32(o);
     R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6];
 }
+/* 80034658: FntOpen: a debug text stream (at most 8; 48-byte records at
+ * 0x80060D6C) on the given area with n characters of the shared 0x400
+ * (clamped); an optional background tile (2: semi-transparent); the
+ * stream's sprites prepared; its number, or -1 */
+void n_kc_80034658(void) {
+    FRAME(0x48);
+    const u32 sv[8] = { R[16], R[17], R[18], R[19], R[20], R[21], R[22], R[23] };
+    const u32 x = A0, y = A1, w = A2, h = A3;
+    R[3] = MEM_R32(0x80060EECu);
+    MEM_W32(sp + 0x28, sv[2]);
+    u32 n = MEM_R32(sp + 0x5C);
+    const u32 bg = MEM_R32(sp + 0x58);
+    MEM_W32(sp + 0x34, sv[5]); R[21] = bg;
+    MEM_W32(sp + 0x30, sv[4]); R[20] = x;
+    MEM_W32(sp + 0x38, sv[6]); R[22] = y;
+    MEM_W32(sp + 0x2C, sv[3]); R[19] = w;
+    MEM_W32(sp + 0x3C, sv[7]); R[23] = h;
+    MEM_W32(sp + 0x40, R[31]);
+    MEM_W32(sp + 0x24, sv[1]);
+    MEM_W32(sp + 0x20, sv[0]);
+    if (!((s32)R[3] < 8)) V0 = 0xFFFFFFFFu;
+    else {
+        if (R[3] == 0) MEM_W32(0x800618F4u, 0);
+        u32 r4 = R[3] * 48u;
+        R[3] = MEM_R32(0x800618F4u);
+        MEM_W32(0x80060D98u + r4, w < 1);
+        if (!((s32)(R[3] + n) < 1025)) n = 0x400 - R[3];
+        R[18] = n;
+        R[17] = 0x80060D7Cu;
+        MEM_W16(sp + 0x1C, 0x100);
+        MEM_W16(sp + 0x1E, 0x100);
+        MEM_W16(sp + 0x18, 0);
+        MEM_W16(sp + 0x1A, 0);
+        MEM_W32(sp + 0x10, sp + 0x18);
+        gcall_ra(0x80034730u, 0x800383E8u, r4 + 0x80060D7Cu, 0, 0, MEM_R16(0x8006A0B0u));
+        R[16] = 0x80060D6Cu;
+        if (bg != 0) {
+            gcall_ra(0x80034758u, 0x80038348u, MEM_R32(0x80060EECu) * 48u + 0x80060D6Cu, R[5], R[6], R[7]);
+            MEM_W8(MEM_R32(0x80060EECu) * 48u + 0x80060D6Cu + 4, 0);
+            MEM_W8(MEM_R32(0x80060EECu) * 48u + 0x80060D6Cu + 5, 0);
+            MEM_W8(MEM_R32(0x80060EECu) * 48u + 0x80060D6Cu + 6, 0);
+            gcall_ra(0x800347D8u, 0x80038248u, MEM_R32(0x80060EECu) * 48u + 0x80060D6Cu, (bg ^ 2) < 1, R[6], R[7]);
+        }
+        R[3] = MEM_R32(0x80060EECu) * 48u;
+        R[4] = MEM_R32(0x800618F4u);
+        const u32 rec = R[3] + 0x80060D6Cu;
+        MEM_W16(rec + 8, x);
+        MEM_W16(rec + 0xA, y);
+        MEM_W16(rec + 0xC, w);
+        MEM_W16(rec + 0xE, h);
+        MEM_W32(0x80060D88u + R[3], n);
+        MEM_W32(0x80060D94u + R[3], 0);
+        MEM_W32(0x80060D90u + R[3], R[4] + 0x80065CB0u);
+        MEM_W32(0x80060D8Cu + R[3], (R[4] << 4) + 0x800660B0u);
+        MEM_W8(MEM_R32(0x80060D90u + R[3]), 0);
+        R[16] = MEM_R32(0x80060D8Cu + MEM_R32(0x80060EECu) * 48u);
+        R[17] = 0;
+        if ((s32)n > 0) {
+            for (;;) {
+                gcall_ra(0x8003489Cu, 0x80038308u, R[16], R[5], R[6], R[7]);
+                R[17]++;
+                MEM_W16(R[16] + 0xE, MEM_R16(0x8006A0B2u));
+                R[16] += 0x10;
+                if (!((s32)R[17] < (s32)n)) break;
+                LOOP_POLL(0x800348B0u);
+            }
+        }
+        R[4] = MEM_R32(0x80060EECu);
+        V0 = R[4];
+        MEM_W32(0x800618F4u, MEM_R32(0x800618F4u) + n);
+        MEM_W32(0x80060EECu, R[4] + 1);
+    }
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7];
+}
+/* 8002FE28: the view matrix (0x80065BB0) from a reference view: identity
+ * (0x80065BD0) rolled by -rz, then pitched and turned toward the target
+ * (axis matrices 0x78 and 0x79), the eye's negated position rotated as
+ * the translation; the stream advanced */
+void n_kc_8002FE28(void) {
+    FRAME(0xC0);
+    const u32 sv[6] = { R[16], R[17], R[18], R[19], R[20], R[21] };
+    const u32 o = A0;
+    MEM_W32(sp + 0xB4, sv[5]); R[21] = o;
+    MEM_W32(sp + 0xB0, sv[4]); R[20] = 0x80065BB0u;
+    MEM_W32(sp + 0xB8, R[31]);
+    MEM_W32(sp + 0xAC, sv[3]);
+    MEM_W32(sp + 0xA8, sv[2]);
+    MEM_W32(sp + 0xA4, sv[1]);
+    MEM_W32(sp + 0xA0, sv[0]);
+    const u32 v = MEM_R32(o + 0x14);
+    R[19] = v;
+    for (u32 k = 0; k < 0x20; k += 4) MEM_W32(0x80065BB0u + k, MEM_R32(0x80065BD0u + k));
+    gcall_ra(0x8002FEB0u, 0x800302E8u, 0x80065BB0u, 0u - MEM_R32(v + 4), A2, A3);
+    gcall_ra(0x8002FEBCu, 0x80030110u, v, sp + 0x10, R[6], R[7]);
+    int64_t p;
+#define KC_SQ(x) (p = (int64_t)(int32_t)(x) * (int32_t)(x), LO = (u32)p, HI = (u32)(p >> 32), LO)
+    R[5] = KC_SQ(MEM_R32(sp + 0x1C) - MEM_R32(sp + 0x10));
+    R[4] = KC_SQ(MEM_R32(sp + 0x20) - MEM_R32(sp + 0x14));
+    R[3] = KC_SQ(MEM_R32(sp + 0x24) - MEM_R32(sp + 0x18));
+    const u32 len = gcall_ra(0x8002FF10u, 0x8002A3D8u, R[5] + R[4] + R[3], R[5], R[6], R[7]);
+    R[18] = len;
+    if (len != 0) {
+        R[17] = MEM_R32(sp + 0x14) - MEM_R32(sp + 0x20);
+        R[16] = R[17] << 12;
+        kc_divchk(R[16], len, 0x8002FF3Cu, 0x8002FF54u);
+        R[16] = LO;
+        R[4] = KC_SQ(MEM_R32(sp + 0x1C) - MEM_R32(sp + 0x10));
+        R[3] = KC_SQ(MEM_R32(sp + 0x24) - MEM_R32(sp + 0x18));
+        R[16] = 0u - R[16];
+        const u32 h = gcall_ra(0x8002FF98u, 0x8002A3D8u, R[4] + R[3], R[5], R[6], R[7]);
+        R[17] = h;
+        kc_divchk(h << 12, len, 0x8002FFACu, 0x8002FFC4u);
+        R[6] = LO;
+        R[18] = sp + 0x30;
+        R[16] <<= 16;
+        gcall_ra(0x8002FFECu, 0x8002E138u, sp + 0x30, (u32)((s32)R[16] >> 16), (u32)(s32)(s16)R[6], 0x78);
+        R[16] = h;
+        gcall_ra(0x8002FFFCu, 0x8002D4A8u, 0x80065BB0u, sp + 0x30, R[6], R[7]);
+        if (h != 0) {
+            R[17] = MEM_R32(sp + 0x1C) - MEM_R32(sp + 0x10);
+            kc_divchk(R[17] << 12, h, 0x80030024u, 0x8003003Cu);
+            R[5] = LO;
+            R[17] = MEM_R32(sp + 0x24) - MEM_R32(sp + 0x18);
+            kc_divchk(R[17] << 12, h, 0x80030064u, 0x8003007Cu);
+            R[6] = LO;
+            gcall_ra(0x800300A0u, 0x8002E138u, sp + 0x30, (u32)(s32)(s16)(0u - R[5]), (u32)(s32)(s16)R[6], 0x79);
+            gcall_ra(0x800300ACu, 0x8002D4A8u, 0x80065BB0u, sp + 0x30, R[6], R[7]);
+        }
+        MEM_W32(sp + 0x90, 0u - MEM_R32(v + 8));
+        MEM_W32(sp + 0x94, 0u - MEM_R32(v + 0xC));
+        MEM_W32(sp + 0x98, 0u - MEM_R32(v + 0x10));
+        gcall_ra(0x800300E0u, 0x8002D348u, 0x80065BB0u, sp + 0x90, 0x80065BB0u + 0x14, R[7]);
+    }
+#undef KC_SQ
+    V0 = MEM_R32(o) + 4;
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5];
+}
+/* 80024DD0: n SPU voices allocated at a priority: for each, a free voice
+ * (+0x1D == 0 and no envelope) or else the lowest-priority, quietest,
+ * oldest one; the chosen ones claimed (age, priority, cleared state,
+ * noise off), the others aged by n. The voice mask, or -1 if none */
+void n_kc_80024DD0(void) {
+    FRAME(0x38);
+    const u32 sv[8] = { R[16], R[17], R[18], R[19], R[20], R[21], R[22], R[23] };
+    MEM_W32(sp + 0x1C, sv[3]); R[19] = 0;
+    MEM_W32(sp + 0x18, sv[2]); R[18] = 0;
+    MEM_W32(sp + 0x30, R[31]);
+    MEM_W32(sp + 0x2C, sv[7]);
+    MEM_W32(sp + 0x28, sv[6]);
+    MEM_W32(sp + 0x24, sv[5]);
+    MEM_W32(sp + 0x20, sv[4]);
+    MEM_W32(sp + 0x14, sv[1]);
+    MEM_W32(sp + 0x10, sv[0]);
+    const u32 n = A0, pri = A1;
+#define VB(o) (0x80064F00u + (o))
+    if ((n & 0xFF) != 0) {
+        R[16] = 1;
+        R[20] = 0 < (s32)(u32)(s32)(s8)MEM_R8(0x80065734u);
+        R[12] = 0xFFFF;
+        for (;;) {
+            R[13] = pri & 0xFF; R[10] = 0; R[11] = 0x63; R[14] = 0x63; R[17] = 0;
+            if (R[20]) {
+                R[15] = (u32)(s32)(s8)MEM_R8(0x80065734u);
+                R[3] = 0;
+                for (;;) {
+                    if (((1u << (R[3] & 31)) & R[18]) == 0) {
+                        R[9] = R[3] * 56u;
+                        R[8] = R[9];
+                        if ((s8)MEM_R8(VB(0x2D) + R[9]) == 0 && MEM_R16(VB(0x16) + R[9]) == 0) { R[14] = R[17]; break; }
+                        R[6] = R[13] & 0xFFFF;
+                        R[7] = (u32)(s32)(s16)MEM_R16(VB(0x2A) + R[8]);
+                        R[3] = MEM_R16(VB(0x2A) + R[8]);
+                        if ((s32)R[7] < (s32)R[6]) {
+                            R[13] = R[3];
+                            R[12] = MEM_R16(VB(0x16) + R[8]);
+                            R[10] = MEM_R16(VB(0x12) + R[8]);
+                            R[11] = R[17];
+                        } else if (R[7] == R[6]) {
+                            R[7] = MEM_R16(VB(0x16) + R[8]);
+                            R[6] = R[7] & 0xFFFF;
+                            R[3] = R[12] & 0xFFFF;
+                            if (R[6] < R[3]) {
+                                R[10] = MEM_R16(VB(0x12) + R[8]);
+                                R[12] = R[7];
+                                R[11] = R[17];
+                            } else if (R[6] == R[3]) {
+                                if ((s32)R[10] < (s32)(u32)(s32)(s16)MEM_R16(VB(0x12) + R[9])) {
+                                    R[10] = MEM_R16(VB(0x12) + R[9]);
+                                    R[11] = R[17];
+                                }
+                            }
+                        } else R[3] = R[12] & 0xFFFF;
+                    }
+                    R[17]++;
+                    R[3] = R[17] & 0xFF;
+                    if (!((s32)R[3] < (s32)R[15])) break;
+                    LOOP_POLL(0x80024F50u);
+                }
+            }
+            R[3] = R[14] & 0xFF;
+            if (R[3] != 0x63) V0 = R[16] << (R[3] & 31);
+            else if ((R[11] & 0xFF) != 0x63) V0 = R[16] << (R[11] & 31);
+            else { V0 = 0xFFFFFFFFu; goto out; }
+            R[18] |= V0;
+            R[19]++;
+            R[12] = 0xFFFF;
+            if (!((R[19] & 0xFF) < (n & 0xFF))) break;
+            LOOP_POLL(0x80024F98u);
+        }
+    }
+    R[19] = n;
+    R[17] = 0;
+    if ((s32)(u32)(s32)(s8)MEM_R8(0x80065734u) > 0) {
+        R[20] = 1; R[22] = n & 0xFF; R[21] = pri & 0xFF; R[23] = 2;
+        for (;;) {
+            R[4] = R[17] & 0xFF;
+            R[5] = 1u << (R[4] & 31);
+            if ((R[5] & R[18]) == 0) {
+                R[3] = R[4] * 56u;
+                MEM_W16(VB(0x12) + R[3], MEM_R16(VB(0x12) + R[3]) + R[22]);
+            } else {
+                R[19]--;
+                R[16] = R[4] * 56u;
+                MEM_W16(VB(0x12) + R[16], R[19] & 0xFF);
+                MEM_W16(VB(0x2A) + R[16], R[21]);
+                MEM_W16(VB(0x2E) + R[16], 0);
+                MEM_W16(VB(0x3A) + R[16], 0);
+                if ((u32)(s32)(s8)MEM_R8(VB(0x2D) + R[16]) == R[23]) gcall_ra(0x80025070u, 0x800210C8u, 0, R[5], R[6], R[7]);
+                MEM_W8(VB(0x2D) + R[16], R[20]);
+            }
+            R[17]++;
+            if (!((s32)(R[17] & 0xFF) < (s32)(u32)(s32)(s8)MEM_R8(0x80065734u))) break;
+            LOOP_POLL(0x80025090u);
+        }
+    }
+    V0 = R[18];
+out:
+#undef VB
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3]; R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7];
+}
