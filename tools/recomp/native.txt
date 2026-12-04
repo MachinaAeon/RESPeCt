@@ -2320,6 +2320,9 @@ test      8009FF1C  fx_SparkMove
 test      8009FE2C  fx_Debris
 test      8009FF90  fx_Sparks
 test      8008CE60  op_ScreenRect
+test      80091554  scenery_SetArea
+test      8009FA40  fx_Smoke
+test      800A05F4  fx_Glow
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall

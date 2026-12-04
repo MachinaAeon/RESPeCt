@@ -22,6 +22,8 @@
  * with tools/eq). */
 #include "game_vars.h"
 #include "poll.h"
+void n_scenery_SetArea(void);
+void n_scenery_Stream(void);
 
 void n_scenery_Init(void);
 void n_scenery_Frame(void);
@@ -230,4 +232,97 @@ void n_scenery_Frame(void) {
     GV(u32, STATE + 4) = GV(u32, g_player + 0x18);
     GV(u32, STATE + 8) = GV(u32, g_player + 0x1C);
     GV(u32, STATE + 0xC) = GV(u32, g_player + 0x20);
+}
+
+/* 80091554 (area): the player moved to area `area`: unless it is inside
+ * the streamed window (1 returned), the stream's objects swapped: the
+ * last block's hidden ones shown again, the coming block's marked (+0x2B
+ * | 4); a pending block (+3) is taken as it is, else the stream is
+ * finished (scenery_Stream until +4 is 2) and the block loaded
+ * (0x80091F98) from the area's data; the block table updated and the
+ * next stream started (0x80091D08). */
+void n_scenery_SetArea(void) {
+    FRAME(0x30);
+    const s32 area = (s32)A0;
+    const u32 prev = (u32)g_curArea;
+    g_curArea = area;
+    GV(u32, 0x800B3D44) = prev;
+    const u32 a = AREA_REC;
+    const u32 half = (u32)GV(u8, a + 6) >> 1;
+    const s32 lo = (s32)(GV(u8, a + 5) - half);
+    const s32 hi = (s32)(half + GV(u8, a + 4));
+    if (!(hi < area) || lo < area) { V0 = 1; return; }
+    const u32 S = STREAMS;
+    for (s32 k = 0;; ) {
+        const s32 j = GV(s8, S + 0x955 + (u32)k);
+        if (j != -1) {
+            GV(u8, OBJECTS + (u32)j * OBJECT_SIZE + 0x2B) = 1;
+            GV(u8, S + 0x955 + (u32)k) = 0xFF;
+        }
+        k++;
+        if (!(k < 3)) break;
+        LOOP_POLL(0x80091634u);
+    }
+    const u32 B = BLOCKS;
+    const s32 keep = GV(s8, S + 0x952);
+    const s32 cur = GV(s8, STATE + 1);
+    const u32 r = B + (u32)cur * 6;
+    GV(u16, S + 0x950) = GV(u16, r);
+    const u8 v = GV(u8, r + 2);
+    GV(u8, S + 0x954) = 2;
+    GV(u8, S + 0x953) = 1;
+    GV(u8, S + 0x952) = v;
+    for (s32 k = 0;; ) {
+        const s32 j = GV(s8, r + 3 + (u32)k);
+        if (j != -1) {
+            GV(u8, S + 0x955 + (u32)k) = (u8)j;
+            GV(u8, OBJECTS + (u32)j * OBJECT_SIZE + 0x2B) |= 4;
+        }
+        k++;
+        if (!(k < 3)) break;
+        LOOP_POLL(0x80091724u);
+    }
+    GV(u8, r + 3) = 0xFF;
+    GV(u8, r + 4) = 0xFF;
+    GV(u8, r + 5) = 0xFF;
+    if (GV(s8, S + 3) != 0) {
+        for (s32 k = 0;; ) {
+            const s32 j = GV(s8, S + 5 + (u32)k);
+            if (j != -1) {
+                GV(u8, r + 3 + (u32)k) = GV(u8, S + 5 + (u32)k);
+                GV(u8, OBJECTS + (u32)j * OBJECT_SIZE + 0x2B) &= 0xFB;
+                GV(u8, S + 5 + (u32)k) = 0xFF;
+            }
+            k++;
+            if (!(k < 3)) break;
+            LOOP_POLL(0x800917F8u);
+        }
+    } else {
+        if (GV(s8, S + 4) != 2) {
+            for (;; ) {
+                n_scenery_Stream();
+                if (GV(s8, S + 4) == 2) break;
+                LOOP_POLL(0x8009182Cu);
+            }
+        }
+        const u32 off = (u32)GV(u8, AREA_REC + 7) * ((u32)(s32)GV(s8, S + 2) << 11);
+        GCALL3(0x80091F98u, off + 0x80108000u, (u32)cur, (u32)(s32)GV(s16, S));
+    }
+    GV(u16, r) = GV(u16, S);
+    GV(u8, r + 2) = GV(u8, S + 2);
+    GV(u8, STATE) = (u8)cur;
+    GV(u8, S + 4) = 0;
+    GV(u8, S + 3) = 0;
+    if (area == (s32)(s16)lo) {
+        GV(u16, S) = 0xFFFF;
+        GV(u8, S + 2) = (u8)keep;
+        GV(u8, STATE + 3) = 0;
+    } else {
+        const u16 n = GV(u16, r);
+        GV(u8, S + 2) = (u8)keep;
+        GV(u8, STATE + 3) = 0;
+        GV(u16, S) = (u16)(n + 1);
+    }
+    GV(u8, STATE + 1) = (u8)GCALL0(0x80091D08u);
+    V0 = 0;
 }

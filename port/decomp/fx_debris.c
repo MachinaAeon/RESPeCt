@@ -12,6 +12,7 @@
 #include "libgs.h"
 #include "game_stack.h"
 #include "poll.h"
+void n_fx_Glow(void);
 void n_fx_SparkMove(void);
 void n_hud_AnimOnceA(void);
 void n_hud_StartAnimA(void);
@@ -1051,4 +1052,37 @@ void n_fx_Sparks(void) {
     A0 = 0x800A7BE0u;
     n_hud_StartAnimA();
     GV(u32, GV(u32, 0x800C39A8) + 0x3C) = 0x8009FF1Cu;
+}
+
+/* 800A05F4 (obj, dy): three glow sparks round obj (within 300, dy up),
+ * random size, animation 0x800A7578, the common step. */
+void n_fx_Glow(void) {
+    FRAME(0x30);
+    const u32 obj = A0, dy = A1;
+    for (s32 k = 0;; ) {
+        n_hud_AllocPanel();
+        const s32 idx = (s16)V0;
+        if (idx != -1) {
+            const u32 p = 0x800C09D8u + (u32)idx * 0x44;
+            GV(u32, 0x800C39A8) = p;
+            GV(u16, p + 0x1C) |= 0x41C;
+            A0 = p; A1 = 0x800A6F5Cu;
+            n_hud_SetSprite();
+            GV(u16, GV(u32, 0x800C39A8) + 0xE) = (u16)(GV(u16, GV(u32, 0x800C39A8) + 0xE) + 1);
+            n_kernel_Random();
+            s32 r = (s32)V0;
+            GV(u16, GV(u32, 0x800C39A8) + 0x10) = (u16)((GV(s32, obj + 0x18) + r % 300) / 4);
+            GV(u16, GV(u32, 0x800C39A8) + 0x12) = (u16)(GV(u16, obj + 0x1C) + dy);
+            n_kernel_Random(); r = (s32)V0;
+            GV(u16, GV(u32, 0x800C39A8) + 0x18) = (u16)((GV(s32, obj + 0x20) + r % 300) / 16);
+            n_kernel_Random(); r = (s32)V0;
+            GV(u16, GV(u32, 0x800C39A8) + 0x34) = (u16)(r % 48 + 0x60);
+            A0 = 0x800A7578u;
+            n_hud_StartAnimA();
+            GV(u32, GV(u32, 0x800C39A8) + 0x3C) = 0x8009414Cu;
+        }
+        k++;
+        if (!(k < 3)) break;
+        LOOP_POLL(0x800A07B0u);
+    }
 }
