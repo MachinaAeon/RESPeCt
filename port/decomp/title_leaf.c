@@ -412,3 +412,82 @@ void n_til_8007ED38(void) {
         LOOP_POLL(0x8007EE10u);
     }
 }
+/* 800737C8: the load screen's text built once; state 7 when cancel
+ * (0x20) is pressed on either pad and no other button (0x7FF) */
+void n_til_800737C8(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17];
+    MEM_W32(sp + 0x10, s0); R[16] = 0x80080000u;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    if (MEM_R32(0x80080ED8u) == 0) {
+        gcall_ra(0x800737ECu, 0x80072CF8u, A0, A1, A2, A3);
+        MEM_W32(0x80080ED8u, MEM_R32(0x80080ED8u) + 1);
+    }
+    R[17] = 0x80080000u; R[16] = 0x80080000u;
+    int set = 0;
+    if ((gcall_ra(0x80073814u, 0x8006EC1Cu, (u32)(s32)(s16)MEM_R16(0x800805CCu), MEM_R32(0x80080608u), 0x20, R[7]) << 16) != 0 &&
+        (gcall_ra(0x80073834u, 0x8006EC1Cu, (u32)(s32)(s16)MEM_R16(0x80080E48u), MEM_R32(0x800805C0u), 0x20, R[7]) << 16) == 0)
+        set = 1;
+    else if ((gcall_ra(0x80073850u, 0x8006EC1Cu, (u32)(s32)(s16)MEM_R16(0x800805CCu), MEM_R32(0x80080608u), 0x7FF, R[7]) << 16) != 0 &&
+             (gcall_ra(0x80073870u, 0x8006EC1Cu, (u32)(s32)(s16)MEM_R16(0x80080E48u), MEM_R32(0x800805C0u), 0x7FF, R[7]) << 16) == 0)
+        set = 1;
+    V0 = 0x80080000u;
+    if (set) {
+        R[3] = 7;
+        MEM_W32(0x80082474u, R[3]);
+        MEM_W32(0x80080ED8u, 0);
+    }
+    R[16] = s0; R[17] = s1;
+}
+/* 800736E4: the load screen's text built once (state 8 noted); on the
+ * third frame the save is read (8007398C): state 3 on success (counters
+ * reset, bit 0 of 0x800823C4 kept), else mode 0xE and the error flag */
+void n_til_800736E4(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18];
+    MEM_W32(sp + 0x18, s2); R[18] = 0x80080000u;
+    V0 = MEM_R32(0x80080ED8u);
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x10, s0);
+    if (V0 == 0) {
+        R[3] = 0x80080000u;
+        V0 = 8;
+        MEM_W32(0x800823F4u, V0);
+        gcall_ra(0x80073714u, 0x80072CF8u, A0, A1, A2, A3);
+        V0 = MEM_R32(0x80080ED8u);
+        R[3] = 0x80080000u;
+        MEM_W32(0x80080EDCu, 0);
+        V0++;
+        MEM_W32(0x80080ED8u, V0);
+        goto out;
+    }
+    R[3] = MEM_R32(0x80080EDCu);
+    R[16] = R[3] + 1;
+    MEM_W32(0x80080EDCu, R[16]);
+    V0 = 3;
+    R[17] = 0x80080000u;
+    if (R[16] != V0) goto out;
+    V0 = gcall_ra(0x80073760u, 0x8007398Cu, MEM_R32(0x800823C4u) & 1, MEM_R32(0x800823CCu), A2, A3);
+    if (V0 != 0) {
+        MEM_W32(0x80082474u, R[16]);
+        MEM_W32(0x800823F8u, 0);
+        R[4] = MEM_R32(0x8007F6E0u);
+        V0 = MEM_R32(0x800823C4u);
+        R[3] = 0x80080000u;
+        MEM_W32(0x80080ED8u, 0);
+        V0 &= 1;
+        MEM_W32(0x800823C8u, R[4]);
+        MEM_W32(0x800823C4u, V0);
+    } else {
+        R[3] = 0x80080000u;
+        V0 = 0xE;
+        MEM_W32(0x800805D4u, V0);
+        R[3] = 0x80060000u;
+        V0 = 2;
+        MEM_W8(0x80062DF4u, V0);
+    }
+out:
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}

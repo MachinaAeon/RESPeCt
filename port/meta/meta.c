@@ -3227,6 +3227,8 @@ void n_thread_Set(void);
 void n_til_8006CF00(void);
 void n_til_8006F528(void);
 void n_til_800716E0(void);
+void n_til_800736E4(void);
+void n_til_800737C8(void);
 void n_til_80073DF0(void);
 void n_til_80073F08(void);
 void n_til_80079478(void);
@@ -7269,8 +7271,8 @@ static const RtFunc tab_title[] = {
     {0x800727ACu, n_save_SlotList, 0, &in_title[70]},
     {0x80072CF8u, n_load_BuildText, 0, &in_title[71]},
     {0x800734A0u, 0, 0, &in_title[72]},
-    {0x800736E4u, 0, 0, &in_title[73]},
-    {0x800737C8u, 0, 0, &in_title[74]},
+    {0x800736E4u, n_til_800736E4, 0, &in_title[73]},
+    {0x800737C8u, n_til_800737C8, 0, &in_title[74]},
     {0x800738A0u, 0, 0, &in_title[75]},
     {0x8007398Cu, 0, 0, &in_title[76]},
     {0x80073CD8u, n_save_Step, 0, &in_title[77]},

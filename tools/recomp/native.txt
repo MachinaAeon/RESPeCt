@@ -2193,6 +2193,8 @@ title     8007EC2C  til_8007EC2C
 title     800716E0  til_800716E0
 title     80073F08  til_80073F08
 title     8007ED38  til_8007ED38
+title     800737C8  til_800737C8
+title     800736E4  til_800736E4
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End
