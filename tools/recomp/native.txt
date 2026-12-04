@@ -2736,6 +2736,21 @@ test      8006EB64  tl_8006EB64
 test      8007EF44  tl_8007EF44
 test      8007C0C4  tl_8007C0C4
 test      8008214C  tl_8008214C
+test      80092C90  tl_80092C90
+test      800840F4  tl_800840F4
+test      8008443C  tl_8008443C
+test      800895E8  tl_800895E8
+test      8006F1C0  tl_8006F1C0
+test      8007652C  tl_8007652C
+test      80080F74  tl_80080F74
+test      80092AF0  tl_80092AF0
+test      8007804C  tl_8007804C
+test      80090C2C  tl_80090C2C
+test      80090C5C  tl_80090C5C
+test      80077968  tl_80077968
+test      80077690  tl_80077690
+test      8007D6A4  tl_8007D6A4
+test      80084598  tl_80084598
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall
