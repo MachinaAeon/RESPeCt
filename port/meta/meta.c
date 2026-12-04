@@ -3228,6 +3228,7 @@ void n_til_8006CF00(void);
 void n_til_8006F528(void);
 void n_til_800716E0(void);
 void n_til_80073DF0(void);
+void n_til_80073F08(void);
 void n_til_80079478(void);
 void n_til_80079640(void);
 void n_til_8007A654(void);
@@ -3239,6 +3240,7 @@ void n_til_8007ABC8(void);
 void n_til_8007D4CC(void);
 void n_til_8007EB10(void);
 void n_til_8007EC2C(void);
+void n_til_8007ED38(void);
 void n_tim_Load(void);
 void n_title_ArrowUpdate(void);
 void n_title_BigText(void);
@@ -7276,7 +7278,7 @@ static const RtFunc tab_title[] = {
     {0x80073DF0u, n_til_80073DF0, 0, &in_title[79]},
     {0x80073E38u, n_save_CardsIn, 0, &in_title[80]},
     {0x80073E98u, n_save_PointerUpdate, 0, &in_title[81]},
-    {0x80073F08u, 0, 0, &in_title[82]},
+    {0x80073F08u, n_til_80073F08, 0, &in_title[82]},
     {0x80073FD8u, 0, 0, &in_title[83]},
     {0x800740DCu, n_load_Frame, 0, &in_title[84]},
     {0x800742A4u, n_load_Open, 0, &in_title[85]},
@@ -7348,7 +7350,7 @@ static const RtFunc tab_title[] = {
     {0x8007EBBCu, n_save_MouseSpriteUpdate, 0, &in_title[151]},
     {0x8007EC2Cu, n_til_8007EC2C, 0, &in_title[152]},
     {0x8007ECF4u, n_title_FadeToStart, 0, &in_title[153]},
-    {0x8007ED38u, 0, 0, &in_title[154]},
+    {0x8007ED38u, n_til_8007ED38, 0, &in_title[154]},
     {0x8007EE20u, n_save_SlotsUsed, 0, &in_title[155]},
 };
 static const uint32_t patch_title[] = {0};

@@ -326,3 +326,89 @@ void n_til_800716E0(void) {
         LOOP_POLL(0x800717ACu);
     }
 }
+/* 80073F08: which of the 15 save slots are used: each card directory
+ * entry (0x28-byte records at 0x80084628) named like 0x8006C1A0 (12
+ * bytes) marks its two-digit slot in 0x800823D8 (slot + 2); others 0xFF */
+void n_til_80073F08(void) {
+    FRAME(0x28);
+    const u32 sv[4] = { R[16], R[17], R[18], R[19] };
+    const u32 n = A0;
+    MEM_W32(sp + 0x18, sv[2]); R[18] = n;
+    R[3] = 0xFF;
+    MEM_W32(sp + 0x14, sv[1]); R[17] = 0xE;
+    V0 = 0x800823D8u + R[17];
+    MEM_W32(sp + 0x20, R[31]);
+    MEM_W32(sp + 0x1C, sv[3]);
+    MEM_W32(sp + 0x10, sv[0]);
+    for (;;) {
+        MEM_W8(V0, R[3]);
+        R[17]--;
+        V0--;
+        if ((s32)R[17] < 0) break;
+        LOOP_POLL(0x80073F40u);
+    }
+    R[17] = 0;
+    if ((s32)n > 0) {
+        R[19] = 0x800823D8u; R[16] = 0x80084628u;
+        for (;;) {
+            V0 = gcall_ra(0x80073F74u, 0x80039838u, 0x8006C1A0u, R[16], 0xC, R[7]);
+            if (V0 == 0) {
+                R[3] = MEM_R8(R[16] + 0xD) - 0x30;
+                V0 = R[3] * 10 - 0x30 + MEM_R8(R[16] + 0xE);
+                R[3] = V0 + R[19];
+                V0 += 2;
+                MEM_W8(R[3], V0);
+            }
+            R[17]++;
+            V0 = (s32)R[17] < (s32)n;
+            R[16] += 0x28;
+            if (!V0) break;
+            LOOP_POLL(0x80073FB4u);
+        }
+    }
+    R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3];
+}
+/* 8007ED38: the save screen's three card markers (0xFC) in the text at
+ * 0x80080F00: state (0 when the card is 2, else 1), and highlighted
+ * (0x80) on the selected card (0x80082558), else a space */
+void n_til_8007ED38(void) {
+    R[5] = 0x80080F00u;
+    R[3] = MEM_R8(R[5]);
+    V0 = 0xFF;
+    R[6] = 0;
+    if (R[3] == V0) return;
+    R[8] = 0xFC; R[11] = 2; R[10] = 0xF9; R[9] = 0x20;
+    R[4] = R[5] + 3;
+    R[7] = 0x80082550u;
+    for (;;) {
+        V0 = MEM_R8(R[5]);
+        if (V0 == R[8]) {
+            if ((s32)R[6] < 2 && MEM_R32(R[7]) == R[11]) {
+                MEM_W8(R[4] - 2, 0);
+                MEM_W8(R[4] - 1, R[10]);
+                MEM_W8(R[4], R[9]);
+            } else {
+                MEM_W8(R[4] - 2, 1);
+                MEM_W8(R[4] - 1, R[10]);
+                V0 = MEM_R32(0x80082558u);
+                MEM_W8(R[4], R[6] != V0 ? R[9] : 0x80);
+            }
+            R[7] += 4; R[6]++; R[4] += 4; R[5] += 4;
+            for (;;) {
+                V0 = MEM_R8(R[5]);
+                if (V0 == R[8]) break;
+                R[4]++; R[5]++;
+                LOOP_POLL(0x8007EDF0u);
+            }
+            R[4]++; R[5]++;
+        }
+        V0 = 3;
+        R[5]++;
+        if (R[6] == V0) return;
+        R[3] = MEM_R8(R[5]);
+        V0 = 0xFF;
+        R[4]++;
+        if (R[3] == V0) return;
+        LOOP_POLL(0x8007EE10u);
+    }
+}
