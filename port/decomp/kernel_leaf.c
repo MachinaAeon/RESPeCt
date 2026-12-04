@@ -1196,3 +1196,102 @@ void n_kl_8004B810(void) {
     GV(u32, 0x80065C08u) = pk;
     V0 = MEM_R32(a) + 4;
 }
+
+/* 8003BADC (p): a memory card exchange's answer step by state (+0x46):
+ * 2 collects a directory word per frame (+0x47 of +0xE3) into +0, until
+ * two reads agree (+0xEE); 3 checks / stores five-byte entries into +4
+ * (+0xE9 of them); 4 copies a frame's data bytes (+0x48 left) to the
+ * buffer at 0x8006BD70, chaining frames in the +8 table (+0xEA of them)
+ * and then ends (+0x49 6, state 0xFE). 1 when a state's last item is in. */
+void n_kl_8003BADC(void) {
+    const u32 p = A0;
+    const u32 st = MEM_R8(p + 0x46);
+    if (st == 2) {
+        const u32 q = MEM_R32(p + 0x3C);
+        V0 = 0;
+        if (MEM_R8(q + 2) != 0 || MEM_R8(q + 3) != 0) return;
+        MEM_W16(MEM_R32(p) + (MEM_R8(p + 0x47) << 1), (MEM_R8(q + 4) << 8) + MEM_R8(q + 5));
+        const u32 v = MEM_R16(MEM_R32(p) + (MEM_R8(p + 0x47) << 1));
+        if (MEM_R16(p + 0xEE) != v) { MEM_W16(p + 0xEE, v); return; }
+        MEM_W16(p + 0xEE, 0);
+        MEM_W8(p + 0xEB, 0);
+        const u32 c = MEM_R8(p + 0x47) + 1;
+        MEM_W8(p + 0x47, c);
+        if ((c & 0xFF) < MEM_R8(p + 0xE3)) return;
+        MEM_W8(p + 0x47, 0);
+        V0 = 1;
+        return;
+    }
+    if (st == 3) {
+        const u32 q = MEM_R32(p + 0x3C);
+        V0 = 0;
+        if (MEM_R8(q + 2) != 0 || MEM_R8(q + 3) != 0) return;
+        const u32 e = MEM_R32(p + 4) + MEM_R8(p + 0x47) * 5;
+        const int same = MEM_R8(e) == MEM_R8(q + 4) && MEM_R8(e + 1) == (MEM_R8(q + 5) & 0x7F)
+            && MEM_R8(e + 2) == MEM_R8(q + 6) && MEM_R8(e + 3) == MEM_R8(q + 7)
+            && MEM_R8(e + 4) == (MEM_R8(q + 5) >> 7);
+        MEM_W16(p + 0xEE, same ? 0 : 0xFFFF);
+        MEM_W8(e, MEM_R8(MEM_R32(p + 0x3C) + 4));
+        MEM_W8(e + 1, MEM_R8(MEM_R32(p + 0x3C) + 5) & 0x7F);
+        MEM_W8(e + 2, MEM_R8(MEM_R32(p + 0x3C) + 6));
+        MEM_W8(e + 3, MEM_R8(MEM_R32(p + 0x3C) + 7));
+        MEM_W8(e + 4, MEM_R8(MEM_R32(p + 0x3C) + 5) >> 7);
+        if (MEM_R16(p + 0xEE) != 0) return;
+        MEM_W8(p + 0xEB, 0);
+        const u32 c = MEM_R8(p + 0x47) + 1;
+        MEM_W8(p + 0x47, c);
+        if ((c & 0xFF) < MEM_R8(p + 0xE9)) return;
+        MEM_W8(p + 0x47, 0);
+        MEM_W8(p + 0x48, 0);
+        V0 = 1;
+        return;
+    }
+    if (st != 4) { V0 = 1; return; }
+    {
+        const u32 q = MEM_R32(p + 0x3C);
+        V0 = 0;
+        if (MEM_R8(q + 2) != 0) { MEM_W8(p + 0x48, 0); LOOP_POLL(0x8003BD38u); return; }
+        const u32 f = MEM_R32(p + 8) + (MEM_R8(p + 0x47) << 3);
+        s32 k;
+        u32 src;
+        if (MEM_R8(p + 0x48) == 0) {
+            const u32 b = MEM_R8(q + 4);
+            MEM_W8(p + 0x48, b);
+            MEM_W8(f, b);
+            src = MEM_R32(p + 0x3C) + 5;
+            u32 d;
+            if (MEM_R8(p + 0x47) != 0) d = MEM_R32(f - 4) + ((MEM_R8(f - 8) + 3) & 0x1FC);
+            else d = MEM_R32(p + 8) + (MEM_R8(p + 0xEA) << 3);
+            MEM_W32(f + 4, d);
+            MEM_W32(0x8006BD70u, d);
+            k = 2;
+        } else {
+            src = q + 3;
+            k = 4;
+        }
+        if (k != -1) {
+            for (;;) {
+                if (MEM_R8(p + 0x48) == 0) goto done;
+                const u32 dst = MEM_R32(0x8006BD70u);
+                if (!(dst < p + 0xE3)) { MEM_W8(p + 0x47, 0); MEM_W8(p + 0x48, 0); return; }
+                if (MEM_R8(dst) != MEM_R8(src)) MEM_W16(p + 0xEE, 0xFFFF);
+                MEM_W8(dst, MEM_R8(src));
+                src++;
+                MEM_W32(0x8006BD70u, dst + 1);
+                MEM_W8(p + 0x48, MEM_R8(p + 0x48) - 1);
+                k--;
+                if (k == -1) break;
+                LOOP_POLL(0x8003BE44u);
+            }
+        }
+        if (MEM_R8(p + 0x48) != 0) return;
+    done:
+        if (MEM_R16(p + 0xEE) != 0) { MEM_W16(p + 0xEE, 0); MEM_W8(p + 0x48, 0); return; }
+        const u32 c = MEM_R8(p + 0x47) + 1;
+        MEM_W8(p + 0x47, c);
+        if ((c & 0xFF) < MEM_R8(p + 0xEA)) { MEM_W8(p + 0x48, 0); MEM_W8(p + 0xEB, 0); return; }
+        MEM_W8(p + 0x49, 6);
+        MEM_W8(p + 0x46, 0xFE);
+        MEM_W8(p + 0xEB, 0);
+    }
+}

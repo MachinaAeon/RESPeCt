@@ -1672,6 +1672,7 @@ void n_kl_8003A1D4(void);
 void n_kl_8003A3E8(void);
 void n_kl_8003B624(void);
 void n_kl_8003B928(void);
+void n_kl_8003BADC(void);
 void n_kl_8003BF3C(void);
 void n_kl_8003BF58(void);
 void n_kl_8003C0B8(void);
@@ -5253,7 +5254,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003B928u, n_kl_8003B928, 0, &in_kernel[832]},
     {0x8003B960u, 0, 0, &in_kernel[833]},
     {0x8003BA34u, 0, 0, &in_kernel[834]},
-    {0x8003BADCu, 0, 0, &in_kernel[835]},
+    {0x8003BADCu, n_kl_8003BADC, 0, &in_kernel[835]},
     {0x8003BED4u, 0, 0, &in_kernel[836]},
     {0x8003BF3Cu, n_kl_8003BF3C, 0, &in_kernel[837]},
     {0x8003BF58u, n_kl_8003BF58, 0, &in_kernel[838]},
