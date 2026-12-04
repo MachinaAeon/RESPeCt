@@ -50,3 +50,105 @@ void n_e50_80102770(void) {
     else V0 = gcall_ra(0x801027A0u, 0x80100E24u, e, R[5], R[6], R[7]);
     R[16] = s0;
 }
+/* 801034A0: a two-step sequence on +0x31C: step 0 sets mode 3; step 1
+ * stops the zombie (+0x31E = -1, flags 0x4003, its model's three timers
+ * from +0xD6 - 1, state byte 0); else -1 */
+void n_e50_801034A0(void) {
+    R[3] = (u32)(s32)(s16)MEM_R16(A0 + 0x31C);
+    if (R[3] == 0) {
+        V0 = MEM_R16(A0 + 0x31C);
+        R[3] = 3;
+        MEM_W16(A0 + 0x316, R[3]);
+    } else if (R[3] == 1) {
+        V0 = 0xFFFFFFFFu;
+        MEM_W16(A0 + 0x31E, V0);
+        V0 = MEM_R32(A0 + 0x320);
+        R[3] = MEM_R32(A0 + 0x8BC);
+        V0 |= 0x4003;
+        MEM_W32(A0 + 0x320, V0);
+        V0 = (u32)(s32)(s16)MEM_R16(R[3] + 0xD6) - 1;
+        MEM_W32(R[3] + 0xA8, V0);
+        MEM_W32(R[3] + 0xA4, V0);
+        MEM_W32(R[3] + 0xA0, V0);
+        V0 = MEM_R16(A0 + 0x31C);
+        MEM_W8(A0, 0);
+    } else { V0 = 0xFFFFFFFFu; return; }
+    V0++;
+    MEM_W16(A0 + 0x31C, V0);
+}
+/* 80104ADC: the zombie's sound slot (+0x354 into the five at 0x800B3EA8)
+ * updated with its position and angle, then freed; a new one claimed
+ * from the program's data in the far corner (x < -5215, z >= 7700) */
+void n_e50_80104ADC(void) {
+    R[5] = A0;
+    R[3] = MEM_R32(R[5] + 0x354);
+    if ((s32)R[3] >= 0) {
+        R[6] = 0x800B3EA8u;
+        R[4] = R[3] * 12 + R[6];
+        R[3] = (u32)(s32)(s16)MEM_R16(R[4]);
+        V0 = 1;
+        if (R[3] == V0) MEM_W32(R[5] + 0x19C, (u32)(s32)(s16)MEM_R16(R[4] + 4));
+        MEM_W16(MEM_R32(R[5] + 0x354) * 12 + R[6] + 2, MEM_R16(R[5] + 0x198));
+        MEM_W16(MEM_R32(R[5] + 0x354) * 12 + R[6] + 6, MEM_R16(R[5] + 0x1A0));
+        R[4] = MEM_R32(R[5] + 0x354);
+        R[3] = MEM_R16(R[5] + 0x1C6);
+        V0 = R[4] * 12 + R[6];
+        MEM_W16(V0 + 8, R[3]);
+    }
+    R[3] = 0x800B3EA8u;
+    R[4] = MEM_R32(R[5] + 0x354);
+    MEM_W16(R[4] * 12 + R[3], 0);
+    V0 = 0xFFFFFFFFu;
+    if ((s32)MEM_R32(R[5] + 0x198) < -5215 && !((s32)MEM_R32(R[5] + 0x1A0) < 7700))
+        V0 = MEM_R32(MEM_R32(0x80105FBCu) + 0xA4);
+    MEM_W32(R[5] + 0x354, V0);
+}
+/* 80105030: the group's alert state (program data 0x80105FBC +4): while
+ * alerted (-50), it ends unless this zombie is near (8007F4E8 < 6001) in
+ * certain moves; otherwise once a second a near zombie that sees the
+ * player (cone 0x28) raises it on a 1-in-9 roll */
+void n_e50_80105030(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], e = A0;
+    MEM_W32(sp + 0x18, s2); R[18] = 0x80100000u;
+    R[3] = MEM_R32(0x80105FBCu);
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x14, s1);
+    V0 = MEM_R32(R[3] + 4);
+    R[17] = 0xFFFFFFCEu;
+    R[16] = e;
+    if (V0 == R[17]) {
+        if ((MEM_R32(e + 0x320) & 0x40) == 0) goto endalert;
+        V0 = gcall_ra(0x80105078u, 0x8007F4E8u, e, A1, A2, A3);
+        if (!((s32)V0 < 6001)) goto endalert;
+        R[4] = (u32)(s32)(s16)MEM_R16(e + 0x318);
+        if (R[4] == 5 || R[4] == 0xB || R[4] == 0xC || R[4] == 0xD) goto endalert;
+        V0 = 0x80100000u;
+        goto out;
+    }
+    V0 = MEM_R32(R[3] + 0x9C) + 1;
+    MEM_W32(R[3] + 0x9C, V0);
+    V0 = (s32)V0 < 60;
+    if (V0) goto out;
+    MEM_W32(R[3] + 0x9C, 0);
+    V0 = MEM_R32(e + 0x320) & 0x40;
+    if (V0 == 0) goto out;
+    V0 = gcall_ra(0x801050F0u, 0x8007F4E8u, e, A1, A2, A3);
+    V0 = (s32)V0 < 6001;
+    if (V0 == 0) goto out;
+    V0 = gcall_ra(0x80105104u, 0x80100924u, e, 0x28, R[6], R[7]);
+    if (V0 == 0) goto out;
+    V0 = gcall_ra(0x80105114u, 0x80011570u, R[4], R[5], R[6], R[7]);
+    V0 = (s32)(V0 & 0xFF) < 229;
+    if (V0) goto out;
+    V0 = MEM_R32(0x80105FBCu);
+    MEM_W32(V0 + 4, R[17]);
+    goto out;
+endalert:
+    R[3] = MEM_R32(0x80105FBCu);
+    V0 = MEM_R32(R[3] + 8);
+    MEM_W32(R[3] + 4, V0);
+out:
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}

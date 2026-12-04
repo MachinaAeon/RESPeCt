@@ -624,12 +624,18 @@ void n_e50_80102770(void);
 void n_e50_80102770_A(void);
 void n_e50_80103498(void);
 void n_e50_80103498_A(void);
+void n_e50_801034A0(void);
+void n_e50_801034A0_A(void);
 void n_e50_80103F6C(void);
 void n_e50_80103F6C_A(void);
 void n_e50_80103F74(void);
 void n_e50_80103F74_A(void);
 void n_e50_801040FC(void);
 void n_e50_801040FC_A(void);
+void n_e50_80104ADC(void);
+void n_e50_80104ADC_A(void);
+void n_e50_80105030(void);
+void n_e50_80105030_A(void);
 void n_e57_Act0(void);
 void n_e57_Act0_A(void);
 void n_e57_Act1(void);
@@ -7881,7 +7887,7 @@ static const RtFunc tab_ovl34[] = {
     {0x800FB2ACu, n_zombie_DiePre_A, 0, &in_ovl34[58]},
     {0x800FB2CCu, n_zombie_DieStep_A, 0, &in_ovl34[59]},
     {0x800FB498u, n_e50_80103498_A, 0, &in_ovl34[60]},
-    {0x800FB4A0u, 0, 0, &in_ovl34[61]},
+    {0x800FB4A0u, n_e50_801034A0_A, 0, &in_ovl34[61]},
     {0x800FB510u, n_zombie_CollapsePre_A, 0, &in_ovl34[62]},
     {0x800FB518u, n_zombie_CollapseStep_A, 0, &in_ovl34[63]},
     {0x800FB5F4u, n_zombie_LurkPre_A, 0, &in_ovl34[64]},
@@ -7902,13 +7908,13 @@ static const RtFunc tab_ovl34[] = {
     {0x800FC660u, n_zombie_StepSound_A, 0, &in_ovl34[79]},
     {0x800FC6F4u, n_zombie_JointHook_A, 0, &in_ovl34[80]},
     {0x800FC7B4u, n_zombie_Setup_A, 0, &in_ovl34[81]},
-    {0x800FCADCu, 0, 0, &in_ovl34[82]},
+    {0x800FCADCu, n_e50_80104ADC_A, 0, &in_ovl34[82]},
     {0x800FCBE8u, n_zombie_ZoneCheck_A, 0, &in_ovl34[83]},
     {0x800FCC50u, n_zombie_ZoneTrack_A, 0, &in_ovl34[84]},
     {0x800FCCECu, n_zombie_UpdateLostHead_A, 0, &in_ovl34[85]},
     {0x800FCD5Cu, n_zombie_SpeedByDistance_A, 0, &in_ovl34[86]},
     {0x800FCE78u, n_zombie_SyncWalkAnim_A, 0, &in_ovl34[87]},
-    {0x800FD030u, 0, 0, &in_ovl34[88]},
+    {0x800FD030u, n_e50_80105030_A, 0, &in_ovl34[88]},
     {0x800FD160u, n_zombie_GrabCooldown_A, 0, &in_ovl34[89]},
     {0x800FD180u, n_zombie_Update_A, 0, &in_ovl34[90]},
 };
@@ -10230,7 +10236,7 @@ static const RtFunc tab_ovl50[] = {
     {0x801032ACu, n_zombie_DiePre, 0, &in_ovl50[58]},
     {0x801032CCu, n_zombie_DieStep, 0, &in_ovl50[59]},
     {0x80103498u, n_e50_80103498, 0, &in_ovl50[60]},
-    {0x801034A0u, 0, 0, &in_ovl50[61]},
+    {0x801034A0u, n_e50_801034A0, 0, &in_ovl50[61]},
     {0x80103510u, n_zombie_CollapsePre, 0, &in_ovl50[62]},
     {0x80103518u, n_zombie_CollapseStep, 0, &in_ovl50[63]},
     {0x801035F4u, n_zombie_LurkPre, 0, &in_ovl50[64]},
@@ -10251,13 +10257,13 @@ static const RtFunc tab_ovl50[] = {
     {0x80104660u, n_zombie_StepSound, 0, &in_ovl50[79]},
     {0x801046F4u, n_zombie_JointHook, 0, &in_ovl50[80]},
     {0x801047B4u, n_zombie_Setup, 0, &in_ovl50[81]},
-    {0x80104ADCu, 0, 0, &in_ovl50[82]},
+    {0x80104ADCu, n_e50_80104ADC, 0, &in_ovl50[82]},
     {0x80104BE8u, n_zombie_ZoneCheck, 0, &in_ovl50[83]},
     {0x80104C50u, n_zombie_ZoneTrack, 0, &in_ovl50[84]},
     {0x80104CECu, n_zombie_UpdateLostHead, 0, &in_ovl50[85]},
     {0x80104D5Cu, n_zombie_SpeedByDistance, 0, &in_ovl50[86]},
     {0x80104E78u, n_zombie_SyncWalkAnim, 0, &in_ovl50[87]},
-    {0x80105030u, 0, 0, &in_ovl50[88]},
+    {0x80105030u, n_e50_80105030, 0, &in_ovl50[88]},
     {0x80105160u, n_zombie_GrabCooldown, 0, &in_ovl50[89]},
     {0x80105180u, n_zombie_Update, 0, &in_ovl50[90]},
 };
