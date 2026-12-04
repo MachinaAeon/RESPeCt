@@ -1644,6 +1644,8 @@ void n_kl_8002A8B4(void);
 void n_kl_8002CE78(void);
 void n_kl_8002CEE8(void);
 void n_kl_8002D238(void);
+void n_kl_8002E298(void);
+void n_kl_8002E7B8(void);
 void n_kl_800301FC(void);
 void n_kl_800316CC(void);
 void n_kl_800317C0(void);
@@ -4951,10 +4953,10 @@ static const RtFunc tab_kernel[] = {
     {0x8002E138u, n_gte_AxisMatrix, 0, &in_kernel[537]},
     {0x8002E208u, n_gs_SetWorkBase, 0, &in_kernel[538]},
     {0x8002E218u, n_gs_DefDispBuff, 0, &in_kernel[539]},
-    {0x8002E298u, 0, 0, &in_kernel[540]},
+    {0x8002E298u, n_kl_8002E298, 0, &in_kernel[540]},
     {0x8002E448u, n_gs_DriverG4LitQ, 0, &in_kernel[541]},
     {0x8002E648u, n_gs_DriverF3, 0, &in_kernel[542]},
-    {0x8002E7B8u, 0, 0, &in_kernel[543]},
+    {0x8002E7B8u, n_kl_8002E7B8, 0, &in_kernel[543]},
     {0x8002E948u, 0, 0, &in_kernel[544]},
     {0x8002EB28u, n_gs_ProjectVerts, 0, &in_kernel[545]},
     {0x8002EC48u, 0, 0, &in_kernel[546]},
