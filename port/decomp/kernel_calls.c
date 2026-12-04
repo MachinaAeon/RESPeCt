@@ -1825,3 +1825,215 @@ void n_kc_8003D638(void) {
     MEM_W16(0x80062B44u, R[4]);
     MEM_W32(R[3] + 4, V0);
 }
+
+/* 8001558C: CD mode set: 80015288's preparation, then a 4 (mode byte,
+ * speed bit from A1) and 8 request pair; index or -1 */
+void n_kc_8001558C(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], gp = R[28];
+    MEM_W32(sp + 0x14, s1); R[17] = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = A1;
+    MEM_W32(sp + 0x18, R[31]);
+    if (gcall_ra(0x800155ACu, 0x80014B14u, 5, A1, A2, A3) != 0) V0 = 0xFFFFFFFFu;
+    else {
+        gcall_ra(0x800155BCu, 0x80015288u, R[17], R[5], R[6], R[7]);
+        R[5] = MEM_R16(gp + 0x1E2);
+        R[3] = MEM_R16(gp + 0x1E0) + 1u;
+        rt_div(R[5] + 1, R[3]);
+        R[4] = HI;
+        MEM_W16(gp + 0x1E2, R[4]);
+        R[4] &= 0xFFFF;
+        rt_div(R[4] + 1, R[3]);
+        R[7] = HI;
+        R[6] = MEM_R32(gp + 0x58);
+        R[5] = (R[5] << 4) + R[6];
+        R[3] = R[16] & 1;
+        R[16] = R[3] << 1;
+        R[4] = (R[4] << 4) + R[6];
+        V0 = (MEM_R8(gp + 0x1E4) & 0xB1) | R[16];
+        MEM_W8(gp + 0x1E4, V0);
+        R[3] = V0 & 0xFF;
+        MEM_W16(R[5], 4);
+        MEM_W32(R[5] + 4, R[3]);
+        MEM_W16(R[4], 8);
+        MEM_W16(gp + 0x1E2, R[7]);
+        V0 = R[7] & 0xFFFFu;
+    }
+    R[16] = s0; R[17] = s1;
+}
+/* 8003A848: the card ports' enable bits set (bit 0 port 1, bit 1 port 2);
+ * a port turned off after 150+ errors is reported through the 0x80062A78
+ * hook; returns the previous bits */
+void n_kc_8003A848(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], m = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = m;
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x18, s2);
+    MEM_W32(sp + 0x14, s1);
+    const u32 old = (MEM_R32(0x80062AC8u) << 1) | (MEM_R32(0x80062AC4u) < 1);
+    R[17] = old;
+    if (old != m) {
+        MEM_W32(0x80062AACu, 0);
+        if (m & 1) {
+            R[18] = 0x8006BD60u;
+            V0 = MEM_R32(0x8006BD60u);
+            MEM_W32(0x80062AC4u, 0);
+            if (!((s32)V0 < 150)) gcall_ra(0x8003A8D0u, MEM_R32(0x80062A78u), MEM_R32(0x80062AA8u), A1, A2, A3);
+            MEM_W32(0x8006BD60u, 0);
+        } else MEM_W32(0x80062AC4u, 1);
+        if (m & 2) {
+            R[16] = 0x8006BD64u;
+            V0 = MEM_R32(0x8006BD64u);
+            MEM_W32(0x80062AC8u, 1);
+            if (!((s32)V0 < 150)) gcall_ra(0x8003A928u, MEM_R32(0x80062A78u), MEM_R32(0x80062AA8u) + 0xF0, R[5], R[6], R[7]);
+            MEM_W32(0x8006BD64u, 0);
+        } else MEM_W32(0x80062AC8u, 0);
+        MEM_W32(0x80062AACu, 1);
+    }
+    V0 = old;
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
+/* 80037C98: MoveImage: rect checked, the GPU waited for, a VRAM copy
+ * packet (0x800619E4) sent through the driver's +0x18; 0, or -1 for an
+ * empty rect or a timeout */
+void n_kc_80037C98(void) {
+    FRAME(0x20);
+    const u32 r = A0, x = A1, y = A2;
+    MEM_W32(sp + 0x10, R[16]); R[16] = r;
+    MEM_W32(sp + 0x18, R[18]); R[18] = x;
+    MEM_W32(sp + 0x14, R[17]); R[17] = y;
+    MEM_W32(sp + 0x1C, R[31]);
+    gcall_ra(0x80037CC8u, 0x800353DCu, 0x800109B4u, r, A2, A3);
+    if (kc_gpu_ready(0x80037CD0u, 0x80037D00u, 0x80037D20u, 0x80037D40u)) {
+        gcall_ra(0x80037D58u, 0x80025868u, 2, 0x80037ED8u, R[6], R[7]);
+        if ((s16)MEM_R16(r + 4) == 0 || (s16)MEM_R16(r + 6) == 0) V0 = 0xFFFFFFFFu;
+        else {
+            R[3] = x & 0xFFFF;
+            const u32 pos = (y << 16) | R[3];
+            R[5] = MEM_R32(r);
+            R[3] = MEM_R32(0x80061944u);
+            MEM_W32(0x800619F0u, pos);
+            MEM_W32(0x800619ECu, R[5]);
+            MEM_W32(0x800619F4u, MEM_R32(r + 4));
+            gcall_ra(0x80037DC0u, MEM_R32(R[3] + 0x18), 0x800619E4u, R[5], R[6], R[7]);
+            V0 = 0;
+        }
+    }
+    R[16] = MEM_R32(sp + 0x10); R[17] = MEM_R32(sp + 0x14); R[18] = MEM_R32(sp + 0x18);
+}
+/* 8001E938: a pitch word from a note and a fine value: the top bit of the
+ * sample rate (A2, at most 0x3FFF) found, the normalised rate looked up in
+ * the semitone (0x80059CDA) and fine (0x80059DDA) tables */
+void n_kc_8001E938(void) {
+    R[11] = 0;
+    if (!((A2 & 0xFFFFu) < 0x4000)) R[6] = 0x3FFF;
+    R[3] = R[6] & 0xFFFF;
+    for (R[7] = 0;;) {
+        if (((s32)R[3] >> (R[7] & 31)) & 1) R[11] = R[7];
+        R[7]++;
+        R[2] = (u32)((s32)R[3] >> (R[7] & 31));
+        if (!((s32)R[7] < 14)) break;
+        LOOP_POLL(0x8001E970u);
+    }
+    R[3] = R[6] & 0xFFFF;
+    R[6] = R[3] << ((15 - R[11]) & 31);
+    R[7] = 11;
+    R[3] = R[6] & 0xFFFF;
+    R[8] = 0x80059CDAu;
+    for (;;) {
+        if (!(R[3] < MEM_R16(R[8]))) { R[10] = R[7]; break; }
+        R[7]--;
+        R[8] -= 2;
+        if (!((s32)R[7] >= 0)) break;
+        LOOP_POLL(0x8001E9B8u);
+    }
+    R[3] = R[6] & 0xFFFF;
+    R[2] = MEM_R16(0x80059CC4u + ((R[10] & 0xFFFF) << 1));
+    R[3] <<= 15;
+    rt_divu(R[3], R[2]);
+    if (R[2] == 0) rt_break(0x8001E9E8u, 7168);
+    R[3] = LO & 0xFFFF;
+    R[7] = 0x7F;
+    R[6] = 0x80059DDAu;
+    for (;;) {
+        if (!(R[3] < MEM_R16(R[6]))) { R[9] = R[7]; break; }
+        R[7]--;
+        R[6] -= 2;
+        if (!((s32)R[7] >= 0)) break;
+        LOOP_POLL(0x8001EA20u);
+    }
+    R[9] = A1 + R[9] + 1;
+    R[3] = R[11] - 12;
+    R[2] = A0 + R[3] * 12 + R[10];
+    R[4] = R[9] & 0xFFFF;
+    R[3] = R[4] >> 7;
+    R[10] = R[2] + R[3];
+    R[4] &= 0x7E;
+    V0 = ((R[10] & 0xFFFF) << 8) | R[4];
+}
+/* 8001F200: a voice released: cleared outright when it still holds the
+ * given VAB, program, tone and note (and +0x10 is 0xFF), else keyed off;
+ * its two state shorts cleared. 0, or -1 when busy or out of range */
+void n_kc_8001F200(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], v = A0;
+    MEM_W32(sp + 0x10, s0); R[16] = v;
+    R[8] = MEM_R32(sp + 0x28);
+    MEM_W32(sp + 0x14, R[31]);
+    if (MEM_R32(0x8006466Cu) == 1) { V0 = 0xFFFFFFFFu; R[16] = s0; return; }
+    MEM_W32(0x8006466Cu, 1);
+    if (!((v & 0xFFFF) < 0x18)) { MEM_W32(0x8006466Cu, 0); V0 = 0xFFFFFFFFu; R[16] = s0; return; }
+    const u32 o = (u32)(s32)(s16)v * 56u;
+    if ((u32)(s32)(s16)MEM_R16(0x80064F28u + o) == (u32)(s32)(s16)A1 &&
+        (u32)(s32)(s16)MEM_R16(0x80064F24u + o) == (u32)(s32)(s16)A2 &&
+        (u32)(s32)(s16)MEM_R16(0x80064F26u + o) == (u32)(s32)(s16)A3 &&
+        (u32)(s32)(s16)MEM_R16(0x80064F1Eu + o) == (u32)(s32)(s16)R[8] &&
+        (u32)(s32)(s16)MEM_R16(0x80064F10u + o) == 0xFFu)
+        gcall_ra(0x8001F2D0u, 0x800227D8u, v & 0xFF, A1, A2, A3);
+    else {
+        MEM_W16(0x80065758u, v);
+        gcall_ra(0x8001F2E8u, 0x80022818u, 0, A1, A2, A3);
+    }
+    V0 = 0;
+    MEM_W16(0x80064F3Au + o, 0);
+    MEM_W16(0x80064F2Eu + o, 0);
+    MEM_W32(0x8006466Cu, 0);
+    R[16] = s0;
+}
+/* 80015144: queue a 0 / 3 (with a 4-byte parameter, unaligned) / 6
+ * request triple; index or -1 */
+void n_kc_80015144(void) {
+    FRAME(0x18);
+    const u32 s0 = R[16], prm = A0, gp = R[28];
+    MEM_W32(sp + 0x10, s0); R[16] = prm;
+    MEM_W32(sp + 0x14, R[31]);
+    if (gcall_ra(0x8001515Cu, 0x80014B14u, 3, A1, A2, A3) != 0) { V0 = 0xFFFFFFFFu; R[16] = s0; return; }
+    R[6] = MEM_R16(gp + 0x1E2);
+    rt_div(R[6] + 1, MEM_R16(gp + 0x1E0) + 1u);
+    V0 = HI;
+    R[3] = MEM_R16(gp + 0x1E0) + 1u;
+    MEM_W16(gp + 0x1E2, V0);
+    rt_div((V0 & 0xFFFF) + 1, R[3]);
+    R[5] = HI;
+    R[4] = MEM_R16(gp + 0x1E2);
+    MEM_W16(gp + 0x1E2, R[5]);
+    R[5] &= 0xFFFF;
+    rt_div(R[5] + 1, R[3]);
+    R[3] = HI;
+    V0 = MEM_R32(gp + 0x58);
+    R[6] = (R[6] << 4) + V0;
+    R[4] = (R[4] << 4) + V0;
+    MEM_W16(R[6], 0);
+    MEM_W16(R[4], 3);
+    V0 = MEM_R32(gp + 0x58);
+    R[5] <<= 4;
+    R[7] = rt_lwr(rt_lwl(R[7], prm + 3), prm);
+    rt_swl(R[4] + 0xB, R[7]);
+    rt_swr(R[4] + 8, R[7]);
+    R[5] += V0;
+    MEM_W16(R[5], 6);
+    MEM_W16(gp + 0x1E2, R[3]);
+    V0 = R[3] & 0xFFFFu;
+    R[16] = s0;
+}
