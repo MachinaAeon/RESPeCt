@@ -423,3 +423,161 @@ void n_kl_80025580(void) {
     if ((u32)(s32)(s16)MEM_R16(0x80064F24u + o) != (A1 & 0xFF)) return;
     if ((s16)MEM_R16(0x80064F1Eu + o) == (s16)A2) V0 = 0;
 }
+
+/* ---- batch 5 ---- */
+
+/* 8001ABD8 (addr): is addr inside one of the blocks of the list at
+ * 0x8005983C (8 bytes each: start | flags, size; 0x80000000 skip,
+ * 0x40000000 end) */
+void n_kl_8001ABD8(void) {
+    u32 p = MEM_R32(0x8005983Cu);
+    if (p == 0) { V0 = 0; return; }
+    for (;;) {
+        const u32 w = MEM_R32(p);
+        if (!(w & 0x80000000u)) {
+            if (w & 0x40000000u) { V0 = 0; return; }
+            const u32 s = w & 0x0FFFFFFFu;
+            V0 = 1;
+            if (!(s < A0)) return;
+            if (A0 < s + MEM_R32(p + 4)) return;
+        }
+        p += 8;
+        LOOP_POLL(0x8001AC44u);
+    }
+}
+/* 8002CE78 (parent, coord): a coordinate system set up from the default
+ * matrix (0x80065B90), linked to its parent (unless that is 0 or 1) */
+void n_kl_8002CE78(void) {
+    const u32 c = A1;
+    for (u32 k = 0; k < 0x20; k += 4) MEM_W32(c + 4 + k, MEM_R32(0x80065B90u + k));
+    MEM_W32(c + 0x48, A0);
+    MEM_W32(c, 0);
+    V0 = MEM_R32(0x80065BA8u);
+    if (!(A0 < 2)) { V0 = MEM_R32(c + 0x48); MEM_W32(V0 + 0x4C, c); }
+}
+/* 80011298: the pad lock count down; at 0 with the mouse button newly
+ * pressed (0x80062DC4 bit 5 not held before), the mouse reset */
+void n_kl_80011298(void) {
+    const u32 h = MEM_R16(0x80062DBCu);
+    if (h & 0x7FFF) { V0 = h - 1; MEM_W16(0x80062DBCu, V0); return; }
+    V0 = MEM_R32(0x80062DC4u) & 0x20;
+    if (V0 == 0) return;
+    if (MEM_R32(0x80062DA0u) & 0x20) { V0 = 0xFFFFFFFFu; return; }
+    MEM_W32(0x80062DDCu, 0xFFFFFFFFu);
+    MEM_W32(0x80062DE0u, 0xFFFFFFFFu);
+    MEM_W8(0x80062E2Cu, 1);
+    MEM_W16(0x80062E2Eu, 0);
+    V0 = 1;
+}
+/* 800181B4 (bitmap): over 15 bytes, the highest and lowest set bit
+ * positions within a byte (low half, high half) */
+void n_kl_800181B4(void) {
+    u32 p = A0, r7 = 0, r3 = 7;
+    for (s32 r8 = 14;;) {
+        u32 r6 = 1;
+        const u32 b = MEM_R8(p);
+        for (s32 r5 = 7;;) {
+            if ((u32)((s32)b >> (r5 & 31)) & 1) {
+                if (r6 == 0) {
+                    if (r5 < (s32)(r3 & 0xFFFF)) r3 = (u32)r5;
+                } else {
+                    if ((s32)(r7 & 0xFFFF) < r5) r7 = (u32)r5;
+                    r6 = 0;
+                    if (r5 < (s32)(r3 & 0xFFFF)) r3 = (u32)r5;
+                }
+            }
+            r5--;
+            if (r5 < 0) break;
+            LOOP_POLL(0x80018224u);
+        }
+        r8--; p++;
+        if (r8 < 0) break;
+        LOOP_POLL(0x80018230u);
+    }
+    V0 = (r3 << 16) | (r7 & 0xFFFF);
+}
+/* 80041B98 (x, out mantissa, out shift): x normalised for the square
+ * root table (0x80062B90) */
+void n_kl_80041B98(void) {
+    gte_write_data(30, A0);
+    const u32 lz = gte_read_data(31);
+    if (lz == 0x20 || lz == 0) { V0 = 0xFFFFFFFFu; return; }
+    const u32 e = lz & 0xFFFFFFFEu;
+    const u32 sh = (u32)((s32)(0x1F - e) >> 1);
+    const s32 d = (s32)e - 24;
+    const u32 m = d >= 0 ? A0 << (d & 31) : (u32)((s32)A0 >> ((24 - e) & 31));
+    const u32 t = (u32)(s32)(s16)MEM_R16(0x80062B90u + ((m - 0x40) << 1));
+    MEM_W32(A2, sh);
+    MEM_W32(A1, t);
+    V0 = 1;
+}
+/* 800384BC (dst): copy the three libgpu tables (16, 16, 32 words) */
+void n_kl_800384BC(void) {
+    static const u32 src[3] = { 0x80061AA0u, 0x80061AE0u, 0x80061B24u };
+    static const u32 off[3] = { 0, 0x40, 0x80 }, cnt[3] = { 16, 16, 32 }, pc[3] = { 0x800384E0u, 0x8003850Cu, 0x80038538u };
+    for (int t = 0; t < 3; t++)
+        for (u32 i = 0;;) {
+            MEM_W32(A0 + off[t] + i * 4, MEM_R32(src[t] + i * 4));
+            if (++i == cnt[t]) break;
+            LOOP_POLL(pc[t]);
+        }
+    V0 = A0;
+}
+/* 80039AE8 (port, value, flags): a card port's mode word */
+void n_kl_80039AE8(void) {
+    const u32 i = A0 & 0xFFFF;
+    if (!((s32)i < 3)) { V0 = 0; return; }
+    const u32 q = MEM_R32(0x80062A40u) + (i << 4);
+    MEM_W16(q + 4, 0);
+    MEM_W16(q + 8, A1);
+    u32 m = 0x48;
+    if (i < 2) {
+        if (A2 & 0x10) m = 0x49;
+        if (!(A2 & 1)) m |= 0x100;
+    } else if (!(A2 & 1)) m = 0x248;
+    if (A2 & 0x1000) m |= 0x10;
+    MEM_W16(MEM_R32(0x80062A40u) + (i << 4) + 4, m);
+    V0 = 1;
+}
+/* (out, a, b): the midpoint of two vertices with colours */
+static void kl_mid_col(void) {
+    for (u32 k = 0; k < 6; k += 2) {
+        const s32 s = (s32)(s16)MEM_R16(A1 + k) + (s32)(s16)MEM_R16(A2 + k);
+        MEM_W16(A0 + k, (u32)((s + (s32)((u32)s >> 31)) >> 1));
+    }
+    for (u32 k = 8; k < 0xB; k++) MEM_W8(A0 + k, (MEM_R8(A1 + k) + MEM_R8(A2 + k)) >> 1);
+    V0 = MEM_R8(A1 + 0xB);
+    MEM_W8(A0 + 0xB, V0);
+}
+void n_kl_8003190C(void) { kl_mid_col(); }
+void n_kl_800538C4(void) { kl_mid_col(); }
+/* 80013364 (port, slot): a pad's mode bytes into its buffer */
+void n_kl_80013364(void) {
+    const u32 p = A0 & 0xFF;
+    const u32 buf = MEM_R32(R[28] + (p ? 0x1AC : 0x1A8));
+    if (MEM_R32(R[28] + 0x1B4 + (p << 2)) & 0x40) {
+        const u32 s = A1 & 0xFF;
+        MEM_W8(buf + s, s ? MEM_R16(0x80063C60u + (p << 3) + (s << 2) + 2) : 1);
+        V0 = 2;
+        return;
+    }
+    for (u32 k = 0;;) {
+        MEM_W8(buf + k, MEM_R8(R[28] + 0x40 + k));
+        if (++k == 4) break;
+        LOOP_POLL(0x800133FCu);
+    }
+    V0 = 1;
+}
+/* 8001BF24 (fields, out adsr1, out adsr2): an SPU envelope from fields */
+void n_kl_8001BF24(void) {
+    const u32 e = A0;
+    const u32 r5 = MEM_R16(e + 0xC) ? 0xFFFF8000u : 0;
+    const u32 r4 = MEM_R16(e + 0xA) ? 0xFFFF8000u : 0;
+    u32 r8 = r5;
+    if (MEM_R16(e + 0x10)) r8 = r5 | 0x4000;
+    if (MEM_R16(e + 0xE)) r8 |= 0x20;
+    const u32 a = r4 | ((MEM_R16(e) << 8) & 0x7F00) | ((MEM_R16(e + 2) << 4) & 0xF0) | (MEM_R16(e + 4) & 0xF);
+    V0 = r8 | ((MEM_R16(e + 6) << 6) & 0x1FC0) | (MEM_R16(e + 8) & 0x1F);
+    MEM_W16(A1, a);
+    MEM_W16(A2, V0);
+}
