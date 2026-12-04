@@ -23,6 +23,7 @@
 #include "libgs.h"
 #include "modio.h"
 #include "rt.h"
+void n_op_ScreenRect(void);
 
 void n_op_CutsceneStart(void);
 void n_op_ThreadEnd(void);
@@ -1769,5 +1770,53 @@ void n_op_ActorGlow(void) {
     W_U(th, 0xA) = c;
     if ((s16)c > 0) { V0 = 1; return; }
     PC(th) += 8;
+    V0 = 0;
+}
+
+/* 8008CE60 (th): a screen rectangle (0x800BB1E0) for pc[10] frames:
+ * blend mode by pc[2] (2: half, 0/1 and 3 with a size), colour from
+ * pc[1] / pc[7], place pc[3..4], size pc[5..6], moving by pc[8..9] a
+ * frame. */
+void n_op_ScreenRect(void) {
+    const u32 th = A0, S = 0x800BB1E0u;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        const u32 pc = PC(th);
+        const s32 mode = ARG(pc, 2);
+        s32 m = mode;
+        if (mode == 2) {
+            GV(u16, S + 0xC8) = 2;
+            m = 0;
+            GV(u16, S + 0xC0) = 0x80;
+            GV(u16, S + 0xC2) = 0x80;
+        } else if (mode < 2) {
+            if (mode >= 0) {
+                GV(u16, S + 0xC0) = 0x100;
+                GV(u16, S + 0xC2) = 0xC0;
+                GV(u16, S + 0xC8) = 2;
+            }
+        } else if (mode == 3) {
+            m = 1;
+            GV(u16, S + 0xC0) = 0x100;
+            GV(u16, S + 0xC2) = 0xC0;
+            GV(u16, S + 0xC8) = 4;
+        }
+        GV(u32, S + 0xCC) = (u32)(s32)ARG(pc, 7) | ((u32)(s32)ARG(pc, 1) << 5) | ((u32)m << 7);
+        GV(u16, S + 0xBC) = ARG_U(PC(th), 3);
+        GV(u16, S + 0xBE) = ARG_U(PC(th), 4);
+        GV(u16, S + 0xC4) = ARG_U(PC(th), 5);
+        GV(u16, S + 0xC6) = ARG_U(PC(th), 6);
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 0xA);
+    } else if (st != 1) {
+        PC(th) += 0x16; V0 = 0; return;
+    }
+    GV(u16, S + 0xBC) = (u16)(GV(u16, S + 0xBC) + ARG_U(PC(th), 8));
+    GV(u32, S) |= 2;
+    GV(u16, S + 0xBE) = (u16)(GV(u16, S + 0xBE) + ARG_U(PC(th), 9));
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 0x16;
     V0 = 0;
 }

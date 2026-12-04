@@ -25,6 +25,8 @@
 #include "libgs.h"
 #include "modmem.h"
 #include "rt.h"
+void n_shadow_Reset(void);
+void n_libgpu_GetClut(void);
 
 void n_enemy_InitHitParts(void);
 void n_enemy_InitPartsOne(void);
@@ -582,4 +584,20 @@ void n_object_InView(void) {
         }
     }
     V0 = 0;
+}
+
+/* 80073C0C (e): its shadow model reset: shown (+0xD4 0), both its
+ * palettes (0x190, 0x1EB), full size. */
+void n_shadow_Reset(void) {
+    FRAME(0x18);
+    const u32 m = GV(u32, A0 + 0x8BC);
+    GV(u16, m + 0xD4) = 0;
+    A0 = 0x190; A1 = 0x1EB;
+    n_libgpu_GetClut();
+    GV(u16, m + 0xE) = (u16)V0;
+    A0 = 0x190; A1 = 0x1EB;
+    n_libgpu_GetClut();
+    GV(u16, m + 0x36) = (u16)V0;
+    GV(u32, m + 0xA0) = 0x1000;
+    GV(u32, m + 0xA8) = 0x1000;
 }

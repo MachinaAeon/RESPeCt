@@ -721,6 +721,7 @@ void n_enemy_FileTable(void);
 void n_enemy_GrabShot(void);
 void n_enemy_HitFactor(void);
 void n_enemy_HitSide(void);
+void n_enemy_InArea(void);
 void n_enemy_InitHitParts(void);
 void n_enemy_InitPartsOne(void);
 void n_enemy_ItemFiles(void);
@@ -912,6 +913,7 @@ void n_fx_Blood(void);
 void n_fx_BloodKind(void);
 void n_fx_Chunks(void);
 void n_fx_ChunksUpdate(void);
+void n_fx_Debris(void);
 void n_fx_DripEmitter(void);
 void n_fx_DropUpdate(void);
 void n_fx_Dust(void);
@@ -948,6 +950,8 @@ void n_fx_Shot(void);
 void n_fx_SmokeSpawn(void);
 void n_fx_SmokeUpdate(void);
 void n_fx_Spark(void);
+void n_fx_SparkMove(void);
+void n_fx_Sparks(void);
 void n_fx_Spit(void);
 void n_fx_SpitSplash(void);
 void n_fx_SpitUpdate(void);
@@ -2191,6 +2195,7 @@ void n_op_PlayerRestore2(void);
 void n_op_SceneEnd(void);
 void n_op_SceneSeq(void);
 void n_op_SceneStart(void);
+void n_op_ScreenRect(void);
 void n_op_SkipOff(void);
 void n_op_SkipOn(void);
 void n_op_Sound(void);
@@ -2393,6 +2398,7 @@ void n_script_MusicStart(void);
 void n_script_MusicStop(void);
 void n_script_ResetThread(void);
 void n_script_RunThreads(void);
+void n_script_SetFromVar(void);
 void n_script_StageOp(void);
 void n_script_Start(void);
 void n_script_StartAt(void);
@@ -2403,6 +2409,7 @@ void n_script_TriggerZone(void);
 void n_seq_Rewind(void);
 void n_shadow_Add(void);
 void n_shadow_Init(void);
+void n_shadow_Reset(void);
 void n_shadow_Update(void);
 void n_shoot_AddObject(void);
 void n_shot_Blood(void);
@@ -5962,7 +5969,7 @@ static const RtFunc tab_test[] = {
     {0x800735E8u, n_heap_SetTop, 0, &in_test[63]},
     {0x800735F4u, n_stage_LoadTextures, 0, &in_test[64]},
     {0x80073758u, n_shadow_Init, 0, &in_test[65]},
-    {0x80073C0Cu, 0, 0, &in_test[66]},
+    {0x80073C0Cu, n_shadow_Reset, 0, &in_test[66]},
     {0x80073C5Cu, n_shadow_Add, 0, &in_test[67]},
     {0x80073F88u, n_roomscript_Branch, 0, &in_test[68]},
     {0x8007428Cu, n_loader_LoadSync, 0, &in_test[69]},
@@ -6139,7 +6146,7 @@ static const RtFunc tab_test[] = {
     {0x80082B14u, n_enemy_HitFactor, 0, &in_test[240]},
     {0x80082C38u, n_enemy_AnimParam, 0, &in_test[241]},
     {0x80082CA4u, n_enemy_AdvanceParams, 0, &in_test[242]},
-    {0x80082CD0u, 0, 0, &in_test[243]},
+    {0x80082CD0u, n_enemy_InArea, 0, &in_test[243]},
     {0x80082DECu, n_enemy_MainTrack, 0, &in_test[244]},
     {0x80082E04u, n_stage_Start, 0, &in_test[245]},
     {0x80082F3Cu, n_stage_Run, 0, &in_test[246]},
@@ -6293,7 +6300,7 @@ static const RtFunc tab_test[] = {
     {0x8008C980u, n_overlay_Init, 0, &in_test[394]},
     {0x8008CA90u, n_overlay_Draw, 0, &in_test[395]},
     {0x8008CD70u, n_script_Fade, 0, &in_test[396]},
-    {0x8008CE60u, 0, 0, &in_test[397]},
+    {0x8008CE60u, n_op_ScreenRect, 0, &in_test[397]},
     {0x8008D024u, n_script_ResetThread, 0, &in_test[398]},
     {0x8008D03Cu, n_script_RunThreads, 0, &in_test[399]},
     {0x8008D2E4u, n_script_Init, 0, &in_test[400]},
@@ -6307,7 +6314,7 @@ static const RtFunc tab_test[] = {
     {0x8008D734u, n_item_RemoveB, 0, &in_test[408]},
     {0x8008D7F0u, n_item_RemoveC, 0, &in_test[409]},
     {0x8008D8ACu, n_script_HoldBlock, 0, &in_test[410]},
-    {0x8008D8F4u, 0, 0, &in_test[411]},
+    {0x8008D8F4u, n_script_SetFromVar, 0, &in_test[411]},
     {0x8008D934u, 0, 0, &in_test[412]},
     {0x8008D93Cu, n_script_TriggerEnemy, 0, &in_test[413]},
     {0x8008DA00u, n_script_TriggerFlag, 0, &in_test[414]},
@@ -6535,9 +6542,9 @@ static const RtFunc tab_test[] = {
     {0x8009FE14u, n_stub_ReturnZero, 0, &in_test[636]},
     {0x8009FE1Cu, 0, 0, &in_test[637]},
     {0x8009FE24u, n_stub_PartSever, 0, &in_test[638]},
-    {0x8009FE2Cu, 0, 0, &in_test[639]},
-    {0x8009FF1Cu, 0, 0, &in_test[640]},
-    {0x8009FF90u, 0, 0, &in_test[641]},
+    {0x8009FE2Cu, n_fx_Debris, 0, &in_test[639]},
+    {0x8009FF1Cu, n_fx_SparkMove, 0, &in_test[640]},
+    {0x8009FF90u, n_fx_Sparks, 0, &in_test[641]},
     {0x800A0158u, n_fx_Glint, 0, &in_test[642]},
     {0x800A0268u, n_fx_Rise, 0, &in_test[643]},
     {0x800A03A4u, n_fx_RiseUpdate, 0, &in_test[644]},

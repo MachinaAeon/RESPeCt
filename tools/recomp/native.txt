@@ -2313,6 +2313,13 @@ test      8008BA64  op_ActorVanish
 test      8008BE2C  op_ActorFaceCamera
 test      8008C118  op_CameraWalkStep
 test      8008C24C  op_ActorGlow
+test      80073C0C  shadow_Reset
+test      80082CD0  enemy_InArea
+test      8008D8F4  script_SetFromVar
+test      8009FF1C  fx_SparkMove
+test      8009FE2C  fx_Debris
+test      8009FF90  fx_Sparks
+test      8008CE60  op_ScreenRect
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall

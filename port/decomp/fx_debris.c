@@ -12,6 +12,12 @@
 #include "libgs.h"
 #include "game_stack.h"
 #include "poll.h"
+void n_fx_SparkMove(void);
+void n_hud_AnimOnceA(void);
+void n_hud_StartAnimA(void);
+void n_fx_Debris(void);
+void n_fx_Sparks(void);
+void n_kernel_Random(void);
 
 void n_fx_HitPuff(void);
 void n_fx_HitPuffAt(void);
@@ -976,4 +982,73 @@ void n_fx_SplashUpdate(void) {
     GV(u16, p + 0x14) = (u16)(w >> 8);
     GV(u16, p + 0x16) = (u16)(h >> 8);
     if (!(GV(s16, p + 0x1E) < 3)) GV(u16, p + 2) |= 0x60;
+}
+
+/* 8009FF1C: a spark: the common step; unless done, falling (+0x30 into
+ * +0x28, its height with it) and growing by +0x2C. */
+void n_fx_SparkMove(void) {
+    FRAME(0x18);
+    n_hud_AnimOnceA();
+    const u32 p = GV(u32, 0x800C39A8);
+    if (GV(u16, p + 0x1C) & 1) return;
+    const s32 y0 = (s32)GV(s16, p + 0x12) - (s32)GV(s16, p + 0x28);
+    const u16 v = (u16)(GV(u16, p + 0x28) + GV(u16, p + 0x30));
+    GV(u16, p + 0x28) = v;
+    GV(u16, p + 0x12) = (u16)(v + (u32)y0);
+    GV(u16, p + 0x34) = (u16)(GV(u16, p + 0x34) + GV(u16, p + 0x2C));
+}
+
+/* 8009FE2C (x, y, z): a puff of debris there (sprite 0x800A704C,
+ * animation 0x800A70E4, the common step). */
+void n_fx_Debris(void) {
+    FRAME(0x28);
+    const s32 x = (s32)A0, y = (s32)A1, z = (s32)A2;
+    n_hud_AllocPanel();
+    const s32 idx = (s16)V0;
+    if (idx == -1) return;
+    const u32 p = 0x800C09D8u + (u32)idx * 0x44;
+    GV(u32, 0x800C39A8) = p;
+    GV(u16, p + 0x1C) |= 0x140C;
+    A0 = p; A1 = 0x800A704Cu;
+    n_hud_SetSprite();
+    const u32 q = GV(u32, 0x800C39A8);
+    GV(u16, q + 0xE) = (u16)(GV(u16, q + 0xE) + 2);
+    GV(u16, q + 0x10) = (u16)(x / 4);
+    GV(u16, q + 0x12) = (u16)y;
+    GV(u16, q + 0x18) = (u16)(z / 16);
+    GV(u16, q + 0x34) = 0x60;
+    A0 = 0x800A70E4u;
+    n_hud_StartAnimA();
+    GV(u32, GV(u32, 0x800C39A8) + 0x3C) = 0x8009414Cu;
+}
+
+/* 8009FF90 (e): a spark off one of e's parts (1-11), random size, rise
+ * and growth (fx_SparkMove). */
+void n_fx_Sparks(void) {
+    FRAME(0x20);
+    const u32 e = A0;
+    n_hud_AllocPanel();
+    const s32 idx = (s16)V0;
+    if (idx == -1) return;
+    const u32 p = 0x800C09D8u + (u32)idx * 0x44;
+    GV(u32, 0x800C39A8) = p;
+    GV(u16, p + 0x1C) |= 0x41C;
+    A0 = p; A1 = 0x800A6FACu;
+    n_hud_SetSprite();
+    n_kernel_Random();
+    s32 r = (s32)V0;
+    const u32 off = (u32)((r >> 4) % 11 + 1) * 80;
+    u32 q = GV(u32, 0x800C39A8);
+    GV(u16, q + 0x10) = (u16)(GV(s32, GV(u32, e + 0x16C) + off + 0x38) / 4);
+    GV(u16, q + 0x12) = GV(u16, e + 0x19C);
+    GV(u16, q + 0x18) = (u16)(GV(s32, GV(u32, e + 0x16C) + off + 0x40) / 16);
+    n_kernel_Random(); r = (s32)V0;
+    GV(u16, GV(u32, 0x800C39A8) + 0x34) = (u16)(r % 32 + 0x20);
+    n_kernel_Random(); r = (s32)V0;
+    GV(u16, GV(u32, 0x800C39A8) + 0x30) = (u16)-(r % 40 + 0x32);
+    n_kernel_Random(); r = (s32)V0;
+    GV(u16, GV(u32, 0x800C39A8) + 0x2C) = (u16)(r % 16 + 0x10);
+    A0 = 0x800A7BE0u;
+    n_hud_StartAnimA();
+    GV(u32, GV(u32, 0x800C39A8) + 0x3C) = 0x8009FF1Cu;
 }
