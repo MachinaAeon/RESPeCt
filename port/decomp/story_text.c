@@ -718,7 +718,8 @@ void n_story_Reset(void) {
     GV(u32, 0x80070848u) = 0x8006FDE0u;
     const u32 t = 0x8006FDE0u;
     GV(u16, t + 0x10) = 0;
-    GV(u32, t) = 0x8006F128u;
+    u32 own = modfs_story_text();                /* a mod's text/STORY.txt */
+    GV(u32, t) = own ? own : 0x8006F128u;
     GV(u16, t + 4) = GV(u16, 0x8006F434u);
     GV(u16, t + 6) = 0;
     GV(u16, t + 8) = 0x10;

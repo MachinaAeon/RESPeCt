@@ -172,7 +172,7 @@ static int text_entries(const uint8_t *d, long n, TextEntry **out, char **buf) {
 static int text_apply(const char *mod, const char *rel, const char *up, const char *path) {
     int kind = !strcmp(up, "TEXT/ROOMS.TXT") ? 0 : !strcmp(up, "TEXT/GAME.TXT") ? 1 : !strcmp(up, "TEXT/ITEMS.TXT") ? 2 :
                !strcmp(up, "TEXT/CHARS.TXT") ? 3 : !strcmp(up, "TEXT/UI.TXT") ? 4 : !strcmp(up, "TEXT/LIST.TXT") ? 5 :
-               !strcmp(up, "TEXT/SCREENS.TXT") ? 6 : !strcmp(up, "TEXT/CAPTIONS.TXT") ? 7 : !strcmp(up, "TEXT/LANGUAGE.TXT") ? 8 : -1;
+               !strcmp(up, "TEXT/SCREENS.TXT") ? 6 : !strcmp(up, "TEXT/CAPTIONS.TXT") ? 7 : !strcmp(up, "TEXT/LANGUAGE.TXT") ? 8 : !strcmp(up, "TEXT/STORY.TXT") ? 9 : -1;
     if (kind < 0) return 0;
     long n = 0;
     uint8_t *d = load(path, &n);
@@ -300,15 +300,82 @@ uint32_t modfs_screen_text(uint32_t original, int tag) {
  * new game, the title and option menus' words, the files' pages, YOU DIED,
  * the opening lines and the button hints), laid out as it lays them out
  * (title_*.c), and the voices' subtitles, which the USA one hides
- * (message.c). */
-static int french;
+ * (message.c). "subtitles" shows those subtitles only (a translation of
+ * RESPeCt's own, over the USA pictures). */
+static int french, subtitles;
+static int has_word(const uint8_t *d, long n, const char *w) {
+    long wl = (long)strlen(w);
+    for (long k = 0; k + wl <= n; k++)
+        if (!memcmp(d + k, w, (size_t)wl)) return 1;
+    return 0;
+}
 int modfs_french(void) { return french; }
+int modfs_subtitles(void) { return french || subtitles; }
 static void texts_language_done(void) {
     for (int i = 0; i < ntextfiles; i++) {
         if (textfiles[i].kind != 8) continue;
-        for (long k = 0; k + 6 <= textfiles[i].n; k++)
-            if (!memcmp(textfiles[i].d + k, "french", 6)) french = 1;
-        note("mods: %s: %s", textfiles[i].what, french ? "the French release's pictures, layout and subtitles" : "nothing it knows: not used");
+        french |= has_word(textfiles[i].d, textfiles[i].n, "french");
+        subtitles |= has_word(textfiles[i].d, textfiles[i].n, "subtitles");
+        note("mods: %s: %s", textfiles[i].what, french ? "the French release's pictures, layout and subtitles" :
+             subtitles ? "the voices' subtitles" : "nothing it knows: not used");
+    }
+}
+
+/* text/STORY.txt: the story typed before a new game (story_text.c), as
+ * lines: the typewriter's glyphs (TYPE_TIM.BIN's first picture, 8x16 cells:
+ * a-z, A-Z, 1-9, 0, comma, full stop, hyphen) and, after "@CHARS ", the
+ * letters a mod draws in that picture's free cells, from code 0x41 on
+ * (the cell after the hyphen). Lines starting with # are notes. */
+static uint32_t story_text;
+uint32_t modfs_story_text(void) { return story_text; }
+static int utf8_len(char c) { return (c & 0x80) == 0 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : 4; }
+static void texts_story_done(void) {
+    for (int i = 0; i < ntextfiles; i++) {
+        if (textfiles[i].kind != 9) continue;
+        char *s = malloc((size_t)textfiles[i].n + 1);
+        if (!s) continue;
+        memcpy(s, textfiles[i].d, (size_t)textfiles[i].n);
+        s[textfiles[i].n] = 0;
+        static char extra[62][5];
+        int nextra = 0, n = 0, bad = 0, lines = 0;
+        static uint16_t codes[2048];
+        for (char *line = strtok(s, "\r\n"); line && !bad; line = strtok(NULL, "\r\n")) {
+            if (*line == '#') continue;
+            if (!strncmp(line, "@CHARS ", 7)) {
+                for (const char *c = line + 7; *c && nextra < 62;) {
+                    int l = utf8_len(*c);
+                    if (*c != ' ') snprintf(extra[nextra++], sizeof extra[0], "%.*s", l, c);
+                    c += l;
+                }
+                continue;
+            }
+            if (lines++ && n < 2047) codes[n++] = 0x80;
+            for (const char *c = line; *c && n < 2047;) {
+                int l = utf8_len(*c);
+                int code = -1;
+                if (*c >= 'a' && *c <= 'z') code = *c - 'a';
+                else if (*c >= 'A' && *c <= 'Z') code = 26 + *c - 'A';
+                else if (*c >= '1' && *c <= '9') code = 52 + *c - '1';
+                else if (*c == '0') code = 61;
+                else if (*c == ',') code = 62;
+                else if (*c == '.') code = 63;
+                else if (*c == '-') code = 64;
+                else if (*c == ' ') code = 0x7F;
+                for (int k = 0; k < nextra && code < 0; k++)
+                    if ((int)strlen(extra[k]) == l && !memcmp(extra[k], c, (size_t)l)) code = 0x41 + k;
+                if (code < 0) { note("mods: %s: \"%.*s\": not a glyph (give it in @CHARS): not used", textfiles[i].what, l, c); bad = 1; break; }
+                codes[n++] = (uint16_t)code;
+                c += l;
+            }
+        }
+        free(s);
+        if (bad || !n) continue;
+        codes[n++] = 0x200;                      /* the end */
+        uint32_t addr = ext_alloc((uint32_t)n * 2);
+        if (!addr) { note("mods: %s: no free mod RAM: not used", textfiles[i].what); continue; }
+        for (int c = 0; c < n; c++) wr16(ram_ptr(addr) + c * 2, codes[c]);
+        story_text = addr;
+        note("mods: %s: the story, %d codes, in mod RAM", textfiles[i].what, n);
     }
 }
 
@@ -484,6 +551,7 @@ static void texts_done(void) {
     texts_ui_done();
     texts_screens_done();
     texts_language_done();
+    texts_story_done();
     texts_captions_done();
     Touched *test = touch(disc_index("TEST.BIN"));
     static uint16_t codes[4096];

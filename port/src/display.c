@@ -454,6 +454,8 @@ void display_grab_bgrx(uint32_t *out, int *w, int *h) {
     if (modfs_pc_has_bitmaps()) g_display_keep_gpu = 0;   /* the PC version's pictures go over it here */
     display_grab_bgrx_base(out, w, h);
     g_display_keep_gpu = keep;
+    void modfs_movie_subtitle(uint32_t *out, int w, int h);
+    if (!g_display_kept) modfs_movie_subtitle(out, *w, *h);   /* a mod's subtitle over a movie */
     if (modfs_pc_has_bitmaps()) {
         GpuDisplay d; gpu_display(&d);
         if (d.enabled && !d.rgb24) modfs_pc_composite(out, *w, *h, d.w, d.h);
