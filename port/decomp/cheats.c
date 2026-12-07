@@ -353,7 +353,17 @@ void port_weapon_frame(void) {
          * switched on now brings the gun back. Otherwise it's mid-reload:
          * leave it to the game. */
         if (!(D_800AFCB0 & 8) || w[1] != 0) return;
-        s32 got = g_cheat_infinite_ammo ? mag : g_cheat_no_reload ? take_spare(w, mag) : 0;
+        if (g_cheat_infinite_ammo) {
+            /* A magazine's worth as the weapon's own spare: the game takes
+             * it for its reload (80095480, 800956F8) and the spare is 0
+             * again. Filling the magazine here instead skipped the reload,
+             * the only thing between a one-round weapon's shots: a rocket
+             * launcher out of rockets fired six times a second. */
+            w[3] = (s16)mag;
+            D_800AFCB0 &= (u16)~8;
+            return;
+        }
+        s32 got = g_cheat_no_reload ? take_spare(w, mag) : 0;
         if (!got) return;
         refill(w, got);
         g_fireCooldown &= 0x7FFF;
