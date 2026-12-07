@@ -1,6 +1,6 @@
 /* A language mod's files of RESPeCt's own, put onto the ones a builder made
  * from the player's disc (pal_portuguese.c, pal_spanish.c). The bundle is a
- * resource of the exe (res/*.bin, made by tools/lang_bundle.py), or a file
+ * resource of the exe (res/<language>.bin, made by tools/lang_bundle.py), or a file
  * named by an environment variable (testing). After its header ('RBN1',
  * its size unpacked), zlib-packed, entries:
  *
@@ -94,8 +94,9 @@ static int apply_runs(Cur *c, uint8_t *out, uint32_t n, uint32_t unit) {
     return !c->bad;
 }
 
-/* The TIM in d whose pixel data has crc, as RGBA through its first palette. */
-static uint8_t *tim_rgba(const uint8_t *d, uint32_t n, uint32_t crc, uint32_t w, uint32_t h) {
+/* The TIM in d whose pixel data has crc, as RGBA through its first palette;
+ * clear: colour 0 see-through (as PICTURES are extracted; FONT opaque). */
+static uint8_t *tim_rgba(const uint8_t *d, uint32_t n, uint32_t crc, uint32_t w, uint32_t h, int clear) {
     for (uint32_t p = 0; p + 20 <= n; p += 4) {
         uint32_t fl = rd32(d + p + 4), q = p + 8;
         if (rd32(d + p) != 0x10 || (fl & ~0xBu) || (fl & 3) == 3) continue;
@@ -114,7 +115,7 @@ static uint8_t *tim_rgba(const uint8_t *d, uint32_t n, uint32_t crc, uint32_t w,
                 uint32_t c5 = (v >> 5 * ch & 31) << 3;
                 o[4 * k + ch] = (uint8_t)(c5 | c5 >> 5);
             }
-            o[4 * k + 3] = 255;
+            o[4 * k + 3] = v || !clear ? 255 : 0;
         }
         return o;
     }
@@ -174,7 +175,7 @@ int pal_bundle_apply(int resource, const char *env, Disc *d, const char *out_dir
                 ok = out && apply_runs(&c, out, size, 1) && pal_write(path, out, size);
             } else if (kind == 'I') {
                 uint32_t crc = u32(&c), w = u32(&c), h = u32(&c);
-                out = c.bad ? NULL : tim_rgba(s, n, crc, w, h);
+                out = c.bad ? NULL : tim_rgba(s, n, crc, w, h, !strncmp(rel, "PICTURES/", 9));
                 if (!out) snprintf(why, wn, "%s: its picture isn't on this disc", rel);
                 ok = out && apply_runs(&c, out, w * h, 4) && pal_write_png(path, out, w, h);
             } else c.bad = 1;
