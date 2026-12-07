@@ -1251,7 +1251,7 @@ void n_op_Movie(void) {
         GV(u32, m + 0x24) = GV(u32, 0x800BB4A0);
         GV(u32, m + 0xC) = GV(u32, MOVIES + (u32)((s32)ARG(PC(th), 1) * 12) + 4);
         GV(u32, m + 0x28) = GV(u32, 0x800BB4A4);
-        gcall_ra(0x80088C60u, 0x8001D898u, 0, A1, A2, A3);
+        gcall_ra(0x80088C60u, 0x8001D898u, 0, 0x7F, 0x7F, GV(u32, 0x800BB4A8));   /* CD input volume, full */
         const u32 idx = (th - 0x800BB7E0u) / 0x58;
         ent = MOVIES + (u32)((s32)ARG(PC(th), 1) * 12);
         gcall_ra(0x80088CB0u, 0x80014134u, m, GV(u32, ent + 8), GV(u8, 0x80062D1C) == 0, idx);   /* movie_Play */
