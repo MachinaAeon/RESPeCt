@@ -860,9 +860,10 @@ static int hi_all(int x, int y, int w, int h) {
  * restaurant's windows) would need a fresh copy for each primitive: a wait
  * for the card and a read back each time, hundreds a frame. Past a few in a
  * frame, the PS1's own copy is drawn from instead (as before 0.4.4) for a
- * second. */
+ * second, doubling (up to 30 s) each time it happens again right after. */
 #define HI_BUDGET 8
 static unsigned hi_cost_frame, hi_cost_n, hi_off_until, hi_off_logged;
+static unsigned hi_off_len = 60;                     /* frames it stays off; doubles while it keeps happening */
 
 static void hi_new_frame(void) {
     static int stat = -1;                           /* RT_HI_STAT: frames with more than one */
@@ -872,6 +873,7 @@ static void hi_new_frame(void) {
 }
 
 static int hi_allowed(void) {
+    if (hi_off_until > g_frame + 1800) hi_off_until = 0;   /* a save loaded from earlier */
     if (g_frame < hi_off_until) return 0;
     if (hi_cost_frame != g_frame) hi_new_frame();
     return 1;
@@ -880,10 +882,14 @@ static int hi_allowed(void) {
 static void hi_spend(void) {
     if (hi_cost_frame != g_frame) hi_new_frame();
     if (++hi_cost_n <= HI_BUDGET) return;
-    hi_off_until = g_frame + 60;
+    /* again within a few frames of coming back on: the same spot, so stay
+     * off longer (up to 30 s) rather than stall once a second */
+    if (hi_off_until && g_frame < hi_off_until + 10) hi_off_len = hi_off_len * 2 > 1800 ? 1800 : hi_off_len * 2;
+    else hi_off_len = 60;
+    hi_off_until = g_frame + hi_off_len;
     if (hi_off_logged < 20) {
         hi_off_logged++;
-        rt_log("renderer: a drawn picture read back over %d times in a frame; the PS1's copy is used for a second", HI_BUDGET);
+        rt_log("renderer: a drawn picture read back over %d times in a frame; the PS1's copy is used for %u frames", HI_BUDGET, hi_off_len);
     }
 }
 
