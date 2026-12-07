@@ -83,6 +83,47 @@ static void packed_note(Packed *p, int k, const char *what) {
     if (!strstr(p->what, what)) snprintf(p->what + l, sizeof p->what - l, "%s%s", l ? ", " : "", what);
 }
 
+/* A packed archive's picture given by its number in the file
+ * (PICTURES/OBJ.DAT/<n>.png) is one the game hardly loads from there: the
+ * enemies' blocks each hold their own copy, packed, and that's the one a
+ * room loads. So the changed picture also goes into every block picture
+ * that was the same as the disc's, byte for byte (one a mod gave by its
+ * block's folder before this isn't any more, and keeps its own). Returns
+ * how many blocks took it. */
+static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t *before, const uint8_t *tim, uint32_t tl) {
+    Touched *test = touch(disc_index("TEST.BIN")), *t = touch(fi);
+    uint32_t tab = archive_table(fi);
+    int blocks = 0;
+    if (!test || !t || !tab) return 0;
+    char what[400];
+    snprintf(what, sizeof what, "%s/%s", mod, rel);
+    for (uint32_t b = 0; b < 4096; b++) {
+        uint32_t s0 = rd32(test->data + tab - TEST_BASE + 4 * b), s1 = rd32(test->data + tab - TEST_BASE + 4 * b + 4);
+        if (s1 < s0 || s1 > t->nsec) break;
+        if (s1 == s0) continue;
+        int keep = npacks, took = 0;
+        Packed *p = packed_get(fi, b);
+        for (int k = 0; p && k < (p->split ? 3 : 1); k++) {
+            uint32_t n = 0;
+            uint8_t *u = packed_part(p, k, &n);
+            static uint32_t off[4096];
+            int count = u ? file_pictures(u, n, off, 4096) : 0;
+            for (int j = 0; j < count; j++) {
+                if (off[j] + tl > n || tim_len(u + off[j]) != tl || memcmp(u + off[j], before, tl)) continue;
+                memcpy(u + off[j], tim, tl);
+                packed_note(p, k, what);
+                took = 1;
+            }
+        }
+        blocks += took;
+        if (p && !took && p == &packs[keep]) {   /* (one of its own, nothing for it: let it go) */
+            for (int k = 0; k < 3; k++) { free(p->part[k]); free(p->was[k]); }
+            npacks = keep;
+        }
+    }
+    return blocks;
+}
+
 /* Every changed block packed again, to grow with the archive's other
  * files that grow (grow_all). */
 static void packs_done(void) {

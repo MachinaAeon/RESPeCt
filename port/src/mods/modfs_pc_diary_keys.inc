@@ -7,7 +7,7 @@ static void pc_diary_keys_load(const char *mod,const char *root) {
     for(unsigned wrapper=0;wrapper<2;wrapper++)for(unsigned e=0;e<5;e++) {
         char rel[512],path[1024];snprintf(rel,sizeof rel,"%sDIARY/KEY-AB.%s",wrapper?"PSX_DATA/":"",ext[e]);
         if(!pc_bitmap_path(root,rel,path))continue;
-        pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path);uint8_t *p=NULL;
+        pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path, 1, 1);uint8_t *p=NULL;
         size_t old=pc_diary_keys?bytes:0;
         if(!pc_diary_picture(path,320,240,1,&p) || !pc_picture_fits(old,bytes)) {
             free(p);nskipped++;note("mods: %s/%s: invalid320x240 keys or picture budget: native/previous keys retained",mod,rel);continue;

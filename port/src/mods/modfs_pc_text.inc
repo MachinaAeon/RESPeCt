@@ -177,7 +177,7 @@ static void pc_bitmaps_automatic(const char *mod, const char *root) {
                 else note("mods: %s/%s: automatic %s %u.%u bitmap (the same picture), original-stream guard enabled", mod, rel, kind==1?"PICKUP":kind==3?"GAME":kind==4?"USED":"ROOM",p->block,p->id);
                 continue;
             }
-            pc_bitmap_source_add(mod, rel); mod_hash_file(rel, path);
+            pc_bitmap_source_add(mod, rel); mod_hash_file(rel, path, 1, 1);
             long n = 0; int iw = 0, ih = 0, channels;
             uint8_t *data = load(path, &n);
             int good = data && n > 0 && n <= INT32_MAX && stbi_info_from_memory(data, (int)n, &iw, &ih, &channels) && iw == 512 && ih == 512;
@@ -235,7 +235,7 @@ static void pc_bitmaps_load(const char *mod, const char *root) {
     char *buf = malloc((size_t)size + 1);
     if (!buf) { free(raw); return; }
     memcpy(buf, raw, (size_t)size); buf[size] = 0; free(raw);
-    mod_hash_file("PC-BITMAPS.TXT", manifest);
+    mod_hash_file("PC-BITMAPS.TXT", manifest, 1, 1);
     unsigned line_no = 0;
     for (char *line = buf; line;) {
         char *next = strchr(line, '\n'); if (next) *next++ = 0; line_no++;
@@ -262,7 +262,7 @@ static void pc_bitmaps_load(const char *mod, const char *root) {
         if (!good || !pc_bitmap_path(root, tok[path_token], path)) { note("mods: %s/pc-bitmaps.txt:%u: invalid mapping or unsafe/missing relative picture path: not used", mod, line_no); line = next; continue; }
         pc_bitmap_source_add(mod, tok[path_token]);
         char up[512]; for (size_t i = 0;; i++) { up[i] = tok[path_token][i] == '\\' ? '/' : (char)toupper((unsigned char)tok[path_token][i]); if (!tok[path_token][i]) break; }
-        mod_hash_file(up, path);
+        mod_hash_file(up, path, 1, 1);
         long n = 0; uint8_t *data = load(path, &n); int iw = 0, ih = 0, c;
         int dimensions = data && n > 0 && n <= INT32_MAX && stbi_info_from_memory(data, (int)n, &iw, &ih, &c) && iw > 1 && ih > 1 && iw <= 4096 && ih <= 4096;
         uint8_t *img = dimensions ? stbi_load_from_memory(data, (int)n, &iw, &ih, &c, 4) : NULL; free(data);

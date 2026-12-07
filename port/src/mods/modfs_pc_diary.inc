@@ -45,7 +45,7 @@ static void pc_diary_titles_load(const char *mod,const char *root) {
         for(unsigned wrapper=0;wrapper<2;wrapper++)for(unsigned e=0;e<5;e++) {
             char rel[512],path[1024];snprintf(rel,sizeof rel,"%sDIARY/D-NAME%02u.%s",wrapper?"PSX_DATA/":"",p->pc,ext[e]);
             if(!pc_bitmap_path(root,rel,path))continue;
-            pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path);uint8_t *image=NULL;
+            pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path, 1, 1);uint8_t *image=NULL;
             size_t before=pc_diary_titles[p->ps1]?bytes:0;
             if(!pc_diary_picture(path,640,480,1,&image) || !pc_picture_fits(before,bytes)) {
                 free(image);nskipped++;note("mods: %s/%s: invalid640x480 title or picture budget: native/previous label retained",mod,rel);continue;
@@ -81,7 +81,7 @@ static void pc_diaries_load(const char *mod,const char *root) {
             for(unsigned wrapper=0;wrapper<2;wrapper++)for(unsigned e=0;e<sizeof ext/sizeof ext[0];e++) {
                 char rel[512],path[1024];snprintf(rel,sizeof rel,"%sDIARY/FILE%02X/FILE%02X_%s.%s",wrapper?"PSX_DATA/":"",p->pc,p->pc,suffix,ext[e]);
                 if(!pc_bitmap_path(root,rel,path))continue;
-                found++;pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path);
+                found++;pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path, 1, 1);
                 uint8_t *image=NULL;
                 if(!pc_diary_picture(path,512,bg?448:512,!bg,&image)){good=0;continue;}
                 if(*slot!=original)free(*slot);*slot=image;

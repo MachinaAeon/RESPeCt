@@ -109,18 +109,33 @@ void ss_buffer(StateIO *io, const char *name, void **p, uint32_t *n, uint32_t *c
  * reapplication. Legacy states lack an identity: warn, never claim their
  * compatibility has been established. */
 static void mods_state(StateIO *io) {
-    extern uint64_t modfs_signature(void);
-    uint64_t current = modfs_signature();
+    extern uint64_t modfs_signature(void), modfs_signature2(void);
+    extern uint32_t modfs_files(uint8_t **out);
+    extern void modfs_files_differ(const uint8_t *saved, uint32_t bytes);
+    uint64_t current = modfs_signature2();
     uint8_t identity[8];
     for (int i = 0; i < 8; i++) identity[i] = (uint8_t)(current >> (i * 8));
-    if (io->mode == SS_SAVE) { write_chunk(io, "mods.content", identity, sizeof identity); return; }
+    if (io->mode == SS_SAVE) {
+        /* (0.4.6 on: "mods.content2", the files in any order and without
+         * their times of change, and "mods.files", each file's own) */
+        uint8_t *files;
+        uint32_t n = modfs_files(&files);
+        write_chunk(io, "mods.content2", identity, sizeof identity);
+        write_chunk(io, "mods.files", files, n);
+        free(files);
+        return;
+    }
     if (io->mode != SS_CHECK) return;
-    const Chunk *c = find_chunk(io, "mods.content");
+    const Chunk *c = find_chunk(io, "mods.content2");
+    if (!c) { c = find_chunk(io, "mods.content"); current = modfs_signature(); }   /* a save from before 0.4.6 */
     if (!c) { rt_log("savestate: legacy state has no mod identity; compatibility with changed mods is not verified"); return; }
     uint64_t saved = 0;
     if (c->size == 8) for (int i = 0; i < 8; i++) saved |= (uint64_t)c->data[i] << (i * 8);
     if (c->size != 8 || (saved && saved != current)) {
         if (!io->bad) snprintf(io->err, sizeof io->err, "made with other mods: restore them or load a card save");
+        rt_log("savestate: the mods' identity was %016llX when the save was made, %016llX now", (unsigned long long)saved, (unsigned long long)current);
+        const Chunk *f = find_chunk(io, "mods.files");
+        if (f) modfs_files_differ(f->data, f->size);
         io->bad = 1;
     }
 }

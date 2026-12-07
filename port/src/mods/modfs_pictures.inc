@@ -512,6 +512,8 @@ static void variants_done(void) {
     nvariants = variants_now = 0;
 }
 
+static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t *before, const uint8_t *tim, uint32_t tl);
+
 static int picture_apply(const char *mod, const char *rel, const char *up, const char *path) {
     if (strncmp(up, "PICTURES/", 9)) return 0;
     const char *slash = strrchr(up, '/'), *dot = strrchr(up, '.');
@@ -595,6 +597,7 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
     hd_original_tim = before;
     int hd = !why && modfs_hd_add(tim, img, (uint32_t)w, (uint32_t)h);
     hd_original_tim = NULL;
+    int twins = !why && before && !sub && !own && packed_archive(fi) ? picture_twins(mod, rel, fi, before, tim, tl) : 0;
     free(before);
     stbi_image_free(img);
     if (own && !why) hmd_put(data, own, tim);
@@ -610,8 +613,10 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
     char shares[160] = "";
     if (shared >= 0 && !hd)
         snprintf(shares, sizeof shares, "; its palette is picture %d's too, so its colours stay: give it at 2x or more for any colour", shared);
-    note("mods: %s/%s: into %s's picture %u (%ux%u, %s%s%s)", mod, rel, file, idx, tw, th, how,
-         hd ? ", with an HD replacement" : (uint32_t)w != tw || (uint32_t)h != th ? ", scaled to the PS1's size" : "", shares);
+    char twinned[64] = "";
+    if (twins) snprintf(twinned, sizeof twinned, "; and into %d packed block%s with the same picture", twins, twins == 1 ? "" : "s");
+    note("mods: %s/%s: into %s's picture %u (%ux%u, %s%s%s%s)", mod, rel, file, idx, tw, th, how,
+         hd ? ", with an HD replacement" : (uint32_t)w != tw || (uint32_t)h != th ? ", scaled to the PS1's size" : "", shares, twinned);
     nused++;
     return 1;
 }

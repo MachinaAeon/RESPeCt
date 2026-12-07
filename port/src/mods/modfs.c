@@ -251,32 +251,55 @@ static uint64_t mod_hash(uint64_t h, const void *data, size_t n) {
  * and its bytes: all of them up to 1 MB; for a bigger one (a stream's
  * WAV, a whole archive) its time of change, the first and the last 64 KB
  * (reading every big file again took longer than the mods themselves). */
+/* The second identity (saves from 0.4.6 on): the same files, but a mod's
+ * files count in any order (the folder's listing order isn't promised) and
+ * a big file without its time of change. Each file is also kept on its
+ * own (its name's hash and its content's), so that a refused save can say
+ * which file isn't the one it was made with. */
+typedef struct { uint64_t name, content; char *path; } ModFile;
+static ModFile *mod_files;
+static int mod_nfiles, mod_cfiles;
+static uint64_t mod_signature2 = UINT64_C(14695981039346656037), mod_file_sum;
+static const char *mod_current;
+static void mod_file_note(const char *up, uint64_t content) {
+    if (mod_nfiles == mod_cfiles) { mod_cfiles = mod_cfiles ? mod_cfiles * 2 : 256; mod_files = realloc(mod_files, (size_t)mod_cfiles * sizeof *mod_files); }
+    ModFile *m = &mod_files[mod_nfiles++];
+    size_t n = strlen(mod_current) + strlen(up) + 2;
+    m->path = malloc(n);
+    snprintf(m->path, n, "%s/%s", mod_current, up);
+    m->name = mod_hash(UINT64_C(14695981039346656037), m->path, n);
+    m->content = content;
+    mod_file_sum += mod_hash(m->name, &content, sizeof content);
+}
 static void mod_hash_add(uint64_t h) {
     uint8_t digest[8];
     for (int i = 0; i < 8; i++) digest[i] = (uint8_t)(h >> (i * 8));
     mod_file_hash = mod_hash(mod_file_hash, digest, sizeof digest);
     mod_file_count++;
 }
-static void mod_hash_file(const char *up, const char *path) {
+static void mod_hash_file(const char *up, const char *path, int first, int second) {
     uint64_t h = mod_hash(UINT64_C(14695981039346656037), up, strlen(up) + 1);
     struct stat st;
     FILE *f = stat(path, &st) ? NULL : fopen(path, "rb");
     if (!f) return;
     int64_t meta[2] = {(int64_t)st.st_size, st.st_size > (1 << 20) ? (int64_t)st.st_mtime : 0};
+    int64_t size = (int64_t)st.st_size;
+    uint64_t h2 = mod_hash(UINT64_C(14695981039346656037), &size, sizeof size);
     h = mod_hash(h, meta, sizeof meta);
     static uint8_t buf[1 << 16];
     size_t n;
     if (st.st_size <= (1 << 20))
-        while ((n = fread(buf, 1, sizeof buf, f)) != 0) h = mod_hash(h, buf, n);
+        while ((n = fread(buf, 1, sizeof buf, f)) != 0) { h = mod_hash(h, buf, n); h2 = mod_hash(h2, buf, n); }
     else {
         n = fread(buf, 1, sizeof buf, f);
-        h = mod_hash(h, buf, n);
+        h = mod_hash(h, buf, n); h2 = mod_hash(h2, buf, n);
         fseek(f, -(long)sizeof buf, SEEK_END);
         n = fread(buf, 1, sizeof buf, f);
-        h = mod_hash(h, buf, n);
+        h = mod_hash(h, buf, n); h2 = mod_hash(h2, buf, n);
     }
     fclose(f);
-    mod_hash_add(h);
+    if (first) mod_hash_add(h);
+    if (second) mod_file_note(up, h2);
 }
 
 /* A picture of PICTURES/<file>/ counts by its name only: it goes into its
@@ -295,6 +318,40 @@ static int picture_in_place(const char *up) {
     return !(sscanf(dir, "%u-%u%c", &b, &part, &after) == 3 && after == '/');
 }
 uint64_t modfs_signature(void) { return nused ? (mod_signature ? mod_signature : 1) : 0; }
+uint64_t modfs_signature2(void) { return nused ? (mod_signature2 ? mod_signature2 : 1) : 0; }
+/* savestate.c: the files' list for a quick save (16 bytes a file: its
+ * name's hash, its content's), and what differs from a save's list, in
+ * the log (up to 12 lines). */
+uint32_t modfs_files(uint8_t **out) {
+    uint8_t *p = malloc((size_t)mod_nfiles * 16 + 1);
+    for (int i = 0; i < mod_nfiles; i++)
+        for (int k = 0; k < 8; k++) {
+            p[i * 16 + k] = (uint8_t)(mod_files[i].name >> (k * 8));
+            p[i * 16 + 8 + k] = (uint8_t)(mod_files[i].content >> (k * 8));
+        }
+    *out = p;
+    return (uint32_t)mod_nfiles * 16;
+}
+void modfs_files_differ(const uint8_t *saved, uint32_t bytes) {
+    uint32_t ns = bytes / 16;
+    int said = 0, gone = 0;
+    uint8_t *seen = calloc(ns + 1, 1);
+    for (int i = 0; i < mod_nfiles; i++) {
+        int found = 0;
+        for (uint32_t j = 0; j < ns && !found; j++) {
+            uint64_t name = 0, content = 0;
+            for (int k = 0; k < 8; k++) { name |= (uint64_t)saved[j * 16 + k] << (k * 8); content |= (uint64_t)saved[j * 16 + 8 + k] << (k * 8); }
+            if (name != mod_files[i].name) continue;
+            found = 1; seen[j] = 1;
+            if (content != mod_files[i].content && said++ < 12) note("mods: %s: not the file the save was made with", mod_files[i].path);
+        }
+        if (!found && said++ < 12) note("mods: %s: wasn't there when the save was made", mod_files[i].path);
+    }
+    for (uint32_t j = 0; j < ns; j++) gone += !seen[j];
+    if (gone) note("mods: %d files the save was made with aren't there any more", gone);
+    if (said > 12) note("mods: ... and %d more", said - 12);
+    free(seen);
+}
 
 /* A PC version file with nothing like it in the PS1 game (checked against
  * the disc: those are other resources, the PC's own screens and sounds),
@@ -359,8 +416,15 @@ static void apply(const char *mod, const char *rel, const char *path) {
     }
     /* Keep the supplied name in state identity and manifest-source exclusion.
      * Only dispatch strips the PC installation's verified PSX_DATA wrapper. */
-    if (picture_in_place(up)) mod_hash_add(mod_hash(UINT64_C(14695981039346656037), up, strlen(up) + 1));
-    else mod_hash_file(up, path);
+    mod_current = mod;
+    {   /* (a picture of a packed archive also goes into the blocks that hold
+         * the same picture, picture_twins: packed again, so it counts whole) */
+        int in_place = picture_in_place(up);
+        int twins = in_place && (!strncmp(up + 9, "OBJ.DAT/", 8) || !strncmp(up + 9, "EV_OBJ.DAT/", 11) || !strncmp(up + 9, "ITEMDAT.DAT/", 12));
+        if (in_place) mod_hash_add(mod_hash(UINT64_C(14695981039346656037), up, strlen(up) + 1));
+        if (in_place && !twins) mod_file_note(up, 0);
+        if (!in_place || twins) mod_hash_file(up, path, !in_place, 1);
+    }
     {   /* plugins/x.dll: native code, loaded after every file (modplug.c) */
         int modplug_add(const char *mod, const char *mod_dir, const char *up, const char *path), modplug_enabled(void);
         if (modplug_add(mod, NULL, up, path)) {
@@ -1235,7 +1299,7 @@ void modfs_open(void) {
         if (names[i][0] == '_') { note("mods: %s: switched off (its name starts with _)", names[i]); free(names[i]); continue; }
         if (mod_switched_off(names[i])) { note("mods: %s: switched off (disabled.txt, the settings' Mods page)", names[i]); free(names[i]); continue; }
         int before = nused;
-        mod_file_hash = UINT64_C(14695981039346656037); mod_file_count = 0;
+        mod_file_hash = UINT64_C(14695981039346656037); mod_file_count = 0; mod_file_sum = 0;
         pc_bitmaps_load(names[i], path);
         walk(names[i], path, "");
         if (mod_file_count) {                    /* (one with no game files, HD textures alone say, leaves saves as they are) */
@@ -1244,10 +1308,14 @@ void modfs_open(void) {
             for (int k = 0; k < 8; k++) digest[k] = (uint8_t)(mod_file_hash >> (k * 8));
             wr32(digest + 8, mod_file_count);
             mod_signature = mod_hash(mod_signature, digest, sizeof digest);
+            mod_signature2 = mod_hash(mod_signature2, names[i], strlen(names[i]) + 1);
+            for (int k = 0; k < 8; k++) digest[k] = (uint8_t)(mod_file_sum >> (k * 8));
+            mod_signature2 = mod_hash(mod_signature2, digest, sizeof digest);
         }
         if (nused > before) nmods++;
         free(names[i]);
     }
+    if (nused) note("mods: identity %016llX (quick saves are tied to it)", (unsigned long long)modfs_signature2());
     enemies_done();
     variants_done();                             /* (before packs_done: inside packed blocks too) */
     packs_done();

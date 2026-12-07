@@ -10,7 +10,7 @@ static void pc_book_load(const char *mod,const char *root) {
     for(unsigned wrapper=0;wrapper<2;wrapper++) {
         char rel[512],path[1024];snprintf(rel,sizeof rel,"%sDIARY/BOOK.FLC",wrapper?"PSX_DATA/":"");
         if(!pc_bitmap_path(root,rel,path))continue;
-        pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path);FILE *f=fopen(path,"rb");long size=-1;
+        pc_bitmap_source_add(mod,rel);mod_hash_file(rel,path, 1, 1);FILE *f=fopen(path,"rb");long size=-1;
         if(f){if(!fseek(f,0,SEEK_END))size=ftell(f);fclose(f);}
         long n=0;uint8_t *raw=size>=128 && size<=8*1024*1024?load(path,&n):NULL;
         size_t old=pc_book?PC_BOOK_BYTES:0;
