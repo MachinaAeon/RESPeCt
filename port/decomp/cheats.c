@@ -319,7 +319,9 @@ static void refill(s16 *w, s32 rounds) {
  * else): live round panels (flags 0x306, as 80097B48 makes them) that the
  * row no longer lists stay on screen for good, a full row of rounds over
  * the real one. When there are more of them than the row lists (allowing
- * for the magnum's spent round rising out of it), the HUD is built again. */
+ * for rounds still flying off after shots, several at once with quick
+ * fire), the HUD is built again. A hand reload frees the row first
+ * (reload_by_hand), so it leaves none. */
 static void heal_bullet_row(void) {
     if (!D_80062DEC || (g_fireCooldown & 0x8000) || GV(s16, 0x800B3D2C)) return;
     s16 *w = weapon();
@@ -327,7 +329,7 @@ static void heal_bullet_row(void) {
     s32 listed = 0, live = 0;
     for (int i = 0; i < 0x11; i++) if (GV(s16, 0x800C39C4u + (u32)i * 2) != -1) listed++;
     for (u32 i = 0; i < 0xB4; i++) if (GV(u16, 0x800C09D8u + i * 0x44 + 0x1C) == 0x306) live++;
-    if (live > listed + 1) hud_rebuild(w[0]);
+    if (live > listed + 4) hud_rebuild(w[0]);
 }
 
 /* Called at the start of every player_Update. */
@@ -351,7 +353,17 @@ void port_weapon_frame(void) {
          * switched on now brings the gun back. Otherwise it's mid-reload:
          * leave it to the game. */
         if (!(D_800AFCB0 & 8) || w[1] != 0) return;
-        s32 got = g_cheat_infinite_ammo ? mag : g_cheat_no_reload ? take_spare(w, mag) : 0;
+        if (g_cheat_infinite_ammo) {
+            /* A magazine's worth as the weapon's own spare: the game takes
+             * it for its reload (80095480, 800956F8) and the spare is 0
+             * again. Filling the magazine here instead skipped the reload,
+             * the only thing between a one-round weapon's shots: a rocket
+             * launcher out of rockets fired six times a second. */
+            w[3] = (s16)mag;
+            D_800AFCB0 &= (u16)~8;
+            return;
+        }
+        s32 got = g_cheat_no_reload ? take_spare(w, mag) : 0;
         if (!got) return;
         refill(w, got);
         g_fireCooldown &= 0x7FFF;

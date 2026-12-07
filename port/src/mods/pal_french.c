@@ -58,7 +58,8 @@ static const uint8_t entry_slot[][2] = {
 };
 
 /* The menus' strings read from the disc: the doors' messages, the
- * results' labels, the title's messages and its memory card screens' (file,
+ * results' labels, the title's messages and its memory card screens' (and
+ * their slot list's words: save_screen.c n_save_BuildText) (file,
  * USA address, its address on the French disc; TITLE.BIN's strings are
  * 8-bit codes, the others 16-bit). */
 static const struct { const char *file; uint32_t usa, fr; } screens_disc[] = {
@@ -84,7 +85,10 @@ static const struct { const char *file; uint32_t usa, fr; } screens_disc[] = {
     {"TITLE.BIN", 0x80080224u, 0x800800CCu}, {"TITLE.BIN", 0x80080268u, 0x800800E8u},
     {"TITLE.BIN", 0x800802B4u, 0x8008012Cu}, {"TITLE.BIN", 0x800802ECu, 0x80080164u},
     {"TITLE.BIN", 0x80080318u, 0x8008017Cu}, {"TITLE.BIN", 0x80080350u, 0x800801B8u},
-    {"TITLE.BIN", 0x80080388u, 0x800801E0u},
+    {"TITLE.BIN", 0x80080388u, 0x800801E0u}, {"TITLE.BIN", 0x80080480u, 0x800802C8u},
+    {"TITLE.BIN", 0x80080490u, 0x800802D8u}, {"TITLE.BIN", 0x800804A8u, 0x800802ECu},
+    {"TITLE.BIN", 0x800804CCu, 0x80080310u}, {"TITLE.BIN", 0x800804D8u, 0x80080318u},
+    {"TITLE.BIN", 0x800804E4u, 0x80080320u}, {"TITLE.BIN", 0x800804F0u, 0x80080328u},
 };
 /* The file viewer's strings (CONPAU_E: packed in STAGPROG.BIN at 0x21800
  * on both discs, the French one unpacked at 0x800C41E8): the header of
@@ -100,7 +104,11 @@ static const uint32_t usa_file_names[13] = {
 };
 /* The option and title menus' words: RESPeCt's own, in the French release's
  * terms. Kinds: 'w' 16-bit codes (letters, {color n}), 'n' the small font's
- * 8-bit codes, 'b' blank (the word before it holds the whole label). */
+ * 8-bit codes, 'b' blank (the word before it holds the whole label), 'g'
+ * the light gun's messages (the big font's 8-bit codes, its glyph's number
+ * + 0x10: its letters have the accents the small one lacks; 13-pixel
+ * lines, three to a box), 'x' bytes as given (the slot list's QUITTER, as
+ * the French release's code writes it: keyed by the USA code's address). */
 static const struct { uint32_t usa; char kind; const char *text; } screens_own[] = {
     {0x800CC480u, 'n', "GAUCHE&DROITE"}, {0x800CC48Cu, 'n', "HAUT&BAS"}, {0x800CC494u, 'n', "DEFAUT"},
     {0x800CC984u, 'n', "STEREO"}, {0x800CCB24u, 'n', "TYPE A"}, {0x800CCB2Bu, 'n', "TYPE B"},
@@ -110,9 +118,22 @@ static const struct { uint32_t usa; char kind; const char *text; } screens_own[]
     {0x800CC9E8u, 'w', "{color 1}OUI{color 0}/{color 1}NON"}, {0x800CCAE0u, 'w', "OPTIONS"},
     {0x8007FCB4u, 'w', " SON"}, {0x8007FCC0u, 'w', "LUMIERE"}, {0x8007FCD0u, 'w', "REGLAGE"},
     {0x8007FCE0u, 'w', "LES"}, {0x8007FCE8u, 'w', "TOUCHES"}, {0x8007FCF8u, 'w', "REGLAGE"},
-    {0x8007FD10u, 'w', "ECRAN"}, {0x8007FEB0u, 'w', "OPTIONS"},
+    {0x8007FD08u, 'w', "G-CON"},
+    {0x8007FD10u, 'w', "ECRAN"}, {0x8007FEB0u, 'w', "OPTIONS"}, {0x8007F874u, 'n', "HORIZONTAL"},
+    {0x8007F880u, 'n', "VERTICAL"}, {0x8007F888u, 'n', "DEFAUT"},
     {0x8007FD8Cu, 'n', "STEREO"}, {0x8007FEF4u, 'n', "TYPE A"}, {0x8007FEFBu, 'n', "TYPE B"},
     {0x8007FF02u, 'n', "TYPE C"}, {0x800CC474u, 'w', " OK"}, {0x8007F868u, 'w', " OK"},
+    {0x8007D8ECu, 'x', "fa2e002d00310025003000300021002efe"},
+    {0x8007F8A0u, 'g', "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour finir le réglage."},
+    {0x8007F920u, 'g', "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour annuler."},
+    {0x8007F9A0u, 'g', "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour finir le réglage."},
+    {0x8007FA20u, 'g', "Sélectionnez un type de commandes\navec A ou B. Pressez A et B\nsimultanément pour finir le réglage."},
+    {0x8007FA8Cu, 'g', "Le viseur apparaît-il\nà l'endroit visé ?"},
+    {0x8007FAB8u, 'g', "Vérifiez que le G-Con 45 est bien\nbranché, puis pointez-le vers\nl'écran."},
+    {0x8007FB0Cu, 'g', "Tirez sur la croix pour régler le\npistolet. Pressez A et B\nsimultanément pour finir le réglage."},
+    {0x8007FB84u, 'g', "Tirez de nouveau sur la croix pour\naffiner le réglage. Pressez A et B\nsimultanément pour finir le réglage."},
+    {0x8007FC04u, 'g', "Visez la croix au centre de l'écran\net pressez la gâchette."},
+    {0x8007FC44u, 'g', "Sélectionnez avec A ou B, validez en\npressant la gâchette. Pressez A et B\nsimultanément pour quitter."},
 };
 
 /* ------------------------------------------------------------ writing */
@@ -219,6 +240,23 @@ static void put_word(FILE *f, char kind, const char *s) {
     if (kind == 'b') { fprintf(f, "0000ffff\n"); return; }
     if (kind == 'n') {
         for (; *s; s++) fprintf(f, "%02x", (unsigned)(*s - 0x20));
+        fprintf(f, "ff\n");
+        return;
+    }
+    if (kind == 'x') {
+        fprintf(f, "%sff\n", s);
+        return;
+    }
+    if (kind == 'g') {
+        fprintf(f, "f80d");
+        while (*s) {
+            if (*s == '\n') { fprintf(f, "fe"); s++; continue; }
+            size_t len = (*s & 0xE0) == 0xC0 ? 2 : (*s & 0xF0) == 0xE0 ? 3 : 1;   /* (UTF-8) */
+            int g = 0;
+            while (g < 128 && (!glyph[g] || strlen(glyph[g]) != len || strncmp(s, glyph[g], len))) g++;
+            fprintf(f, "%02x", g + 0x10);
+            s += len;
+        }
         fprintf(f, "ff\n");
         return;
     }

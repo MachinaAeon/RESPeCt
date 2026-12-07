@@ -1526,3 +1526,455 @@ void n_status_Main(void) {
         LOOP_POLL(0x800C3FA8u);
     }
 }
+
+/* ---- effect callbacks of the item screen (each works on the current
+ * effect record, 0x800C39A8) ---- */
+#define ST_EFCUR        GV(u32, 0x800C39A8)
+#define ST_EFFECT(i)    (0x800C09D8u + (u32)(i) * 0x44)
+#define ST_SCREEN       GV(s32, 0x800CF8C0)   /* the screen's step */
+#define ST_PANELS       0x800CF6A8u          /* 9 effect indices (0xFF none): 6 the item, 7 its count */
+#define ST_FADE         0x800A8678u          /* +0x1AB fade level, +0x1A4 */
+void n_status_Digit(void);
+void n_status_UseSlideOut(void);
+void n_status_UseSlideBack(void);
+void n_status_DropSlideOut(void);
+void n_status_DropSlideBack(void);
+void n_status_ItemsSlideAway(void);
+void n_status_ArrowSlide(void);
+void n_status_Follow(void);
+void n_status_Blink(void);
+void n_status_CountArrows(void);
+void n_status_MapModel(void);
+void n_status_MapToggleIcon(void);
+void n_status_MapInput(void);
+void n_status_MapMarker(void);
+
+static void st_call2(void (*f)(void), u32 a0, u32 a1) { A0 = a0; A1 = a1; f(); }
+
+/* 800C6378: a count digit (record +0x22: 0 tens, 1 units; 12 blank):
+ * hidden in state 6, shown in 7; in state 12 its slot (0x800CF998) freed
+ * and it ends. Its picture: the count (0x800CF98A, at least 1; one past
+ * 0x800CF98C shows 0x800CF98C) as a cell of an 18-wide sheet. */
+void n_status_Digit(void) {
+    if (ST_SCREEN == 7) GV(u16, ST_EFCUR + 0x1C) &= 0xFFFB;
+    if (ST_SCREEN == 6) GV(u16, ST_EFCUR + 0x1C) |= 4;
+    if (ST_SCREEN == 0xC) {
+        const u32 p = ST_EFCUR;
+        GV(u16, 0x800CF998 + (u32)(GV(s16, p + 0x22) + 0xB) * 2) = 0xFFFF;
+        GV(u16, p + 0x1C) = 1;
+        return;
+    }
+    s32 n = GV(s16, 0x800CF98A);
+    if (n == 0) n = 1;
+    const s32 top = GV(s16, 0x800CF98C);
+    if (n == top + 1) n = top;
+    const s32 k = GV(s16, ST_EFCUR + 0x22);
+    if (!(k < 2)) return;
+    s32 v;
+    if (k == 0) {
+        v = n / 10 + 0xC;
+        if (v == 0xC) v = 0;
+    } else {
+        v = n % 10 + 0xC;
+    }
+    const u32 p = ST_EFCUR;
+    const s32 q = v / 18;
+    GV(u16, p + 0x4) = (u16)((v - q * 18) << 3);
+    GV(u16, p + 0x6) = (u16)(q * 14);
+}
+
+/* 800C8340: the used item's panel slides out (8 frames, the fade down by
+ * +0x22); then the next item's icon and count put up (with the second
+ * count, +0x20 1), the names, and the slide back (status_UseSlideBack). */
+void n_status_UseSlideOut(void) {
+    FRAME(0x38);
+    u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) - GV(u8, p + 0x22));
+        const u32 q = ST_EFFECT(GV(s16, p + 0x26));
+        GV(u16, q + 0x12) = (u16)(GV(u16, q + 0x12) + GV(u16, q + 0x30));
+        return;
+    }
+    GV(u16, ST_EFFECT(GV(s16, p + 0x26)) + 0x1C) = 1;
+    u32 a = ST_EFFECT(GV(u8, ST_PANELS + 6));
+    st_call2(n_status_FreeCount, a, 0);
+    GV(u16, a + 0x1C) = 1;
+    A0 = GV(u8, 0x800CF6B8 + (u32)GV(s16, 0x800CF6B8 + 0xE2)); A1 = 0x500; A2 = 0x40; A3 = 6;
+    n_status_ItemIcon();
+    const u32 v = V0;
+    GV(u8, ST_PANELS + 6) = (u8)v;
+    st_call2(n_status_PlaceCount, ST_EFFECT(v & 0xFF), 0x40);
+    if (GV(s16, ST_EFCUR + 0x20) == 1) {
+        const u32 b = ST_EFFECT(GV(u8, ST_PANELS + 7));
+        st_call2(n_status_FreeCount, b, 0);
+        GCALL2(0x800945B4u, b, 0x800A5BF0u + (u32)GV(s16, b + 0x28) * 20);
+        GS(u32, sp + 0x10) = 6;
+        A0 = b; A1 = (u32)-1; A2 = 0x500; A3 = (u32)-0x2C0;
+        n_status_ItemCount();
+        st_call2(n_status_PlaceCount, b, (u32)-0x2C0);
+    }
+    GV(u8, 0x800A8823) = 0;
+    st_call2(n_status_ItemNames, (u32)-0x76, (u32)-0x46);
+    p = ST_EFCUR;
+    GV(u16, p + 0x1A) = 8;
+    GV(u16, p + 0x22) = 0xA;
+    GV(u32, p + 0x3C) = 0x800C853Cu;
+}
+
+/* 800C853C: the slide back (8 frames, the fade up by +0x22); then the
+ * count panel freed, the fade full, the menu as it was. */
+void n_status_UseSlideBack(void) {
+    FRAME(0x18);
+    const u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) + GV(u8, p + 0x22));
+        return;
+    }
+    GV(u16, ST_EFFECT(GV(u8, ST_PANELS + 7)) + 0x1C) = 1;
+    st_call2(n_status_FreeCount, ST_EFFECT(GV(u8, ST_PANELS + 7)), 0);
+    GV(u8, ST_FADE + 0x1AB) = 0x80;
+    GV(u32, ST_FADE + 0x1A4) = 0;
+    if (GV(u8, 0x800CF669) != 0) GV(u8, 0x800CF669) = 0;
+    n_status_MenuReset();
+}
+
+/* 800C8880: the dropped item's panel slides out (8 frames); then the
+ * names and the slide back (status_DropSlideBack, 80 a frame). */
+void n_status_DropSlideOut(void) {
+    FRAME(0x20);
+    u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) - GV(u8, p + 0x22));
+        return;
+    }
+    GV(u8, 0x800A8823) = 0;
+    st_call2(n_status_ItemNames, (u32)-0x76, (u32)-0x46);
+    p = ST_EFCUR;
+    GV(u16, p + 0x1A) = 8;
+    const s32 q = 0x280 / GV(s16, p + 0x1A);
+    GV(u16, p + 0x22) = 0xA;
+    GV(u32, p + 0x3C) = 0x800C8924u;
+    GV(u16, p + 0x24) = (u16)q;
+}
+
+/* 800C8924: sliding the item panel back by +0x24 a frame (8 frames, the
+ * fade up); then put in place and the fade full, on to the menu input
+ * (0x800C50A8) or the menu as it was. */
+void n_status_DropSlideBack(void) {
+    FRAME(0x20);
+    const u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x1A) - 1);
+    GV(u16, p + 0x1A) = c;
+    if ((s16)c > 0) {
+        const u16 d = GV(u16, p + 0x24);
+        if (GV(u8, ST_PANELS + 6) != 0xFF) {
+            const u32 a = ST_EFFECT(GV(u8, ST_PANELS + 6));
+            GV(u16, a + 0x26) = (u16)(GV(u16, a + 0x26) - d);
+            A0 = a; A1 = (u32)-0x100; A2 = 0x180;
+            n_status_ClipPanel();
+            A0 = a; A1 = (u32)(s32)(s16)(u16)(0u - d); A2 = 1;
+            n_status_MoveCount();
+        }
+        GV(u8, ST_FADE + 0x1AB) = (u8)(GV(u8, ST_FADE + 0x1AB) + GV(u8, ST_EFCUR + 0x22));
+        return;
+    }
+    GV(u8, ST_FADE + 0x1AB) = 0x80;
+    GV(u32, ST_FADE + 0x1A4) = 0;
+    const u8 i6 = GV(u8, ST_PANELS + 6);
+    if (i6 != 0xFF) {
+        const u32 a = ST_EFFECT(i6);
+        const u16 w = GV(u16, a + 0x22);
+        GV(u16, a + 0xA) = w;
+        const u16 y = (u16)(0x40 - ((u32)w << 3));
+        GV(u16, a + 0x12) = y;
+        GV(u16, a + 0x26) = y;
+        st_call2(n_status_PlaceCount, a, 0x40);
+    }
+    if (GV(u8, 0x800CF669) != 0) {
+        GV(u8, 0x800CF669) = 0;
+        GV(u32, ST_EFCUR + 0x3C) = 0x800C50A8u;
+    } else {
+        n_status_MenuReset();
+    }
+}
+
+/* 800C9CB0: the item list slides away (right, speeding up by a 16th);
+ * once off (x 2560) its panels end and it hands over to the menu input
+ * (0x800C50A8). */
+void n_status_ItemsSlideAway(void) {
+    FRAME(0x18);
+    const u32 p = ST_EFCUR;
+    const u16 v = GV(u16, p + 0x2E);
+    if (!((s32)GV(s16, p + 0x10) + (s32)(s16)v < 2560)) {
+        GV(u32, p + 0x3C) = 0x800C50A8u;
+        GV(u8, 0x800A8822) = 0;
+        for (s32 k = 0;; ) {
+            const u8 i = GV(u8, ST_PANELS + (u32)k);
+            if (i != 0xFF) GV(u16, ST_EFFECT(i) + 0x1C) = 1;
+            k++;
+            if (!(k < 7)) break;
+            LOOP_POLL(0x800C9D54u);
+        }
+        if (GV(u8, ST_PANELS + 6) != 0xFF) st_call2(n_status_FreeCount, ST_EFFECT(GV(u8, ST_PANELS + 6)), 0);
+        return;
+    }
+    const u16 nx = (u16)(GV(u16, p + 0x10) + v);
+    GV(u16, p + 0x10) = nx;
+    GV(u16, 0x800A8832) = (u16)(((s32)(s16)nx >> 4) + 0xA);
+    for (s32 k = 0;; ) {
+        const u8 i = GV(u8, ST_PANELS + (u32)k);
+        if (i != 0xFF) GV(u16, ST_EFFECT(i) + 0x10) = (u16)(GV(u16, ST_EFFECT(i) + 0x10) + v);
+        k++;
+        if (!(k < 7)) break;
+        LOOP_POLL(0x800C9E10u);
+    }
+    if (GV(u8, ST_PANELS + 6) != 0xFF) {
+        A0 = ST_EFFECT(GV(u8, ST_PANELS + 6)); A1 = (u32)(s32)(s16)v; A2 = 0;
+        n_status_MoveCount();
+    }
+    const u32 q = ST_EFCUR;
+    GV(u16, q + 0x2E) = (u16)(GV(u16, q + 0x2E) + (u32)((s32)(s16)v >> 4));
+}
+
+#define ST_HIDE()  (GV(u16, ST_EFCUR + 0x1C) &= 0xFFFB)
+
+/* 800CBAEC: a panel that slides in (state 2, from the right by 0x60 a
+ * frame to 16 x (0x16 - half its width)) or out (state 13, to the
+ * right edge at 0x28); shown or hidden with the others in states 1 and
+ * 4. */
+void n_status_ArrowSlide(void) {
+    const s32 st = ST_SCREEN;
+    if (st == 2) {
+        const u32 p = ST_EFCUR;
+        if (!((s32)((0x16 - (GV(u16, p + 8) >> 1)) << 4) < GV(s16, p + 0x10))) { LOOP_POLL(0x800CBBA4u); return; }
+        const u16 x = (u16)(GV(u16, p + 0x10) - 0x60);
+        GV(u16, p + 0x10) = x;
+        const s32 lim = (s32)((0x16 - (GV(u16, p + 8) >> 1)) << 4);
+        if (!((s16)x < lim)) { LOOP_POLL(0x800CBBCCu); return; }
+        GV(u16, p + 0x10) = (u16)lim;
+    } else if (st == 1) {
+        if (GV(s32, 0x800CF9C4) == 1) GV(u16, ST_EFCUR + 0x1C) &= 0xFFEF;
+        else GV(u16, ST_EFCUR + 0x1C) |= 0x10;
+    } else if (st == 4) {
+        ST_HIDE();
+    } else if (st == 0xD) {
+        const u32 p = ST_EFCUR;
+        GV(u16, p + 0x1C) |= 4;
+        if (!(GV(s16, p + 0x10) < (s32)((0x28 - (GV(u16, p + 8) >> 1)) << 4))) { LOOP_POLL(0x800CBC2Cu); return; }
+        const u16 x = (u16)(GV(u16, p + 0x10) + 0x60);
+        GV(u16, p + 0x10) = x;
+        const s32 lim = (s32)((0x28 - (GV(u16, p + 8) >> 1)) << 4);
+        if (!(lim < (s16)x)) { LOOP_POLL(0x800CBC54u); return; }
+        GV(u16, p + 0x10) = (u16)lim;
+    }
+}
+
+/* 800CBC6C: follows another effect (+0x22): shown with it, at its place
+ * one step in front. */
+void n_status_Follow(void) {
+    const u32 p = ST_EFCUR;
+    const u32 q = ST_EFFECT(GV(s16, p + 0x22));
+    if (GV(u16, q + 0x1C) & 4) GV(u16, p + 0x1C) |= 4;
+    else GV(u16, p + 0x1C) &= 0xFFFB;
+    const u32 c = ST_EFCUR;
+    GV(u16, c + 0x10) = GV(u16, q + 0x10);
+    GV(u16, c + 0x12) = GV(u16, q + 0x12);
+    GV(u16, c + 0x18) = (u16)(GV(u16, q + 0x18) + 1);
+}
+
+/* 800CBCFC: a blinking prompt shown in state 6 (bigger for the light
+ * gun, 0x200000); its own counter (0x800CF9B8) picks the lit frame. */
+void n_status_Blink(void) {
+    if (ST_SCREEN != 6) { ST_HIDE(); return; }
+    u32 p = ST_EFCUR;
+    GV(u16, p + 0x1C) |= 4;
+    u16 sz;
+    if (GV(u32, 0x80062E38) == 0x200000) {
+        if (GV(s16, p + 0x24) == 1) {
+            const u16 v = GV(u16, p + 0x26);
+            GV(u16, p + 0x22) = v;
+            GV(u16, p + 0x4) = v;
+            GV(u16, p + 0x10) = GV(u16, p + 0x28);
+        }
+        sz = 0x10;
+    } else {
+        if (GV(s16, p + 0x24) == 1) {
+            const u16 v = (u16)(GV(u16, p + 0x26) + 8);
+            GV(u16, p + 0x22) = v;
+            GV(u16, p + 0x4) = v;
+            GV(u16, p + 0x10) = (u16)(GV(u16, p + 0x28) + 0x80);
+        }
+        sz = 8;
+    }
+    p = ST_EFCUR;
+    GV(u16, p + 0x14) = sz;
+    GV(u16, p + 0x8) = sz;
+    const u32 ca = 0x800CF9B8u + (u32)GV(s16, p + 0x24) * 2;
+    const u16 c = (u16)(GV(u16, ca) + 1);
+    GV(u16, ca) = c;
+    GV(u16, p + 0x4) = (c & 8) ? (u16)(GV(u16, p + 0x22) + 0x30) : GV(u16, p + 0x22);
+}
+
+/* 800CBE20: the count's arrows (state 6): +0x24 0 the up arrow (shown
+ * at 0x4F0 unless the count 0x800CF98A is below the most 0x800CF98C; lit
+ * at the most), 1 the down arrow (at -0x5F0 while the count is under 2;
+ * lit at 0). */
+void n_status_CountArrows(void) {
+    if (ST_SCREEN != 6) { ST_HIDE(); return; }
+    u32 p = ST_EFCUR;
+    if (GV(s16, p + 0x24) == 0) {
+        const s32 a = GV(s16, 0x800CF98A), b = GV(s16, 0x800CF98C);
+        if (!(a < b)) {
+            GV(u16, p + 0x10) = 0x4F0;
+            GV(u16, p + 0x1C) |= 4;
+            GV(u16, p + 0xE) = a != b ? GV(u16, p + 0x22) : (u16)(GV(u16, p + 0x22) + 1);
+            return;
+        }
+    }
+    p = ST_EFCUR;
+    if (GV(s16, p + 0x24) != 1) { ST_HIDE(); return; }
+    const s32 a = GV(s16, 0x800CF98A);
+    if (!(a < 2)) { ST_HIDE(); return; }
+    GV(u16, p + 0x10) = 0xFA10;
+    GV(u16, p + 0x1C) |= 4;
+    if (a == 0) { LOOP_POLL(0x800CBEE0u); GV(u16, p + 0xE) = GV(u16, p + 0x22); }
+    else { LOOP_POLL(0x800CBEE8u); GV(u16, p + 0xE) = (u16)(GV(u16, p + 0x22) + 1); }
+}
+
+/* 800CDADC: the map's model (unless 0x800CFE24 is set): its matrix from
+ * 0x800CFEE4 into the GTE, drawn into this frame's list (0x8002B338),
+ * then its marker (status_MapMarker). */
+void n_status_MapModel(void) {
+    FRAME(0x38);
+    if (GV(s16, 0x800CFE24) != 0) return;
+    const u32 buf = GV(u8, 0x80062D1C);
+    const u32 ot = 0x800AB530u + (buf << 13);
+    GCALL2(0x8002AA68u, 0x800CFEE4u, 0x800CFEC4u);
+    GCALL2(0x8002A608u, 0x800CFEC4u, 0x800CFEECu);
+    GCALL1(0x8002A778u, 0x800CFEC4u);
+    GCALL1(0x8002A7A8u, 0x800CFEC4u);
+    GS(u32, sp + 0x10) = 0;
+    GS(u32, sp + 0x14) = 0;
+    GS(u32, sp + 0x18) = 0x800CFEA8u;
+    GS(u32, sp + 0x1C) = GV(u32, 0x800CFE90 + 0x30);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19];
+    MEM_W32(sp + 0x20, s0); MEM_W32(sp + 0x24, s1); MEM_W32(sp + 0x28, s2); MEM_W32(sp + 0x2C, s3);
+    MEM_W32(sp + 0x30, R[31]);
+    R[16] = 0x800CFEA8u; R[17] = 0x800CFEC4u; R[18] = ot; R[19] = 0x80060000u;
+    GCALL4(0x8002B338u, 0x800CFE90u, GV(u32, 0x800CFE90 + buf * 4 + 0x7C), ot, 0xB);
+    n_status_MapMarker();
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
+}
+
+/* 800CE1A4: the map's toggle icons (+0x22 0 and 1): which is lit by
+ * 0x800CFF18. */
+void n_status_MapToggleIcon(void) {
+    const u32 p = ST_EFCUR;
+    const s16 k = GV(s16, p + 0x22);
+    u32 f;
+    if (k == 0) f = GV(u32, 0x800CFF18);
+    else if (k == 1) f = GV(u32, 0x800CFF18) ^ 1;
+    else return;
+    GV(u16, p + 0x6) = (u16)(GV(u16, p + 0x24) + (f << 4));
+}
+
+static u32 st_button(u32 pad, u32 bits) {
+    A0 = (u32)(s32)GV(s16, pad); A1 = bits;
+    n_status_Button();
+    return V0 & 0xFFFF;
+}
+static void st_map_close(void) {
+    GCALL4(0x800805F4u, 0, 3, 0x7F, 0x7F);
+    GV(u16, 0x800CFE24) = 1;
+    GV(u32, ST_EFCUR + 0x3C) = 0x800CE148u;
+}
+
+/* 800CE200: the map's input: a pending close (0x800CF5CC); left and
+ * right (held, repeating every 10) pick the toggle (0x800CFF18); 0x20
+ * pressed opens the floor's page if there is one; any other button
+ * closes the map. */
+void n_status_MapInput(void) {
+    FRAME(0x18);
+    if (GV(s16, 0x800CF5CC) != 0) {
+        GCALL4(0x800805F4u, 0, 3, 0x7F, 0x7F);
+        GV(u16, 0x800CFE24) = 1;
+        GV(u16, 0x800CF5CC) = 0;
+        GV(u32, ST_EFCUR + 0x3C) = 0x800CE148u;
+    }
+    if (st_button(0x800B4B94u, 0x40)) {
+        if (!st_button(0x800B3CC4u, 0x40)) {
+            const u16 c = (u16)(GV(u16, 0x800CFE14) - 1);
+            GV(u16, 0x800CFE14) = c;
+            if ((s16)c > 0) goto right;
+        }
+        GV(u16, 0x800CFE14) = 0xA;
+        GV(u32, 0x800CFF18) = 1;
+        return;
+    }
+right:
+    if (st_button(0x800B4B94u, 0x800)) {
+        if (!st_button(0x800B3CC4u, 0x800)) {
+            const u16 c = (u16)(GV(u16, 0x800CFE14) - 1);
+            GV(u16, 0x800CFE14) = c;
+            if ((s16)c > 0) goto open;
+        }
+        GV(u16, 0x800CFE14) = 0xA;
+        GV(u32, 0x800CFF18) = 0;
+        return;
+    }
+open:
+    if (st_button(0x800B4B94u, 0x20)) {
+        if (!st_button(0x800B3CC4u, 0x20)) {
+            const u32 r = 0x800CFE90u;
+            if (GV(u32, r + 0x88) == 0) { st_map_close(); return; }
+            GCALL4(0x800805F4u, 0, 2, 0x7F, 0x7F);
+            GV(u32, ST_EFCUR + 0x3C) = GV(u32, r + 0x8C) != 0 ? 0x800CDFE4u : 0x800CDF20u;
+            return;
+        }
+    }
+    if (!st_button(0x800B4B94u, 0x7FF)) return;
+    if (st_button(0x800B3CC4u, 0x7FF)) return;
+    st_map_close();
+}
+
+/* 800CE9F0: the player's marker on the map (unless 0x800CFE24): the
+ * player's facing turned by the map's (0x800CFE26), its four corners
+ * projected round the map point, its palette cycling (10 steps), added to
+ * this frame's list. */
+void n_status_MapMarker(void) {
+    FRAME(0x60);
+    if (GV(s16, 0x800CFE24) != 0) return;
+    const u32 buf = GV(u8, 0x80062D1C);
+    const u32 ot = 0x800AB530u + (buf << 13);
+    GS(u16, sp + 0x30) = 0;
+    GS(u16, sp + 0x32) = 0;
+    GS(u16, sp + 0x3C) = 0;
+    GS(u16, sp + 0x34) = (u16)(GV(u16, 0x800A8606) + GV(u16, 0x800CFE26));
+    GS(u16, sp + 0x38) = GV(u16, 0x800CFE0C);
+    GS(u16, sp + 0x3A) = GV(u16, 0x800CFE10);
+    GCALL4(0x8002A928u, sp + 0x38, sp + 0x40, 0, 0);
+    GCALL2(0x8002AA68u, sp + 0x30, sp + 0x10);
+    GS(u32, sp + 0x2C) = 0x200;
+    GS(u32, sp + 0x24) = (u32)((s32)GS(s16, sp + 0x40) - 0xA0);
+    GS(u32, sp + 0x28) = (u32)((s32)GS(s16, sp + 0x42) - 0x78);
+    GCALL1(0x8002A778u, sp + 0x10);
+    GCALL1(0x8002A7A8u, sp + 0x10);
+    const u32 prim = 0x800CFE30u;
+    for (u32 j = 0; j < 4; j++)
+        GCALL4(0x8002A928u, 0x800CF644u + j * 8, prim + j * 8 + GV(u8, 0x80062D1C) * 40, 0, 0);
+    u32 p = ST_EFCUR;
+    const u16 c = (u16)(GV(u16, p + 0x28) + 1);
+    GV(u16, p + 0x28) = c;
+    if (!((s16)c < 10)) GV(u16, p + 0x28) = 0;
+    p = ST_EFCUR;
+    const u32 clut = GCALL2(0x800381C8u, 0x1A0, (u32)(GV(s16, p + 0x28) / 2 + GV(s16, p + 0x2A)));
+    const u32 poly = prim - 8 + GV(u8, 0x80062D1C) * 40;
+    GV(u16, poly + 0xE) = (u16)clut;
+    GCALL2(0x800381E8u, ot, poly);
+}

@@ -27,6 +27,14 @@ static const char *default_ini =
     "menu_mouse = 1\n"
     "; Mouse movement needed per cursor step in menus.\n"
     "menu_mouse_step = 240\n"
+    "; 1 = light gun: the mouse is a GunCon, as on the European release. Aim\n"
+    "; and left click to shoot; right click (or forward) walks, as pulling the\n"
+    "; trigger off screen does; left/right are A and B (turn, menus); Start\n"
+    "; is A+B (the status screen).\n"
+    "light_gun = 0\n"
+    "; 1 = the light gun's sight: a cross for the cursor. 0 hides it, as on\n"
+    "; the console (or with a light gun that sets the cursor itself).\n"
+    "light_gun_sight = 1\n"
     "\n"
     "[keys]\n"
     "; Each action takes one or more keys separated by commas.\n"
@@ -193,6 +201,7 @@ static void set_defaults(void) {
     g_cfg.look_limit = 67;
     g_cfg.menu_mouse = 1;
     g_cfg.menu_mouse_step = 240;
+    g_cfg.light_gun_sight = 1;
     g_cfg.resolution_scale = 4;
     g_cfg.graphics_card = 1;
     g_cfg.subpixel = 1;
@@ -278,6 +287,8 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "look_limit")) g_cfg.look_limit = i;
     else if (!strcmp(key, "menu_mouse")) g_cfg.menu_mouse = i;
     else if (!strcmp(key, "menu_mouse_step")) g_cfg.menu_mouse_step = i;
+    else if (!strcmp(key, "light_gun")) g_cfg.light_gun = i;
+    else if (!strcmp(key, "light_gun_sight")) g_cfg.light_gun_sight = i;
     else if (!strcmp(key, "fullscreen")) g_cfg.fullscreen = i;
     else if (!strcmp(key, "resolution_scale")) g_cfg.resolution_scale = i;
     else if (!strcmp(key, "graphics_card")) g_cfg.graphics_card = i;
@@ -436,6 +447,8 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "look_limit")) snprintf(out, n, "%d", g_cfg.look_limit);
     else if (!strcmp(key, "menu_mouse")) snprintf(out, n, "%d", g_cfg.menu_mouse);
     else if (!strcmp(key, "menu_mouse_step")) snprintf(out, n, "%d", g_cfg.menu_mouse_step);
+    else if (!strcmp(key, "light_gun")) snprintf(out, n, "%d", g_cfg.light_gun);
+    else if (!strcmp(key, "light_gun_sight")) snprintf(out, n, "%d", g_cfg.light_gun_sight);
     else if (!strcmp(key, "fullscreen")) snprintf(out, n, "%d", g_cfg.fullscreen);
     else if (!strcmp(key, "resolution_scale")) snprintf(out, n, "%d", g_cfg.resolution_scale);
     else if (!strcmp(key, "graphics_card")) snprintf(out, n, "%d", g_cfg.graphics_card);

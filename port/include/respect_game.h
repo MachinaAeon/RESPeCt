@@ -1169,6 +1169,7 @@
 #define RG_text_Shown                               0x800715D0u   /* title_text.c */
 #define RG_text_Cursor                              0x80071604u   /* title_text.c */
 #define RG_title_DrawWindow                         0x800717BCu   /* title_text.c */
+#define RG_load_BuildText                           0x80072CF8u   /* save_screen.c */
 #define RG_card_OpenEvents                          0x8007AC54u   /* save_screen.c */
 #define RG_card_State                               0x8007AE08u   /* save_screen.c */
 #define RG_load_FindSave                            0x8007B340u   /* save_screen.c */

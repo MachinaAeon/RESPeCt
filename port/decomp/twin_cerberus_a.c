@@ -39,6 +39,8 @@ void n_cerberus_RoamStep_A(void);
 void n_cerberus_ChaseStep_A(void);
 void n_cerberus_KnockStep_A(void);
 void n_cerberus_LeapStep_A(void);
+void n_cerberus_EndStep_A(void);
+void n_cerberus_HowlEnd_A(void);
 void n_cerberus_BiteStep_A(void);
 void n_cerberus_OnHit_A(void);
 void n_cerberus_PlaceInRoom_A(void);
@@ -969,4 +971,47 @@ void n_cerberus_Recover_A(void) {
     const s32 r = (s32)GCALL0(FN_RAND) % 100;
     if (r < 5 || !(CW_DAMAGE < 0x64)) en_start_anim(e, 0xF, 0x10);
     else en_start_anim(e, 2, 0x10);
+}
+
+/* 8010288C (e): an animation played out, then the next (0x14): step 0
+ * waits for the animation's time to pass its frame, step 1 for its event
+ * bit. */
+void n_cerberus_EndStep_A(void) {
+    u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0: {
+        u32 an = EN_ANIMSTATE(e);
+        if (!(GV(u16, an + 0x14) < GV(u16, an + 0x16))) { LOOP_POLL(0x800FA8E8u); return; }
+        GV(u16, e + 0x31C) = (u16)(GV(u16, e + 0x31C) + 1);
+        return;
+    }
+    case 1:
+        if (en_anim_event1(e)) GV(u16, e + 0x31C) = (u16)(GV(u16, e + 0x31C) + 1);
+        return;
+    case 2:
+        en_start_anim(e, 0x14, 0x10);
+        return;
+    }
+}
+
+/* 8010299C (e): the same with a howl (sound 0xE, 8) at the frame counter's
+ * 29th frame, then animation 0xC. */
+void n_cerberus_HowlEnd_A(void) {
+    FRAME(0x18);
+    u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0: {
+        u32 an = EN_ANIMSTATE(e);
+        if (GV(u16, an + 0x14) < GV(u16, an + 0x16))
+            GV(u16, e + 0x31C) = (u16)(GV(u16, e + 0x31C) + 1);
+        return;
+    }
+    case 1:
+        if (CW_FRAME == 0x1D) GCALL3(FN_EN_ANIM_SOUND, e, 0xE, 8);
+        if (en_anim_event1(e)) GV(u16, e + 0x31C) = (u16)(GV(u16, e + 0x31C) + 1);
+        return;
+    case 2:
+        en_start_anim(e, 0xC, 0x10);
+        return;
+    }
 }

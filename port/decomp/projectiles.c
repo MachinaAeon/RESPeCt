@@ -31,6 +31,8 @@
 #include "hud.h"
 #include "game_stack.h"
 #include "poll.h"
+void n_fx_Smoke(void);
+void n_hud_AllocPanel(void);
 
 void n_gl_Fire(void);
 void n_proj_RecordHit(void);
@@ -1174,4 +1176,23 @@ void n_fx_DropUpdate(void) {
     P32(q, PANEL_UPDATE) = CB_DROP;
     P16(q, 0x14) = (u16)((0x10 * 0x28) >> 8);
     P16(q, 0x16) = (u16)((P16(q, 0x0A) * 0x28) >> 8);
+}
+
+/* 8009FA40 (x, y, z): a smoke puff there (size 0x28, its own move
+ * 0x8009FB00). */
+void n_fx_Smoke(void) {
+    FRAME(0x20);
+    const s32 x = (s32)A0, y = (s32)A1, z = (s32)A2;
+    n_hud_AllocPanel();
+    const s32 idx = (s16)V0;
+    if (idx == -1) return;
+    const u32 p = 0x800C09D8u + (u32)idx * 0x44;
+    GV(u32, 0x800C39A8) = p;
+    GV(u16, p + 0x1C) |= 0x400;
+    GV(u16, p + 0x10) = (u16)(x / 4);
+    GV(u16, p + 0x12) = (u16)y;
+    GV(u16, p + 0x18) = (u16)(z / 16);
+    GV(u16, p + 0x34) = 0x28;
+    GV(u32, p + 0x3C) = 0x8009FB00u;
+    GV(u16, p + 0x2C) = 1;
 }

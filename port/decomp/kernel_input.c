@@ -17,6 +17,7 @@
  * Decompiled from the game's code; RAM-identical to the originals
  * (checked with tools/eq). See kernel.h for the frame conventions. */
 #include "kernel.h"
+void n_pad_RawBits(void);
 
 #define k_padBuf1      GV(u32, 0x80062EBC)
 #define k_padBuf2      GV(u32, 0x80062EC0)
@@ -337,4 +338,12 @@ void n_pad_GetAxes(void) {
     else { V0 = 0xFFFFFFFFu; return; }
     u32 fn = GV(u32, K_PAD_AXES + ((GV(u8, buf + 1) >> 2) & 0x1C));
     JAL(0x80013D6Cu, fn, buf, A1, A2, A3);
+}
+
+/* 80013C84 (pad): the pad's four raw bytes (+4..+7, big-endian) when it
+ * reported fine (+0 zero), else 0. */
+void n_pad_RawBits(void) {
+    const u32 p = A0;
+    if (MEM_R8(p) != 0) { V0 = 0; return; }
+    V0 = ((u32)MEM_R8(p + 4) << 24) | ((u32)MEM_R8(p + 5) << 16) | ((u32)MEM_R8(p + 6) << 8) | MEM_R8(p + 7);
 }

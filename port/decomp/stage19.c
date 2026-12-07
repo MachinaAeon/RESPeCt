@@ -18,10 +18,14 @@ void n_stage19_InitHooks(void);
 void n_stage19_RoomTable(void);
 void n_stage19_RoomEnter(void);
 void n_stage19_MusicCheck(void);
+void n_stage19_DebrisMove(void);
+void n_stage19_SparkMove(void);
+void n_stage19_SparkEmit(void);
+void n_stage19_Room5Burst(void);
 
 #define g_musicStopped  GV(s32, 0x800F3808)   /* room 5 (reset at room start) */
 #define ROOM_OBJ2       (0x800A89C0u + 2 * 0x318 + 0x180)   /* its 3D object */
-#define F_ROOM5_EVENT   0x800F3584u           /* ovl19, not decompiled */
+#define F_ROOM5_EVENT   0x800F3584u           /* stage19_Room5Burst */
 #define F_COORD_SET_MATRIX 0x8006F69Cu        /* coord_SetMatrix (object, 0) */
 
 /* 800F30D4: every frame, by room. Returns 0. */
@@ -147,3 +151,122 @@ void n_stage19_RoomEnter(void) {
 
 /* 800F3070: the music check (stage_MusicCheck). */
 void n_stage19_MusicCheck(void) { stage_MusicCheck(0x800F3070u); }
+
+#define g_effectCur     GV(u32, 0x800C39A8)
+#define EFFECTS         0x800C09D8u           /* 0x44-byte records */
+#define EFFECT_SIZE     0x44
+#define F_EFFECT_ALLOC  0x80092E3Cu           /* (): a free record's index, or -1 */
+#define F_EFFECT_MOVE   0x8009414Cu
+#define F_RANDOM_BYTE   0x80011570u           /* kernel_Random */
+#define F_BIOS_RAND     0x800398A8u           /* api_A0_2F */
+
+/* 800F3234: a piece of debris: falling (+0x30 by 25 a frame), drifting by
+ * a quarter of +0x2E, spinning (+0x24, +0x26 by +0x2A, +0x2C); done when
+ * it has fallen below 0. */
+void n_stage19_DebrisMove(void) {
+    u32 p = g_effectCur;
+    GV(u16, p + 0x30) = (u16)(GV(u16, p + 0x30) + 0x19);
+    GV(u16, p + 0x10) = (u16)(GV(u16, p + 0x10) + (u32)(GV(s16, p + 0x2E) / 4));
+    GV(u16, p + 0x12) = (u16)(GV(u16, p + 0x12) + GV(u16, p + 0x30));
+    GV(u16, p + 0x24) = (u16)((GV(u16, p + 0x24) + GV(u16, p + 0x2A)) & 0xFFF);
+    GV(u16, p + 0x26) = (u16)((GV(u16, p + 0x26) + GV(u16, p + 0x2C)) & 0xFFF);
+    if (GV(s16, p + 0x12) > 0) GV(u16, p + 0x1C) = 1;
+}
+
+/* 800F32B8: a spark's move: the common step, then unless it is done its
+ * fall speed into +0x28 and its height by as much. */
+void n_stage19_SparkMove(void) {
+    FRAME(0x18);
+    GCALL0(F_EFFECT_MOVE);
+    u32 p = g_effectCur;
+    if (GV(u16, p + 0x1C) & 1) return;
+    s32 dy = (s32)GV(s16, p + 0x12) - (s32)GV(s16, p + 0x28);
+    u16 v = (u16)(GV(u16, p + 0x28) + GV(u16, p + 0x30));
+    GV(u16, p + 0x28) = v;
+    GV(u16, p + 0x12) = (u16)(v + (u32)dy);
+}
+
+/* 800F331C: the current effect (an emitter) throws 4-6 sparks about room
+ * 5's spot, each with stage19_SparkMove; its count goes down and at 0 it
+ * is done. */
+void n_stage19_SparkEmit(void) {
+    FRAME(0x20);
+    s32 n = (s32)GCALL0(F_BIOS_RAND) % 3 + 4;
+    u32 src = g_effectCur;
+    for (; n > 0; ) {
+        s32 idx = (s16)GCALL0(F_EFFECT_ALLOC);
+        if (idx != -1) {
+            u32 p = EFFECTS + (u32)idx * EFFECT_SIZE;
+            g_effectCur = p;
+            GV(u16, p + 0x1C) |= 0x41C;
+            GCALL2(0x800945B4u, p, 0x800A6FACu);
+            s32 r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x10) = (u16)((0x8CA - r % 1000) / 4);
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x12) = (u16)(20 - r % 1600);
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x18) = (u16)((r % 4400 - 14300) / 16);
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            GV(u16, g_effectCur + 0x34) = (u16)(r % 64 + 0xE0);
+            GCALL2(0x800947D4u, 0x800A7E78u, g_effectCur);
+            r = (s32)GCALL0(F_RANDOM_BYTE);
+            u32 q = g_effectCur;
+            GV(u32, q + 0x3C) = 0x800F32B8u;
+            GV(u16, q + 0x30) = (u16)-(r % 20 + 20);
+        }
+        n--;
+        if (!(n > 0)) break;
+        LOOP_POLL(0x800F3540);
+    }
+    g_effectCur = src;
+    u16 left = (u16)(GV(u16, src + 0x22) - 1);
+    GV(u16, src + 0x22) = left;
+    if ((s16)left <= 0) GV(u16, src + 0x1C) = 1;
+}
+
+/* 800F3584: room 5's burst: an emitter (stage19_SparkEmit, 8 frames) and
+ * up to 24 pieces of debris (stage19_DebrisMove) at random places, sizes,
+ * drifts and spins; it stops at the first record it can't get. */
+void n_stage19_Room5Burst(void) {
+    FRAME(0x20);
+    s32 idx = (s16)GCALL0(F_EFFECT_ALLOC);
+    if (idx != -1) {
+        u32 p = EFFECTS + (u32)idx * EFFECT_SIZE;
+        GV(u16, p + 0x22) = 8;
+        g_effectCur = p;
+        GV(u32, p + 0x3C) = 0x800F331Cu;
+    }
+    for (s32 k = 0x18;; ) {
+        idx = (s16)GCALL0(F_EFFECT_ALLOC);
+        if (idx == -1) return;
+        u32 p = EFFECTS + (u32)idx * EFFECT_SIZE;
+        GV(u16, p + 0x34) = 0x100;
+        GV(u16, p + 0x22) = 1;
+        g_effectCur = p;
+        GV(u16, p + 0x1C) |= 0x424;
+        GV(u8, 0x800C3B86) = 0;
+        GV(u16, p + 0x10) = 0x219;
+        s32 r = (s32)GCALL0(F_BIOS_RAND);
+        GV(u16, g_effectCur + 0x12) = (u16)-(r % 1600);
+        r = (s32)GCALL0(F_RANDOM_BYTE);
+        GV(u16, g_effectCur + 0x18) = (u16)((r % 3200 - 13700) / 16);
+        r = (s32)GCALL0(F_BIOS_RAND);
+        GV(u16, g_effectCur + 0x34) = (u16)(r % 20 + 0x10);
+        r = (s32)GCALL0(F_BIOS_RAND);
+        u32 q = g_effectCur;
+        GV(u32, q + 0x3C) = 0x800F3234u;
+        GV(u16, q + 0x30) = 0;
+        GV(u16, q + 0x2E) = (u16)(-(r % 74) - 23);
+        r = (s32)GCALL0(F_BIOS_RAND);
+        GV(u16, g_effectCur + 0x24) = (u16)((r >> 2) & 0xFFF);
+        r = (s32)GCALL0(F_BIOS_RAND);
+        GV(u16, g_effectCur + 0x26) = (u16)((r >> 2) & 0xFFF);
+        r = (s32)GCALL0(F_RANDOM_BYTE);
+        GV(u16, g_effectCur + 0x2A) = (u16)(r % 512 - 256);
+        r = (s32)GCALL0(F_RANDOM_BYTE);
+        GV(u16, g_effectCur + 0x2C) = (u16)(r % 512 - 256);
+        k--;
+        if (!(k > 0)) return;
+        LOOP_POLL(0x800F37E8);
+    }
+}

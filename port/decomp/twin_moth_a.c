@@ -24,6 +24,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "enemprog.h"
+#include "poll.h"
 
 void n_moth_CrossedWall_A(void);
 void n_moth_TurnTo_A(void);
@@ -42,6 +43,9 @@ void n_moth_StateActive_A(void);
 void n_moth_Settle_A(void);
 void n_moth_GroundStep_A(void);
 void n_moth_Setup_A(void);
+void n_moth_Rest_A(void);
+void n_moth_Spin_A(void);
+void n_moth_HitHard_A(void);
 
 /* ---- the work block ---- */
 #define MW               GV(u32, 0x800FA748)
@@ -63,9 +67,9 @@ void n_moth_Setup_A(void);
 
 #define MOTH_ACTIONS     0x800FA674u
 #define MOTH_STATES      0x800FA698u
-#define FN_M_REST        0x800F8510u   /* mode 0 (not decompiled) */
-#define FN_M_HIT_HARD    0x800F9278u   /* mode 7 (not decompiled) */
-#define FN_M_SPIN        0x800F9150u   /* mode 7 on the floor (not decompiled) */
+#define FN_M_REST        0x800F8510u   /* moth_Rest: mode 0 */
+#define FN_M_HIT_HARD    0x800F9278u   /* moth_HitHard: mode 7 */
+#define FN_M_SPIN        0x800F9150u   /* moth_Spin: mode 7 on the floor */
 #define FN_EN_SET_SPEED  0x80080718u   /* (e, k) */
 #define FN_EN_ANIM_SOUND 0x8008127Cu   /* (e, bank, sound) */
 #define PLAYER_HP        GV(s16, 0x800A8584)
@@ -619,4 +623,126 @@ void n_moth_Setup_A(void) {
     GV(u16, w + 4) = 0;
     GV(u16, w + 6) = 0;
     g_mothPush = 0;
+}
+
+/* Level its pitch out by 40 a frame; true once level (then 0). */
+static int moth_level(u32 e) {
+    if (EN_ROTX(e) != 0) GV(u16, e + 0x1C4) = (u16)((GV(u16, e + 0x1C4) + 0x28) & 0xFFF);
+    if (EN_ROTX(e) < 48) {
+        GV(u16, e + 0x1C4) = 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* 80100510 (e): mode 0, coming to rest: levelling out while gliding on
+ * (30), then falling (speeding up by 5) to the floor, level again, then
+ * flying (mode 2, animation 2). */
+void n_moth_Rest_A(void) {
+    FRAME(0x18);
+    const u32 e = A0;
+    const u32 step = (u32)(s32)EN_STEP(e);
+    if (!(step < 5)) return;
+    LOOP_POLL(0x800F8548u);
+    switch (step) {
+    case 0:
+        MW_VY = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1:
+        if (moth_level(e)) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), 0x1E);
+        EN_VY(e) = 0;
+        /* fall through */
+    case 2: {
+        const u32 m = GV(u32, e + 0x8BC);
+        const s32 vy = MW_VY;
+        GV(s32, m + 0xB0) += vy;
+        EN_Y(e) += vy;
+        GV(u16, MW + 0xC) = (u16)(GV(u16, MW + 0xC) + 5);
+        if (EN_Y(e) < 0) return;
+        EN_Y(e) = 0;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    }
+    case 3:
+        if (moth_level(e)) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        return;
+    case 4:
+        MW_MODE = 2;
+        en_start_anim(e, 2, 0x40);
+        return;
+    }
+}
+
+/* 80101150 (e): mode 7 on the floor: spinning away from the player (by
+ * 0x40 a frame, the way it isn't facing them) for 16 frames, then up
+ * (animation 1). */
+void n_moth_Spin_A(void) {
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0:
+        MW_SIDE = (u8)(en_not_facing(e, 0x47D, 0x707) ? 1 : 0);
+        GV(u16, MW + 0xA) = 0x400;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1: {
+        GV(u16, e + 0x1C6) = (u16)(GV(u16, e + 0x1C6) + (MW_SIDE ? (u32)-0x40 : 0x40u));
+        const u16 t = (u16)(GV(u16, MW + 0xA) - 0x40);
+        GV(u16, MW + 0xA) = t;
+        if ((s16)t >= 0) { LOOP_POLL(0x800F923Cu); return; }
+        en_start_anim(e, 1, 0x40);
+        return;
+    }
+    }
+}
+
+/* 80101278 (e): mode 7, hit hard: knocked up (150) and back (120) until
+ * 1500 up, then on until a wall is 200 behind it; then flipping over by
+ * 40 a frame through a full turn, and on (mode 1, animation 0). */
+void n_moth_HitHard_A(void) {
+    FRAME(0x30);
+    const u32 e = A0;
+    switch (EN_STEP(e)) {
+    case 0:
+        GV(u16, MW + 0xC) = 0xFF6A;
+        GV(u16, MW + 0xE) = 0xFF88;
+        GV(u16, MW + 0xA) = 0x400;
+        EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        /* fall through */
+    case 1:
+        if (!(EN_Y(e) < -1499)) {
+            const u32 m = GV(u32, e + 0x8BC);
+            const s32 vy = MW_VY;
+            GV(s32, m + 0xB0) += vy;
+            EN_Y(e) += vy;
+        } else {
+            const u32 v = sp + 0x10;
+            GCALL3(F_ROT_STEP, EN_ROT(e), v, (u32)-10);
+            GS(s32, v + 0) = GS(s32, v + 0) * 20;
+            GS(s32, v + 4) = GS(s32, v + 4) * 20;
+            GS(s32, v + 8) = GS(s32, v + 8) * 20;
+            GS(s32, v + 0) += EN_X(e);
+            GS(s32, v + 4) += EN_Y(e);
+            GS(s32, v + 8) += EN_Z(e);
+            A0 = EN_POS(e); A1 = v;
+            n_moth_CrossedWall_A();
+            if ((s32)V0 != -1) EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+        GCALL3(F_ROT_STEP, EN_ROT(e), EN_VEL(e), (u32)(s32)MW_SPEED);
+        EN_VY(e) = 0;
+        return;
+    case 2:
+        if (GV(s16, MW + 0xA) > 0) {
+            GV(u16, e + 0x1C4) = (u16)((GV(u16, e + 0x1C4) - 0x28) & 0xFFF);
+            GV(u16, MW + 0xA) = (u16)(GV(u16, MW + 0xA) - 0x28);
+        } else {
+            EN_STEP(e) = (s16)(EN_STEP(e) + 1);
+        }
+        return;
+    case 3:
+        MW_MODE = 1;
+        en_start_anim(e, 0, 0x40);
+        return;
+    }
 }

@@ -35,6 +35,8 @@
  * with tools/eq). */
 #include "game_vars.h"
 #include "collision.h"
+#include "poll.h"
+void n_enemy_InArea(void);
 
 void n_enemy_SteerToPlayer(void);
 void n_enemy_MoveStep(void);
@@ -943,4 +945,27 @@ void n_enemy_ShowActive(void) {
         if (i != 0) RT_POLL_NOSAVE(0x8007CF74);
         if (GV(u8, e + 0x2A) == 1 && !(GV(u32, e + 0x320) & 0x100001)) GV(u8, e) = 1;
     }
+}
+
+/* 80082CD0 (x, z, k): is (x, z) inside the room's area k (0x800A89B0:
+ * quads of four x/z points, numbered from +4 to +5)? */
+static s32 ia_cross(s32 ax, s32 az, s32 bx, s32 bz, s32 x, s32 z) {
+    return (s32)((u32)(bx - ax) * (u32)(z - az) - (u32)(x - ax) * (u32)(bz - az));
+}
+void n_enemy_InArea(void) {
+    const s32 x = (s32)A0, z = (s32)A1;
+    s32 k = (s32)A2;
+    const u32 g = GV(u32, 0x800A89B0);
+    const s32 lo = GV(u8, g + 4);
+    if (k < lo) { V0 = 0; return; }
+    if ((s32)GV(u8, g + 5) < k) { LOOP_POLL(0x80082D04u); V0 = 0; return; }
+    const u32 q = GV(u32, g) + (u32)(k - lo) * 32;
+    const s32 x0 = GV(s32, q + 0x00), z0 = GV(s32, q + 0x04);
+    const s32 x1 = GV(s32, q + 0x08), z1 = GV(s32, q + 0x0C);
+    const s32 x2 = GV(s32, q + 0x10), z2 = GV(s32, q + 0x14);
+    const s32 x3 = GV(s32, q + 0x18), z3 = GV(s32, q + 0x1C);
+    if (ia_cross(x0, z0, x1, z1, x, z) > 0) { LOOP_POLL(0x80082D4Cu); V0 = 0; return; }
+    if (ia_cross(x1, z1, x2, z2, x, z) > 0) { LOOP_POLL(0x80082D80u); V0 = 0; return; }
+    if (ia_cross(x2, z2, x3, z3, x, z) > 0) { V0 = 0; return; }
+    V0 = ia_cross(x3, z3, x0, z0, x, z) < 1;
 }

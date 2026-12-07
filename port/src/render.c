@@ -855,6 +855,44 @@ static int hi_all(int x, int y, int w, int h) {
 }
 
 
+/* A drawn picture that's drawn into again while it's being read (a
+ * texture taken from the frame being drawn, like the glass of the
+ * restaurant's windows) would need a fresh copy for each primitive: a wait
+ * for the card and a read back each time, hundreds a frame. Past a few in a
+ * frame, the PS1's own copy is drawn from instead (as before 0.4.4) for a
+ * second, doubling (up to 30 s) each time it happens again right after. */
+#define HI_BUDGET 8
+static unsigned hi_cost_frame, hi_cost_n, hi_off_until, hi_off_logged;
+static unsigned hi_off_len = 60;                     /* frames it stays off; doubles while it keeps happening */
+
+static void hi_new_frame(void) {
+    static int stat = -1;                           /* RT_HI_STAT: frames with more than one */
+    if (stat < 0) stat = getenv("RT_HI_STAT") != NULL;
+    if (stat && hi_cost_n > 1) rt_log("hi: %u pictures read back or made in frame %u", hi_cost_n, hi_cost_frame);
+    hi_cost_frame = g_frame; hi_cost_n = 0;
+}
+
+static int hi_allowed(void) {
+    if (hi_off_until > g_frame + 1800) hi_off_until = 0;   /* a save loaded from earlier */
+    if (g_frame < hi_off_until) return 0;
+    if (hi_cost_frame != g_frame) hi_new_frame();
+    return 1;
+}
+
+static void hi_spend(void) {
+    if (hi_cost_frame != g_frame) hi_new_frame();
+    if (++hi_cost_n <= HI_BUDGET) return;
+    /* again within a few frames of coming back on: the same spot, so stay
+     * off longer (up to 30 s) rather than stall once a second */
+    if (hi_off_until && g_frame < hi_off_until + 10) hi_off_len = hi_off_len * 2 > 1800 ? 1800 : hi_off_len * 2;
+    else hi_off_len = 60;
+    hi_off_until = g_frame + hi_off_len;
+    if (hi_off_logged < 20) {
+        hi_off_logged++;
+        rt_log("renderer: a drawn picture read back over %d times in a frame; the PS1's copy is used for %u frames", HI_BUDGET, hi_off_len);
+    }
+}
+
 static const HdImg *hi_view(int x, int y, int w, int h) {
     int k = -1;
     for (int i = 0; i < 4; i++) {
@@ -877,6 +915,7 @@ static const HdImg *hi_view(int x, int y, int w, int h) {
                                             (c & 0x8000 ? 0x80u : 0xFFu) << 24 : 0;
         }
     }
+    hi_spend();
     free(hi_views[k].img.px);
     hi_views[k].x = x; hi_views[k].y = y; hi_views[k].w = w; hi_views[k].h = h; hi_views[k].frame = g_frame; hi_views[k].stale = 0;
     hi_views[k].img = (HdImg){W, H, px};
@@ -1452,6 +1491,7 @@ static void prim_box(const RPrim *p, int *x, int *y, int *w, int *h) {
 }
 
 void render_prim(const RPrim *p) {
+    int hi_ok = 0;                                   /* may draw from the high-resolution picture (hi_view) */
     {
         static int probe = -2, px, py;
         static unsigned pf0, pf1;
@@ -1489,9 +1529,13 @@ void render_prim(const RPrim *p) {
             if (drawn_hit(ax, ay, aw, ah) ||
                 (p->depth < 2 && drawn_hit(p->clut_x, p->clut_y, p->depth == 0 ? 16 : 256, 1)))
                 render_sync();
-            if (gpu_on && p->depth == 2 && hi_all(ax, ay, aw, ah) && !hi_read_done(ax, ay, aw, ah)) {
-                render_sync();                       /* the card's picture of it, to the CPU's copy (hi_view) */
-                rgpu_read(ax * S, ay * S, aw * S, ah * S, hires, low, bare, zbuf);
+            if (p->depth == 2 && hi_all(ax, ay, aw, ah) && hi_allowed()) {
+                hi_ok = 1;
+                if (gpu_on && !hi_read_done(ax, ay, aw, ah)) {
+                    render_sync();                   /* the card's picture of it, to the CPU's copy (hi_view) */
+                    rgpu_read(ax * S, ay * S, aw * S, ah * S, hires, low, bare, zbuf);
+                    hi_spend();
+                }
             }
         }
         drawn_mark(x, y, w, h);
@@ -1535,7 +1579,7 @@ void render_prim(const RPrim *p) {
                 }
             }
             texpack_attach(&o->prim, ax, ay, aw, ah);
-            if (!o->prim.hd && q.depth == 2 && hi_all(ax, ay, aw, ah)) {
+            if (!o->prim.hd && q.depth == 2 && hi_ok && hi_all(ax, ay, aw, ah)) {
                 const HdImg *im = hi_view(ax, ay, aw, ah);
                 if (im) {
                     o->prim.hd = im;

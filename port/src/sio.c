@@ -46,6 +46,46 @@ void port_rumble_tick(void) {
     }
 }
 
+/* Light gun: a GunCon's answer. It gives the beam's position as the TV
+ * timed it (X in 8 MHz dots from the line's start, Y in lines), which the
+ * game turns into its picture's pixels (KERNEL 0x800110D8 and 0x800113B4):
+ * x = X * 320 / 375 - 64 - calibration + offset, y = Y - 16 - calibration +
+ * offset. So the point asked for is turned back into the X and Y that give
+ * it. Off screen, the gun sees no picture: 0, 0. The game reads the
+ * point a few frames after the trigger (the shot's step, 0x80062E2C:
+ * 0 waiting for it); the point the trigger was pulled at is kept until
+ * then, or a moving cursor's shot would land ahead of it. */
+#define GUN_CAL_X  0x80062E18u
+#define GUN_CAL_Y  0x80062E1Au
+#define GUN_OFS_X  0x80062DACu
+#define GUN_OFS_Y  0x80062DAEu
+#define GUN_SHOT   0x80062E2Cu
+
+int port_light_gun(void) { return g_input.gun; }
+
+static int gun_x_seen(uint32_t raw) { return (int)(((uint64_t)(raw * 320u) * 0x057619F1u) >> 35); }
+
+void input_guncon(uint8_t out[8]) {
+    uint16_t b = 0xFFFF;
+    if (g_input.gun_trigger) b &= ~0x2000;
+    if (g_input.gun_a) b &= ~0x0008;
+    if (g_input.gun_b) b &= ~0x4000;
+    static int px, py;
+    if (MEM_R8(GUN_SHOT) == 0) { px = g_input.gun_x; py = g_input.gun_y; }
+    uint32_t x = 0, y = 0;
+    if (px >= 0 && py >= 0) {
+        int want = px + 64 + (int16_t)MEM_R16(GUN_CAL_X) - (int16_t)MEM_R16(GUN_OFS_X);
+        int wy = py + 16 + (int16_t)MEM_R16(GUN_CAL_Y) - (int16_t)MEM_R16(GUN_OFS_Y);
+        if (want > 0 && wy > 0) {
+            x = (uint32_t)want * 375 / 320;
+            while (gun_x_seen(x) < want) x++;
+            y = (uint32_t)wy;
+        }
+    }
+    uint8_t r[8] = {0x63, 0x5A, (uint8_t)b, (uint8_t)(b >> 8), (uint8_t)x, (uint8_t)(x >> 8), (uint8_t)y, (uint8_t)(y >> 8)};
+    memcpy(out, r, 8);
+}
+
 static struct {
     uint8_t rx[8];
     int rxn;
@@ -53,11 +93,13 @@ static struct {
     int irq;
     int ack_level;
     int step;                  /* byte index in the current exchange */
-    int device;                /* 0 none, 1 pad, 2 mouse, -1 not answering */
+    int device;                /* 0 none, 1 pad, 2 mouse, 3 GunCon, -1 not answering */
     int32_t ack_delay;
     uint8_t reply[8];
     int replyn;
 } s;
+
+static uint8_t gun[8];         /* the GunCon's answer after its first byte */
 
 static void reset_exchange(void) { s.step = 0; s.device = 0; }
 
@@ -75,7 +117,12 @@ static void exchange(uint8_t tx) {
         }
         if (s.device > 0) {
             ack = 1;
-            if (s.device == 1) {
+            if (s.device == 1 && g_input.gun) {
+                s.device = 3;                       /* a GunCon: its answer is longer than reply */
+                s.reply[0] = 0xFF;
+                input_guncon(gun);
+                s.replyn = 9;
+            } else if (s.device == 1) {
                 uint16_t b = (uint16_t)~g_input.buttons;
                 uint8_t r[5] = {0xFF, 0x41, 0x5A, (uint8_t)b, (uint8_t)(b >> 8)};
                 memcpy(s.reply, r, 5);
@@ -97,7 +144,8 @@ static void exchange(uint8_t tx) {
     } else if (s.device > 0) {
         ack = s.step + 1 < s.replyn;
     }
-    if (s.device > 0 && s.step < s.replyn) out = s.reply[s.step];
+    if (s.device == 3 && s.step >= 1 && s.step < s.replyn) out = gun[s.step - 1];
+    else if (s.device > 0 && s.step < s.replyn) out = s.reply[s.step];
     s.step++;
     if (s.rxn < 8) s.rx[s.rxn++] = out;
     if (ack) s.ack_delay = 400;               /* the device pulls /ACK a little later */

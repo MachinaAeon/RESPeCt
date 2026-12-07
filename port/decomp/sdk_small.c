@@ -5,6 +5,7 @@
  * with tools/eq). Calls into game code pass the original's return address
  * (callees may keep it in a stack frame the comparison sees). */
 #include "poll.h"
+void n_libgpu_SetLineF2(void);
 
 void rt_syscall(uint32_t pc);
 
@@ -325,3 +326,9 @@ void n_libpad_SetPending(void) { MEM_W32(A0 + 0x28, A1); MEM_W8(A0 + 0x34, (u8)A
 
 /* 8003DF84 (x): the word at $gp + 0x234. */
 void n_libpad_SetGp234(void) { MEM_W32(R[28] + 0x234, A0); }
+
+/* 80038368 (p): SetLineF2: length 3, code 0x40. */
+void n_libgpu_SetLineF2(void) {
+    MEM_W8(A0 + 3, 3);
+    MEM_W8(A0 + 7, 0x40);
+}

@@ -282,8 +282,10 @@ buttons' words, the story before a new game with its accented letters,
 and the movies' subtitles.
 
 `text/SCREENS.txt` replaces strings the menus draw (options, title, results,
-credits, doors): `@address` (the string's USA RAM address), then the bytes
-the game reads, in hex, end code included. `@FILE address` also repoints
+credits, doors, the load and save screens' slot lists): `@address` (the
+string's USA RAM address), then the bytes the game reads, in hex, end code
+included. The slot lists' "EXIT", written by the game's code rather than
+read, is `@8007D8EC`. `@FILE address` also repoints
 FILE's data words that hold the address, for strings reached through tables.
 RT_TEXTLOG=1 (headless) logs each string address the menus draw.
 
@@ -296,13 +298,14 @@ the French mod from a PAL disc" (or `tools/pal_french.py DISC OUT`, from a
 `mods/francais`: its room messages as `text/ROOMS.txt` (read through its
 own TEST.BIN's table of blocks: the same 462 messages as the USA one's),
 its item names as `text/GAME.txt`, its doors' messages, results' labels
-and the title's messages (the warnings, the memory card screens) into
-`text/SCREENS.txt`, its changed data files whole (the items'
+and the title's messages (the warnings, the memory card screens and their
+slot lists' words) into `text/SCREENS.txt`, its changed data files whole (the items'
 descriptions, CONFFILE.BIN, CONPAU.BIN with the status screen's and the
 HUD's words, AEX.DAT and its maps, `B/MAPTIM_F.BIN`, as `B/MAPTIM.BIN`),
 and the seven movies whose pictures carry its subtitles as raw sectors
-(see Movies). The option menus' words, laid out otherwise there, and the
-inventory's three labels are RESPeCt's own French.
+(see Movies). The option menus' words, laid out otherwise there, the
+inventory's three labels and the light gun's messages (the French release
+has none for its gun adjustment) are RESPeCt's own French.
 
 `text/LANGUAGE.txt` saying `french` does the rest as the French release
 does: the USA disc already has its French pictures, and RESPeCt loads them
@@ -375,6 +378,9 @@ large item pictures. The already mapped PC picture paths (maps, title,
 results and menus) use the same HD registration as BIGTIM, and so does
 every `PICTURES/<file>/<n>.png`, packed blocks' pictures included (the
 items' and enemies' textures in `ITEMDAT.DAT`, `OBJ.DAT`, `EV_OBJ.DAT`).
+The rooms' textures in `B/STGBGn.BIN` are mostly not TIMs but the
+images of their models (HMD image primitives): they come after the
+file's TIMs, numbered on from them, and are given the same way.
 
 For all of these and diary pages, an image at least 2x the native width
 and height can also be drawn as an HD texture, at a whole scale factor.

@@ -115,7 +115,13 @@ void bios_vblank(void) {
     for (int port = 0; port < 2; port++) {
         uint32_t b = pad_buf[port];
         if (!b) continue;
-        if (port == 0) {
+        if (port == 0 && g_input.gun) {
+            uint8_t r[8];
+            input_guncon(r);
+            MEM_W8(b + 0, 0x00);
+            MEM_W8(b + 1, r[0]);                       /* GunCon (the 0x5A isn't kept) */
+            for (int i = 2; i < 8; i++) MEM_W8(b + i, r[i]);
+        } else if (port == 0) {
             uint16_t btn = (uint16_t)~g_input.buttons;
             MEM_W8(b + 0, 0x00);
             MEM_W8(b + 1, 0x41);                       /* digital pad */

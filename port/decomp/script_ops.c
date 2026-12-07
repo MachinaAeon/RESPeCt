@@ -23,6 +23,7 @@
 #include "libgs.h"
 #include "modio.h"
 #include "rt.h"
+void n_op_ScreenRect(void);
 
 void n_op_CutsceneStart(void);
 void n_op_ThreadEnd(void);
@@ -69,6 +70,33 @@ void n_op_SoundFade(void);
 void n_door_FindKey(void);
 void n_op_DoorState(void);
 void n_op_ActorWalk(void);
+void n_op_PlayerRestore(void);
+void n_op_DoorEnter1(void);
+void n_op_DoorEnter2(void);
+void n_op_Else(void);
+void n_op_EndIf(void);
+void n_op_VramCopy(void);
+void n_op_EnemyAim(void);
+void n_op_CameraSet(void);
+void n_op_CameraPlayer(void);
+void n_op_PlayerRestore2(void);
+void n_op_ViewSet(void);
+void n_op_ActorSparks(void);
+void n_op_ActorDebris(void);
+void n_op_ActorFlags(void);
+void n_op_ActorVanish(void);
+void n_script_FindActor(void);
+void n_fx_Hit(void);
+void n_op_ActorFaceCamera(void);
+void n_op_CameraWalkStep(void);
+void n_op_ActorGlow(void);
+void n_camera_AimAt(void);
+void n_snd_Cue(void);
+void n_flag_Set(void);
+void n_libgpu_MoveImage(void);
+void n_libgpu_DrawSync(void);
+void n_enemy_UpdateDistance(void);
+void n_qs_Target(void);
 
 #define PC(th)          GV(u32, (th))
 #define STEP(th)        GV(s16, (th) + 4)
@@ -1223,7 +1251,7 @@ void n_op_Movie(void) {
         GV(u32, m + 0x24) = GV(u32, 0x800BB4A0);
         GV(u32, m + 0xC) = GV(u32, MOVIES + (u32)((s32)ARG(PC(th), 1) * 12) + 4);
         GV(u32, m + 0x28) = GV(u32, 0x800BB4A4);
-        gcall_ra(0x80088C60u, 0x8001D898u, 0, A1, A2, A3);
+        gcall_ra(0x80088C60u, 0x8001D898u, 0, 0x7F, 0x7F, GV(u32, 0x800BB4A8));   /* CD input volume, full */
         const u32 idx = (th - 0x800BB7E0u) / 0x58;
         ent = MOVIES + (u32)((s32)ARG(PC(th), 1) * 12);
         gcall_ra(0x80088CB0u, 0x80014134u, m, GV(u32, ent + 8), GV(u8, 0x80062D1C) == 0, idx);   /* movie_Play */
@@ -1331,4 +1359,464 @@ void n_op_CameraTrack(void) {
     }
     PC(th) += 6;
     V0 = 2;
+}
+
+#define PLAYER_REC      0x800A85C0u
+#define CAM_FIXED       0x800BB790u           /* a fixed camera record */
+#define PLAYER_CAM      0x800A8618u
+
+/* 80086994 (th): the player put back where the thread saved them (+0x2C
+ * place, +0x34 rotation) and the camera's state (+0x3C, 24 bytes into
+ * 0x800B3EE8). */
+void n_op_PlayerRestore(void) {
+    const u32 th = A0, pl = PLAYER_REC;
+    GV(s32, pl + 0x18) = GV(s16, th + 0x2C);
+    GV(s32, pl + 0x1C) = GV(s16, th + 0x2E);
+    GV(s32, pl + 0x20) = GV(s16, th + 0x30);
+    GV(u16, pl + 0x44) = GV(u16, th + 0x34);
+    GV(u16, pl + 0x46) = GV(u16, th + 0x36);
+    GV(u16, pl + 0x48) = GV(u16, th + 0x38);
+    for (u32 k = 0; k < 0x18; k += 4) GV(u32, 0x800B3EE8 + k) = GV(u32, th + 0x3C + k);
+    PC(th) += 2;
+    V0 = 0;
+}
+
+/* 80088128 / 80088238 (th): through door pc[1] (0x800B3D30, 24 bytes
+ * each) the first or second way: the HUD off, the five tracking records
+ * cleared, the door's flag (+0x10) set, the room change (0x800B3D28)
+ * asked for, the thread ended. */
+static void op_door_enter(u32 kind, u32 poll_pc) {
+    const u32 th = A0;
+    const u32 d = GV(u32, 0x800B3D30) + (u32)ARG(PC(th), 1) * 24;
+    if (STEP(th) != 0) { V0 = 0; return; }
+    g_hudFlags = 2;
+    for (s32 k = 4;; ) {
+        GV(u16, 0x800B3EA8 + (u32)k * 12) = 0xFFFF;
+        k--;
+        if (k < 0) break;
+        LOOP_POLL(poll_pc);
+    }
+    const u32 f = GV(u32, d + 0x10) & 0xFFFFFF;
+    if (f) { A0 = 0x80062FE0u; A1 = f; n_flag_Set(); }
+    const u32 r = 0x800B3D28u;
+    GV(u16, r + 4) = (u16)kind;
+    GV(u16, r + 6) = GV(u16, d + 4);
+    const u16 v = GV(u16, d + 2);
+    GV(u16, r + 0xC) = v;
+    if ((s16)v < 0) GV(u16, r + 0xC) = (u16)((0u - v) & 0xFF);
+    GV(u32, r + 8) = d;
+    GV(u16, th + 8) &= 0xFFFE;
+    g_threads -= 1;
+    V0 = 0;
+}
+void n_op_DoorEnter1(void) { FRAME(0x20); op_door_enter(1, 0x80088194u); }
+void n_op_DoorEnter2(void) { FRAME(0x20); op_door_enter(2, 0x800882A4u); }
+
+/* 80088594 (th): else: on past the end of the if. */
+void n_op_Else(void) {
+    FRAME(0x18);
+    const u32 th = A0;
+    const u32 n = GCALL2(F_BLOCK_LEN, PC(th), 0x19);
+    PC(th) += n * 2;
+    V0 = 0;
+}
+
+/* 800885D4 (th): end of an if. */
+void n_op_EndIf(void) {
+    PC(A0) += 2;
+    V0 = 0;
+}
+
+/* 8008870C (th): a VRAM rect (pc[1..4]) copied to (pc[5], pc[6]). */
+void n_op_VramCopy(void) {
+    FRAME(0x30);
+    const u32 th = A0;
+    for (u32 k = 0; k < 6; k++) GS(u16, sp + 0x18 + k * 2) = ARG_U(PC(th), 1 + k);
+    for (u32 k = 0; k < 4; k++) GS(u16, sp + 0x10 + k * 2) = ARG_U(PC(th), 1 + k);
+    const u32 pc = PC(th);
+    A0 = sp + 0x10; A1 = (u32)(s32)ARG(pc, 5); A2 = (u32)(s32)ARG(pc, 6);
+    n_libgpu_MoveImage();
+    A0 = 0;
+    n_libgpu_DrawSync();
+    PC(th) += 0xE;
+    V0 = 0;
+}
+
+/* 8008889C (th): actor pc[1] aims at the player (qs_Target), then the
+ * thread waits for 0x800A8670 to clear; no such actor, on at once. */
+void n_op_EnemyAim(void) {
+    FRAME(0x28);
+    const u32 th = A0;
+    u32 e = ENEMIES_A;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        s32 k = 0;
+        const s32 n = ENEMY_N;
+        W_U(th, 0xA) = 0xFFFF;
+        if (n > 0) {
+            const s32 id = ARG(PC(th), 1);
+            for (;; ) {
+                if (GV(s16, e + 0x850) == id) { LOOP_POLL(0x80088908u); W_U(th, 0xA) = (u16)k; break; }
+                k++;
+                if (!(k < n)) { e += 0x8C4; break; }
+                e += 0x8C4;
+                LOOP_POLL(0x80088918u);
+            }
+        }
+        if (W(th, 0xA) == -1) { PC(th) += 4; V0 = 0; return; }
+        A0 = e;
+        n_enemy_UpdateDistance();
+        GS(u32, sp + 0x10) = 1;
+        A0 = e; A1 = GV(u8, e + 0x2A) == 1 ? 0 : (u32)ENEMY_N; A2 = GV(u32, e + 0x868); A3 = 2;
+        n_qs_Target();
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        V0 = 1;
+        return;
+    }
+    if (st == 1) {
+        if (GV(u32, 0x800A8670) != 0) { V0 = 1; return; }
+        PC(th) += 4;
+        V0 = 0;
+        return;
+    }
+    V0 = 1;
+}
+
+/* 80089104 (th): the fixed camera put at pc[1..3] turned pc[4..6], and
+ * made the active one. */
+void n_op_CameraSet(void) {
+    const u32 th = A0, c = CAM_FIXED;
+    GV(s32, c + 0x18) = ARG(PC(th), 1);
+    GV(s32, c + 0x1C) = ARG(PC(th), 2);
+    GV(s32, c + 0x20) = ARG(PC(th), 3);
+    GV(u16, c + 0x44) = ARG_U(PC(th), 4);
+    GV(u16, c + 0x46) = ARG_U(PC(th), 5);
+    const u16 z = ARG_U(PC(th), 6);
+    g_activeCamera = c;
+    GV(u16, c + 0x48) = z;
+    PC(th) += 0xE;
+    V0 = 0;
+}
+
+/* 80089198 (th): back to the player's camera. */
+void n_op_CameraPlayer(void) {
+    g_activeCamera = PLAYER_CAM;
+    PC(A0) += 2;
+    V0 = 0;
+}
+
+/* 8008A13C (th): the player back at the thread's saved place (+0x2C)
+ * and facing (+0x36; +0x34 into 0x800A865C); on at once (2). */
+void n_op_PlayerRestore2(void) {
+    const u32 th = A0, pl = PLAYER_REC;
+    GV(s32, pl + 0x18) = GV(s16, th + 0x2C);
+    GV(s32, pl + 0x1C) = GV(s16, th + 0x2E);
+    GV(s32, pl + 0x20) = GV(s16, th + 0x30);
+    GV(u16, 0x800A865C) = GV(u16, th + 0x34);
+    GV(u16, pl + 0x46) = GV(u16, th + 0x36);
+    PC(th) += 2;
+    V0 = 2;
+}
+
+/* 8008A278 (th): the view's two settings (0x800BB564, 0x800BB516) from
+ * pc[1], pc[2]; on at once (2). */
+void n_op_ViewSet(void) {
+    const u32 th = A0;
+    GV(u16, 0x800BB564) = ARG_U(PC(th), 1);
+    GV(u16, 0x800BB516) = ARG_U(PC(th), 2);
+    PC(th) += 6;
+    V0 = 2;
+}
+
+static s32 op_find_actor(s32 id) { A0 = (u32)id; n_script_FindActor(); return (s32)V0; }
+
+/* An offset (pc[a..a+2]) from actor e, turned by its facing: into out. */
+static void op_actor_offset(u32 sp_rot, u32 sp_mat, u32 sp_out, u32 e, u32 pc, u32 a) {
+    GS(u16, sp_rot + 4) = 0;
+    GS(u16, sp_rot + 0) = 0;
+    GS(u16, sp_rot + 2) = GV(u16, e + 0x1C6);
+    GCALL2(0x8002AA68u, sp_rot, sp_mat);
+    GS(u16, sp_rot + 0) = ARG_U(pc, a);
+    GS(u16, sp_rot + 2) = ARG_U(pc, a + 1);
+    GS(u16, sp_rot + 4) = ARG_U(pc, a + 2);
+    GCALL3(0x8002A5B8u, sp_mat, sp_rot, sp_out);
+}
+
+/* 8008B5BC (th): for pc[6] frames, every 5th a hit effect (object pc[2]
+ * at 0x800BB2E0, 80 bytes each) at actor pc[1]'s offset pc[3..5]. */
+void n_op_ActorSparks(void) {
+    FRAME(0x68);
+    const u32 th = A0;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 6);
+    } else if (st != 1) {
+        PC(th) += 0xE; V0 = 0; return;
+    }
+    if ((W(th, 0xA) - 1) % 5 == 0) {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i >= 0) {
+            const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+            const u32 obj = 0x800BB2E0u + (u32)(s32)ARG(PC(th), 2) * 80;
+            op_actor_offset(sp + 0x18, sp + 0x30, sp + 0x20, e, PC(th), 3);
+            GV(s32, obj + 0x18) = GV(s32, e + 0x198) + GS(s32, sp + 0x20);
+            GV(s32, obj + 0x1C) = GV(s32, e + 0x19C) + GS(s32, sp + 0x24);
+            GV(s32, obj + 0x20) = GV(s32, e + 0x1A0) + GS(s32, sp + 0x28);
+            GS(u32, sp + 0x10) = 0x1F;
+            A0 = obj; A1 = e; A2 = 0; A3 = 0;
+            n_fx_Hit();
+        }
+    }
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 0xE;
+    V0 = 0;
+}
+
+/* 8008B794 (th): for pc[5] frames, every 10th debris (0x8009FE2C) at
+ * actor pc[1]'s offset pc[2..4]. */
+void n_op_ActorDebris(void) {
+    FRAME(0x58);
+    const u32 th = A0;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 5);
+    } else if (st != 1) {
+        PC(th) += 0xC; V0 = 0; return;
+    }
+    if ((W(th, 0xA) - 1) % 10 == 0) {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i >= 0) {
+            const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+            op_actor_offset(sp + 0x10, sp + 0x28, sp + 0x18, e, PC(th), 2);
+            const s32 x = GS(s32, sp + 0x18) + GV(s32, e + 0x198);
+            GS(s32, sp + 0x18) = x;
+            const s32 y = GS(s32, sp + 0x1C) + GV(s32, e + 0x19C);
+            GS(s32, sp + 0x1C) = y;
+            const s32 z = GS(s32, sp + 0x20) + GV(s32, e + 0x1A0);
+            GS(s32, sp + 0x20) = z;
+            GCALL3(0x8009FE2Cu, (u32)x, (u32)y, (u32)z);
+        }
+    }
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 0xC;
+    V0 = 0;
+}
+
+/* 8008B9AC (th): actor pc[1] flagged done (+0x320 | 1) and, by pc[2],
+ * 0x10000 (1) or 0x4000 (else). */
+void n_op_ActorFlags(void) {
+    FRAME(0x20);
+    const u32 th = A0;
+    const s32 i = op_find_actor(ARG(PC(th), 1));
+    if (i >= 0) {
+        const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+        GV(u32, e + 0x320) |= 1;
+        GV(u32, e + 0x320) |= ARG(PC(th), 2) == 1 ? 0x10000u : 0x4000u;
+    }
+    PC(th) += 6;
+    V0 = 0;
+}
+
+/* 8008BA64 (th): actor pc[1] vanishes: shrinking (its height scale by
+ * 0x400 a frame to 65), then flickering 21 frames (with sparks,
+ * 0x8009FF90, from the 3rd to the 20th), then hidden. */
+void n_op_ActorVanish(void) {
+    FRAME(0x18);
+    const u32 th = A0;
+    switch (STEP(th)) {
+    case 0: {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i < 0) break;
+        W_U(th, 0xA) = (u16)i;
+        W_U(th, 0xC) = 0;
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        V0 = 1;
+        return;
+    }
+    case 1: {
+        const u32 e = ENEMIES_A + (u32)(s32)W(th, 0xA) * 0x8C4;
+        const s32 sc = GV(s32, e + 0x174);
+        if (sc < 66) {
+            GV(s32, e + 0x174) = 0x41;
+            STEP_U(th) = (u16)(STEP_U(th) + 1);
+        } else {
+            GV(s32, e + 0x174) = sc - 0x400;
+        }
+        V0 = 1;
+        return;
+    }
+    case 2: {
+        const u32 e = ENEMIES_A + (u32)(s32)W(th, 0xA) * 0x8C4;
+        const s32 c = W(th, 0xC);
+        const u32 m = GV(u32, e + 0x8BC);
+        GV(u8, e + 0x29) = (u8)(c & 1);
+        GV(u16, m + 0xD4) = (u16)((c & 1) ^ 1);
+        if ((u32)(c - 3) < 0x12u) GCALL1(0x8009FF90u, e);
+        const u16 n = (u16)(W_U(th, 0xC) + 1);
+        W_U(th, 0xC) = n;
+        if (!((s16)n < 21)) STEP_U(th) = (u16)(STEP_U(th) + 1);
+        V0 = 1;
+        return;
+    }
+    case 3: {
+        const u32 e = ENEMIES_A + (u32)(s32)W(th, 0xA) * 0x8C4;
+        const u32 m = GV(u32, e + 0x8BC);
+        GV(u8, e + 0x29) = 0;
+        GV(u16, m + 0xD4) = 1;
+        break;
+    }
+    }
+    PC(th) += 4;
+    V0 = 0;
+}
+
+/* 8008BE2C (th): actor pc[1] turns to face the camera's aim (from the
+ * player) over 15 frames, if within 90 degrees; on at once (2). */
+void n_op_ActorFaceCamera(void) {
+    FRAME(0x20);
+    const u32 th = A0;
+    const s32 i = op_find_actor(ARG(PC(th), 1));
+    if (i >= 0) {
+        const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+        const s16 st = STEP(th);
+        int turn = 0;
+        if (st == 0) {
+            const u32 pl = PLAYER_REC, t = CAM_TARGET;
+            GV(u32, t + 0x18) = GV(u32, e + 0x198);
+            GV(u32, t + 0x1C) = GV(u32, e + 0x19C);
+            GV(u32, t + 0x20) = GV(u32, e + 0x1A0);
+            A0 = GV(u32, pl + 0x18); A1 = GV(u32, pl + 0x1C); A2 = GV(u32, pl + 0x20);
+            n_camera_AimAt();
+            const u32 d = (u32)(GV(u16, 0x800BB4CA) - GV(u16, e + 0x1C6)) & 0xFFF;
+            W_U(th, 0xE) = (u16)d;
+            if (!((s32)d < 2048)) W_U(th, 0xE) = (u16)(d - 0x1000);
+            if ((u16)(W_U(th, 0xE) + 0x1FF) < 0x3FF) {
+                W_U(th, 0xA) = 0xF;
+                STEP_U(th) = (u16)(STEP_U(th) + 1);
+                turn = 1;
+            }
+        } else if (st == 1) {
+            turn = 1;
+        }
+        if (turn) {
+            const s32 q = W(th, 0xE) / W(th, 0xA);
+            GV(u16, e + 0x1C6) = (u16)((GV(u16, e + 0x1C6) + (u32)q) & 0xFFF);
+            const s32 q2 = W(th, 0xE) / W(th, 0xA);
+            const u16 a = (u16)(W_U(th, 0xA) - 1);
+            W_U(th, 0xA) = a;
+            W_U(th, 0xE) = (u16)(W_U(th, 0xE) - (u32)q2);
+            if ((s16)a > 0) { V0 = 1; return; }
+        }
+    }
+    PC(th) += 4;
+    V0 = 2;
+}
+
+/* 8008C118 (th): the camera walk with footsteps: one every 300 along the
+ * way, the camera bobbing (0x800BB53C) with the step; when done, back
+ * level with a last step. Returns the walk's result. */
+void n_op_CameraWalkStep(void) {
+    FRAME(0x28);
+    const u32 th = A0;
+    n_op_CameraMoveTurn();
+    const u32 r = V0;
+    if (r == 1) {
+        const s32 dx = (s32)W(th, 0x12) - (s32)W(th, 0xC);
+        const s32 dz = (s32)W(th, 0x14) - (s32)W(th, 0x10);
+        s32 d = (s32)GCALL1(F_ISQRT, (u32)dx * (u32)dx + (u32)dz * (u32)dz);
+        const s32 k = d / 300;
+        if (W(th, 0x16) < k) {
+            A0 = 6; A1 = 0; A2 = 0x7F; A3 = 0x7F;
+            n_snd_Cue();
+            W_U(th, 0x16) = (u16)(W_U(th, 0x16) + 1);
+        }
+        d -= k * 300;
+        if (!(d < 200)) d = (300 - d) * 2;
+        GV(s32, 0x800BB53C) = -0x640 - d;
+    } else {
+        GV(s32, 0x800BB53C) = -0x640;
+        A0 = 6; A1 = 0; A2 = 0x7F; A3 = 0x7F;
+        n_snd_Cue();
+    }
+    V0 = r;
+}
+
+/* 8008C24C (th): for pc[3] frames, every 10th a glow (0x800A05F4, kind
+ * pc[1]) on actor pc[1]'s object. */
+void n_op_ActorGlow(void) {
+    FRAME(0x20);
+    const u32 th = A0;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 3);
+    } else if (st != 1) {
+        PC(th) += 8; V0 = 0; return;
+    }
+    if ((W(th, 0xA) - 1) % 10 == 0) {
+        const s32 i = op_find_actor(ARG(PC(th), 1));
+        if (i >= 0) {
+            const u32 e = ENEMIES_A + (u32)i * 0x8C4;
+            GCALL2(0x800A05F4u, e + 0x180, (u32)(s32)ARG(PC(th), 1));
+        }
+    }
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 8;
+    V0 = 0;
+}
+
+/* 8008CE60 (th): a screen rectangle (0x800BB1E0) for pc[10] frames:
+ * blend mode by pc[2] (2: half, 0/1 and 3 with a size), colour from
+ * pc[1] / pc[7], place pc[3..4], size pc[5..6], moving by pc[8..9] a
+ * frame. */
+void n_op_ScreenRect(void) {
+    const u32 th = A0, S = 0x800BB1E0u;
+    const s16 st = STEP(th);
+    if (st == 0) {
+        const u32 pc = PC(th);
+        const s32 mode = ARG(pc, 2);
+        s32 m = mode;
+        if (mode == 2) {
+            GV(u16, S + 0xC8) = 2;
+            m = 0;
+            GV(u16, S + 0xC0) = 0x80;
+            GV(u16, S + 0xC2) = 0x80;
+        } else if (mode < 2) {
+            if (mode >= 0) {
+                GV(u16, S + 0xC0) = 0x100;
+                GV(u16, S + 0xC2) = 0xC0;
+                GV(u16, S + 0xC8) = 2;
+            }
+        } else if (mode == 3) {
+            m = 1;
+            GV(u16, S + 0xC0) = 0x100;
+            GV(u16, S + 0xC2) = 0xC0;
+            GV(u16, S + 0xC8) = 4;
+        }
+        GV(u32, S + 0xCC) = (u32)(s32)ARG(pc, 7) | ((u32)(s32)ARG(pc, 1) << 5) | ((u32)m << 7);
+        GV(u16, S + 0xBC) = ARG_U(PC(th), 3);
+        GV(u16, S + 0xBE) = ARG_U(PC(th), 4);
+        GV(u16, S + 0xC4) = ARG_U(PC(th), 5);
+        GV(u16, S + 0xC6) = ARG_U(PC(th), 6);
+        STEP_U(th) = (u16)(STEP_U(th) + 1);
+        W_U(th, 0xA) = ARG_U(PC(th), 0xA);
+    } else if (st != 1) {
+        PC(th) += 0x16; V0 = 0; return;
+    }
+    GV(u16, S + 0xBC) = (u16)(GV(u16, S + 0xBC) + ARG_U(PC(th), 8));
+    GV(u32, S) |= 2;
+    GV(u16, S + 0xBE) = (u16)(GV(u16, S + 0xBE) + ARG_U(PC(th), 9));
+    const u16 c = (u16)(W_U(th, 0xA) - 1);
+    W_U(th, 0xA) = c;
+    if ((s16)c > 0) { V0 = 1; return; }
+    PC(th) += 0x16;
+    V0 = 0;
 }

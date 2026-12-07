@@ -130,6 +130,11 @@ Controller (Xbox controllers; PlayStation and others through Steam Input):
   A change, B close. Buttons can be changed in resurv.ini [controller].
   The controller vibrates as a DualShock would (firing, attacks, events):
   F1 > Mouse & game > Controller vibration (%) sets how strongly.
+Light gun: F1 > Light gun plays as the European release did with a G-Con
+45, with the mouse as the gun: aim with the cursor, left button shoots,
+right button walks forward (hold to run, twice quickly to step back), A and
+B turn and move through menus. PC light guns that move the mouse cursor
+should work the same way. F1 > Light gun sight shows or hides the sight.
 The game's own memory card save (offered after you die) goes on a memory
 card file next to the exe.
 
