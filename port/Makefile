@@ -102,6 +102,19 @@ $(DBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 $(DBUILD)/resurv_headless: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_headless.o $(DBUILD)/chdr.o
 	$(CC) -o $@ $^ -lz -lm -lpthread
 
+# Linux release with a window (SDL2 + SDL2_ttf): make linux -> build/dist/RESPeCt
+SDL_CFLAGS = $(shell sdl2-config --cflags)
+SDL_LIBS = $(shell sdl2-config --libs) -lSDL2_ttf
+linux: $(DBUILD)/RESPeCt
+
+$(DBUILD)/src/main_sdl.o: src/main_sdl.c src/rt.h src/render.h src/texpack.h src/config.h include/recomp.h
+	@mkdir -p $(dir $@)
+	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
+
+$(DBUILD)/RESPeCt: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/chdr.o
+	$(CC) -o $@ $^ $(SDL_LIBS) -lz -lm -lpthread
+.PHONY: linux
+
 WDBUILD = build/windist
 WDSRC_O = $(SRC:src/%.c=$(WDBUILD)/src/%.o)
 WDDECOMP_O = $(DECOMP:decomp/%.c=$(WDBUILD)/decomp/%.o)

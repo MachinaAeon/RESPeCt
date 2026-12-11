@@ -1,0 +1,1068 @@
+/* Linux (and any SDL2 system) front end: window, keyboard, mouse and
+ * controller, sound, frame pacing. The same settings file as the Windows
+ * version (resurv.ini next to the program: config.c), the same keys:
+ *
+ * The game sees a digital pad in port 1 and a PlayStation Mouse in port 2.
+ * While the player is in control the mouse aims (left click fires); in
+ * menus, the inventory, the title and cutscenes it moves the cursor
+ * instead (left click = OK, right click = cancel).
+ * Esc releases the mouse; F11 or Alt+Enter toggles fullscreen; F2 turns HD
+ * textures on and off; F5 saves the game to the current slot, F9 loads it,
+ * F6/F7 pick the slot (saves/ next to the program); F12 takes a screenshot.
+ *
+ * Not here yet (the Windows version's): the F1 settings panel (edit
+ * resurv.ini instead), the graphics card renderer (the processor draws),
+ * the light gun, the smooth camera and the language mods' builders. */
+#include <SDL.h>
+#include <SDL_ttf.h>
+
+#include "rt.h"
+#include "config.h"
+#include "render.h"
+#include "texpack.h"
+#include "savestate.h"
+#include "captions.h"
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+int rt_boot(const char *disc_path);
+void rt_set_log(FILE *f);
+void coro_init(void);
+extern volatile int g_reload_request, g_weapon_request, g_give_all_request;   /* decomp/cheats.c */
+extern int g_cheat_god, g_cheat_infinite_ammo, g_cheat_no_reload;
+extern int g_opt_fov;                                                       /* gte.c */
+extern int g_hd_textures;
+extern size_t g_hd_budget;
+extern int g_depth_buffer, g_gap_fill;
+
+static SDL_Window *win;
+static SDL_Renderer *ren;
+static SDL_Texture *tex;
+static int tex_w, tex_h;
+static TTF_Font *font_cache[64];            /* by pixel size */
+static char font_path[1024];
+static uint32_t *frame_buf;                 /* up to 2560 x 1920 */
+static int frame_w = 320, frame_h = 240;
+static int captured, fullscreen, quit;
+static char base_dir[1024];                 /* the program's folder, with a trailing / */
+static char ini_path[1100];
+static int cutscene_frames;
+#define SAVE_SLOTS 99
+static int save_slot = 1;
+static char toast[192];
+static uint32_t toast_until;
+static int any_key_pressed, suppress_keys;
+static long pending_dx, pending_dy;
+
+static void show_toast(const char *msg) {
+    snprintf(toast, sizeof toast, "%s", msg);
+    toast_until = SDL_GetTicks() + 2500;
+    rt_log("message: %s", msg);
+}
+
+static void save_settings(void) {
+    if (!config_save(ini_path, "")) rt_log("settings: couldn't write %s", ini_path);
+}
+
+/* ------------------------------------------------------------ keys
+ * resurv.ini names keys as the Windows version does; here those are
+ * Windows virtual-key codes too, read from SDL's state. */
+enum {
+    VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_MBUTTON = 0x04, VK_XBUTTON1 = 0x05, VK_XBUTTON2 = 0x06,
+    VK_BACK = 0x08, VK_TAB = 0x09, VK_RETURN = 0x0D, VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12,
+    VK_CAPITAL = 0x14, VK_ESCAPE = 0x1B, VK_SPACE = 0x20, VK_PRIOR = 0x21, VK_NEXT = 0x22, VK_END = 0x23,
+    VK_HOME = 0x24, VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28, VK_INSERT = 0x2D,
+    VK_DELETE = 0x2E, VK_NUMPAD0 = 0x60, VK_F1 = 0x70, VK_LSHIFT = 0xA0, VK_RSHIFT = 0xA1, VK_LCONTROL = 0xA2,
+    VK_RCONTROL = 0xA3, VK_LMENU = 0xA4, VK_RMENU = 0xA5,
+};
+
+/* PS1 pad bits (1 = pressed) */
+enum {
+    PS_SELECT = 0x0001, PS_START = 0x0008, PS_UP = 0x0010, PS_RIGHT = 0x0020, PS_DOWN = 0x0040,
+    PS_LEFT = 0x0080, PS_L2 = 0x0100, PS_R2 = 0x0200, PS_L1 = 0x0400, PS_R1 = 0x0800,
+    PS_TRIANGLE = 0x1000, PS_CIRCLE = 0x2000, PS_CROSS = 0x4000, PS_SQUARE = 0x8000
+};
+
+static int bind_vk[ACT_COUNT][MAX_KEYS_PER_ACTION];
+
+static const struct { const char *name; int vk; } key_names[] = {
+    {"Space", VK_SPACE}, {"Enter", VK_RETURN}, {"Return", VK_RETURN}, {"Tab", VK_TAB},
+    {"Backspace", VK_BACK}, {"LShift", VK_LSHIFT}, {"RShift", VK_RSHIFT}, {"Shift", VK_SHIFT},
+    {"LCtrl", VK_LCONTROL}, {"RCtrl", VK_RCONTROL}, {"Ctrl", VK_CONTROL}, {"LAlt", VK_LMENU},
+    {"RAlt", VK_RMENU}, {"Alt", VK_MENU}, {"Up", VK_UP}, {"Down", VK_DOWN}, {"Left", VK_LEFT},
+    {"Right", VK_RIGHT}, {"Insert", VK_INSERT}, {"Delete", VK_DELETE}, {"Home", VK_HOME},
+    {"End", VK_END}, {"PageUp", VK_PRIOR}, {"PageDown", VK_NEXT}, {"CapsLock", VK_CAPITAL},
+    {"Mouse2", VK_RBUTTON}, {"Mouse3", VK_MBUTTON}, {"Mouse4", VK_XBUTTON1}, {"Mouse5", VK_XBUTTON2},
+};
+
+static int vk_from_name(const char *n) {
+    char low[16];
+    int i = 0;
+    for (; n[i] && i < 15; i++) low[i] = (char)tolower((unsigned char)n[i]);
+    low[i] = 0;
+    if (!low[1] && isalnum((unsigned char)low[0])) return toupper((unsigned char)low[0]);
+    if (low[0] == 'f' && isdigit((unsigned char)low[1])) {
+        int f = atoi(low + 1);
+        if (f >= 1 && f <= 12) return VK_F1 + f - 1;
+    }
+    if (!strncmp(low, "numpad", 6) && isdigit((unsigned char)low[6])) return VK_NUMPAD0 + low[6] - '0';
+    for (size_t k = 0; k < sizeof key_names / sizeof key_names[0]; k++) {
+        const char *a = key_names[k].name;
+        size_t j = 0;
+        while (a[j] && tolower((unsigned char)a[j]) == low[j]) j++;
+        if (!a[j] && !low[j]) return key_names[k].vk;
+    }
+    rt_log("settings: unknown key name '%s'", n);
+    return 0;
+}
+
+static void load_bindings(void) {
+    for (int a = 0; a < ACT_COUNT; a++)
+        for (int k = 0; k < MAX_KEYS_PER_ACTION; k++)
+            bind_vk[a][k] = k < g_cfg.nkeys[a] ? vk_from_name(g_cfg.keys[a][k]) : 0;
+}
+
+static int is_mouse_vk(int vk) {
+    return vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2;
+}
+
+static int key_down(int vk) {
+    if (!vk) return 0;
+    if (is_mouse_vk(vk)) {
+        uint32_t m = SDL_GetMouseState(NULL, NULL);
+        int b = vk == VK_LBUTTON ? SDL_BUTTON_LEFT : vk == VK_RBUTTON ? SDL_BUTTON_RIGHT : vk == VK_MBUTTON ? SDL_BUTTON_MIDDLE
+              : vk == VK_XBUTTON1 ? SDL_BUTTON_X1 : SDL_BUTTON_X2;
+        return (m & SDL_BUTTON(b)) != 0;
+    }
+    const uint8_t *k = SDL_GetKeyboardState(NULL);
+    if (vk >= 'A' && vk <= 'Z') return k[SDL_SCANCODE_A + vk - 'A'];
+    if (vk == '0') return k[SDL_SCANCODE_0];
+    if (vk >= '1' && vk <= '9') return k[SDL_SCANCODE_1 + vk - '1'];
+    if (vk >= VK_F1 && vk < VK_F1 + 12) return k[SDL_SCANCODE_F1 + vk - VK_F1];
+    if (vk == VK_NUMPAD0) return k[SDL_SCANCODE_KP_0];
+    if (vk > VK_NUMPAD0 && vk <= VK_NUMPAD0 + 9) return k[SDL_SCANCODE_KP_1 + vk - VK_NUMPAD0 - 1];
+    switch (vk) {
+    case VK_SPACE: return k[SDL_SCANCODE_SPACE];
+    case VK_RETURN: return k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_KP_ENTER];
+    case VK_TAB: return k[SDL_SCANCODE_TAB];
+    case VK_BACK: return k[SDL_SCANCODE_BACKSPACE];
+    case VK_LSHIFT: return k[SDL_SCANCODE_LSHIFT];
+    case VK_RSHIFT: return k[SDL_SCANCODE_RSHIFT];
+    case VK_SHIFT: return k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT];
+    case VK_LCONTROL: return k[SDL_SCANCODE_LCTRL];
+    case VK_RCONTROL: return k[SDL_SCANCODE_RCTRL];
+    case VK_CONTROL: return k[SDL_SCANCODE_LCTRL] || k[SDL_SCANCODE_RCTRL];
+    case VK_LMENU: return k[SDL_SCANCODE_LALT];
+    case VK_RMENU: return k[SDL_SCANCODE_RALT];
+    case VK_MENU: return k[SDL_SCANCODE_LALT] || k[SDL_SCANCODE_RALT];
+    case VK_UP: return k[SDL_SCANCODE_UP];
+    case VK_DOWN: return k[SDL_SCANCODE_DOWN];
+    case VK_LEFT: return k[SDL_SCANCODE_LEFT];
+    case VK_RIGHT: return k[SDL_SCANCODE_RIGHT];
+    case VK_INSERT: return k[SDL_SCANCODE_INSERT];
+    case VK_DELETE: return k[SDL_SCANCODE_DELETE];
+    case VK_HOME: return k[SDL_SCANCODE_HOME];
+    case VK_END: return k[SDL_SCANCODE_END];
+    case VK_PRIOR: return k[SDL_SCANCODE_PAGEUP];
+    case VK_NEXT: return k[SDL_SCANCODE_PAGEDOWN];
+    case VK_CAPITAL: return k[SDL_SCANCODE_CAPSLOCK];
+    }
+    return 0;
+}
+
+static int focused(void) { return win && (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS); }
+
+static void set_capture(int on) {
+    if (on == captured) return;
+    captured = on;
+    SDL_SetRelativeMouseMode(on ? SDL_TRUE : SDL_FALSE);
+    pending_dx = pending_dy = 0;
+}
+
+static void toggle_fullscreen(void) {
+    fullscreen = !fullscreen;
+    SDL_SetWindowFullscreen(win, fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    g_cfg.fullscreen = fullscreen;
+}
+
+/* ------------------------------------------------------------ quick saves */
+static void slot_path(int n, char *out, size_t size) {
+    char sub[1100];
+    snprintf(sub, sizeof sub, "%ssaves", base_dir);
+    mkdir(sub, 0755);
+    snprintf(out, size, "%s/slot%d.sav", sub, n);
+}
+
+static void slot_when(int n, char *out, size_t size) {
+    char path[1200];
+    struct stat st;
+    slot_path(n, path, sizeof path);
+    if (stat(path, &st)) { snprintf(out, size, "empty"); return; }
+    struct tm tm;
+    localtime_r(&st.st_mtime, &tm);
+    strftime(out, size, "%b %d, %H:%M", &tm);
+}
+
+static void pick_latest_slot(void) {
+    time_t best = 0;
+    for (int n = 1; n <= SAVE_SLOTS; n++) {
+        char path[1200];
+        struct stat st;
+        slot_path(n, path, sizeof path);
+        if (!stat(path, &st) && st.st_mtime > best) { best = st.st_mtime; save_slot = n; }
+    }
+}
+
+static void step_slot(int dir) {
+    save_slot = (save_slot - 1 + dir + SAVE_SLOTS) % SAVE_SLOTS + 1;
+    char w[48], m[96];
+    slot_when(save_slot, w, sizeof w);
+    snprintf(m, sizeof m, "Slot %d  (%s)", save_slot, w);
+    show_toast(m);
+}
+
+static void quick_save(void) {
+    char path[1200];
+    slot_path(save_slot, path, sizeof path);
+    ss_request_save(path);
+}
+
+static void quick_load(void) {
+    char path[1200];
+    struct stat st;
+    slot_path(save_slot, path, sizeof path);
+    if (stat(path, &st)) {
+        char m[64];
+        snprintf(m, sizeof m, "Slot %d is empty", save_slot);
+        show_toast(m);
+        return;
+    }
+    ss_request_load(path);
+}
+
+static uint64_t next_frame;
+void plat_ss_done(int ok, int was_load, const char *msg) {
+    char m[160];
+    if (ok) snprintf(m, sizeof m, "%s slot %d", was_load ? "Loaded" : "Saved to", save_slot);
+    else snprintf(m, sizeof m, "%s failed: %s", was_load ? "Loading" : "Saving", msg);
+    show_toast(m);
+    if (was_load && ok) next_frame = 0;
+}
+
+/* ------------------------------------------------------------ sound
+ * 44.1 kHz stereo, queued to SDL; about AUDIO_TARGET blocks stay queued. */
+#define AUDIO_BLOCK 512
+#define AUDIO_TARGET 12
+static SDL_AudioDeviceID audio_dev;
+
+static void audio_init(void) {
+    SDL_AudioSpec want = {0}, have;
+    want.freq = 44100;
+    want.format = AUDIO_S16SYS;
+    want.channels = 2;
+    want.samples = AUDIO_BLOCK;
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!audio_dev) { rt_log("audio: no sound device opened (%s)", SDL_GetError()); return; }
+    SDL_PauseAudioDevice(audio_dev, 0);
+    rt_log("audio: %s", SDL_GetCurrentAudioDriver());
+}
+
+static int audio_queued(void) {   /* in blocks */
+    return audio_dev ? (int)(SDL_GetQueuedAudioSize(audio_dev) / (AUDIO_BLOCK * 4)) : 0;
+}
+
+static void audio_pump_to(int limit) {
+    int16_t buf[AUDIO_BLOCK * 2];
+    if (!audio_dev) {
+        while (spu_take_samples(buf, AUDIO_BLOCK) > 0) {}
+        return;
+    }
+    static int started, underruns, logged_frame;
+    if (started && SDL_GetQueuedAudioSize(audio_dev) == 0) underruns++;
+    if (underruns && g_frame - (uint32_t)logged_frame > 600) {
+        rt_log("audio: %d underruns in the last 10 s", underruns);
+        underruns = 0;
+        logged_frame = (int)g_frame;
+    }
+    for (;;) {
+        if (limit && audio_queued() >= limit) return;
+        if (spu_samples_available() < AUDIO_BLOCK) return;
+        int got = spu_take_samples(buf, AUDIO_BLOCK);
+        if (got <= 0) return;
+        SDL_QueueAudio(audio_dev, buf, (uint32_t)got * 4);
+        started = 1;
+    }
+}
+
+/* ------------------------------------------------------------ controller */
+static SDL_GameController *pad;
+static int pad_ok, pad_sprint;
+static uint32_t pad_prev;
+static uint64_t pad_last;
+static double pad_fx, pad_fy;
+static int rumble_level[2], rumble_held[2];
+static uint64_t rumble_until[2];
+#define RUMBLE_MIN_MS 90
+
+static int pad_button(int i) {      /* PADB_ i held */
+    if (!pad) return 0;
+    static const int sb[PADB_COUNT] = {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_X,
+                                       SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+                                       SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, -1, -1, SDL_CONTROLLER_BUTTON_BACK,
+                                       SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_LEFTSTICK,
+                                       SDL_CONTROLLER_BUTTON_RIGHTSTICK};
+    if (i == PADB_LT) return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 64 * 128;
+    if (i == PADB_RT) return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 64 * 128;
+    return sb[i] >= 0 && SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)sb[i]);
+}
+
+static void pad_open_any(void) {
+    if (pad || !g_cfg.pad_enabled) return;
+    for (int i = 0; i < SDL_NumJoysticks(); i++)
+        if (SDL_IsGameController(i) && (pad = SDL_GameControllerOpen(i))) {
+            rt_log("controller: %s", SDL_GameControllerName(pad));
+            show_toast("Controller connected");
+            return;
+        }
+}
+
+void plat_rumble(int motor, int level) {
+    int m = motor != 0;
+    uint64_t now = SDL_GetTicks64();
+    if (level) {
+        if (!rumble_level[m] || level > rumble_held[m]) rumble_held[m] = level;
+        if (!rumble_level[m]) rumble_until[m] = now + RUMBLE_MIN_MS;
+    }
+    rumble_level[m] = level;
+}
+
+static void rumble_apply(void) {
+    static uint16_t sent_l, sent_r;
+    uint64_t now = SDL_GetTicks64();
+    int lv[2];
+    for (int m = 0; m < 2; m++) {
+        lv[m] = rumble_level[m] ? rumble_level[m] : now < rumble_until[m] ? rumble_held[m] : 0;
+        if (!lv[m]) rumble_held[m] = 0;
+    }
+    uint16_t l = 0, r = 0;
+    if (pad_ok && !quit && g_cfg.pad_vibration > 0) {
+        r = lv[0] ? (uint16_t)(65535 * g_cfg.pad_vibration / 100) : 0;
+        l = (uint16_t)(lv[1] * 257 * g_cfg.pad_vibration / 100);
+    }
+    if (!pad || (l == sent_l && r == sent_r && !l && !r)) return;
+    SDL_GameControllerRumble(pad, l, r, 200);    /* (renewed every frame while on) */
+    sent_l = l;
+    sent_r = r;
+}
+
+static void pad_update(void) {
+    pad_open_any();
+    pad_ok = pad && focused() && SDL_GameControllerGetAttached(pad);
+    rumble_apply();
+}
+
+static int ff_held(void) {
+    if (focused() && key_down(VK_SPACE)) return 1;
+    if (!pad_ok) return 0;
+    for (int i = 0; i < PADB_COUNT; i++)
+        if (!strcmp(g_cfg.pad_bind[i], "fast_forward") && pad_button(i)) return 1;
+    return 0;
+}
+
+static const char *ff_button_label(void) {
+    static const char *label[PADB_COUNT] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back", "Start", "L3", "R3"};
+    for (int i = 0; i < PADB_COUNT; i++)
+        if (!strcmp(g_cfg.pad_bind[i], "fast_forward")) return label[i];
+    return "";
+}
+
+static void pad_stick(int sx, int sy, double *ox, double *oy, int curve) {
+    double x = sx / 32767.0, y = sy / 32767.0;
+    double m = sqrt(x * x + y * y), dz = g_cfg.pad_deadzone / 100.0;
+    if (m <= dz) { *ox = *oy = 0; return; }
+    double k = (m > 1 ? 1 : m) - dz;
+    k /= 1 - dz;
+    if (curve) k = k * k;
+    *ox = x / m * k;
+    *oy = y / m * k;
+}
+
+static uint16_t pad_input(int playing, int *fire, double *look_dx, double *look_dy) {
+    *fire = 0;
+    *look_dx = *look_dy = 0;
+    uint64_t now = SDL_GetPerformanceCounter();
+    double dt = pad_last ? (double)(now - pad_last) / (double)SDL_GetPerformanceFrequency() : 0;
+    pad_last = now;
+    if (dt > 0.05) dt = 0.05;
+    if (!pad_ok) { pad_prev = 0; pad_sprint = 0; return 0; }
+    uint32_t down = 0;
+    for (int i = 0; i < PADB_COUNT; i++)
+        if (pad_button(i)) down |= 1u << i;
+    uint32_t pressed = down & ~pad_prev;
+    pad_prev = down;
+    uint16_t b = 0;
+    if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) b |= PS_UP;
+    if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN)) b |= PS_DOWN;
+    if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT)) b |= PS_LEFT;
+    if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) b |= PS_RIGHT;
+    double lx, ly, rx, ry;
+    /* (SDL's sticks: y grows downwards; XInput's upwards) */
+    pad_stick(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), -SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY), &lx, &ly, 0);
+    if (ly > 0.45) b |= PS_UP;
+    if (ly < -0.45) b |= PS_DOWN;
+    if (lx < -0.45) b |= PS_LEFT;
+    if (lx > 0.45) b |= PS_RIGHT;
+    for (int i = 0; i < PADB_COUNT; i++) {
+        if (!(down & (1u << i))) continue;
+        const char *a = g_cfg.pad_bind[i];
+        int press = (pressed >> i) & 1;
+        if (!strcmp(a, "cross")) b |= PS_CROSS;
+        else if (!strcmp(a, "square")) b |= PS_SQUARE;
+        else if (!strcmp(a, "circle")) b |= PS_CIRCLE;
+        else if (!strcmp(a, "triangle")) b |= PS_TRIANGLE;
+        else if (!strcmp(a, "start")) b |= PS_START;
+        else if (!strcmp(a, "select")) b |= PS_SELECT;
+        else if (!strcmp(a, "r1")) b |= PS_R1;
+        else if (!strcmp(a, "l2")) b |= PS_L2;
+        else if (!strcmp(a, "r2")) b |= PS_R2;
+        else if (!strcmp(a, "quick_search")) b |= g_action_bits[ACT_QUICK_SEARCH];
+        else if (!strcmp(a, "sprint")) { if (press) pad_sprint = !pad_sprint; }
+        else if (!strcmp(a, "fire")) *fire = 1;
+        else if (!strcmp(a, "reload")) { if (press && playing) g_reload_request = 1; }
+        else if (!strcmp(a, "next_weapon")) { if (press && playing) g_weapon_request = 10; }
+        else if (!strcmp(a, "prev_weapon")) { if (press && playing) g_weapon_request = 11; }
+    }
+    {
+        static int moved;
+        if (!pad_sprint) moved = 0;
+        else if (b & (PS_UP | PS_DOWN | PS_LEFT | PS_RIGHT)) { b |= g_action_bits[ACT_SPRINT]; moved = 1; }
+        else if (moved) pad_sprint = 0;
+    }
+    if (playing) {
+        pad_stick(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX), -SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY), &rx, &ry, 1);
+        double units = 4096.0 / 360.0 * dt;
+        *look_dx = rx * g_cfg.pad_look_speed * units;
+        *look_dy = -ry * g_cfg.pad_look_speed_y * units * (g_cfg.pad_invert_y ? -1 : 1);
+    }
+    if (b || down) any_key_pressed = 1;
+    return b;
+}
+
+/* ------------------------------------------------------------ input */
+static double frac_x, frac_y;
+static int scaled(double *frac, double v) {
+    *frac += v;
+    double w = floor(*frac);
+    *frac -= w;
+    return (int)w;
+}
+
+static int menu_acc_x, menu_acc_y, menu_tap_x, menu_tap_y;
+static uint16_t menu_bits_x, menu_bits_y;
+static uint16_t menu_taps(int dx, int dy) {
+    int step = g_cfg.menu_mouse_step;
+    menu_acc_x += dx;
+    menu_acc_y += dy;
+    if (menu_acc_x > 3 * step) menu_acc_x = 3 * step;
+    if (menu_acc_x < -3 * step) menu_acc_x = -3 * step;
+    if (menu_acc_y > 3 * step) menu_acc_y = 3 * step;
+    if (menu_acc_y < -3 * step) menu_acc_y = -3 * step;
+    if (menu_tap_x == 0 && (menu_acc_x >= step || menu_acc_x <= -step)) {
+        menu_bits_x = menu_acc_x > 0 ? PS_RIGHT : PS_LEFT;
+        menu_acc_x += menu_acc_x > 0 ? -step : step;
+        menu_tap_x = 4;
+    }
+    if (menu_tap_y == 0 && (menu_acc_y >= step || menu_acc_y <= -step)) {
+        menu_bits_y = menu_acc_y > 0 ? PS_DOWN : PS_UP;
+        menu_acc_y += menu_acc_y > 0 ? -step : step;
+        menu_tap_y = 4;
+    }
+    uint16_t b = 0;
+    if (menu_tap_x) { if (menu_tap_x > 2) b |= menu_bits_x; menu_tap_x--; }
+    if (menu_tap_y) { if (menu_tap_y > 2) b |= menu_bits_y; menu_tap_y--; }
+    return b;
+}
+
+static int reload_was_down, digit_was_down[10];
+static int digit_bound(int d) {
+    for (int a = 0; a < ACT_COUNT; a++)
+        for (int k = 0; k < MAX_KEYS_PER_ACTION; k++)
+            if (bind_vk[a][k] == '0' + d) return 1;
+    return 0;
+}
+
+static void read_input(void) {
+    uint16_t b = 0;
+    int foc = focused();
+    int playing = game_player_in_control();
+    int menu = g_cfg.menu_mouse && !playing;
+    long dx = pending_dx, dy = pending_dy;
+    pending_dx = pending_dy = 0;
+    if (foc)
+        for (int a = 0; a < ACT_COUNT; a++)
+            for (int k = 0; k < MAX_KEYS_PER_ACTION; k++) {
+                int vk = bind_vk[a][k];
+                if (!vk || (menu && is_mouse_vk(vk)) || (is_mouse_vk(vk) && !captured) || !key_down(vk)) continue;
+                b |= g_action_bits[a];
+            }
+    int reload_down = 0;
+    if (foc)
+        for (int k = 0; k < MAX_KEYS_PER_ACTION; k++)
+            if (bind_vk[ACT_RELOAD][k] && key_down(bind_vk[ACT_RELOAD][k])) reload_down = 1;
+    if (reload_down && !reload_was_down && playing && !suppress_keys) g_reload_request = 1;
+    reload_was_down = reload_down;
+    for (int d = 1; d <= 9; d++) {
+        int down = foc && key_down('0' + d) && !digit_bound(d);
+        if (down && !digit_was_down[d] && playing && !suppress_keys) g_weapon_request = d;
+        digit_was_down[d] = down;
+    }
+    int pad_fire = 0;
+    double pad_dx = 0, pad_dy = 0;
+    if (foc && !suppress_keys) b |= pad_input(playing, &pad_fire, &pad_dx, &pad_dy);
+    if (b) any_key_pressed = 1;
+    g_input.gun = 0;
+    g_input.mouse_present = 1;
+    if (menu) {
+        if (captured) {
+            b |= menu_taps((int)dx, (int)dy);
+            if (key_down(VK_LBUTTON)) b |= PS_CROSS;
+            if (key_down(VK_RBUTTON)) b |= PS_SQUARE;
+        }
+        g_input.mouse_left = g_input.mouse_right = 0;
+        g_input.mouse_dx = g_input.mouse_dy = 0;
+        g_input.look_dx = g_input.look_dy = 0;
+        frac_x = frac_y = 0;
+    } else {
+        menu_acc_x = menu_acc_y = 0;
+        g_input.mouse_left = (captured && !suppress_keys && key_down(VK_LBUTTON)) || pad_fire;
+        g_input.mouse_right = 0;
+        int mx = scaled(&frac_x, dx * 2.0 * g_cfg.sens_x) + scaled(&pad_fx, pad_dx);
+        int my = scaled(&frac_y, dy * 2.0 * g_cfg.sens_y * (g_cfg.invert_y ? -1 : 1)) + scaled(&pad_fy, pad_dy);
+        g_input.mouse_dx += mx;
+        g_input.mouse_dy += my;
+        g_input.look_dx += mx;
+        g_input.look_dy += my;
+    }
+    g_input.buttons = b;
+    if (g_input.mouse_dx > 512) g_input.mouse_dx = 512;
+    if (g_input.mouse_dx < -512) g_input.mouse_dx = -512;
+    if (g_input.mouse_dy > 512) g_input.mouse_dy = 512;
+    if (g_input.mouse_dy < -512) g_input.mouse_dy = -512;
+    if (g_input.look_dx > 1024) g_input.look_dx = 1024;
+    if (g_input.look_dx < -1024) g_input.look_dx = -1024;
+    if (g_input.look_dy > 1024) g_input.look_dy = 1024;
+    if (g_input.look_dy < -1024) g_input.look_dy = -1024;
+}
+
+/* ------------------------------------------------------------ picture */
+static void picture_area(int *x, int *y, int *w, int *h) {
+    int cw, ch;
+    SDL_GetRendererOutputSize(ren, &cw, &ch);
+    int an = g_widescreen ? 16 : 4, ad = g_widescreen ? 9 : 3;
+    *w = cw;
+    *h = cw * ad / an;
+    if (*h > ch) { *h = ch; *w = ch * an / ad; }
+    *x = (cw - *w) / 2;
+    *y = (ch - *h) / 2;
+}
+
+static void grab_frame(void) {
+    extern int g_display_w, g_display_h, g_display_smooth, g_display_keep_gpu;
+    g_display_keep_gpu = 0;
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    g_display_w = dw > 0 ? dw : 0;
+    g_display_h = dh > 0 ? dh : 0;
+    g_display_smooth = g_cfg.smooth_scaling;
+    display_grab_bgrx(frame_buf, &frame_w, &frame_h);
+}
+
+static TTF_Font *font(int px) {
+    if (px < 8) px = 8;
+    if (px > 63) px = 63;
+    if (!font_path[0]) return NULL;
+    if (!font_cache[px]) font_cache[px] = TTF_OpenFont(font_path, px);
+    return font_cache[px];
+}
+
+/* Text, centred in the box or from its top left; a shadow first. */
+static void text_at(const char *s, int px, SDL_Rect box, int centre, SDL_Color col, int wrap) {
+    TTF_Font *f = font(px);
+    if (!f || !*s) return;
+    SDL_Color black = {0, 0, 0, 255};
+    for (int pass = 0; pass < 2; pass++) {
+        SDL_Surface *surf = wrap ? TTF_RenderUTF8_Blended_Wrapped(f, s, pass ? col : black, (uint32_t)box.w)
+                                 : TTF_RenderUTF8_Blended(f, s, pass ? col : black);
+        if (!surf) return;
+        SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
+        SDL_Rect d = {box.x, box.y, surf->w, surf->h};
+        if (centre) { d.x = box.x + (box.w - surf->w) / 2; d.y = box.y + (box.h - surf->h) / 2; }
+        if (!pass) { d.x += 2; d.y += 2; }
+        if (t) { SDL_RenderCopy(ren, t, NULL, &d); SDL_DestroyTexture(t); }
+        SDL_FreeSurface(surf);
+    }
+}
+
+static void draw_overlays(void) {
+    int cw, ch;
+    SDL_GetRendererOutputSize(ren, &cw, &ch);
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    if (g_cfg.fast_forward_hint && cutscene_frames > 90 && !ff_held()) {
+        char hint[64];
+        if (pad_ok && *ff_button_label()) snprintf(hint, sizeof hint, "Hold %s to fast-forward", ff_button_label());
+        else snprintf(hint, sizeof hint, "Hold Space to fast-forward");
+        int fh = ch / 26 < 14 ? 14 : ch / 26;
+        text_at(hint, fh, (SDL_Rect){dx, dy + dh - fh * 3, dw, fh * 2}, 1, (SDL_Color){240, 220, 160, 255}, 0);
+    }
+    {   /* the mods' captions over the game's picture words (captions.c) */
+        GpuDisplay gd;
+        gpu_display(&gd);
+        const Caption *cs;
+        int n = caption_shown(gd.x, gd.y, &cs);
+        for (int i = 0; i < n; i++) {
+            const Caption *c = &cs[i];
+            int a = c->bright > 128 ? 128 : c->bright;
+            if (a < 40) continue;
+            SDL_Rect box = {dx + (int)(c->x * dw) - 1, dy + (int)(c->y * dh) - 1, (int)(c->w * dw) + 2, (int)(c->h * dh) + 2};
+            if (box.w <= 0 || box.h <= 0) continue;
+            SDL_SetRenderDrawColor(ren, (uint8_t)(c->r * a / 128), (uint8_t)(c->g * a / 128), (uint8_t)(c->b * a / 128), 255);
+            SDL_RenderFillRect(ren, &box);
+            int fh = box.h * 9 / 10;
+            for (; fh >= 6; fh -= fh / 10 + 1) {
+                int tw = 0, th = 0;
+                if (font(fh) && !TTF_SizeUTF8(font(fh), c->text, &tw, &th) && tw <= box.w) break;
+            }
+            SDL_Color col = {(uint8_t)(c->tr * a / 128), (uint8_t)(c->tg * a / 128), (uint8_t)(c->tb * a / 128), 255};
+            TTF_Font *f = font(fh);
+            SDL_Surface *s = f ? TTF_RenderUTF8_Blended(f, c->text, col) : NULL;
+            if (s) {
+                SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
+                SDL_Rect d = {box.x + (box.w - s->w) / 2, box.y + (box.h - s->h) / 2, s->w, s->h};
+                if (t) { SDL_RenderCopy(ren, t, NULL, &d); SDL_DestroyTexture(t); }
+                SDL_FreeSurface(s);
+            }
+        }
+    }
+    if (toast[0] && SDL_GetTicks() < toast_until) {
+        int fh = ch / 28 < 14 ? 14 : ch / 28;
+        text_at(toast, fh, (SDL_Rect){dx + fh, dy + fh, dw - 2 * fh, fh * 4}, 0, (SDL_Color){235, 235, 235, 255}, 1);
+    }
+}
+
+static int shot_pending;
+static void screenshot(void);
+static void paint(void) {
+    if (!tex || tex_w != frame_w || tex_h != frame_h) {
+        if (tex) SDL_DestroyTexture(tex);
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, g_cfg.smooth_scaling ? "linear" : "nearest");
+        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, frame_w, frame_h);
+        tex_w = frame_w;
+        tex_h = frame_h;
+    }
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    if (tex) {
+        SDL_UpdateTexture(tex, NULL, frame_buf, frame_w * 4);
+        int dx, dy, dw, dh;
+        picture_area(&dx, &dy, &dw, &dh);
+        SDL_Rect d = {dx, dy, dw, dh};
+        SDL_RenderCopy(ren, tex, NULL, &d);
+    }
+    if (shot_pending) { shot_pending = 0; screenshot(); }
+    draw_overlays();
+    SDL_RenderPresent(ren);
+}
+
+/* F12: the picture as shown (without the messages over it), as
+ * screenshots/RESPeCt_<date>_<time>.bmp: taken in paint, before the
+ * picture goes to the screen. */
+static void screenshot(void) {
+    int w, h;
+    SDL_GetRendererOutputSize(ren, &w, &h);
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!s) return;
+    char path[1200];
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    snprintf(path, sizeof path, "%sscreenshots", base_dir);
+    mkdir(path, 0755);
+    size_t l = strlen(path);
+    strftime(path + l, sizeof path - l, "/RESPeCt_%Y-%m-%d_%H-%M-%S.bmp", &tm);
+    int ok = !SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch) && !SDL_SaveBMP(s, path);
+    SDL_FreeSurface(s);
+    rt_log("screenshot: %s %s", path, ok ? "saved" : "couldn't be written");
+    show_toast(ok ? "Screenshot saved in the screenshots folder" : "Couldn't save the screenshot");
+}
+
+static void toggle_hd_textures(void) {
+    if (!texpack_loaded()) { show_toast("No HD texture pack found next to the game"); return; }
+    g_cfg.hd_textures = !g_cfg.hd_textures;
+    g_hd_textures = g_cfg.hd_textures;
+    save_settings();
+    show_toast(g_hd_textures ? "HD textures on" : "HD textures off");
+}
+
+/* ------------------------------------------------------------ events */
+static void pump(void) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        switch (e.type) {
+        case SDL_QUIT: quit = 1; break;
+        case SDL_WINDOWEVENT:
+            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) set_capture(0);
+            break;
+        case SDL_MOUSEBUTTONDOWN:
+            if (!captured && e.button.button == SDL_BUTTON_LEFT) set_capture(1);
+            break;
+        case SDL_MOUSEMOTION:
+            if (captured) { pending_dx += e.motion.xrel; pending_dy += e.motion.yrel; }
+            break;
+        case SDL_MOUSEWHEEL:
+            if (captured && game_player_in_control() && e.wheel.y) g_weapon_request = e.wheel.y > 0 ? 11 : 10;
+            break;
+        case SDL_CONTROLLERDEVICEREMOVED:
+            if (pad && e.cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) {
+                SDL_GameControllerClose(pad);
+                pad = NULL;
+                show_toast("Controller disconnected");
+            }
+            break;
+        case SDL_KEYDOWN:
+            if (e.key.repeat) break;
+            switch (e.key.keysym.scancode) {
+            case SDL_SCANCODE_ESCAPE: set_capture(0); break;
+            case SDL_SCANCODE_F11: toggle_fullscreen(); break;
+            case SDL_SCANCODE_RETURN: if (e.key.keysym.mod & KMOD_ALT) toggle_fullscreen(); break;
+            case SDL_SCANCODE_F1: show_toast("The settings panel isn't in the Linux version yet: edit resurv.ini"); break;
+            case SDL_SCANCODE_F2: toggle_hd_textures(); break;
+            case SDL_SCANCODE_F5: quick_save(); break;
+            case SDL_SCANCODE_F6: step_slot(-1); break;
+            case SDL_SCANCODE_F7: step_slot(1); break;
+            case SDL_SCANCODE_F9: quick_load(); break;
+            case SDL_SCANCODE_F12: shot_pending = 1; break;
+            default: break;
+            }
+            break;
+        }
+    }
+}
+
+void plat_poll_look(void) {
+    if (!captured || suppress_keys) return;
+    SDL_PumpEvents();
+    SDL_Event e;
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_MOUSEMOTION, SDL_MOUSEMOTION) > 0) {
+        pending_dx += e.motion.xrel;
+        pending_dy += e.motion.yrel;
+    }
+    long dx = pending_dx, dy = pending_dy;
+    if (!dx && !dy) return;
+    pending_dx = pending_dy = 0;
+    int mx = scaled(&frac_x, dx * 2.0 * g_cfg.sens_x);
+    int my = scaled(&frac_y, dy * 2.0 * g_cfg.sens_y * (g_cfg.invert_y ? -1 : 1));
+    g_input.mouse_dx += mx;
+    g_input.mouse_dy += my;
+    g_input.look_dx += mx;
+    g_input.look_dy += my;
+}
+
+static int in_cutscene(void) {
+    return g_frame - g_mdec_frame < 8 ||
+           (MEM_R32(0x8006C118) == 6 && MEM_R8(0x80062DEC) == 0 && MEM_R16(0x80063B5C) == 0 &&
+            MEM_R32(0x800BB19C) != 3 && (MEM_R32(0x800BBB58) || MEM_R32(0x800BBB60)));
+}
+
+/* Auto resolution: the game falling behind at a resolution above 1x: one
+ * step lower, with a message. */
+static void auto_resolution(int late) {
+    static int frames, lates, quiet = 300;
+    if (!g_cfg.auto_resolution || render_scale() <= 1) { frames = lates = 0; return; }
+    if (quiet > 0) { quiet--; return; }
+    frames++;
+    lates += late;
+    if (frames < 240) return;
+    int drop = lates * 10 >= frames * 6;
+    rt_log("auto resolution: %d of %d frames late at %dx", lates, frames, render_scale());
+    frames = lates = 0;
+    if (!drop) return;
+    int s = render_scale() - 1;
+    g_cfg.resolution_scale = s;
+    render_set_scale(s);
+    grab_frame();
+    save_settings();
+    char m[160];
+    snprintf(m, sizeof m, "Resolution lowered to %dx to keep the game at full speed (resolution_scale in resurv.ini)", s);
+    show_toast(m);
+    quiet = 600;
+}
+
+void plat_frame(void) {
+    if (g_frame == 1 || g_frame % 300 == 0) rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
+    if (g_frame == 120) {
+        int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
+        char m[192] = "";
+        size_t l = 0;
+        if (modfs_extracted()) l += (size_t)snprintf(m, sizeof m, "%d originals written to the extract folder. ", modfs_extracted());
+        if (modfs_skipped())
+            snprintf(m + l, sizeof m - l, "Mods: %d files from %d mods; %d not used (why: resurv.log)", modfs_used(), modfs_mods(), modfs_skipped());
+        else if (modfs_used())
+            snprintf(m + l, sizeof m - l, "Mods: %d files from %d mods (details in resurv.log)", modfs_used(), modfs_mods());
+        if (m[0]) show_toast(m);
+    }
+    pad_update();
+    int fast = g_cfg.skip_intro && g_frame < 1560 && !any_key_pressed;
+    {
+        int16_t step = (int16_t)MEM_R16(0x800B3D2C);
+        if (step >= 1 && step <= 14 && ff_held()) fast = 1;
+    }
+    cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
+    if (cutscene_frames && ff_held()) fast = 1;
+    uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
+    static uint64_t last_paint;
+    if (!fast || t0 - last_paint >= freq / 60) {
+        last_paint = t0;
+        grab_frame();
+        paint();
+    }
+    pump();
+    if (quit) {
+        set_capture(0);
+        if (pad) SDL_GameControllerRumble(pad, 0, 0, 0);
+        save_settings();
+        SDL_Quit();
+        exit(0);
+    }
+    read_input();
+    if (fast) {
+        audio_pump_to(AUDIO_TARGET);
+        int16_t junk[1024 * 2];
+        while (spu_take_samples(junk, 1024) > 0) {}
+        next_frame = 0;
+        return;
+    }
+    audio_pump_to(0);
+    /* Pace to the PS1's frame rate (263 lines of 2152 cycles at 33.8688 MHz,
+     * about 59.83 Hz), nudged by the sound queue so sound never drifts. */
+    uint64_t now = SDL_GetPerformanceCounter();
+    uint64_t period = freq * (263ULL * 2152) / CPU_HZ;
+    auto_resolution(next_frame && now > next_frame + period / 8);
+    int q = audio_queued();
+    if (audio_dev && q > AUDIO_TARGET + 2) period += period / 50;
+    else if (audio_dev && q < AUDIO_TARGET - 2) period -= period / 50;
+    if (!next_frame || (now > next_frame && now - next_frame > period * 4)) next_frame = now;
+    next_frame += period;
+    for (;;) {
+        now = SDL_GetPerformanceCounter();
+        if (now >= next_frame) break;
+        uint64_t left = next_frame - now;
+        if (left > freq / 500) SDL_Delay(1);
+    }
+}
+
+int plat_quit(void) { return quit; }
+
+void plat_fatal(const char *msg) {
+    rt_log("fatal: %s", msg);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "RESPeCt", msg, win);
+}
+
+/* ------------------------------------------------------------ start */
+int disc_image_open(const char *path, char *err, size_t n);
+int disc_verify(char *err, size_t n);
+
+static int disc_ok(const char *path) {
+    char err[512];
+    if (!disc_image_open(path, err, sizeof err) || !disc_verify(err, sizeof err)) {
+        rt_log("disc: %s: %s", path, err);
+        return 0;
+    }
+    return 1;
+}
+
+/* The disc: the one given, data/disc.bin, or a .cue, .chd or .bin next to
+ * the program (or in its data folder). */
+static int find_disc(const char *arg, char *path, size_t n) {
+    if (arg && *arg) {
+        if (disc_ok(arg)) { snprintf(path, n, "%s", arg); return 1; }
+        return 0;
+    }
+    snprintf(path, n, "%sdata/disc.bin", base_dir);
+    if (!access(path, R_OK) && disc_ok(path)) return 1;
+    static const char *const exts[] = {".cue", ".chd", ".bin"};
+    const char *subs[] = {"", "data/"};
+    for (int s = 0; s < 2; s++)
+        for (int e = 0; e < 3; e++) {
+            char dir[1200];
+            snprintf(dir, sizeof dir, "%s%s", base_dir, subs[s]);
+            DIR *d = opendir(dir);
+            if (!d) continue;
+            struct dirent *de;
+            while ((de = readdir(d))) {
+                size_t l = strlen(de->d_name), el = strlen(exts[e]);
+                if (l <= el || strcasecmp(de->d_name + l - el, exts[e])) continue;
+                snprintf(path, n, "%s%s", dir, de->d_name);
+                if (disc_ok(path)) { closedir(d); return 1; }
+            }
+            closedir(d);
+        }
+    return 0;
+}
+
+/* A folder of HD textures: the one resurv.ini names, or textures/ next to
+ * the program. */
+static void open_texture_pack(void) {
+    char p[1200];
+    if (g_cfg.texture_pack[0]) {
+        if (g_cfg.texture_pack[0] == '/') snprintf(p, sizeof p, "%s", g_cfg.texture_pack);
+        else snprintf(p, sizeof p, "%s%s", base_dir, g_cfg.texture_pack);
+        struct stat st;
+        if (!stat(p, &st) && S_ISDIR(st.st_mode)) { texpack_open(p); return; }
+        rt_log("texpack: %s wasn't found", p);
+    }
+    snprintf(p, sizeof p, "%stextures", base_dir);
+    struct stat st;
+    if (!stat(p, &st) && S_ISDIR(st.st_mode)) texpack_open(p);
+}
+
+static void find_font(void) {
+    static const char *const fonts[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    };
+    char own[1200];
+    snprintf(own, sizeof own, "%sfont.ttf", base_dir);         /* one of the player's own, if they want */
+    if (!access(own, R_OK)) { snprintf(font_path, sizeof font_path, "%s", own); return; }
+    for (size_t i = 0; i < sizeof fonts / sizeof fonts[0]; i++)
+        if (!access(fonts[i], R_OK)) { snprintf(font_path, sizeof font_path, "%s", fonts[i]); return; }
+    rt_log("text: no font found (messages show in resurv.log only)");
+}
+
+int main(int argc, char **argv) {
+    {
+        char *b = SDL_GetBasePath();
+        snprintf(base_dir, sizeof base_dir, "%s", b ? b : "./");
+        SDL_free(b);
+    }
+    char logpath[1200];
+    snprintf(logpath, sizeof logpath, "%sresurv.log", base_dir);
+    FILE *lf = fopen(logpath, "w");
+    rt_set_log(lf ? lf : stderr);
+    snprintf(ini_path, sizeof ini_path, "%sresurv.ini", base_dir);
+    int fresh = access(ini_path, F_OK) != 0;
+    config_load(ini_path);
+    g_cfg.graphics_card = 0;                     /* (the processor draws here) */
+    if (g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
+    if (fresh) {
+        int n = SDL_GetCPUCount();
+        g_cfg.resolution_scale = n >= 16 ? 4 : n >= 8 ? 3 : n >= 4 ? 2 : 1;
+        rt_log("settings: first start, %d threads: resolution %dx", n, g_cfg.resolution_scale);
+        save_settings();
+    }
+    load_bindings();
+    rt_set_look_limit(g_cfg.look_limit);
+    g_cheat_god = g_cfg.god_mode;
+    g_cheat_infinite_ammo = g_cfg.infinite_ammo;
+    g_cheat_no_reload = g_cfg.no_reload;
+    g_opt_fov = g_cfg.field_of_view;
+    {
+        extern int g_opt_movie_upscale, g_smooth_camera, g_brightness, g_persp, g_smooth_tex, g_true_color;
+        g_opt_movie_upscale = g_cfg.movie_upscaling;
+        g_depth_buffer = g_cfg.depth_buffer;
+        g_gap_fill = g_cfg.gap_fill;
+        g_smooth_camera = 0;
+        g_brightness = g_cfg.brightness;
+        g_persp = g_cfg.perspective;
+        g_smooth_tex = g_cfg.smooth_textures;
+        g_true_color = g_cfg.true_color;
+        g_hd_textures = g_cfg.hd_textures;
+        g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20;
+    }
+    {
+        extern int g_audio_master, g_audio_music, g_audio_sfx, g_audio_limiter, g_audio_same_sample;
+        g_audio_same_sample = g_cfg.same_sound_limit;
+        g_audio_master = g_cfg.volume;
+        g_audio_music = g_cfg.music_volume;
+        g_audio_sfx = g_cfg.sfx_volume;
+        g_audio_limiter = g_cfg.limiter;
+    }
+    pick_latest_slot();
+    {
+        extern int g_opt_scale, g_opt_threads, g_gpu;
+        g_opt_scale = g_cfg.resolution_scale;
+        g_gpu = 0;
+        g_opt_threads = SDL_GetCPUCount();
+    }
+    g_opt_widescreen = g_cfg.widescreen;
+    g_subpixel = g_cfg.subpixel;
+    frame_buf = calloc((size_t)2560 * 1920, sizeof *frame_buf);
+    coro_init();
+
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
+        rt_log("SDL: %s", SDL_GetError());
+        fprintf(stderr, "RESPeCt: couldn't start SDL: %s\n", SDL_GetError());
+        return 1;
+    }
+    if (TTF_Init() == 0) find_font();
+    win = SDL_CreateWindow("RESPeCt - Resident Evil Survivor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960,
+                           SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    if (!win) { fprintf(stderr, "RESPeCt: no window: %s\n", SDL_GetError()); return 1; }
+    ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
+    if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+    if (!ren) { fprintf(stderr, "RESPeCt: no renderer: %s\n", SDL_GetError()); return 1; }
+    {
+        SDL_RendererInfo ri;
+        if (!SDL_GetRendererInfo(ren, &ri)) rt_log("display: SDL %s renderer, video %s", ri.name, SDL_GetCurrentVideoDriver());
+    }
+    if (g_cfg.fullscreen) toggle_fullscreen();
+
+    char disc[1200];
+    const char *arg = argc > 1 ? argv[1] : NULL;
+    if (!find_disc(arg, disc, sizeof disc)) {
+        char msg[1600];
+        snprintf(msg, sizeof msg,
+                 "This needs your copy of Resident Evil Survivor (USA).\n\n"
+                 "Put your disc image (a .bin/.cue pair or a .chd) in this folder:\n%s\n\n"
+                 "or start the program with its path: ./RESPeCt /path/to/disc.cue%s",
+                 base_dir, arg ? "\n\n(The one given can't be used: resurv.log says why.)" : "");
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "RESPeCt", msg, win);
+        return 1;
+    }
+    card_set_dir(base_dir);
+    {
+        extern char g_mods_dir[1024], g_movie_dump[1024], g_extract_dir[1024];
+        snprintf(g_mods_dir, sizeof g_mods_dir, "%smods", base_dir);
+        mkdir(g_mods_dir, 0755);
+        snprintf(g_movie_dump, sizeof g_movie_dump, "%smovie_dump", base_dir);
+        struct stat st;
+        if (stat(g_movie_dump, &st) || !S_ISDIR(st.st_mode)) g_movie_dump[0] = 0;
+        snprintf(g_extract_dir, sizeof g_extract_dir, "%sextract", base_dir);
+        DIR *d = opendir(g_extract_dir);              /* only into an empty one */
+        int empty = d != NULL;
+        struct dirent *de;
+        while (d && (de = readdir(d)))
+            if (strcmp(de->d_name, ".") && strcmp(de->d_name, "..")) empty = 0;
+        if (d) closedir(d);
+        if (!empty) g_extract_dir[0] = 0;
+    }
+    open_texture_pack();
+    audio_init();
+    if (!rt_boot(disc)) {
+        char msg[1400];
+        snprintf(msg, sizeof msg, "Couldn't start the game from\n%s", disc);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "RESPeCt", msg, win);
+        return 1;
+    }
+    return 0;
+}
