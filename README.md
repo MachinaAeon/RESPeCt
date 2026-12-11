@@ -104,8 +104,8 @@ Unlocks show on screen and are kept in quick saves.
 **Controller:** Xbox controllers work out of the box (PlayStation and others
 through Steam Input). Left stick moves, right stick aims, RT fires, LT quick
 search, A OK/run, B cancel, X reload, LB/RB change weapon, L3 sprint. Hold Y
-to fast-forward cutscenes and doors. L3 + R3 opens the settings. Buttons can be changed
-in `resurv.ini`.
+to fast-forward cutscenes and doors. L3 + R3 opens the settings. Each button can be changed
+on the settings' Controller page.
 
 **Light gun:** Esc > Controls > Light gun (or `light_gun = 1` in `resurv.ini`) makes the
 mouse a GunCon, as the European release plays it. Aim with the cursor and

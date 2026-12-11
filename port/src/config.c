@@ -245,6 +245,19 @@ static void set_defaults(void) {
 
 const char *g_pad_button_names[PADB_COUNT] = {"button_a", "button_b", "button_x", "button_y", "button_lb", "button_rb",
                                               "button_lt", "button_rt", "button_back", "button_start", "button_l3", "button_r3"};
+const char *g_pad_button_labels[PADB_COUNT] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Back / View", "Start / Menu",
+                                               "L3 (left stick)", "R3 (right stick)"};
+/* The game's own buttons as its default layout (Type A, kernel_input.c)
+ * uses them: Cross and Triangle confirm, Square cancels, Circle is cleared
+ * before the game sees it, R1 targets, Start and Select open the status
+ * screen and the map. L2 and R2: no use found. */
+const char *g_pad_actions[PAD_ACTION_COUNT] = {"none", "fire", "cross", "square", "triangle", "circle", "start", "select",
+                                               "r1", "l2", "r2", "quick_search", "sprint", "reload", "next_weapon",
+                                               "prev_weapon", "fast_forward"};
+const char *g_pad_action_labels[PAD_ACTION_COUNT] = {"Nothing", "Fire", "OK / examine (Cross)", "Cancel (Square)", "OK (Triangle)",
+                                                     "Circle (unused by the game)", "Status screen (Start)", "Map (Select)",
+                                                     "Target (R1)", "L2", "R2", "Quick search", "Sprint (on / off)", "Reload",
+                                                     "Next weapon", "Previous weapon", "Fast-forward (hold)"};
 
 /* Split off the next piece of *s up to sep (portable strtok_r). */
 static char *next_tok(char **s, char sep) {

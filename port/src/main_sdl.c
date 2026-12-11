@@ -865,7 +865,7 @@ static void toggle_hd_textures(void) {
 /* ------------------------------------------------------------ settings panel
  * F1 (or L3 + R3 on a controller): the Windows version's settings, page
  * for page; the game pauses while it's open. */
-enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV };
+enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND };
 typedef struct {
     int page, type;
     const char *section;         /* the heading it's under on its page */
@@ -888,8 +888,9 @@ static int menu_scroll;                         /* the first line shown of a lon
 static void menu_toggle(void);
 
 static const char *action_labels[ACT_COUNT] = {
-    "Move forward", "Move back", "Strafe left", "Strafe right", "Sprint", "Quick search (L1)",
-    "Cross (OK)", "Triangle", "Square", "Circle", "Start", "Select", "R1", "L2", "R2", "Reload"};
+    "Move forward", "Move back", "Strafe left", "Strafe right", "Sprint", "Quick search",
+    "OK / examine (Cross)", "OK (Triangle)", "Cancel (Square)", "Circle (unused by the game)", "Status screen (Start)",
+    "Map (Select)", "Target (R1)", "L2", "R2", "Reload"};
 
 static const char *cur_section = "";
 static void sect(const char *name) { cur_section = name; }
@@ -978,6 +979,10 @@ static void menu_build(void) {
     add_item(1, IT_INT, "Controller vibration (%)", &g_cfg.pad_vibration, 0, 100, 10,
              "How strongly the controller vibrates when the game shakes it (firing, attacks, events), as a DualShock would. 0 turns it off.");
     add_item(1, IT_INT, "Controller dead zone", &g_cfg.pad_deadzone, 0, 50, 1, "How much stick movement around the centre is ignored, in %.");
+    sect("Buttons");
+    for (int b = 0; b < PADB_COUNT; b++)
+        add_item(1, IT_PADBIND, g_pad_button_labels[b], (void *)(intptr_t)b, 0, PAD_ACTION_COUNT - 1, 1,
+                 "What this controller button does. Left/Right or click: choose. Saved in resurv.ini, [controller].");
     sect("Window");
     add_item(2, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
     add_item(2, IT_BOOL, "Vsync", &g_cfg.vsync, 0, 1, 1,
@@ -1026,7 +1031,7 @@ static void menu_build(void) {
     add_item(4, IT_INT, "Same sound at once", &g_cfg.same_sound_limit, 0, 8, 1,
              "How many copies of one sound effect may play together (a swarm of bugs starts dozens). 0 = no limit, as on the PlayStation.");
     for (int a = 0; a < ACT_COUNT; a++) {
-        sect(a < 5 ? "Movement" : "Buttons");
+        sect(a < 5 ? "Movement" : "Actions");
     add_item(5, IT_KEY, action_labels[a], (void *)(intptr_t)a, 0, 0, 0,
                  "Enter or click: choose a new key (it replaces the first one). Delete: drop the extra keys.");
     }
@@ -1123,6 +1128,13 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
         break;
     }
     case IT_ACTION: out[0] = 0; break;
+    case IT_PADBIND: {
+        const char *cur = g_cfg.pad_bind[(intptr_t)it->val];
+        snprintf(out, n, "%s", cur);
+        for (int k = 0; k < PAD_ACTION_COUNT; k++)
+            if (!strcmp(cur, g_pad_actions[k])) snprintf(out, n, "%s", g_pad_action_labels[k]);
+        break;
+    }
     case IT_FOV: {
         int v = *(int *)it->val;
         if (v) snprintf(out, n, "%d degrees", v);
@@ -1247,6 +1259,14 @@ static void change(int i, int dir) {
         break;
     }
     case IT_BOOL: *(int *)it->val = !*(int *)it->val; break;
+    case IT_PADBIND: {                           /* the next (or the last) thing a button can do */
+        int b = (int)(intptr_t)it->val, k = 0;
+        while (k < PAD_ACTION_COUNT && strcmp(g_cfg.pad_bind[b], g_pad_actions[k])) k++;
+        if (k == PAD_ACTION_COUNT) k = 0;
+        k = (k + dir + PAD_ACTION_COUNT) % PAD_ACTION_COUNT;
+        snprintf(g_cfg.pad_bind[b], sizeof g_cfg.pad_bind[b], "%s", g_pad_actions[k]);
+        break;
+    }
     case IT_KEY:
         menu_binding = i;
         menu_bind_armed = 0;
@@ -1428,7 +1448,7 @@ static void menu_event(const SDL_Event *e) {
                 int right = e->button.button == SDL_BUTTON_RIGHT;
                 if (in_rect(&ctrl_rect[i], x, y) && !right) {
                     if (it->type == IT_INT || it->type == IT_FLOAT) { menu_drag_slider(x, y); return; }
-                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV) {   /* arrows: the left half goes down */
+                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND) {   /* arrows: the left half goes down */
                         change(i, x < ctrl_rect[i].x + ctrl_rect[i].w / 2 ? -1 : 1);
                         return;
                     }
@@ -1606,7 +1626,10 @@ static int text_w(TTF_Font *f, const char *s) {
 
 /* a label without its "(%)": the value says it */
 static void bare_label(const char *l, char *out, size_t n) {
-    snprintf(out, n, "%s", l);
+    if (!strncmp(l, "Controller ", 11)) {        /* (under the Controller heading already) */
+        snprintf(out, n, "%s", l + 11);
+        out[0] = (char)toupper((unsigned char)out[0]);
+    } else snprintf(out, n, "%s", l);
     char *u = strstr(out, " (%)");
     if (u) *u = 0;
 }
@@ -1667,9 +1690,9 @@ static void draw_control(int i, SDL_Rect r, int fh, int sel) {
         ctrl_rect[i] = t;
         break;
     }
-    case IT_SCALE: case IT_FOV: case IT_SLOT: {  /* a choice between arrows */
+    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: {   /* a choice between arrows */
         shown_value(it, v, sizeof v);
-        int cw = r.w * 6 / 10;
+        int cw = r.w * 9 / 10;
         if (cw > fh * 20) cw = fh * 20;
         SDL_Rect c = {r.x + r.w - cw, r.y + 2, cw, r.h - 4};
         fill_round(c, fh / 3, 34, 34, 40, 255);

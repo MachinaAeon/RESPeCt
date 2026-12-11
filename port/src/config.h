@@ -16,6 +16,12 @@ enum {
 enum { PADB_A, PADB_B, PADB_X, PADB_Y, PADB_LB, PADB_RB, PADB_LT, PADB_RT, PADB_BACK, PADB_START,
        PADB_L3, PADB_R3, PADB_COUNT };
 extern const char *g_pad_button_names[PADB_COUNT];
+/* What a controller button can do (resurv.ini's names), and how the
+ * settings panel says it. */
+#define PAD_ACTION_COUNT 17
+extern const char *g_pad_actions[PAD_ACTION_COUNT];
+extern const char *g_pad_action_labels[PAD_ACTION_COUNT];
+extern const char *g_pad_button_labels[PADB_COUNT];
 
 typedef struct {
     float sens_x, sens_y;
