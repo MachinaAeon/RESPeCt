@@ -226,7 +226,9 @@ static int vk_from_scancode(SDL_Scancode c) {
     }
 }
 
-static int focused(void) { return win && (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS); }
+/* The game has the keyboard: its window, or the graphics card's hidden
+ * one (render_gl.c), which some window managers hand the focus to. */
+static int focused(void) { return win && SDL_GetKeyboardFocus() != NULL; }
 
 /* Captured: the mouse turns you (relative motion, no cursor), or with the
  * light gun aims (the cursor kept in the window, a cross if the sight is
@@ -624,6 +626,12 @@ static void read_input(void) {
         int down = foc && key_down('0' + d) && !digit_bound(d);
         if (down && !digit_was_down[d] && playing && !suppress_keys) g_weapon_request = d;
         digit_was_down[d] = down;
+    }
+    if (suppress_keys) {                     /* keys (or buttons) still held from the settings panel */
+        int held = b || key_down(VK_LBUTTON) || key_down(VK_RBUTTON);
+        for (int i = 0; i < PADB_COUNT && !held && pad_ok; i++) held = pad_button(i);
+        if (held) { b = 0; dx = dy = 0; }
+        else suppress_keys = 0;
     }
     int pad_fire = 0;
     double pad_dx = 0, pad_dy = 0;
@@ -1488,7 +1496,7 @@ static void menu_run(void) {
     while (menu_open && !quit) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_QUIT) quit = 1;
+            if (e.type == SDL_QUIT || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE)) quit = 1;
             else if (e.type == SDL_CONTROLLERDEVICEREMOVED && pad &&
                      e.cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) {
                 SDL_GameControllerClose(pad);
@@ -1515,7 +1523,8 @@ static void pump(void) {
         switch (e.type) {
         case SDL_QUIT: quit = 1; break;
         case SDL_WINDOWEVENT:
-            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) set_capture(0);
+            if (e.window.event == SDL_WINDOWEVENT_CLOSE) quit = 1;   /* (no SDL_QUIT while the card's hidden window is open) */
+            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && !focused()) set_capture(0);
             break;
         case SDL_MOUSEBUTTONDOWN:
             if (!captured && e.button.button == SDL_BUTTON_LEFT) set_capture(1);
