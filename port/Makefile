@@ -85,7 +85,7 @@ dist: $(DBUILD)/resurv_headless
 
 $(DBUILD)/src/%.o: src/%.c src/rt.h src/render.h src/render_gpu.h src/texpack.h src/config.h src/disc_ids.h $(MOD_DEPS) include/recomp.h
 	@mkdir -p $(dir $@)
-	$(CC) $(SRC_CFLAGS) -DRT_DIST -c $< -o $@
+	$(CC) $(SRC_CFLAGS) -I$(CHDR)/deps/miniz-3.1.2 -DRT_DIST -c $< -o $@
 
 $(DBUILD)/decomp/%.o: decomp/%.c $(wildcard decomp/*.h) $(MOD_DEPS) include/recomp.h
 	@mkdir -p $(dir $@)
