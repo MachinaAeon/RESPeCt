@@ -131,6 +131,12 @@ static void server_call(const rc_api_request_t *request, rc_client_server_callba
     lock_off();
 }
 
+static int has_text(const char *b, size_t n, const char *t) {
+    size_t k = strlen(t);
+    for (size_t i = 0; i + k <= n; i++) if (!memcmp(b + i, t, k)) return 1;
+    return 0;
+}
+
 static void answer_requests(void) {
     lock_on();
     Req *r = done;
@@ -138,6 +144,17 @@ static void answer_requests(void) {
     lock_off();
     while (r) {
         Req *next = r->next;
+        if (r->body && r->len > 0 && has_text(r->body, r->len, "\"MemAddr\"")) {   /* the set's definition: for finding why one doesn't unlock */
+            extern char g_mods_dir[1024];
+            char p[1100];
+            snprintf(p, sizeof p, "%s", g_mods_dir);
+            char *m = strrchr(p, '/'), *mw = strrchr(p, '\\');
+            if (mw > m) m = mw;
+            if (m) snprintf(m + 1, sizeof p - (size_t)(m + 1 - p), "ra_set.json");
+            else snprintf(p, sizeof p, "ra_set.json");
+            FILE *f = fopen(p, "wb");
+            if (f) { fwrite(r->body, 1, r->len, f); fclose(f); rt_log("achievements: the set's definition written to %s", p); }
+        }
         rc_api_server_response_t resp = {0};
         resp.body = r->body;
         resp.body_length = r->len;
@@ -183,6 +200,14 @@ static void event_handler(const rc_client_event_t *e, rc_client_t *c) {
     case RC_CLIENT_EVENT_DISCONNECTED: say("RetroAchievements can't be reached: unlocks are kept and sent later"); break;
     case RC_CLIENT_EVENT_RECONNECTED: say("RetroAchievements reached again: unlocks sent"); break;
     case RC_CLIENT_EVENT_RESET: rc_client_reset(c); break;
+    case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW:
+    case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
+    case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
+        if (e->achievement) rt_log("achievements: %u \"%s\" %s %s", e->achievement->id, e->achievement->title,
+                                   e->type == RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW ? "primed (all but its trigger met)" : "progress",
+                                   e->achievement->measured_progress);
+        break;
+    case RC_CLIENT_EVENT_LEADERBOARD_STARTED: if (e->leaderboard) rt_log("achievements: leaderboard \"%s\" started", e->leaderboard->title); break;
     default: break;
     }
 }
@@ -275,12 +300,44 @@ static void start(void) {
 }
 
 /* Once a vertical blank (the game's frame for the achievements' conditions). */
+/* Each achievement's state and progress into resurv.log when they change
+ * (every second): which ones the game's memory moves, and which stay put. */
+static void watch_states(void) {
+    static uint32_t ids[64];
+    static uint8_t states[64];
+    static char progress[64][24];
+    static int n, first = 1;
+    rc_client_achievement_list_t *l = rc_client_create_achievement_list(client, RC_CLIENT_ACHIEVEMENT_CATEGORY_PROMOTED,
+                                                                        RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
+    if (!l) return;
+    for (uint32_t b = 0; b < l->num_buckets; b++)
+        for (uint32_t i = 0; i < l->buckets[b].num_achievements; i++) {
+            const rc_client_achievement_t *a = l->buckets[b].achievements[i];
+            int k = 0;
+            while (k < n && ids[k] != a->id) k++;
+            if (k == n) { if (n == 64) continue; ids[n] = a->id; states[n] = 0xFF; progress[n][0] = 0; n++; }
+            if (states[k] != a->state || strcmp(progress[k], a->measured_progress)) {
+                static const char *names[] = {"inactive", "active", "unlocked", "disabled (memory it can't read)"};
+                if (!first || a->state != 1 || a->measured_progress[0])
+                    rt_log("achievements: %u \"%s\": %s%s%s", a->id, a->title, a->state < 4 ? names[a->state] : "?",
+                           a->measured_progress[0] ? ", " : "", a->measured_progress);
+                states[k] = a->state;
+                snprintf(progress[k], sizeof progress[k], "%s", a->measured_progress);
+            }
+        }
+    first = 0;
+    rc_client_destroy_achievement_list(l);
+}
+
 void ra_frame(int paused) {
     if (!started) start();
     if (!client) return;
     answer_requests();
-    if (game_loaded && !paused) rc_client_do_frame(client);
-    else rc_client_idle(client);
+    if (game_loaded && !paused) {
+        rc_client_do_frame(client);
+        static unsigned frames;
+        if (++frames % 60 == 0) watch_states();
+    } else rc_client_idle(client);
 }
 
 /* Quick saves (savestate.c): where the achievements' conditions stood. */

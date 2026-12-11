@@ -1952,7 +1952,10 @@ static int archive_cmd(const char *archive, const char *dest, char *cmd, size_t 
     const char *e = strrchr(archive, '.');
     int zip = !strcasecmp(e, ".zip"), rar = !strcasecmp(e, ".rar");
     cmd[0] = 0;
-    if (have_tool("7z") || have_tool("7zz")) {
+    if (rar && have_tool("unrar")) {             /* (Debian's and Ubuntu's 7z reads .rar only with 7zip-rar) */
+        if (dest) snprintf(cmd, n, "unrar x -o+ \"%s\" \"%s/\" 2>&1", archive, dest);
+        else snprintf(cmd, n, "unrar lb \"%s\" 2>&1", archive);
+    } else if (have_tool("7z") || have_tool("7zz")) {
         const char *t = have_tool("7z") ? "7z" : "7zz";
         if (dest) snprintf(cmd, n, "%s x -y -bb1 -o\"%s\" \"%s\" 2>&1", t, dest, archive);
         else snprintf(cmd, n, "%s l -ba \"%s\" 2>&1", t, archive);
@@ -2020,8 +2023,39 @@ static int unpack_archive(const char *archive, const char *dest, char *why, size
     rt_log("texpack: unpacking: %s", cmd);
     int n = run_counting(cmd, "Unpacking the HD texture pack (one time only)...", &r);
     rt_log("texpack: unpacked %d images (exit %d)", n, r);
-    if (r != 0 && n < listed) { snprintf(why, wn, "unpacking it stopped part way (is the disk full?)"); return 0; }
+    if (r != 0) {
+        if (!strcasecmp(e, ".rar") && cmd[0] == '7')
+            snprintf(why, wn, "7-Zip here can't unpack .rar files (on Mint: sudo apt install 7zip-rar, or unrar)");
+        else snprintf(why, wn, "unpacking it failed (is the disk full? resurv.log has the command)");
+        return 0;
+    }
     return 1;
+}
+
+/* A pack unpacked badly (an unpacker that couldn't read the archive leaves
+ * empty or cut-off images): say so, once. */
+static void check_pack(const char *dir) {
+    DIR *d = opendir(dir);
+    struct dirent *de;
+    int total = 0, bad = 0;
+    while (d && (de = readdir(d))) {
+        if (!pack_image_name(de->d_name)) continue;
+        const char *x = strrchr(de->d_name, '.');
+        if (!x || strcasecmp(x, ".png")) continue;
+        char p[1500];
+        snprintf(p, sizeof p, "%s/%s", dir, de->d_name);
+        unsigned char h[8] = {0};
+        FILE *f = fopen(p, "rb");
+        size_t got = f ? fread(h, 1, 8, f) : 0;
+        if (f) fclose(f);
+        total++;
+        bad += got < 8 || memcmp(h, "\x89PNG\r\n\x1a\n", 8) != 0;
+    }
+    if (d) closedir(d);
+    if (bad && bad * 20 > total) {
+        rt_log("texpack: %d of %d images in %s aren't readable PNGs: the pack didn't unpack properly", bad, total, dir);
+        show_toast("The HD texture pack didn't unpack properly: delete the \"textures\" folder and start again (a .rar needs: sudo apt install 7zip-rar)");
+    }
 }
 
 static void open_texture_pack(void) {
@@ -2032,10 +2066,10 @@ static void open_texture_pack(void) {
         else snprintf(path, sizeof path, "%s%s", base_dir, g_cfg.texture_pack);
         size_t l = strlen(path);
         while (l > 1 && path[l - 1] == '/') path[--l] = 0;
-        if (is_dir(path) && find_pack_dir(path, 1, out, sizeof out)) { texpack_open(out); return; }
+        if (is_dir(path) && find_pack_dir(path, 1, out, sizeof out)) { texpack_open(out), check_pack(out); return; }
         if (!is_dir(path) && access(path, R_OK) == 0 && is_archive(path)) {
-            if (find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out); return; }
-            if (unpack_archive(path, tex, why, sizeof why) && find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out); return; }
+            if (find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out), check_pack(out); return; }
+            if (unpack_archive(path, tex, why, sizeof why) && find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out), check_pack(out); return; }
         }
         rt_log("texpack: texture_pack = %s wasn't found or holds no HD textures%s%s; looking next to the program", g_cfg.texture_pack,
                why[0] ? ": " : "", why);
@@ -2044,7 +2078,7 @@ static void open_texture_pack(void) {
         char d[1200];
         snprintf(d, sizeof d, "%s", base_dir);
         if (strlen(d) > 1) d[strlen(d) - 1] = 0;
-        if (find_pack_dir(d, 0, out, sizeof out) && strcmp(out, d)) { texpack_open(out); return; }
+        if (find_pack_dir(d, 0, out, sizeof out) && strcmp(out, d)) { texpack_open(out), check_pack(out); return; }
     }
     /* an archive next to it, unpacked once (packs before a .zip of the disc) */
     DIR *dd = opendir(base_dir);
@@ -2086,10 +2120,10 @@ static void open_texture_pack(void) {
                 if (find_pack_dir(tex, 1, out, sizeof out)) {
                     rt_log("texpack: %s unpacked into textures/ (it can be deleted now)", cand[i]);
                     show_toast("HD texture pack installed (the \"textures\" folder); the archive can be deleted now");
-                    texpack_open(out);
+                    texpack_open(out), check_pack(out);
                     return;
                 }
-            } else { texpack_open(out); return; }
+            } else { texpack_open(out), check_pack(out); return; }
         } else {
             char cmd[1400];
             snprintf(cmd, sizeof cmd, "rm -rf \"%s\"", tmp);
