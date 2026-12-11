@@ -306,6 +306,132 @@ const RaPopup *ra_popup_current(uint32_t now, float *t) {
     return &cur;
 }
 
+/* ------------------------------------------------------------ the list
+ * Every achievement with its badge (unlocked or locked), fetched one after
+ * another on a thread of their own the first time the list is shown. */
+typedef struct { uint32_t id; int unlocked; char url[256]; uint8_t *px; int w, h, state; } Badge;   /* state 0 to fetch, 1 fetching, 2 done */
+static Badge badges[128];
+static int nbadges, badge_worker;
+
+#ifdef _WIN32
+static DWORD WINAPI badges_thread(LPVOID arg) {
+#else
+static void *badges_thread(void *arg) {
+#endif
+    (void)arg;
+    for (;;) {
+        char url[256];
+        int k = -1;
+        lock_on();
+        for (int i = 0; i < nbadges && k < 0; i++)
+            if (badges[i].state == 0) { k = i; badges[i].state = 1; snprintf(url, sizeof url, "%s", badges[i].url); }
+        if (k < 0) badge_worker = 0;
+        lock_off();
+        if (k < 0) return 0;
+        char *body = NULL;
+        size_t len = 0;
+        int st = http ? http(url, NULL, NULL, user_agent, &body, &len) : -1;
+        int w = 0, h = 0, c = 0;
+        uint8_t *px = st == 200 && body && len ? stbi_load_from_memory((const unsigned char *)body, (int)len, &w, &h, &c, 4) : NULL;
+        free(body);
+        lock_on();
+        badges[k].px = px; badges[k].w = w; badges[k].h = h; badges[k].state = 2;
+        lock_off();
+    }
+}
+
+static const Badge *badge_for(const rc_client_achievement_t *a) {
+    int unlocked = a->state == RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED;
+    for (int i = 0; i < nbadges; i++)
+        if (badges[i].id == a->id && badges[i].unlocked == unlocked) return badges[i].state == 2 ? &badges[i] : NULL;
+    if (nbadges == 128) return NULL;
+    Badge *b = &badges[nbadges];
+    memset(b, 0, sizeof *b);
+    b->id = a->id;
+    b->unlocked = unlocked;
+    if (rc_client_achievement_get_image_url(a, unlocked ? RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED : RC_CLIENT_ACHIEVEMENT_STATE_ACTIVE,
+                                            b->url, sizeof b->url) != RC_OK || !b->url[0])
+        b->state = 2;
+    nbadges++;
+    if (!badge_worker && b->state == 0) {
+        badge_worker = 1;
+#ifdef _WIN32
+        HANDLE t = CreateThread(NULL, 0, badges_thread, NULL, 0, NULL);
+        if (t) CloseHandle(t); else badge_worker = 0;
+#else
+        pthread_t t;
+        if (!pthread_create(&t, NULL, badges_thread, NULL)) pthread_detach(t); else badge_worker = 0;
+#endif
+    }
+    return NULL;
+}
+
+int ra_list(RaEntry *out, int max, char *summary, size_t n) {
+    if (summary && n) summary[0] = 0;
+    const char *test = getenv("RT_RA_LIST_TEST");   /* =badge.png: a made-up list, for trying the page out */
+    if (test && (!client || !game_loaded)) {
+        static uint8_t *px;
+        static int w, h, tried;
+        if (!tried) {
+            tried = 1;
+            FILE *f = fopen(test, "rb");
+            static unsigned char buf[1 << 20];
+            size_t got = f ? fread(buf, 1, sizeof buf, f) : 0;
+            if (f) fclose(f);
+            int c;
+            if (got) px = stbi_load_from_memory(buf, (int)got, &w, &h, &c, 4);
+        }
+        static const char *names[] = {"The Keys to Heaven and Hell", "Pretty Expensive for a Plate of Spaghetti", "Where's the Popcorn?",
+                                      "Czech Mate", "Aw Sweet, Free Video Games!", "Just Making It Easier for the Nuke",
+                                      "Tyrant Terrorist", "Oh Joy! Reading!", "Sheena Souvenirs", "I Got a Shotgun"};
+        int k = 0;
+        for (int i = 0; i < 20 && k < max; i++, k++) {
+            RaEntry *e = &out[k];
+            memset(e, 0, sizeof *e);
+            e->section = i < 3 ? "Almost There" : i < 15 ? "Locked" : "Unlocked";
+            snprintf(e->title, sizeof e->title, "%s", names[i % 10]);
+            snprintf(e->text, sizeof e->text, "Acquire the Chapel Key and the Church's Rear Key. NOTE: Equipping the Rocket Launcher will void any achievements.");
+            if (i < 3) { snprintf(e->progress, sizeof e->progress, "%d/13", 4 + i * 3); e->percent = (4 + i * 3) * 100.0f / 13; }
+            e->points = i % 3 ? 5 : 25;
+            e->unlocked = i >= 15;
+            e->badge = px; e->bw = w; e->bh = h;
+        }
+        if (summary && n) snprintf(summary, n, "5 of 45 achievements, 45 of 400 points (casual mode)");
+        return k;
+    }
+    if (!client || !game_loaded) return 0;
+    rc_client_achievement_list_t *l = rc_client_create_achievement_list(client, RC_CLIENT_ACHIEVEMENT_CATEGORY_PROMOTED,
+                                                                        RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
+    if (!l) return 0;
+    int k = 0;
+    lock_on();
+    for (uint32_t b = 0; b < l->num_buckets; b++)
+        for (uint32_t i = 0; i < l->buckets[b].num_achievements && k < max; i++) {
+            const rc_client_achievement_t *a = l->buckets[b].achievements[i];
+            if (a->id >= 100000000u) continue;   /* (the server's own notes: "Unknown Emulator") */
+            RaEntry *e = &out[k++];
+            memset(e, 0, sizeof *e);
+            e->section = l->buckets[b].label;
+            snprintf(e->title, sizeof e->title, "%s", a->title ? a->title : "");
+            snprintf(e->text, sizeof e->text, "%s", a->description ? a->description : "");
+            snprintf(e->progress, sizeof e->progress, "%s", a->measured_progress);
+            e->percent = a->measured_percent;
+            e->points = a->points;
+            e->unlocked = a->state == RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED;
+            const Badge *bd = badge_for(a);
+            if (bd && bd->px) { e->badge = bd->px; e->bw = bd->w; e->bh = bd->h; }
+        }
+    lock_off();
+    rc_client_destroy_achievement_list(l);
+    if (summary && n) {
+        rc_client_user_game_summary_t s;
+        rc_client_get_user_game_summary(client, &s);
+        snprintf(summary, n, "%u of %u achievements, %u of %u points (casual mode)", s.num_unlocked_achievements,
+                 s.num_promoted_achievements, s.points_unlocked, s.points_available);
+    }
+    return k;
+}
+
 /* ------------------------------------------------------------ events */
 static void event_handler(const rc_client_event_t *e, rc_client_t *c) {
     switch (e->type) {

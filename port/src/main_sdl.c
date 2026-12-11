@@ -874,8 +874,10 @@ typedef struct {
     const char *hint;
 } MenuItem;
 
-static const char *page_names[] = {"Mouse & game", "Video", "Audio", "Keys", "Saves", "Cheats", "Mods"};
-#define NPAGES 7
+static const char *page_names[] = {"Mouse & game", "Video", "Audio", "Keys", "Saves", "Cheats", "Mods", "Achievements"};
+#define NPAGES 8
+#define ACH_PAGE 7                                /* the achievement list: no settings, a list to scroll */
+static int ach_scroll, ach_count;
 static MenuItem items[96];
 static int nitems;
 static int menu_page, menu_sel, menu_binding = -1, menu_bind_armed, menu_pad_fresh;
@@ -1313,6 +1315,28 @@ static void menu_event(const SDL_Event *e) {
         }
         return;
     }
+    if (menu_page == ACH_PAGE) {                 /* the list: up and down scroll it */
+        if (e->type == SDL_KEYDOWN) {
+            switch (e->key.keysym.scancode) {
+            case SDL_SCANCODE_UP: case SDL_SCANCODE_W: ach_scroll--; return;
+            case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: ach_scroll++; return;
+            case SDL_SCANCODE_HOME: ach_scroll = 0; return;
+            case SDL_SCANCODE_END: ach_scroll = 1 << 20; return;
+            case SDL_SCANCODE_F3: if (!e->key.repeat) menu_toggle(); return;
+            case SDL_SCANCODE_LEFT: case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_A: case SDL_SCANCODE_D:
+            case SDL_SCANCODE_RETURN: case SDL_SCANCODE_SPACE: case SDL_SCANCODE_DELETE: case SDL_SCANCODE_BACKSPACE: return;
+            default: break;
+            }
+        } else if (e->type == SDL_MOUSEWHEEL) { ach_scroll -= e->wheel.y * 2; return; }
+        else if (e->type == SDL_MOUSEMOTION) return;
+        else if (e->type == SDL_MOUSEBUTTONDOWN) {
+            int x = e->button.x, y = e->button.y;
+            to_renderer(&x, &y);
+            for (int pg = 0; pg < NPAGES; pg++)
+                if (in_rect(&tab_rect[pg], x, y)) { menu_set_page(pg); return; }
+            return;
+        }
+    }
     switch (e->type) {
     case SDL_KEYDOWN:
         switch (e->key.keysym.scancode) {
@@ -1389,6 +1413,99 @@ static void line_in(const char *s, int px, SDL_Rect box, int align, SDL_Color co
     SDL_FreeSurface(surf);
 }
 
+static const char *fit_text(TTF_Font *f, const char *s, int w, char *out, size_t n, const char **next);
+
+/* The Achievements page: ra.c's list, each with its badge, a line of
+ * description and its progress, grouped as RetroAchievements groups them. */
+static void draw_ach_list(SDL_Rect area, int fh, int row) {
+    static RaEntry list[96];
+    static struct { const uint8_t *px; SDL_Texture *t; } tex[96];
+    char summary[160];
+    int n = ra_list(list, 96, summary, sizeof summary);
+    ach_count = n;
+    int f = fh * 4 / 5;
+    TTF_Font *reg = font_regular(f) ? font_regular(f) : font(f);
+    if (!n) {
+        line_in(g_cfg.achievements ? "RetroAchievements isn't logged in yet (resurv.log says why)"
+                                   : "Achievements are off: [achievements] in resurv.ini (your RetroAchievements account)",
+                fh, (SDL_Rect){area.x, area.y, area.w, row}, 0, (SDL_Color){200, 200, 200, 255});
+        return;
+    }
+    line_in(summary, fh, (SDL_Rect){area.x, area.y, area.w, row}, 0, (SDL_Color){230, 190, 90, 255});
+    /* rows: a section's name takes one, an achievement two */
+    int ey = area.y + row + row / 2, bottom = area.y + area.h;
+    int per = row * 2 + row / 4;
+    int fit = (bottom - ey) / per;
+    int lines = 0;
+    const char *sec = NULL;
+    for (int i = 0; i < n; i++) { if (list[i].section != sec) { sec = list[i].section; lines++; } lines += 2; }
+    int max_scroll = n - fit + 2;
+    if (max_scroll < 0) max_scroll = 0;
+    if (ach_scroll > max_scroll) ach_scroll = max_scroll;
+    if (ach_scroll < 0) ach_scroll = 0;
+    sec = NULL;                                   /* (the group's name at the top, scrolled or not) */
+    for (int i = ach_scroll; i < n; i++) {
+        const RaEntry *e = &list[i];
+        if (e->section != sec) {
+            sec = e->section;
+            if (ey + row > bottom) break;
+            line_in(sec ? sec : "", f, (SDL_Rect){area.x, ey, area.w, row}, 0, (SDL_Color){150, 150, 160, 255});
+            ey += row;
+        }
+        if (ey + per > bottom) break;
+        int bs = row * 2 - 4;
+        SDL_Rect br = {area.x, ey, bs, bs};
+        SDL_Texture *bt = NULL;
+        if (e->badge) {
+            int k = 0;
+            while (k < 96 && tex[k].px && tex[k].px != e->badge) k++;
+            if (k < 96) {
+                if (!tex[k].px) {
+                    SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormatFrom((void *)e->badge, e->bw, e->bh, 32, e->bw * 4, SDL_PIXELFORMAT_ABGR8888);
+                    if (sf) { SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear"); tex[k].t = SDL_CreateTextureFromSurface(ren, sf); SDL_FreeSurface(sf); }
+                    tex[k].px = e->badge;
+                }
+                bt = tex[k].t;
+            }
+        }
+        if (bt) {
+            if (!e->unlocked) SDL_SetTextureColorMod(bt, 150, 150, 150);
+            SDL_RenderCopy(ren, bt, NULL, &br);
+        } else fill(br, 40, 40, 46);
+        int tx = area.x + bs + row / 2, tw = area.w - (tx - area.x);
+        char t[160], pts[32];
+        snprintf(pts, sizeof pts, "%u point%s", e->points, e->points == 1 ? "" : "s");
+        int pw = 0, ph = 0;
+        if (font(f)) TTF_SizeUTF8(font(f), pts, &pw, &ph);
+        fit_text(font(fh), e->title, tw - pw - row, t, sizeof t, NULL);
+        line_in(t, fh, (SDL_Rect){tx, ey, tw, row}, 0, e->unlocked ? (SDL_Color){255, 255, 255, 255} : (SDL_Color){200, 200, 205, 255});
+        line_in(pts, f, (SDL_Rect){tx, ey, tw, row}, 1, e->unlocked ? (SDL_Color){230, 190, 90, 255} : (SDL_Color){140, 140, 145, 255});
+        int bar = !e->unlocked && e->progress[0] ? tw / 4 : 0;
+        char d[300];
+        fit_text(reg, e->text, tw - (bar ? bar + row : 0), d, sizeof d, NULL);
+        if (reg && d[0]) {
+            SDL_Surface *sf = TTF_RenderUTF8_Blended(reg, d, (SDL_Color){165, 165, 170, 255});
+            if (sf) {
+                SDL_Texture *tt = SDL_CreateTextureFromSurface(ren, sf);
+                SDL_Rect dr = {tx, ey + row + (row - sf->h) / 2, sf->w, sf->h};
+                if (tt) { SDL_RenderCopy(ren, tt, NULL, &dr); SDL_DestroyTexture(tt); }
+                SDL_FreeSurface(sf);
+            }
+        }
+        if (bar) {                               /* progress: a bar with the count on it */
+            int bx = area.x + area.w - bar, by = ey + row + row / 4, bh = row / 2;
+            fill((SDL_Rect){bx, by, bar, bh}, 50, 50, 56);
+            fill((SDL_Rect){bx, by, (int)(bar * (e->percent > 100 ? 100 : e->percent) / 100), bh}, 200, 160, 60);
+            line_in(e->progress, f * 9 / 10, (SDL_Rect){bx, ey + row, bar, row}, 2, (SDL_Color){255, 255, 255, 255});
+        }
+        ey += per;
+    }
+    if (ach_scroll > 0) line_in("\xE2\x96\xB2", f, (SDL_Rect){area.x, area.y + row, area.w, row / 2}, 1, (SDL_Color){180, 180, 180, 255});
+    if (ey + per > bottom && ach_scroll < max_scroll)
+        line_in("\xE2\x96\xBC", f, (SDL_Rect){area.x, bottom - row / 2, area.w, row / 2}, 1, (SDL_Color){180, 180, 180, 255});
+    (void)lines;
+}
+
 static void menu_draw(void) {
     int cw, ch;
     SDL_GetRendererOutputSize(ren, &cw, &ch);
@@ -1398,6 +1515,7 @@ static void menu_draw(void) {
     int row = fh * 7 / 5, pad = fh;
     int pw = fh * 40, rows = 0;
     for (int i = 0; i < nitems; i++) if (items[i].page == menu_page) rows++;
+    if (menu_page == ACH_PAGE) rows = 16;
     int ph = pad + row * 2 + pad / 2 + rows * row + pad + row * 3 + pad;
     if (pw > cw - 8) pw = cw - 8;
     int px = (cw - pw) / 2, py = (ch - ph) / 2;
@@ -1430,6 +1548,13 @@ static void menu_draw(void) {
         line_in(page_names[p], fh * 9 / 10, r, 2, p == menu_page ? (SDL_Color){255, 255, 255, 255} : (SDL_Color){170, 170, 170, 255});
     }
     y += row + pad / 2;
+    if (menu_page == ACH_PAGE) {
+        draw_ach_list((SDL_Rect){px + pad, y, pw - 2 * pad, rows * row}, fh, row);
+        y += rows * row + pad + row * 2;
+        line_in("Up/Down, wheel: scroll    Tab: page    F3: this list    F1/Esc: close", fh * 4 / 5,
+                (SDL_Rect){px + pad, y, pw - 2 * pad, row}, 0, (SDL_Color){120, 120, 120, 255});
+        return;
+    }
 
     for (int i = 0; i < nitems; i++) {
         if (items[i].page != menu_page) { item_rect[i] = (SDL_Rect){0, 0, 0, 0}; continue; }
@@ -1511,6 +1636,14 @@ static void menu_pad(void) {
     if (!press) return;
     if (menu_binding >= 0) {
         if (press & MB) menu_binding = -1;
+        return;
+    }
+    if (menu_page == ACH_PAGE) {
+        if (press & MU) ach_scroll--;
+        if (press & MD) ach_scroll++;
+        if (press & MLB) menu_set_page(menu_page - 1);
+        if (press & MRB) menu_set_page(menu_page + 1);
+        if ((press & (MB | MST)) || ((press & (ML3 | MR3)) && (w & ML3) && (w & MR3))) menu_toggle();
         return;
     }
     int adjustable = items[menu_sel].type != IT_KEY && items[menu_sel].type != IT_ACTION;
@@ -1683,6 +1816,7 @@ static void pump(void) {
             case SDL_SCANCODE_F11: toggle_fullscreen(); break;
             case SDL_SCANCODE_RETURN: if (e.key.keysym.mod & KMOD_ALT) toggle_fullscreen(); break;
             case SDL_SCANCODE_F1: menu_toggle(); return;
+            case SDL_SCANCODE_F3: menu_page = ACH_PAGE; ach_scroll = 0; menu_toggle(); return;
             case SDL_SCANCODE_F2: toggle_hd_textures(); break;
             case SDL_SCANCODE_F5: quick_save(); break;
             case SDL_SCANCODE_F6: step_slot(-1); break;

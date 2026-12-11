@@ -622,6 +622,8 @@ static void paint(HDC dc) {
 }
 
 /* The text over the picture: hints and messages. */
+static void open_achievements(void);   /* F3: the settings panel's Achievements page */
+
 /* ra.c's achievement pop-up: a panel at the top right of the picture with
  * the badge, sliding in and out (as main_sdl.c draws it). */
 static void draw_popup(HDC dc) {
@@ -832,6 +834,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_ESCAPE) set_capture(0);
         if (wp == VK_F11) toggle_fullscreen();
         if (wp == VK_F1) menu_toggle();
+        if (wp == VK_F3 && !(lp & (1 << 30))) open_achievements();
         if (wp == VK_F5) quick_save();
         if (wp == VK_F6) step_slot(-1);
         if (wp == VK_F7) step_slot(1);
@@ -1294,8 +1297,10 @@ typedef struct {
     const char *hint;
 } MenuItem;
 
-static const char *page_names[] = {"Mouse & game", "Video", "Audio", "Keys", "Saves", "Cheats", "Mods"};
-#define NPAGES 7
+static const char *page_names[] = {"Mouse & game", "Video", "Audio", "Keys", "Saves", "Cheats", "Mods", "Achievements"};
+#define NPAGES 8
+#define ACH_PAGE 7                                /* the achievement list: no settings, a list to scroll */
+static int ach_scroll;
 static MenuItem items[96];
 static int nitems;
 static int menu_page, menu_sel, menu_binding = -1, menu_bind_armed;
@@ -1710,6 +1715,25 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
         return msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN ||
                msg == WM_MOUSEWHEEL;
     }
+    if (menu_page == ACH_PAGE) {                 /* the list: up and down scroll it */
+        if (msg == WM_KEYDOWN) {
+            switch (wp) {
+            case VK_UP: case 'W': ach_scroll--; return 1;
+            case VK_DOWN: case 'S': ach_scroll++; return 1;
+            case VK_HOME: ach_scroll = 0; return 1;
+            case VK_END: ach_scroll = 1 << 20; return 1;
+            case VK_F3: menu_toggle(); return 1;
+            case VK_LEFT: case VK_RIGHT: case 'A': case 'D': case VK_RETURN: case VK_SPACE: case VK_DELETE: case VK_BACK: return 1;
+            default: break;
+            }
+        } else if (msg == WM_MOUSEWHEEL) { ach_scroll -= (short)HIWORD(wp) > 0 ? 2 : -2; return 1; }
+        else if (msg == WM_MOUSEMOVE) return 1;
+        else if (msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN) {
+            for (int p = 0; p < NPAGES; p++)
+                if (PtInRect(&tab_rect[p], pt)) { menu_set_page(p); return 1; }
+            return 1;
+        }
+    }
     switch (msg) {
     case WM_KEYDOWN:
         switch (wp) {
@@ -1755,6 +1779,112 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
     return 0;
 }
 
+/* The Achievements page: ra.c's list with the badges (as main_sdl.c draws it). */
+static void draw_text_utf8(HDC dc, const char *t, RECT *r, UINT how) {
+    wchar_t w[300];
+    MultiByteToWideChar(CP_UTF8, 0, t, -1, w, 300);
+    DrawTextW(dc, w, -1, r, how | DT_NOPREFIX);
+}
+
+static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int row, HFONT font, HFONT small) {
+    static RaEntry list[96];
+    char summary[160];
+    int n = ra_list(list, 96, summary, sizeof summary);
+    HGDIOBJ of = SelectObject(dc, font);
+    RECT r = {ax, ay, ax + aw, ay + row};
+    if (!n) {
+        SetTextColor(dc, RGB(200, 200, 200));
+        DrawTextA(dc, g_cfg.achievements ? "RetroAchievements isn't logged in yet (resurv.log says why)"
+                                         : "Achievements are off: [achievements] in resurv.ini (your RetroAchievements account)",
+                  -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        SelectObject(dc, of);
+        return;
+    }
+    SetTextColor(dc, RGB(230, 190, 90));
+    draw_text_utf8(dc, summary, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    int ey = ay + row + row / 2, bottom = ay + ah, per = row * 2 + row / 4;
+    int fit = (bottom - ey) / per, max_scroll = n - fit + 2;
+    if (max_scroll < 0) max_scroll = 0;
+    if (ach_scroll > max_scroll) ach_scroll = max_scroll;
+    if (ach_scroll < 0) ach_scroll = 0;
+    const char *sec = NULL;
+    static uint8_t *bgra;
+    static size_t bgra_n;
+    for (int i = ach_scroll; i < n; i++) {
+        const RaEntry *e = &list[i];
+        if (e->section != sec) {
+            sec = e->section;
+            if (ey + row > bottom) break;
+            SelectObject(dc, small);
+            SetTextColor(dc, RGB(150, 150, 160));
+            RECT sr = {ax, ey, ax + aw, ey + row};
+            draw_text_utf8(dc, sec ? sec : "", &sr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            ey += row;
+        }
+        if (ey + per > bottom) break;
+        int bs = row * 2 - 4;
+        if (e->badge && e->bw > 0 && e->bh > 0) {
+            size_t need = (size_t)e->bw * e->bh * 4;
+            if (need > bgra_n) { free(bgra); bgra = malloc(need); bgra_n = bgra ? need : 0; }
+            if (bgra) {
+                int dim = e->unlocked ? 255 : 150;
+                for (int k = 0; k < e->bw * e->bh; k++) {
+                    const uint8_t *q = e->badge + k * 4;
+                    int a = q[3];
+                    bgra[k * 4] = (uint8_t)((q[2] * dim / 255 * a + 22 * (255 - a)) / 255);
+                    bgra[k * 4 + 1] = (uint8_t)((q[1] * dim / 255 * a + 18 * (255 - a)) / 255);
+                    bgra[k * 4 + 2] = (uint8_t)((q[0] * dim / 255 * a + 18 * (255 - a)) / 255);
+                    bgra[k * 4 + 3] = 255;
+                }
+                BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), e->bw, -e->bh, 1, 32, BI_RGB, 0, 0, 0, 0, 0}, {{0, 0, 0, 0}}};
+                SetStretchBltMode(dc, HALFTONE);
+                SetBrushOrgEx(dc, 0, 0, NULL);
+                StretchDIBits(dc, ax, ey, bs, bs, 0, 0, e->bw, e->bh, bgra, &bi, DIB_RGB_COLORS, SRCCOPY);
+            }
+        } else {
+            HBRUSH b = CreateSolidBrush(RGB(40, 40, 46));
+            RECT br = {ax, ey, ax + bs, ey + bs};
+            FillRect(dc, &br, b);
+            DeleteObject(b);
+        }
+        int tx = ax + bs + row / 2;
+        char pts[32];
+        snprintf(pts, sizeof pts, "%u point%s", e->points, e->points == 1 ? "" : "s");
+        RECT tr = {tx, ey, ax + aw, ey + row};
+        SelectObject(dc, small);
+        SetTextColor(dc, e->unlocked ? RGB(230, 190, 90) : RGB(140, 140, 145));
+        DrawTextA(dc, pts, -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        SIZE ps;
+        GetTextExtentPoint32A(dc, pts, (int)strlen(pts), &ps);
+        SelectObject(dc, font);
+        SetTextColor(dc, e->unlocked ? RGB(255, 255, 255) : RGB(200, 200, 205));
+        RECT ttr = {tx, ey, ax + aw - ps.cx - row, ey + row};
+        draw_text_utf8(dc, e->title, &ttr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        int bar = !e->unlocked && e->progress[0] ? (ax + aw - tx) / 4 : 0;
+        SelectObject(dc, small);
+        SetTextColor(dc, RGB(165, 165, 170));
+        RECT dr = {tx, ey + row, ax + aw - (bar ? bar + row : 0), ey + row * 2};
+        draw_text_utf8(dc, e->text, &dr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        if (bar) {
+            int bx = ax + aw - bar, by = ey + row + row / 4, bh = row / 2;
+            float pc = e->percent > 100 ? 100 : e->percent;
+            HBRUSH b1 = CreateSolidBrush(RGB(50, 50, 56)), b2 = CreateSolidBrush(RGB(200, 160, 60));
+            RECT r1 = {bx, by, bx + bar, by + bh}, r2 = {bx, by, bx + (int)(bar * pc / 100), by + bh};
+            FillRect(dc, &r1, b1);
+            FillRect(dc, &r2, b2);
+            DeleteObject(b1); DeleteObject(b2);
+            SetTextColor(dc, RGB(255, 255, 255));
+            RECT pr = {bx, ey + row, bx + bar, ey + row * 2};
+            DrawTextA(dc, e->progress, -1, &pr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
+        ey += per;
+    }
+    (void)fh;
+    SelectObject(dc, of);
+}
+
+static void open_achievements(void) { menu_page = ACH_PAGE; ach_scroll = 0; if (!menu_open) menu_toggle(); }
+
 static void menu_draw(HDC dc) {
     RECT cr;
     GetClientRect(hwnd, &cr);
@@ -1766,6 +1896,7 @@ static void menu_draw(HDC dc) {
     int row = fh * 7 / 5, pad = fh;
     int pw = fh * 34, rows = 0;
     for (int i = 0; i < nitems; i++) if (items[i].page == menu_page) rows++;
+    if (menu_page == ACH_PAGE) rows = 16;
     int ph = pad + row * 2 + pad / 2 + rows * row + pad + row * 3 + pad;
     if (pw > cw - 8) pw = cw - 8;
     int px = (cw - pw) / 2, py = (ch - ph) / 2;
@@ -1813,6 +1944,19 @@ static void menu_draw(HDC dc) {
         DrawTextA(dc, page_names[p], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
     y += row + pad / 2;
+    if (menu_page == ACH_PAGE) {
+        draw_ach_list(dc, px + pad, y, pw - 2 * pad, rows * row, fh, row, font, small);
+        y += rows * row + pad + row * 2;
+        SelectObject(dc, small);
+        SetTextColor(dc, RGB(120, 120, 120));
+        RECT fr = {px + pad, y, px + pw - pad, y + row};
+        DrawTextA(dc, "Up/Down, wheel: scroll    Tab: page    F3: this list    F1/Esc: close", -1, &fr,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        SelectObject(dc, oldf);
+        DeleteObject(font); DeleteObject(bold); DeleteObject(small);
+        DeleteObject(bg); DeleteObject(border); DeleteObject(selb); DeleteObject(tabb);
+        return;
+    }
 
     for (int i = 0; i < nitems; i++) {
         if (items[i].page != menu_page) { SetRectEmpty(&item_rect[i]); continue; }
@@ -1878,6 +2022,17 @@ static void menu_pad(void) {
     if (!press) return;
     if (menu_binding >= 0) {                     /* picking a key: B cancels */
         if (press & XINPUT_GAMEPAD_B) menu_binding = -1;
+        return;
+    }
+    if (menu_page == ACH_PAGE) {
+        if (press & XINPUT_GAMEPAD_DPAD_UP) ach_scroll--;
+        if (press & XINPUT_GAMEPAD_DPAD_DOWN) ach_scroll++;
+        if (press & XINPUT_GAMEPAD_LEFT_SHOULDER) menu_set_page(menu_page - 1);
+        if (press & XINPUT_GAMEPAD_RIGHT_SHOULDER) menu_set_page(menu_page + 1);
+        if ((press & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START)) ||
+            ((press & (XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB)) &&
+             (w & XINPUT_GAMEPAD_LEFT_THUMB) && (w & XINPUT_GAMEPAD_RIGHT_THUMB)))
+            menu_toggle();
         return;
     }
     int adjustable = items[menu_sel].type != IT_KEY && items[menu_sel].type != IT_ACTION;
