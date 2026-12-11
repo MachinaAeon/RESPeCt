@@ -10,9 +10,10 @@
  * textures on and off; F5 saves the game to the current slot, F9 loads it,
  * F6/F7 pick the slot (saves/ next to the program); F12 takes a screenshot.
  *
- * Not here yet (the Windows version's): the F1 settings panel (edit
- * resurv.ini instead), the graphics card renderer (the processor draws),
- * the light gun, the smooth camera and the language mods' builders. */
+ * F1 opens the settings panel (the game pauses), as on Windows.
+ *
+ * Not here yet (the Windows version's): the graphics card renderer (the
+ * processor draws) and with it the smooth camera. */
 #include <SDL.h>
 #include <SDL_ttf.h>
 #include <curl/curl.h>
@@ -58,9 +59,9 @@ static char ini_path[1100];
 static int cutscene_frames;
 #define SAVE_SLOTS 99
 static int save_slot = 1;
-static char toast[192];
+static char toast[400];
 static uint32_t toast_until;
-static int any_key_pressed, suppress_keys;
+static int any_key_pressed, suppress_keys, menu_open;
 static long pending_dx, pending_dy;
 
 static void show_toast(const char *msg) {
@@ -179,12 +180,75 @@ static int key_down(int vk) {
     return 0;
 }
 
+static const char *vk_name(int vk) {
+    static char buf[16];
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) { buf[0] = (char)vk; buf[1] = 0; return buf; }
+    if (vk >= VK_F1 && vk < VK_F1 + 12) { snprintf(buf, sizeof buf, "F%d", vk - VK_F1 + 1); return buf; }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD0 + 9) { snprintf(buf, sizeof buf, "Numpad%d", vk - VK_NUMPAD0); return buf; }
+    for (size_t k = 0; k < sizeof key_names / sizeof key_names[0]; k++)
+        if (key_names[k].vk == vk) return key_names[k].name;
+    return NULL;
+}
+
+/* A key pressed, as resurv.ini's Windows key code (0: one it doesn't name). */
+static int vk_from_scancode(SDL_Scancode c) {
+    if (c >= SDL_SCANCODE_A && c <= SDL_SCANCODE_Z) return 'A' + (c - SDL_SCANCODE_A);
+    if (c >= SDL_SCANCODE_1 && c <= SDL_SCANCODE_9) return '1' + (c - SDL_SCANCODE_1);
+    if (c == SDL_SCANCODE_0) return '0';
+    if (c >= SDL_SCANCODE_F1 && c <= SDL_SCANCODE_F12) return VK_F1 + (c - SDL_SCANCODE_F1);
+    if (c == SDL_SCANCODE_KP_0) return VK_NUMPAD0;
+    if (c >= SDL_SCANCODE_KP_1 && c <= SDL_SCANCODE_KP_9) return VK_NUMPAD0 + 1 + (c - SDL_SCANCODE_KP_1);
+    switch (c) {
+    case SDL_SCANCODE_SPACE: return VK_SPACE;
+    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return VK_RETURN;
+    case SDL_SCANCODE_TAB: return VK_TAB;
+    case SDL_SCANCODE_BACKSPACE: return VK_BACK;
+    case SDL_SCANCODE_LSHIFT: return VK_LSHIFT;
+    case SDL_SCANCODE_RSHIFT: return VK_RSHIFT;
+    case SDL_SCANCODE_LCTRL: return VK_LCONTROL;
+    case SDL_SCANCODE_RCTRL: return VK_RCONTROL;
+    case SDL_SCANCODE_LALT: return VK_LMENU;
+    case SDL_SCANCODE_RALT: return VK_RMENU;
+    case SDL_SCANCODE_UP: return VK_UP;
+    case SDL_SCANCODE_DOWN: return VK_DOWN;
+    case SDL_SCANCODE_LEFT: return VK_LEFT;
+    case SDL_SCANCODE_RIGHT: return VK_RIGHT;
+    case SDL_SCANCODE_INSERT: return VK_INSERT;
+    case SDL_SCANCODE_DELETE: return VK_DELETE;
+    case SDL_SCANCODE_HOME: return VK_HOME;
+    case SDL_SCANCODE_END: return VK_END;
+    case SDL_SCANCODE_PAGEUP: return VK_PRIOR;
+    case SDL_SCANCODE_PAGEDOWN: return VK_NEXT;
+    case SDL_SCANCODE_CAPSLOCK: return VK_CAPITAL;
+    case SDL_SCANCODE_ESCAPE: return VK_ESCAPE;
+    default: return 0;
+    }
+}
+
 static int focused(void) { return win && (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS); }
 
+/* Captured: the mouse turns you (relative motion, no cursor), or with the
+ * light gun aims (the cursor kept in the window, a cross if the sight is
+ * on). */
+static SDL_Cursor *cross;
 static void set_capture(int on) {
     if (on == captured) return;
     captured = on;
-    SDL_SetRelativeMouseMode(on ? SDL_TRUE : SDL_FALSE);
+    if (on && g_cfg.light_gun) {
+        SDL_SetRelativeMouseMode(SDL_FALSE);
+        SDL_SetWindowGrab(win, SDL_TRUE);
+        if (!cross) cross = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
+        if (cross) SDL_SetCursor(cross);
+        SDL_ShowCursor(g_cfg.light_gun_sight ? SDL_ENABLE : SDL_DISABLE);
+    } else if (on) {
+        SDL_SetWindowGrab(win, SDL_FALSE);
+        SDL_SetRelativeMouseMode(SDL_TRUE);
+    } else {
+        SDL_SetRelativeMouseMode(SDL_FALSE);
+        SDL_SetWindowGrab(win, SDL_FALSE);
+        SDL_SetCursor(SDL_GetDefaultCursor());
+        SDL_ShowCursor(SDL_ENABLE);
+    }
     pending_dx = pending_dy = 0;
 }
 
@@ -354,7 +418,7 @@ static void rumble_apply(void) {
         if (!lv[m]) rumble_held[m] = 0;
     }
     uint16_t l = 0, r = 0;
-    if (pad_ok && !quit && g_cfg.pad_vibration > 0) {
+    if (pad_ok && !quit && !menu_open && g_cfg.pad_vibration > 0) {
         r = lv[0] ? (uint16_t)(65535 * g_cfg.pad_vibration / 100) : 0;
         l = (uint16_t)(lv[1] * 257 * g_cfg.pad_vibration / 100);
     }
@@ -500,11 +564,46 @@ static int digit_bound(int d) {
     return 0;
 }
 
+static void picture_area(int *x, int *y, int *w, int *h);
+
+/* The mouse in renderer pixels (the window's coordinates differ on HiDPI). */
+static void mouse_in_renderer(int *x, int *y) {
+    int mx, my, ww, wh, rw, rh;
+    SDL_GetMouseState(&mx, &my);
+    SDL_GetWindowSize(win, &ww, &wh);
+    SDL_GetRendererOutputSize(ren, &rw, &rh);
+    *x = ww > 0 ? mx * rw / ww : mx;
+    *y = wh > 0 ? my * rh / wh : my;
+}
+
+/* The mouse as a GunCon (light gun): where it points on the game's 320 x
+ * 240, the trigger, A and B; right click or forward walks (the trigger
+ * off screen). */
+static void gun_input(uint16_t b) {
+    int on = captured && !suppress_keys && !menu_open;
+    int x = -1, y = -1;
+    if (on) {
+        int mx, my, px, py, pw, ph;
+        mouse_in_renderer(&mx, &my);
+        picture_area(&px, &py, &pw, &ph);
+        if (mx >= px && mx < px + pw && my >= py && my < py + ph) {
+            x = (mx - px) * 320 / pw;
+            y = (my - py) * 240 / ph;
+        }
+    }
+    int walk = on && (key_down(VK_RBUTTON) || (b & (PS_UP | PS_SELECT)));
+    g_input.gun_trigger = (on && key_down(VK_LBUTTON)) || walk;
+    g_input.gun_x = walk ? -1 : x;
+    g_input.gun_y = walk ? -1 : y;
+    g_input.gun_a = on && (b & (PS_LEFT | PS_START | PS_SELECT));
+    g_input.gun_b = on && (b & (PS_RIGHT | PS_START | PS_SELECT));
+}
+
 static void read_input(void) {
     uint16_t b = 0;
     int foc = focused();
     int playing = game_player_in_control();
-    int menu = g_cfg.menu_mouse && !playing;
+    int menu = g_cfg.menu_mouse && !playing && !g_cfg.light_gun;
     long dx = pending_dx, dy = pending_dy;
     pending_dx = pending_dy = 0;
     if (foc)
@@ -529,7 +628,8 @@ static void read_input(void) {
     double pad_dx = 0, pad_dy = 0;
     if (foc && !suppress_keys) b |= pad_input(playing, &pad_fire, &pad_dx, &pad_dy);
     if (b) any_key_pressed = 1;
-    g_input.gun = 0;
+    g_input.gun = g_cfg.light_gun;
+    if (g_input.gun) gun_input(b);
     g_input.mouse_present = 1;
     if (menu) {
         if (captured) {
@@ -543,7 +643,7 @@ static void read_input(void) {
         frac_x = frac_y = 0;
     } else {
         menu_acc_x = menu_acc_y = 0;
-        g_input.mouse_left = (captured && !suppress_keys && key_down(VK_LBUTTON)) || pad_fire;
+        g_input.mouse_left = (captured && !suppress_keys && !g_cfg.light_gun && key_down(VK_LBUTTON)) || pad_fire;
         g_input.mouse_right = 0;
         int mx = scaled(&frac_x, dx * 2.0 * g_cfg.sens_x) + scaled(&pad_fx, pad_dx);
         int my = scaled(&frac_y, dy * 2.0 * g_cfg.sens_y * (g_cfg.invert_y ? -1 : 1)) + scaled(&pad_fy, pad_dy);
@@ -617,7 +717,7 @@ static void draw_overlays(void) {
     SDL_GetRendererOutputSize(ren, &cw, &ch);
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
-    if (g_cfg.fast_forward_hint && cutscene_frames > 90 && !ff_held()) {
+    if (g_cfg.fast_forward_hint && !menu_open && cutscene_frames > 90 && !ff_held()) {
         char hint[64];
         if (pad_ok && *ff_button_label()) snprintf(hint, sizeof hint, "Hold %s to fast-forward", ff_button_label());
         else snprintf(hint, sizeof hint, "Hold Space to fast-forward");
@@ -662,7 +762,7 @@ static void draw_overlays(void) {
 static int shot_pending;
 static uint64_t present_wait;                 /* the last picture's SDL_RenderPresent (the refresh, with vsync) */
 static void screenshot(void);
-static void paint(void) {
+static void paint_with(void (*over)(void)) {
     if (!tex || tex_w != frame_w || tex_h != frame_h) {
         if (tex) SDL_DestroyTexture(tex);
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, g_cfg.smooth_scaling ? "linear" : "nearest");
@@ -681,10 +781,12 @@ static void paint(void) {
     }
     if (shot_pending) { shot_pending = 0; screenshot(); }
     draw_overlays();
+    if (over) over();
     uint64_t t = SDL_GetPerformanceCounter();
     SDL_RenderPresent(ren);
     present_wait = SDL_GetPerformanceCounter() - t;
 }
+static void paint(void) { paint_with(NULL); }
 
 /* F12: the picture as shown (without the messages over it), as
  * screenshots/RESPeCt_<date>_<time>.bmp: taken in paint, before the
@@ -714,6 +816,686 @@ static void toggle_hd_textures(void) {
     g_hd_textures = g_cfg.hd_textures;
     save_settings();
     show_toast(g_hd_textures ? "HD textures on" : "HD textures off");
+}
+
+/* ------------------------------------------------------------ settings panel
+ * F1 (or L3 + R3 on a controller): the Windows version's settings, page
+ * for page; the game pauses while it's open. */
+enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV };
+typedef struct {
+    int page, type;
+    const char *label;
+    void *val;
+    double lo, hi, step;
+    const char *hint;
+} MenuItem;
+
+static const char *page_names[] = {"Mouse & game", "Video", "Audio", "Keys", "Saves", "Cheats", "Mods"};
+#define NPAGES 7
+static MenuItem items[96];
+static int nitems;
+static int menu_page, menu_sel, menu_binding = -1, menu_bind_armed, menu_pad_fresh;
+static int was_captured;
+static SDL_Rect item_rect[96], tab_rect[NPAGES];
+static void menu_toggle(void);
+
+static const char *action_labels[ACT_COUNT] = {
+    "Move forward", "Move back", "Strafe left", "Strafe right", "Sprint", "Quick search (L1)",
+    "Cross (OK)", "Triangle", "Square", "Circle", "Start", "Select", "R1", "L2", "R2", "Reload"};
+
+static void add_item(int page, int type, const char *label, void *val, double lo, double hi, double step,
+                     const char *hint) {
+    items[nitems++] = (MenuItem){page, type, label, val, lo, hi, step, hint};
+}
+
+/* The Mods page: each mod folder on or off (mods/disabled.txt, read on
+ * the next start), the mods' options and the language builders. */
+#define MAX_MENU_MODS 24
+static char mod_names[MAX_MENU_MODS][96];
+static int mod_on[MAX_MENU_MODS], mod_on_was[MAX_MENU_MODS], nmenu_mods;
+
+static int mod_disabled(const char *name) {
+    extern char g_mods_dir[1024];
+    char p[1100], line[256];
+    snprintf(p, sizeof p, "%s/disabled.txt", g_mods_dir);
+    FILE *f = fopen(p, "r");
+    int off = 0;
+    while (f && !off && fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        off = !strcasecmp(line, name);
+    }
+    if (f) fclose(f);
+    return off;
+}
+
+static void mods_list(void) {
+    extern char g_mods_dir[1024];
+    nmenu_mods = 0;
+    DIR *d = opendir(g_mods_dir);
+    struct dirent *de;
+    while (d && (de = readdir(d)) && nmenu_mods < MAX_MENU_MODS) {
+        char p[1400];
+        struct stat st;
+        if (de->d_name[0] == '.' || de->d_name[0] == '_') continue;
+        snprintf(p, sizeof p, "%s/%s", g_mods_dir, de->d_name);
+        if (stat(p, &st) || !S_ISDIR(st.st_mode)) continue;
+        snprintf(mod_names[nmenu_mods], sizeof mod_names[0], "%s", de->d_name);
+        mod_on[nmenu_mods] = mod_on_was[nmenu_mods] = !mod_disabled(de->d_name);
+        nmenu_mods++;
+    }
+    if (d) closedir(d);
+}
+
+static void mods_save(void) {
+    extern char g_mods_dir[1024];
+    int changed = 0;
+    for (int i = 0; i < nmenu_mods; i++) changed |= mod_on[i] != mod_on_was[i];
+    if (!changed) return;
+    char p[1100];
+    snprintf(p, sizeof p, "%s/disabled.txt", g_mods_dir);
+    FILE *f = fopen(p, "w");
+    if (!f) { show_toast("Couldn't write mods/disabled.txt"); return; }
+    fputs("# Mods switched off (one folder name a line), from the Mods page of the settings.\n", f);
+    for (int i = 0; i < nmenu_mods; i++) if (!mod_on[i]) fprintf(f, "%s\n", mod_names[i]);
+    fclose(f);
+    for (int i = 0; i < nmenu_mods; i++) mod_on_was[i] = mod_on[i];
+    show_toast("Mods: the change applies when RESPeCt starts again");
+}
+
+static void menu_build(void) {
+    if (nitems) return;
+    add_item(0, IT_FLOAT, "Turn sensitivity", &g_cfg.sens_x, 0.1, 5.0, 0.1, "How fast the mouse turns you.");
+    add_item(0, IT_FLOAT, "Look sensitivity", &g_cfg.sens_y, 0.1, 5.0, 0.1, "How fast the mouse looks up and down.");
+    add_item(0, IT_BOOL, "Invert look", &g_cfg.invert_y, 0, 1, 1, "On: pushing the mouse forward looks down.");
+    add_item(0, IT_INT, "Look up/down limit", &g_cfg.look_limit, 10, 85, 5, "How far you can look up or down, in degrees.");
+    add_item(0, IT_BOOL, "Mouse in menus", &g_cfg.menu_mouse, 0, 1, 1,
+             "The mouse moves menu cursors: left click = OK, right click = cancel.");
+    add_item(0, IT_INT, "Menu cursor distance", &g_cfg.menu_mouse_step, 40, 800, 20,
+             "Mouse movement per menu step. Lower = faster cursor.");
+    add_item(0, IT_BOOL, "Light gun", &g_cfg.light_gun, 0, 1, 1,
+             "The mouse is a GunCon, as on the European release: aim and left click to shoot. Right click or forward walks, left/right turn, Start opens the status screen.");
+    add_item(0, IT_BOOL, "Light gun sight", &g_cfg.light_gun_sight, 0, 1, 1,
+             "The cursor shown as a cross while the light gun aims. Off: no sight, as on the console.");
+    add_item(0, IT_BOOL, "Controller", &g_cfg.pad_enabled, 0, 1, 1,
+             "Game controllers (Xbox, PlayStation and others SDL knows). Buttons can be changed in resurv.ini, [controller].");
+    add_item(0, IT_INT, "Controller turn speed", &g_cfg.pad_look_speed, 50, 1000, 25, "Degrees per second with the right stick all the way over.");
+    add_item(0, IT_INT, "Controller look speed", &g_cfg.pad_look_speed_y, 50, 1000, 25, "Up and down, degrees per second at full tilt.");
+    add_item(0, IT_BOOL, "Controller invert look", &g_cfg.pad_invert_y, 0, 1, 1, "On: pushing the right stick up looks down.");
+    add_item(0, IT_INT, "Controller vibration (%)", &g_cfg.pad_vibration, 0, 100, 10,
+             "How strongly the controller vibrates when the game shakes it (firing, attacks, events), as a DualShock would. 0 turns it off.");
+    add_item(0, IT_INT, "Controller dead zone", &g_cfg.pad_deadzone, 0, 50, 1, "How much stick movement around the centre is ignored, in %.");
+    add_item(0, IT_BOOL, "Skip intro", &g_cfg.skip_intro, 0, 1, 1, "Fast-forward the logos and warnings at startup.");
+    add_item(0, IT_BOOL, "Fast-forward hint", &g_cfg.fast_forward_hint, 0, 1, 1, "Show \"Hold Space to fast-forward\" (Y on a controller) during cutscenes.");
+    add_item(1, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
+    add_item(1, IT_SCALE, "Resolution", &g_cfg.resolution_scale, 1, 4, 1,
+             "Internal rendering resolution. Higher is sharper and needs a faster PC (drawn by the processor, up to 4x).");
+    add_item(1, IT_BOOL, "Auto resolution", &g_cfg.auto_resolution, 0, 1, 1,
+             "Lower the resolution by itself when this PC can't keep the game at full speed.");
+    add_item(1, IT_BOOL, "Widescreen (experimental)", &g_cfg.widescreen, 0, 1, 1,
+             "16:9: a wider view of the 3D scene; the HUD keeps its shape. Some full-screen menus are stretched.");
+    add_item(1, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
+             "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
+    add_item(1, IT_FOV, "Field of view", &g_cfg.field_of_view, 60, 110, 5,
+             "How wide you see, across a 4:3 screen (widescreen adds more). Original is about 61 degrees.");
+    add_item(1, IT_BOOL, "Vsync", &g_cfg.vsync, 0, 1, 1,
+             "Show each picture at the screen's refresh: no tearing. Applies on the next start.");
+    add_item(1, IT_BOOL, "Perspective-correct textures", &g_cfg.perspective, 0, 1, 1,
+             "Textures stay straight on big walls and floors instead of bending and swimming as you move (the PlayStation can't do this). At 2x and higher, close floors and walls also stay whole instead of jumping as the game splits them.");
+    add_item(1, IT_BOOL, "Smooth textures", &g_cfg.smooth_textures, 0, 1, 1,
+             "Smooth the game's own textures on 3D surfaces at 2x and higher, as the PC version draws them, instead of square texels.");
+    add_item(1, IT_BOOL, "24-bit colour", &g_cfg.true_color, 0, 1, 1,
+             "Shade and blend the picture in 24-bit colour at 2x and higher, as the PC version does, instead of the PlayStation's 15 bits: smooth gradients, no banding in the dark.");
+    add_item(1, IT_BOOL, "Steady 3D", &g_cfg.subpixel, 0, 1, 1, "Smoother geometry without the PlayStation wobble.");
+    add_item(1, IT_BOOL, "Smooth scaling", &g_cfg.smooth_scaling, 0, 1, 1, "Smooth the picture when scaling it to the window.");
+    add_item(1, IT_BOOL, "Depth fix", &g_cfg.depth_buffer, 0, 1, 1,
+             "Keeps the back of a model from showing through its front (faces, legs), which shows at higher resolutions.");
+    add_item(1, IT_BOOL, "Close model gaps", &g_cfg.gap_fill, 0, 1, 1,
+             "Close the hair-thin gaps between models' parts and where walls meet, which flicker as things move at higher resolutions. Outlines stay as they are.");
+    if (texpack_loaded())
+        add_item(1, IT_BOOL, "HD textures", &g_cfg.hd_textures, 0, 1, 1,
+                 "Draw the game's textures from the HD texture pack next to the game (shows at resolution 2x and up). F2 also switches.");
+    add_item(1, IT_BOOL, "Upscale movies", &g_cfg.movie_upscaling, 0, 1, 1,
+             "Movies are only 320x240: scale them up to the internal resolution smoothly, softening the compression blocks.");
+    add_item(2, IT_INT, "Master volume (%)", &g_cfg.volume, 0, 100, 5, "Everything: sound effects, voices and music.");
+    add_item(2, IT_INT, "Music & voices (%)", &g_cfg.music_volume, 0, 100, 5, "Music and speech streamed from the disc.");
+    add_item(2, IT_INT, "Sound effects (%)", &g_cfg.sfx_volume, 0, 100, 5, "Guns, footsteps, zombies, everything else.");
+    add_item(2, IT_BOOL, "Limiter", &g_cfg.limiter, 0, 1, 1,
+             "Turns loud moments down smoothly instead of letting them distort (clip). Recommended.");
+    add_item(2, IT_INT, "Same sound at once", &g_cfg.same_sound_limit, 0, 8, 1,
+             "How many copies of one sound effect may play together (a swarm of bugs starts dozens). 0 = no limit, as on the PlayStation.");
+    for (int a = 0; a < ACT_COUNT; a++)
+        add_item(3, IT_KEY, action_labels[a], (void *)(intptr_t)a, 0, 0, 0,
+                 "Enter or click: choose a new key (it replaces the first one). Delete: drop the extra keys.");
+    add_item(4, IT_SLOT, "Slot", &save_slot, 1, SAVE_SLOTS, 1,
+             "Pick a slot with Left/Right (Shift: 10 at a time), or F6/F7 at any time. F5 saves to it and F9 loads it, even without this panel.");
+    add_item(4, IT_ACTION, "Save here", (void *)1, 0, 0, 0, "Save the game exactly as it is now into this slot.");
+    add_item(4, IT_ACTION, "Load this slot", (void *)2, 0, 0, 0, "Go back to the moment this slot was saved.");
+    add_item(5, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
+    add_item(5, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
+             "The magazine never runs down and no ammo is used. Overrides No reload.");
+    add_item(5, IT_BOOL, "No reload", &g_cfg.no_reload, 0, 1, 1,
+             "The magazine is refilled from your spare ammo as you fire, so you never reload. Ammo is still used up.");
+    add_item(5, IT_ACTION, "Give all weapons", (void *)3, 0, 0, 0,
+             "Adds every weapon to your inventory, loaded, with plenty of ammo for each.");
+    mods_list();
+    for (int i = 0; i < nmenu_mods; i++)
+        add_item(6, IT_BOOL, mod_names[i], &mod_on[i], 0, 1, 1,
+                 "This mod's files (folder mods/...). PC version mods go in as they are. Applies on the next start; what each file did is in resurv.log.");
+    add_item(6, IT_BOOL, "Bigger enemy models (experimental)", &g_cfg.dynamic_mod_buffers, 0, 1, 1,
+             "Enemy models and animations bigger than the PS1's memory takes, in the extra memory. Next start.");
+    add_item(6, IT_ACTION, "Open the mods folder", (void *)4, 0, 0, 0, "Opens the mods folder: one folder per mod.");
+    add_item(6, IT_ACTION, "Build the Spanish mod from a PAL disc", (void *)6, 0, 0, 0,
+             "Have the Spanish PAL disc (SLES-02732)? Pick its .cue, .bin or .chd and its Spanish text is made into mods/espanol, from your own disc. Next start.");
+    add_item(6, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
+             "Have the French PAL disc (SLES-02744)? Pick its .cue, .bin or .chd and its French text and subtitled movies are made into mods/francais, from your own disc. Next start.");
+    add_item(6, IT_ACTION, "Build the Portuguese mod", (void *)8, 0, 0, 0,
+             "RESPeCt's own Portuguese translation: pick your USA disc's .cue, .bin or .chd and it is made into mods/portugues, from your own disc. Next start.");
+    add_item(6, IT_ACTION, "Write the originals", (void *)5, 0, 0, 0,
+             "Makes an extract folder; on the next start every file a mod can replace is written there, named as a mod names it.");
+}
+
+static int first_on_page(int page) {
+    for (int i = 0; i < nitems; i++) if (items[i].page == page) return i;
+    return 0;
+}
+
+static void apply_settings(void) {
+    extern int g_audio_master, g_audio_music, g_audio_sfx, g_audio_limiter, g_audio_same_sample;
+    extern int g_opt_movie_upscale, g_brightness, g_persp, g_smooth_tex, g_true_color;
+    g_audio_same_sample = g_cfg.same_sound_limit;
+    g_audio_master = g_cfg.volume;
+    g_audio_music = g_cfg.music_volume;
+    g_audio_sfx = g_cfg.sfx_volume;
+    g_audio_limiter = g_cfg.limiter;
+    g_opt_fov = g_cfg.field_of_view;
+    g_opt_movie_upscale = g_cfg.movie_upscaling;
+    g_depth_buffer = g_cfg.depth_buffer;
+    g_gap_fill = g_cfg.gap_fill;
+    g_brightness = g_cfg.brightness;
+    g_persp = g_cfg.perspective;
+    g_smooth_tex = g_cfg.smooth_textures;
+    g_true_color = g_cfg.true_color;
+    g_hd_textures = g_cfg.hd_textures;
+    g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20;
+    rt_set_look_limit(g_cfg.look_limit);
+    g_cheat_god = g_cfg.god_mode;
+    g_cheat_infinite_ammo = g_cfg.infinite_ammo;
+    g_cheat_no_reload = g_cfg.no_reload;
+    g_opt_widescreen = g_cfg.widescreen;
+    g_subpixel = g_cfg.subpixel;
+    if (!!g_cfg.fullscreen != !!fullscreen) toggle_fullscreen();
+    if (g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
+    if (render_scale() != g_cfg.resolution_scale) {
+        render_set_scale(g_cfg.resolution_scale);
+        grab_frame();
+    }
+    if (tex) { SDL_DestroyTexture(tex); tex = NULL; }    /* (smooth scaling: made again) */
+    load_bindings();
+}
+
+static void value_text(const MenuItem *it, char *out, size_t n) {
+    switch (it->type) {
+    case IT_FLOAT: snprintf(out, n, "%.1f", *(float *)it->val); break;
+    case IT_INT: snprintf(out, n, "%d", *(int *)it->val); break;
+    case IT_BOOL: snprintf(out, n, "%s", *(int *)it->val ? "On" : "Off"); break;
+    case IT_SCALE: { int s = *(int *)it->val; snprintf(out, n, "%dx  (%dx%d)", s, 320 * s, 240 * s); break; }
+    case IT_SLOT: {
+        char w[48];
+        slot_when(*(int *)it->val, w, sizeof w);
+        snprintf(out, n, "%d  (%s)", *(int *)it->val, w);
+        break;
+    }
+    case IT_ACTION: out[0] = 0; break;
+    case IT_FOV: {
+        int v = *(int *)it->val;
+        if (v) snprintf(out, n, "%d degrees", v);
+        else snprintf(out, n, "Original (61 degrees)");
+        break;
+    }
+    case IT_KEY: {
+        int a = (int)(intptr_t)it->val;
+        out[0] = 0;
+        for (int k = 0; k < g_cfg.nkeys[a]; k++) {
+            if (k) strncat(out, ", ", n - strlen(out) - 1);
+            strncat(out, g_cfg.keys[a][k], n - strlen(out) - 1);
+        }
+        if (!g_cfg.nkeys[a]) snprintf(out, n, "(none)");
+        break;
+    }
+    }
+}
+
+/* A file picked in the desktop's own dialog (zenity or kdialog); 0 if
+ * neither is there or nothing was picked. */
+static int pick_file(const char *title, char *out, size_t n) {
+    static const char *tools[2] = {"zenity", "kdialog"};
+    static const char *forms[2] = {
+        "zenity --file-selection --title=\"%s\" --file-filter=\"Disc images | *.cue *.bin *.chd\" 2>/dev/null",
+        "kdialog --title \"%s\" --getopenfilename ~ \"*.cue *.bin *.chd\" 2>/dev/null"};
+    for (int t = 0; t < 2; t++) {
+        char cmd[600];
+        snprintf(cmd, sizeof cmd, "command -v %s >/dev/null 2>&1", tools[t]);
+        if (system(cmd) != 0) continue;
+        snprintf(cmd, sizeof cmd, forms[t], title);
+        FILE *p = popen(cmd, "r");
+        if (!p) continue;
+        if (!fgets(out, (int)n, p)) out[0] = 0;
+        pclose(p);
+        out[strcspn(out, "\r\n")] = 0;
+        return out[0] != 0;
+    }
+    return -1;
+}
+
+typedef int (*LanguageBuilder)(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_spanish_build(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_french_build(const char *disc, const char *out_dir, char *why, size_t wn);
+int pal_portuguese_build(const char *disc, const char *out_dir, char *why, size_t wn);
+static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
+    extern char g_mods_dir[1024];
+    char disc[1024], out[1100], title[160], why[256], m[400];
+    snprintf(title, sizeof title, "Choose your Resident Evil Survivor (%s) disc image", disc_name);
+    if (fullscreen) toggle_fullscreen();         /* (the dialog over the game) */
+    int r = pick_file(title, disc, sizeof disc);
+    if (r < 0) {
+        show_toast("No file dialog here (install zenity or kdialog), or run: ./RESPeCt --build-mod spanish|french|portuguese /path/to/disc.cue");
+        return;
+    }
+    if (!r) return;
+    mkdir(g_mods_dir, 0755);
+    snprintf(out, sizeof out, "%s/%s", g_mods_dir, folder);
+    if (build(disc, out, why, sizeof why))
+        snprintf(m, sizeof m, "%s mod made in mods/%s: it applies on the next start", language, folder);
+    else
+        snprintf(m, sizeof m, "Couldn't make the %s mod: %s", language, why);
+    show_toast(m);
+}
+
+static void open_folder(const char *dir) {
+    char cmd[1200];
+    snprintf(cmd, sizeof cmd, "xdg-open \"%s\" >/dev/null 2>&1 &", dir);
+    if (system(cmd) != 0) show_toast(dir);
+}
+
+static void change(int i, int dir) {
+    MenuItem *it = &items[i];
+    switch (it->type) {
+    case IT_FLOAT: {
+        float *f = it->val;
+        double v = floor(*f / it->step + 0.5) * it->step + dir * it->step;
+        if (v < it->lo) v = it->lo;
+        if (v > it->hi) v = it->hi;
+        *f = (float)v;
+        break;
+    }
+    case IT_ACTION: {
+        if (dir < 0) return;
+        intptr_t a = (intptr_t)it->val;
+        menu_toggle();                       /* close the panel; the game runs on */
+        if (a == 1) quick_save();
+        else if (a == 2) quick_load();
+        else if (a == 4) {
+            extern char g_mods_dir[1024];
+            mkdir(g_mods_dir, 0755);
+            open_folder(g_mods_dir);
+        } else if (a == 5) {
+            char p[1100];
+            snprintf(p, sizeof p, "%sextract", base_dir);
+            mkdir(p, 0755);
+            show_toast("The originals will be written to the extract folder on the next start");
+        } else if (a == 6) build_language_mod(pal_spanish_build, "Spanish", "Spain, SLES-02732", "espanol");
+        else if (a == 7) build_language_mod(pal_french_build, "French", "France, SLES-02744", "francais");
+        else if (a == 8) build_language_mod(pal_portuguese_build, "Portuguese", "USA, SLUS-01087", "portugues");
+        else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
+        else show_toast("Weapons can be given while you're playing");
+        return;
+    }
+    case IT_FOV: {
+        int *v = it->val, cur = *v ? *v : 60;
+        cur += dir * 5;
+        if (cur <= 60) *v = 0;
+        else *v = cur > 110 ? 110 : cur;
+        break;
+    }
+    case IT_SLOT: {
+        int *v = it->val, n = (int)it->hi, d = (SDL_GetModState() & KMOD_SHIFT) ? dir * 10 : dir;
+        *v = ((*v - 1 + d) % n + n) % n + 1;
+        break;
+    }
+    case IT_INT: case IT_SCALE: {
+        int *v = it->val;
+        *v += dir * (int)it->step;
+        if (*v < it->lo) *v = (int)it->lo;
+        if (*v > it->hi) *v = (int)it->hi;
+        break;
+    }
+    case IT_BOOL: *(int *)it->val = !*(int *)it->val; break;
+    case IT_KEY:
+        menu_binding = i;
+        menu_bind_armed = 0;
+        return;
+    }
+    apply_settings();
+}
+
+static void menu_toggle(void) {
+    if (!menu_open) {
+        menu_build();
+        menu_open = 1;
+        menu_pad_fresh = 1;
+        menu_sel = first_on_page(menu_page);
+        menu_binding = -1;
+        was_captured = captured;
+        set_capture(0);
+        if (audio_dev) SDL_PauseAudioDevice(audio_dev, 1);
+        rumble_apply();
+    } else {
+        menu_open = 0;
+        menu_binding = -1;
+        save_settings();
+        mods_save();
+        suppress_keys = 1;
+        pending_dx = pending_dy = 0;
+        if (was_captured) set_capture(1);
+        if (audio_dev) SDL_PauseAudioDevice(audio_dev, 0);
+        next_frame = 0;
+    }
+}
+
+/* Waiting for a new key: the first key or mouse button (not the left one)
+ * pressed. */
+static void bind_to(int vk) {
+    const char *name = vk_name(vk);
+    if (!name) return;
+    int a = (int)(intptr_t)items[menu_binding].val;
+    if (!g_cfg.nkeys[a]) g_cfg.nkeys[a] = 1;
+    snprintf(g_cfg.keys[a][0], sizeof g_cfg.keys[a][0], "%s", name);
+    for (int k = 1; k < g_cfg.nkeys[a]; k++)
+        if (!strcmp(g_cfg.keys[a][k], name)) {
+            memmove(g_cfg.keys[a][k], g_cfg.keys[a][k + 1], (size_t)(g_cfg.nkeys[a] - k - 1) * sizeof g_cfg.keys[a][0]);
+            g_cfg.nkeys[a]--;
+            k--;
+        }
+    load_bindings();
+    menu_binding = -1;
+}
+
+static void menu_move(int dir) {
+    int i = menu_sel;
+    do { i = (i + dir + nitems) % nitems; } while (items[i].page != menu_page);
+    menu_sel = i;
+}
+
+static void menu_set_page(int p) {
+    menu_page = (p + NPAGES) % NPAGES;
+    menu_sel = first_on_page(menu_page);
+}
+
+static int in_rect(const SDL_Rect *r, int x, int y) {
+    return x >= r->x && x < r->x + r->w && y >= r->y && y < r->y + r->h;
+}
+
+static void to_renderer(int *x, int *y) {
+    int ww, wh, rw, rh;
+    SDL_GetWindowSize(win, &ww, &wh);
+    SDL_GetRendererOutputSize(ren, &rw, &rh);
+    if (ww > 0) *x = *x * rw / ww;
+    if (wh > 0) *y = *y * rh / wh;
+}
+
+/* Events while the panel is open. */
+static void menu_event(const SDL_Event *e) {
+    int adjustable = items[menu_sel].type != IT_KEY && items[menu_sel].type != IT_ACTION;
+    if (menu_binding >= 0) {
+        if (e->type == SDL_KEYDOWN && !e->key.repeat) {
+            SDL_Scancode c = e->key.keysym.scancode;
+            if (c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_F1) { menu_binding = -1; return; }
+            bind_to(vk_from_scancode(c));
+        } else if (e->type == SDL_MOUSEBUTTONDOWN) {
+            int b = e->button.button;
+            if (b == SDL_BUTTON_RIGHT) bind_to(VK_RBUTTON);
+            else if (b == SDL_BUTTON_MIDDLE) bind_to(VK_MBUTTON);
+            else if (b == SDL_BUTTON_X1) bind_to(VK_XBUTTON1);
+            else if (b == SDL_BUTTON_X2) bind_to(VK_XBUTTON2);
+        }
+        return;
+    }
+    switch (e->type) {
+    case SDL_KEYDOWN:
+        switch (e->key.keysym.scancode) {
+        case SDL_SCANCODE_F1: case SDL_SCANCODE_ESCAPE: if (!e->key.repeat) menu_toggle(); break;
+        case SDL_SCANCODE_UP: case SDL_SCANCODE_W: menu_move(-1); break;
+        case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: menu_move(1); break;
+        case SDL_SCANCODE_LEFT: case SDL_SCANCODE_A: if (adjustable) change(menu_sel, -1); break;
+        case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_D: if (adjustable) change(menu_sel, 1); break;
+        case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE:
+            if (e->key.keysym.mod & KMOD_ALT) toggle_fullscreen();
+            else if (!e->key.repeat) change(menu_sel, 1);
+            break;
+        case SDL_SCANCODE_TAB: menu_set_page(menu_page + ((e->key.keysym.mod & KMOD_SHIFT) ? -1 : 1)); break;
+        case SDL_SCANCODE_PAGEUP: menu_set_page(menu_page - 1); break;
+        case SDL_SCANCODE_PAGEDOWN: menu_set_page(menu_page + 1); break;
+        case SDL_SCANCODE_DELETE: case SDL_SCANCODE_BACKSPACE:
+            if (items[menu_sel].type == IT_KEY) {
+                int a = (int)(intptr_t)items[menu_sel].val;
+                if (g_cfg.nkeys[a] > 1) g_cfg.nkeys[a] = 1;
+                load_bindings();
+            }
+            break;
+        case SDL_SCANCODE_F11: toggle_fullscreen(); break;
+        case SDL_SCANCODE_F5: menu_toggle(); quick_save(); break;
+        case SDL_SCANCODE_F9: menu_toggle(); quick_load(); break;
+        case SDL_SCANCODE_F2: toggle_hd_textures(); break;
+        default: break;
+        }
+        break;
+    case SDL_MOUSEMOTION: {
+        int x = e->motion.x, y = e->motion.y;
+        to_renderer(&x, &y);
+        for (int i = 0; i < nitems; i++)
+            if (items[i].page == menu_page && in_rect(&item_rect[i], x, y)) menu_sel = i;
+        break;
+    }
+    case SDL_MOUSEBUTTONDOWN: {
+        if (e->button.button != SDL_BUTTON_LEFT && e->button.button != SDL_BUTTON_RIGHT) break;
+        int x = e->button.x, y = e->button.y;
+        to_renderer(&x, &y);
+        for (int p = 0; p < NPAGES; p++)
+            if (in_rect(&tab_rect[p], x, y)) { menu_set_page(p); return; }
+        for (int i = 0; i < nitems; i++)
+            if (items[i].page == menu_page && in_rect(&item_rect[i], x, y)) {
+                menu_sel = i;
+                change(i, e->button.button == SDL_BUTTON_LEFT ? 1 : -1);
+                return;
+            }
+        break;
+    }
+    case SDL_MOUSEWHEEL:
+        if (adjustable && e->wheel.y) change(menu_sel, e->wheel.y > 0 ? 1 : -1);
+        break;
+    }
+}
+
+static void fill(SDL_Rect r, int cr, int cg, int cb) {
+    SDL_SetRenderDrawColor(ren, (uint8_t)cr, (uint8_t)cg, (uint8_t)cb, 255);
+    SDL_RenderFillRect(ren, &r);
+}
+
+/* One line of text in the box: left, right or centred, cut to fit. */
+static void line_in(const char *s, int px, SDL_Rect box, int align, SDL_Color col) {
+    TTF_Font *f = font(px);
+    if (!f || !*s) return;
+    SDL_Surface *surf = TTF_RenderUTF8_Blended(f, s, col);
+    if (!surf) return;
+    SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
+    int w = surf->w < box.w ? surf->w : box.w;
+    SDL_Rect src = {0, 0, w, surf->h};
+    SDL_Rect d = {align == 0 ? box.x : align == 1 ? box.x + box.w - w : box.x + (box.w - w) / 2,
+                  box.y + (box.h - surf->h) / 2, w, surf->h};
+    if (t) { SDL_RenderCopy(ren, t, &src, &d); SDL_DestroyTexture(t); }
+    SDL_FreeSurface(surf);
+}
+
+static void menu_draw(void) {
+    int cw, ch;
+    SDL_GetRendererOutputSize(ren, &cw, &ch);
+    if (cw < 64 || ch < 64) return;
+    int fh = ch / 36;
+    if (fh < 12) fh = 12;
+    int row = fh * 7 / 5, pad = fh;
+    int pw = fh * 40, rows = 0;
+    for (int i = 0; i < nitems; i++) if (items[i].page == menu_page) rows++;
+    int ph = pad + row * 2 + pad / 2 + rows * row + pad + row * 3 + pad;
+    if (pw > cw - 8) pw = cw - 8;
+    int px = (cw - pw) / 2, py = (ch - ph) / 2;
+    if (py < 0) py = 0;
+    SDL_Color white = {230, 230, 230, 255}, grey = {150, 150, 150, 255};
+
+    fill((SDL_Rect){px, py, pw, ph}, 120, 24, 24);
+    fill((SDL_Rect){px + 2, py + 2, pw - 4, ph - 4}, 18, 18, 22);
+    int y = py + pad;
+    SDL_Rect tr = {px + pad, y, pw - 2 * pad, row};
+    if (font(fh)) TTF_SetFontStyle(font(fh), TTF_STYLE_BOLD);
+    line_in("SETTINGS", fh, tr, 0, white);
+    if (font(fh)) TTF_SetFontStyle(font(fh), TTF_STYLE_NORMAL);
+    line_in("Game paused", fh * 4 / 5, tr, 1, grey);
+    y += row;
+
+    int tws[NPAGES], need = 0, tx = px + pad;
+    for (int p = 0; p < NPAGES; p++) {
+        int w = 0, h = 0;
+        if (font(fh * 9 / 10)) TTF_SizeUTF8(font(fh * 9 / 10), page_names[p], &w, &h);
+        tws[p] = w + row;
+        need += tws[p];
+    }
+    for (int p = 0; p < NPAGES; p++) {
+        int tw = need ? (int)((long long)tws[p] * (pw - 2 * pad) / need) : (pw - 2 * pad) / NPAGES;
+        SDL_Rect r = {tx, y, tw - 4, row};
+        tx += tw;
+        tab_rect[p] = r;
+        if (p == menu_page) fill(r, 120, 24, 24); else fill(r, 40, 40, 46);
+        line_in(page_names[p], fh * 9 / 10, r, 2, p == menu_page ? (SDL_Color){255, 255, 255, 255} : (SDL_Color){170, 170, 170, 255});
+    }
+    y += row + pad / 2;
+
+    for (int i = 0; i < nitems; i++) {
+        if (items[i].page != menu_page) { item_rect[i] = (SDL_Rect){0, 0, 0, 0}; continue; }
+        SDL_Rect r = {px + pad, y, pw - 2 * pad, row};
+        item_rect[i] = r;
+        if (i == menu_sel) fill(r, 60, 20, 20);
+        char v[110];
+        if (i == menu_binding) snprintf(v, sizeof v, "press a key or button...  (Esc cancels)");
+        else {
+            value_text(&items[i], v, sizeof v);
+            if (i == menu_sel && items[i].type != IT_KEY && items[i].type != IT_ACTION) {
+                char w[110];
+                snprintf(w, sizeof w, "<  %s  >", v);
+                snprintf(v, sizeof v, "%s", w);
+            }
+        }
+        int vw = 0, vh = 0;
+        if (font(fh) && *v) TTF_SizeUTF8(font(fh), v, &vw, &vh);
+        SDL_Rect lr = {r.x + fh / 2, r.y, r.w - fh - vw - fh, row};
+        line_in(items[i].label, fh, lr, 0, i == menu_sel ? (SDL_Color){255, 255, 255, 255} : (SDL_Color){200, 200, 200, 255});
+        SDL_Rect vr = {r.x, r.y, r.w - fh / 2, row};
+        line_in(v, fh, vr, 1, i == menu_binding ? (SDL_Color){255, 200, 80, 255}
+                              : i == menu_sel ? (SDL_Color){255, 220, 220, 255} : (SDL_Color){220, 160, 160, 255});
+        y += row;
+    }
+    y += pad;
+    {   /* the hint, wrapped over two lines at most */
+        TTF_Font *f = font(fh * 4 / 5);
+        SDL_Surface *s = f ? TTF_RenderUTF8_Blended_Wrapped(f, items[menu_sel].hint, (SDL_Color){170, 170, 170, 255},
+                                                             (uint32_t)(pw - 2 * pad)) : NULL;
+        if (s) {
+            SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
+            int h = s->h < row * 2 ? s->h : row * 2;
+            SDL_Rect src = {0, 0, s->w, h}, d = {px + pad, y, s->w, h};
+            if (t) { SDL_RenderCopy(ren, t, &src, &d); SDL_DestroyTexture(t); }
+            SDL_FreeSurface(s);
+        }
+    }
+    y += row * 2;
+    line_in("Up/Down: choose    Left/Right, wheel: change    Tab: page    F1/Esc: close", fh * 4 / 5,
+            (SDL_Rect){px + pad, y, pw - 2 * pad, row}, 0, (SDL_Color){120, 120, 120, 255});
+}
+
+/* The controller in the panel: d-pad or left stick, A changes, B closes,
+ * the bumpers turn pages. */
+static void menu_pad(void) {
+    static uint32_t prev;
+    static uint32_t repeat_at;
+    enum { MU = 1, MD = 2, ML = 4, MR = 8, MA = 16, MB = 32, MLB = 64, MRB = 128, MST = 256, ML3 = 512, MR3 = 1024 };
+    pad_update();
+    uint32_t w = 0;
+    if (pad_ok) {
+        SDL_GameController *g = pad;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_UP)) w |= MU;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_DOWN)) w |= MD;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_LEFT)) w |= ML;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) w |= MR;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_A)) w |= MA;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_B)) w |= MB;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) w |= MLB;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) w |= MRB;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_START)) w |= MST;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_LEFTSTICK)) w |= ML3;
+        if (SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) w |= MR3;
+        double lx, ly;
+        pad_stick(SDL_GameControllerGetAxis(g, SDL_CONTROLLER_AXIS_LEFTX), -SDL_GameControllerGetAxis(g, SDL_CONTROLLER_AXIS_LEFTY), &lx, &ly, 0);
+        if (ly > 0.5) w |= MU;
+        if (ly < -0.5) w |= MD;
+        if (lx < -0.5) w |= ML;
+        if (lx > 0.5) w |= MR;
+    }
+    if (menu_pad_fresh) { prev = w; menu_pad_fresh = 0; return; }
+    uint32_t press = w & ~prev;
+    const uint32_t dirs = MU | MD | ML | MR;
+    uint32_t now = SDL_GetTicks();
+    if (press & dirs) repeat_at = now + 350;
+    else if ((w & dirs) && (int32_t)(now - repeat_at) >= 0) { press |= w & dirs; repeat_at = now + 90; }
+    prev = w;
+    if (!press) return;
+    if (menu_binding >= 0) {
+        if (press & MB) menu_binding = -1;
+        return;
+    }
+    int adjustable = items[menu_sel].type != IT_KEY && items[menu_sel].type != IT_ACTION;
+    if (press & MU) menu_move(-1);
+    if (press & MD) menu_move(1);
+    if ((press & ML) && adjustable) change(menu_sel, -1);
+    if ((press & MR) && adjustable) change(menu_sel, 1);
+    if (press & MA) change(menu_sel, 1);
+    if (!menu_open) return;
+    if (press & MLB) menu_set_page(menu_page - 1);
+    if (press & MRB) menu_set_page(menu_page + 1);
+    if ((press & (MB | MST)) || ((press & (ML3 | MR3)) && (w & ML3) && (w & MR3))) menu_toggle();
+}
+
+/* The game waits in here while the panel is open: the last picture, the
+ * panel over it. */
+static void menu_run(void) {
+    while (menu_open && !quit) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) quit = 1;
+            else if (e.type == SDL_CONTROLLERDEVICEREMOVED && pad &&
+                     e.cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) {
+                SDL_GameControllerClose(pad);
+                pad = NULL;
+            } else menu_event(&e);
+            if (!menu_open) break;
+        }
+        if (!menu_open || quit) break;
+        menu_pad();
+        if (!menu_open) break;
+        {
+            void ra_frame(int paused);
+            ra_frame(1);
+        }
+        paint_with(menu_draw);
+        SDL_Delay(g_cfg.vsync ? 1 : 16);
+    }
 }
 
 /* ------------------------------------------------------------ events */
@@ -747,7 +1529,7 @@ static void pump(void) {
             case SDL_SCANCODE_ESCAPE: set_capture(0); break;
             case SDL_SCANCODE_F11: toggle_fullscreen(); break;
             case SDL_SCANCODE_RETURN: if (e.key.keysym.mod & KMOD_ALT) toggle_fullscreen(); break;
-            case SDL_SCANCODE_F1: show_toast("The settings panel isn't in the Linux version yet: edit resurv.ini"); break;
+            case SDL_SCANCODE_F1: menu_toggle(); return;
             case SDL_SCANCODE_F2: toggle_hd_textures(); break;
             case SDL_SCANCODE_F5: quick_save(); break;
             case SDL_SCANCODE_F6: step_slot(-1); break;
@@ -762,7 +1544,7 @@ static void pump(void) {
 }
 
 void plat_poll_look(void) {
-    if (!captured || suppress_keys) return;
+    if (!captured || menu_open || suppress_keys) return;
     SDL_PumpEvents();
     SDL_Event e;
     while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_MOUSEMOTION, SDL_MOUSEMOTION) > 0) {
@@ -824,6 +1606,13 @@ void plat_frame(void) {
         if (m[0]) show_toast(m);
     }
     pad_update();
+    {   /* L3 + R3: the settings panel */
+        static int was;
+        int both = pad_ok && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSTICK) &&
+                   SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+        if (both && !was && !menu_open) { menu_toggle(); pad_sprint = 0; }
+        was = both;
+    }
     int fast = g_cfg.skip_intro && g_frame < 1560 && !any_key_pressed;
     {
         int16_t step = (int16_t)MEM_R16(0x800B3D2C);
@@ -868,6 +1657,11 @@ void plat_frame(void) {
         int ra_settings_changed(void);
         ra_frame(0);
         if (ra_settings_changed()) save_settings();
+    }
+    if (menu_open) {                             /* the game waits while the settings are open */
+        menu_run();
+        last_end = 0;
+        last_paint = 0;
     }
     if (quit) {
         set_capture(0);
@@ -1046,6 +1840,23 @@ int main(int argc, char **argv) {
     snprintf(ini_path, sizeof ini_path, "%sresurv.ini", base_dir);
     int fresh = access(ini_path, F_OK) != 0;
     config_load(ini_path);
+    if (argc >= 4 && !strcmp(argv[1], "--build-mod")) {   /* a language mod from a disc, without the window */
+        static const struct { const char *name, *folder; LanguageBuilder build; } langs[] = {
+            {"spanish", "espanol", pal_spanish_build}, {"french", "francais", pal_french_build},
+            {"portuguese", "portugues", pal_portuguese_build}};
+        for (size_t i = 0; i < sizeof langs / sizeof langs[0]; i++) {
+            if (strcasecmp(argv[2], langs[i].name)) continue;
+            char out[1200], why[256];
+            snprintf(out, sizeof out, "%smods", base_dir);
+            mkdir(out, 0755);
+            snprintf(out, sizeof out, "%smods/%s", base_dir, langs[i].folder);
+            if (langs[i].build(argv[3], out, why, sizeof why)) { printf("Made mods/%s: it applies on the next start.\n", langs[i].folder); return 0; }
+            fprintf(stderr, "Couldn't make the mod: %s\n", why);
+            return 1;
+        }
+        fprintf(stderr, "usage: %s --build-mod spanish|french|portuguese /path/to/disc.cue\n", argv[0]);
+        return 1;
+    }
     g_cfg.graphics_card = 0;                     /* (the processor draws here) */
     if (g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
     if (fresh) {
