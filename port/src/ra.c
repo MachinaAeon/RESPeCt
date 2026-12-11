@@ -18,6 +18,7 @@
 #include "config.h"
 #include "rc_client.h"
 #include "rc_hash.h"
+#include "ra_popup.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -96,7 +97,7 @@ typedef struct Req {
 static Req *done;                     /* answered, for ra_frame */
 #ifdef _WIN32
 static CRITICAL_SECTION lock;
-static void lock_init(void) { InitializeCriticalSection(&lock); }
+static void lock_init(void) { static int done; if (!done) { done = 1; InitializeCriticalSection(&lock); } }
 static void lock_on(void) { EnterCriticalSection(&lock); }
 static void lock_off(void) { LeaveCriticalSection(&lock); }
 #else
@@ -198,15 +199,129 @@ static size_t ra_cd_read(void *h, uint32_t sector, void *buffer, size_t n) {
 static void ra_cd_close(void *h) { (void)h; }
 static uint32_t ra_cd_first(void *h) { (void)h; return 0; }
 
+/* ------------------------------------------------------------ pop-ups
+ * An unlock (and the game's own summary at the start) as a pop-up with its
+ * badge, fetched from the badge's address on a thread of its own; shown a
+ * few seconds each, one after another (ra_popup.h). */
+unsigned char *stbi_load_from_memory(const unsigned char *buffer, int len, int *x, int *y, int *comp, int req_comp);
+void stbi_image_free(void *p);
+
+#define POPUP_MS 5000u
+#define BADGE_WAIT_MS 2000u          /* (a slow badge: shown without it) */
+typedef struct {
+    RaPopup p;
+    char url[256];
+    uint8_t *px;                     /* the badge, once fetched (under the lock) */
+    int w, h, fetched;
+} Slot;
+static Slot slots[8];
+static int nslots;
+static unsigned serials;
+static uint32_t shown_at, queued_at;
+
+#ifdef _WIN32
+static DWORD WINAPI badge_thread(LPVOID arg) {
+#else
+static void *badge_thread(void *arg) {
+#endif
+    char *url = arg, *body = NULL;
+    size_t len = 0;
+    int st = -1;
+    if (url[0] == '/') {                         /* (a file: RT_RA_POPUP_TEST) */
+        FILE *f = fopen(url, "rb");
+        if (f && !fseek(f, 0, SEEK_END)) {
+            long n = ftell(f);
+            rewind(f);
+            if (n > 0 && (body = malloc((size_t)n)) && fread(body, 1, (size_t)n, f) == (size_t)n) { len = (size_t)n; st = 200; }
+        }
+        if (f) fclose(f);
+    } else if (http) st = http(url, NULL, NULL, user_agent, &body, &len);
+    int w = 0, h = 0, c = 0;
+    uint8_t *px = st == 200 && body && len ? stbi_load_from_memory((const unsigned char *)body, (int)len, &w, &h, &c, 4) : NULL;
+    free(body);
+    lock_on();
+    int done = 0;
+    for (int i = 0; i < nslots && !done; i++)
+        if (!slots[i].fetched && !strcmp(slots[i].url, url)) {
+            slots[i].px = px; slots[i].w = w; slots[i].h = h; slots[i].fetched = 1;
+            done = 1;
+        }
+    lock_off();
+    if (!done && px) stbi_image_free(px);
+    free(url);
+    return 0;
+}
+
+static void popup(const char *header, const char *title, const char *text, unsigned points, const char *badge_url) {
+    lock_on();
+    if (nslots == 8) { lock_off(); return; }
+    Slot *s = &slots[nslots++];
+    memset(s, 0, sizeof *s);
+    snprintf(s->p.header, sizeof s->p.header, "%s", header);
+    snprintf(s->p.title, sizeof s->p.title, "%s", title ? title : "");
+    snprintf(s->p.text, sizeof s->p.text, "%s", text ? text : "");
+    if (points) snprintf(s->p.points, sizeof s->p.points, "%u point%s", points, points == 1 ? "" : "s");
+    s->p.serial = ++serials;
+    snprintf(s->url, sizeof s->url, "%s", badge_url ? badge_url : "");
+    s->fetched = !s->url[0];
+    lock_off();
+    if (!s->url[0]) return;
+    char *u = strdup(badge_url);
+#ifdef _WIN32
+    HANDLE t = CreateThread(NULL, 0, badge_thread, u, 0, NULL);
+    if (t) { CloseHandle(t); return; }
+#else
+    pthread_t t;
+    if (!pthread_create(&t, NULL, badge_thread, u)) { pthread_detach(t); return; }
+#endif
+    free(u);
+    lock_on();
+    s->fetched = 1;
+    lock_off();
+}
+
+const RaPopup *ra_popup_current(uint32_t now, float *t) {
+    static RaPopup cur;
+    if (!nslots) return NULL;
+    lock_on();
+    if (shown_at && now - shown_at >= POPUP_MS) {   /* this one's done: the next */
+        if (slots[0].px) stbi_image_free(slots[0].px);
+        memmove(slots, slots + 1, (size_t)(nslots - 1) * sizeof slots[0]);
+        nslots--;
+        shown_at = 0;
+        queued_at = now;
+    }
+    if (!nslots) { lock_off(); return NULL; }
+    if (!shown_at) {                             /* the next one starts once its badge is here (or late) */
+        if (!queued_at) queued_at = now;
+        if (!slots[0].fetched && now - queued_at < BADGE_WAIT_MS) { lock_off(); return NULL; }
+        shown_at = now ? now : 1;
+    }
+    cur = slots[0].p;
+    cur.badge = slots[0].px;
+    cur.bw = slots[0].w;
+    cur.bh = slots[0].h;
+    lock_off();
+    *t = (float)(now - shown_at) / (float)POPUP_MS;
+    return &cur;
+}
+
 /* ------------------------------------------------------------ events */
 static void event_handler(const rc_client_event_t *e, rc_client_t *c) {
     switch (e->type) {
-    case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
-        say("Achievement unlocked: %s (%u points)", e->achievement->title, e->achievement->points);
+    case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED: {
+        char url[256] = "";
+        rt_log("achievements: Achievement unlocked: %s (%u points)", e->achievement->title, e->achievement->points);
+        rc_client_achievement_get_image_url(e->achievement, RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED, url, sizeof url);
+        popup("Achievement unlocked", e->achievement->title, e->achievement->description, e->achievement->points, url);
         break;
+    }
     case RC_CLIENT_EVENT_GAME_COMPLETED: {
         const rc_client_game_t *g = rc_client_get_game_info(c);
-        say("Every achievement of %s unlocked!", g ? g->title : "the game");
+        char url[256] = "";
+        if (g) rc_client_game_get_image_url(g, url, sizeof url);
+        rt_log("achievements: every achievement of %s unlocked", g ? g->title : "the game");
+        popup("Game mastered", g ? g->title : "Resident Evil: Survivor", "Every achievement unlocked!", 0, url);
         break;
     }
     case RC_CLIENT_EVENT_SERVER_ERROR:
@@ -251,8 +366,13 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
     rc_client_user_game_summary_t s;
     rc_client_get_user_game_summary(c, &s);
     if (!s.num_promoted_achievements) say("RetroAchievements: %s has no achievements yet", g ? g->title : "this game");
-    else say("RetroAchievements: %s, %u of %u achievements unlocked (casual mode)", g ? g->title : "the game",
-             s.num_unlocked_achievements, s.num_promoted_achievements);
+    else {
+        char url[256] = "", text[128];
+        if (g) rc_client_game_get_image_url(g, url, sizeof url);
+        snprintf(text, sizeof text, "%u of %u achievements unlocked (casual mode)", s.num_unlocked_achievements, s.num_promoted_achievements);
+        rt_log("achievements: %s, %s", g ? g->title : "the game", text);
+        popup("RetroAchievements", g ? g->title : "Resident Evil: Survivor", text, 0, url);
+    }
 }
 
 static void load_game(void) {
@@ -345,7 +465,19 @@ static void watch_states(void) {
 }
 
 void ra_frame(int paused) {
-    if (!started) start();
+    if (!started) {
+        /* RT_RA_POPUP_TEST=title|text|points|badge.png: a pop-up, for trying them out */
+        const char *pt = getenv("RT_RA_POPUP_TEST");
+        if (pt) {
+            char b[600], *f[4] = {0};
+            snprintf(b, sizeof b, "%s", pt);
+            int n = 0;
+            for (char *q = strtok(b, "|"); q && n < 4; q = strtok(NULL, "|")) f[n++] = q;
+            lock_init();
+            popup("Achievement unlocked", f[0], f[1], f[2] ? (unsigned)atoi(f[2]) : 0, f[3]);
+        }
+        start();
+    }
     if (!client) return;
     answer_requests();
     if (game_loaded && !paused) {

@@ -25,6 +25,7 @@
 #include "texpack.h"
 #include "savestate.h"
 #include "captions.h"
+#include "ra_popup.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -722,6 +723,16 @@ static void grab_frame(void) {
     g_display_keep_gpu = 0;
 }
 
+static char font_path_regular[1024];          /* the same family's regular weight, if there is one */
+static TTF_Font *font_regular(int px) {
+    static TTF_Font *cache[64];
+    if (px < 8) px = 8;
+    if (px > 63) px = 63;
+    if (!font_path_regular[0]) return NULL;
+    if (!cache[px]) cache[px] = TTF_OpenFont(font_path_regular, px);
+    return cache[px];
+}
+
 static TTF_Font *font(int px) {
     if (px < 8) px = 8;
     if (px > 63) px = 63;
@@ -798,6 +809,7 @@ static void draw_overlays(void) {
 static int shot_pending;
 static uint64_t present_wait;                 /* the last picture's SDL_RenderPresent (the refresh, with vsync) */
 static void screenshot(void);
+static void draw_popup(void);
 static void paint_with(void (*over)(void)) {
     int fresh = make_tex();
     if (picture_on_tex && fresh && tex && !rgpu_gl_show(tex, frame_w, frame_h)) picture_on_tex = 0;   /* (a new texture: the card's picture again) */
@@ -812,6 +824,7 @@ static void paint_with(void (*over)(void)) {
     }
     if (shot_pending) { shot_pending = 0; screenshot(); }
     draw_overlays();
+    draw_popup();
     if (over) over();
     uint64_t t = SDL_GetPerformanceCounter();
     SDL_RenderPresent(ren);
@@ -1538,6 +1551,105 @@ static void menu_run(void) {
     }
 }
 
+/* ------------------------------------------------------------ achievement pop-ups
+ * ra.c's pop-up (an unlock, the game's summary): a panel at the top right
+ * of the picture with the badge, sliding in and out. */
+/* As much of s as fits in w pixels, into out. With next: whole words, and
+ * *next where the rest starts (returned too). Without: the rest cut with an
+ * ellipsis if it doesn't fit. */
+static const char *fit_text(TTF_Font *f, const char *s, int w, char *out, size_t n, const char **next) {
+    int tw = 0, th = 0;
+    snprintf(out, n, "%s", s);
+    if (!f || (!TTF_SizeUTF8(f, out, &tw, &th) && tw <= w)) return s + strlen(s);
+    if (next) {                                  /* whole words */
+        size_t best = 0;
+        for (size_t i = 1; s[i - 1] && i < n; i++)
+            if (s[i] == ' ' || !s[i]) {
+                memcpy(out, s, i); out[i] = 0;
+                if (!TTF_SizeUTF8(f, out, &tw, &th) && tw <= w) best = i; else break;
+            }
+        if (!best) { for (best = 1; best < n - 1 && s[best]; best++) { memcpy(out, s, best + 1); out[best + 1] = 0; if (TTF_SizeUTF8(f, out, &tw, &th) || tw > w) break; } }
+        memcpy(out, s, best); out[best] = 0;
+        const char *r = s + best;
+        while (*r == ' ') r++;
+        *next = r;
+        return r;
+    }
+    size_t l = strlen(out);                      /* cut, with "..." */
+    while (l > 0) {
+        do l--; while (l > 0 && ((unsigned char)out[l] & 0xC0) == 0x80);
+        snprintf(out + l, n - l, "\xE2\x80\xA6");
+        if (!TTF_SizeUTF8(f, out, &tw, &th) && tw <= w) break;
+    }
+    return s + strlen(s);
+}
+
+static void draw_popup(void) {
+    float t;
+    const RaPopup *p = ra_popup_current(SDL_GetTicks(), &t);
+    if (!p) return;
+    static SDL_Texture *badge;
+    static unsigned badge_serial;
+    if (badge_serial != p->serial) {
+        if (badge) SDL_DestroyTexture(badge);
+        badge = NULL;
+        badge_serial = p->serial;
+    }
+    if (!badge && p->badge && p->bw > 0 && p->bh > 0) {
+        SDL_Surface *sf = SDL_CreateRGBSurfaceWithFormatFrom((void *)p->badge, p->bw, p->bh, 32, p->bw * 4, SDL_PIXELFORMAT_ABGR8888);
+        if (sf) {
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+            badge = SDL_CreateTextureFromSurface(ren, sf);
+            SDL_FreeSurface(sf);
+        }
+    }
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    int h = dh / 6 < 90 ? 90 : dh / 6, pad = h / 9, bs = h - 2 * pad;
+    int w = dw / 2;
+    if (w < h * 4) w = h * 4;
+    if (w > dw - 2 * pad) w = dw - 2 * pad;
+    /* slide in over the first 6%, out over the last 6% */
+    float k = t < 0.06f ? t / 0.06f : t > 0.94f ? (1 - t) / 0.06f : 1;
+    if (k < 0) k = 0;
+    k = 1 - (1 - k) * (1 - k);                   /* (eased) */
+    int x = dx + dw - pad - (int)((w + pad) * k), y = dy + pad;
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 200, 160, 60, 240);
+    SDL_RenderFillRect(ren, &(SDL_Rect){x, y, w, h});
+    SDL_SetRenderDrawColor(ren, 14, 14, 18, 240);
+    SDL_RenderFillRect(ren, &(SDL_Rect){x + 2, y + 2, w - 4, h - 4});
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+    SDL_Rect br = {x + pad, y + pad, bs, bs};
+    if (badge) SDL_RenderCopy(ren, badge, NULL, &br);
+    else {
+        SDL_SetRenderDrawColor(ren, 60, 50, 30, 255);
+        SDL_RenderFillRect(ren, &br);
+    }
+    int tx = x + pad * 2 + bs, tw = w - (tx - x) - pad, row = (h - 2 * pad) / 4;
+    int f1 = row * 8 / 10, f2 = row * 9 / 10, f3 = row * 8 / 10;
+    line_in(p->header, f1, (SDL_Rect){tx, y + pad, tw, row}, 0, (SDL_Color){230, 190, 90, 255});
+    if (p->points[0]) line_in(p->points, f1, (SDL_Rect){tx, y + pad, tw, row}, 1, (SDL_Color){230, 190, 90, 255});
+    char title[160];
+    fit_text(font(f2), p->title, tw, title, sizeof title, NULL);
+    line_in(title, f2, (SDL_Rect){tx, y + pad + row, tw, row}, 0, (SDL_Color){255, 255, 255, 255});
+    {   /* the description: two lines, cut with an ellipsis */
+        TTF_Font *f = font_regular(f3) ? font_regular(f3) : font(f3);
+        const char *rest = p->text;
+        for (int l = 0; l < 2 && f && *rest; l++) {
+            char ln[300];
+            rest = fit_text(f, rest, tw, ln, sizeof ln, l == 1 ? NULL : &rest);
+            SDL_Surface *sf = TTF_RenderUTF8_Blended(f, ln, (SDL_Color){185, 185, 190, 255});
+            if (!sf) break;
+            SDL_Texture *tt = SDL_CreateTextureFromSurface(ren, sf);
+            SDL_Rect d = {tx, y + pad + row * (2 + l) + (row - sf->h) / 2, sf->w < tw ? sf->w : tw, sf->h};
+            SDL_Rect src = {0, 0, d.w, sf->h};
+            if (tt) { SDL_RenderCopy(ren, tt, &src, &d); SDL_DestroyTexture(tt); }
+            SDL_FreeSurface(sf);
+        }
+    }
+}
+
 /* ------------------------------------------------------------ events */
 static void pump(void) {
     SDL_Event e;
@@ -2144,7 +2256,23 @@ static void find_font(void) {
     snprintf(own, sizeof own, "%sfont.ttf", base_dir);         /* one of the player's own, if they want */
     if (!access(own, R_OK)) { snprintf(font_path, sizeof font_path, "%s", own); return; }
     for (size_t i = 0; i < sizeof fonts / sizeof fonts[0]; i++)
-        if (!access(fonts[i], R_OK)) { snprintf(font_path, sizeof font_path, "%s", fonts[i]); return; }
+        if (!access(fonts[i], R_OK)) {
+            snprintf(font_path, sizeof font_path, "%s", fonts[i]);
+            char r[1024];                         /* DejaVuSans-Bold.ttf -> DejaVuSans.ttf, -Regular */
+            snprintf(r, sizeof r, "%s", fonts[i]);
+            char *b = strstr(r, "-Bold");
+            if (b) {
+                memmove(b, b + 5, strlen(b + 5) + 1);
+                if (!access(r, R_OK)) { snprintf(font_path_regular, sizeof font_path_regular, "%s", r); return; }
+                snprintf(r, sizeof r, "%s", fonts[i]);
+                b = strstr(r, "-Bold");
+                char tail[64];
+                snprintf(tail, sizeof tail, "%s", b + 5);
+                snprintf(b, sizeof r - (size_t)(b - r), "-Regular%s", tail);
+                if (!access(r, R_OK)) snprintf(font_path_regular, sizeof font_path_regular, "%s", r);
+            }
+            return;
+        }
     rt_log("text: no font found (messages show in resurv.log only)");
 }
 

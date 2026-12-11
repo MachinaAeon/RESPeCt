@@ -23,6 +23,7 @@
 #include "texpack.h"
 #include "savestate.h"
 #include "captions.h"
+#include "ra_popup.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -621,6 +622,84 @@ static void paint(HDC dc) {
 }
 
 /* The text over the picture: hints and messages. */
+/* ra.c's achievement pop-up: a panel at the top right of the picture with
+ * the badge, sliding in and out (as main_sdl.c draws it). */
+static void draw_popup(HDC dc) {
+    float t;
+    const RaPopup *p = ra_popup_current(GetTickCount(), &t);
+    if (!p) return;
+    static uint8_t *bgra;
+    static unsigned serial;
+    static int bw, bh;
+    if (serial != p->serial) {
+        free(bgra);
+        bgra = NULL;
+        bw = bh = 0;
+        serial = p->serial;
+    }
+    if (!bgra && p->badge && p->bw > 0 && p->bh > 0 && (bgra = malloc((size_t)p->bw * p->bh * 4))) {
+        for (int i = 0; i < p->bw * p->bh; i++) {   /* RGBA to GDI's BGRA, over the panel's colour where see-through */
+            const uint8_t *q = p->badge + i * 4;
+            int a = q[3];
+            bgra[i * 4] = (uint8_t)((q[2] * a + 18 * (255 - a)) / 255);
+            bgra[i * 4 + 1] = (uint8_t)((q[1] * a + 14 * (255 - a)) / 255);
+            bgra[i * 4 + 2] = (uint8_t)((q[0] * a + 14 * (255 - a)) / 255);
+            bgra[i * 4 + 3] = 255;
+        }
+        bw = p->bw;
+        bh = p->bh;
+    }
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    int h = dh / 6 < 90 ? 90 : dh / 6, pad = h / 9, bs = h - 2 * pad;
+    int w = dw / 2;
+    if (w < h * 4) w = h * 4;
+    if (w > dw - 2 * pad) w = dw - 2 * pad;
+    float k = t < 0.06f ? t / 0.06f : t > 0.94f ? (1 - t) / 0.06f : 1;
+    if (k < 0) k = 0;
+    k = 1 - (1 - k) * (1 - k);
+    int x = dx + dw - pad - (int)((w + pad) * k), y = dy + pad;
+    HBRUSH gold = CreateSolidBrush(RGB(200, 160, 60)), bg = CreateSolidBrush(RGB(14, 14, 18)), dark = CreateSolidBrush(RGB(60, 50, 30));
+    RECT r = {x, y, x + w, y + h}, in = {x + 2, y + 2, x + w - 2, y + h - 2}, br = {x + pad, y + pad, x + pad + bs, y + pad + bs};
+    FillRect(dc, &r, gold);
+    FillRect(dc, &in, bg);
+    if (bgra) {
+        BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), bw, -bh, 1, 32, BI_RGB, 0, 0, 0, 0, 0}};
+        SetStretchBltMode(dc, HALFTONE);
+        SetBrushOrgEx(dc, 0, 0, NULL);
+        StretchDIBits(dc, br.left, br.top, bs, bs, 0, 0, bw, bh, bgra, &bi, DIB_RGB_COLORS, SRCCOPY);
+    } else
+        FillRect(dc, &br, dark);
+    DeleteObject(gold); DeleteObject(bg); DeleteObject(dark);
+    int tx = x + pad * 2 + bs, row = (h - 2 * pad) / 4;
+    RECT tr = {tx, y + pad, x + w - pad, y + pad + row};
+    HFONT f1 = CreateFontA(-(row * 8 / 10), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    HFONT f2 = CreateFontA(-(row * 9 / 10), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    HFONT f3 = CreateFontA(-(row * 8 / 10), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    HGDIOBJ of = SelectObject(dc, f1);
+    SetBkMode(dc, TRANSPARENT);
+    wchar_t wbuf[300];
+    SetTextColor(dc, RGB(230, 190, 90));
+    MultiByteToWideChar(CP_UTF8, 0, p->header, -1, wbuf, 300);
+    DrawTextW(dc, wbuf, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    if (p->points[0]) {
+        MultiByteToWideChar(CP_UTF8, 0, p->points, -1, wbuf, 300);
+        DrawTextW(dc, wbuf, -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+    SelectObject(dc, f2);
+    SetTextColor(dc, RGB(255, 255, 255));
+    OffsetRect(&tr, 0, row);
+    MultiByteToWideChar(CP_UTF8, 0, p->title, -1, wbuf, 300);
+    DrawTextW(dc, wbuf, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    SelectObject(dc, f3);
+    SetTextColor(dc, RGB(185, 185, 190));
+    RECT dr = {tr.left, tr.bottom, tr.right, tr.bottom + row * 2};
+    MultiByteToWideChar(CP_UTF8, 0, p->text, -1, wbuf, 300);
+    DrawTextW(dc, wbuf, -1, &dr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS | DT_EDITCONTROL);
+    SelectObject(dc, of);
+    DeleteObject(f1); DeleteObject(f2); DeleteObject(f3);
+}
+
 static void draw_overlays(HDC dc) {
     RECT r;
     GetClientRect(hwnd, &r);
@@ -701,6 +780,7 @@ static void draw_overlays(HDC dc) {
         SelectObject(dc, of);
         DeleteObject(f);
     }
+    draw_popup(dc);
 }
 
 static void paint(HDC dc);
@@ -1375,7 +1455,7 @@ static void menu_build(void) {
     add_item(6, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
              "Have the French PAL disc (SLES-02744)? Pick its .cue, .bin or .chd and its French text and subtitled movies are made into mods\\francais, from your own disc. Next start.");
     add_item(6, IT_ACTION, "Build the Portuguese mod", (void *)8, 0, 0, 0,
-             "RESPeCt's own Portuguese translation: pick your USA disc's .cue, .bin or .chd and it is made into mods\portugues, from your own disc. Next start.");
+             "RESPeCt's own Portuguese translation: pick your USA disc's .cue, .bin or .chd and it is made into mods\\portugues, from your own disc. Next start.");
     add_item(6, IT_ACTION, "Write the originals", (void *)5, 0, 0, 0,
              "Makes an extract folder; on the next start every file a mod can replace is written there, named as a mod names it.");
     add_item(4, IT_SLOT, "Slot", &save_slot, 1, SAVE_SLOTS, 1,
