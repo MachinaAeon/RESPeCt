@@ -128,7 +128,7 @@ $(WDBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	$(WIN_CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
 WINDRES ?= $(firstword $(wildcard /usr/lib/llvm-*/bin/llvm-windres) llvm-windres)
-$(WDBUILD)/respect_res.o: res/respect.rc res/respect.ico
+$(WDBUILD)/respect_res.o: res/respect.rc res/respect.ico res/portugues.bin res/espanol.bin
 	@mkdir -p $(dir $@)
 	$(WINDRES) --target=x86_64-w64-mingw32 -I res -i res/respect.rc -o $@
 

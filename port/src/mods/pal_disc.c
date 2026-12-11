@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <libchdr/chd.h>
+#include "miniz.h"
 #ifdef _WIN32
 #include <direct.h>
 #define MKDIR(p) _mkdir(p)
@@ -157,4 +158,50 @@ int pal_write(const char *path, const void *data, size_t n) {
     if (!f) return 0;
     int ok = fwrite(data, 1, n, f) == n;
     return fclose(f) == 0 && ok;
+}
+
+/* An RGBA picture as a PNG file. */
+static void png_chunk(uint8_t **o, const char *type, const uint8_t *d, uint32_t n) {
+    uint8_t *p = *o;
+    p[0] = (uint8_t)(n >> 24); p[1] = (uint8_t)(n >> 16); p[2] = (uint8_t)(n >> 8); p[3] = (uint8_t)n;
+    memcpy(p + 4, type, 4);
+    memmove(p + 8, d, n);                         /* (the IDAT's data is already there) */
+    uint32_t crc = (uint32_t)mz_crc32(0, p + 4, n + 4);
+    p[8 + n] = (uint8_t)(crc >> 24); p[9 + n] = (uint8_t)(crc >> 16); p[10 + n] = (uint8_t)(crc >> 8); p[11 + n] = (uint8_t)crc;
+    *o = p + 12 + n;
+}
+
+int pal_write_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h) {
+    /* zlib with stored blocks (the port's miniz only inflates): each row
+     * filter 0 then its pixels */
+    size_t row = (size_t)w * 4 + 1, raw = row * h, blocks = (raw + 65534) / 65535;
+    uint8_t *png = malloc(8 + 25 + 12 + 2 + raw + blocks * 5 + 4 + 12);
+    if (!png) return 0;
+    uint8_t ihdr[13] = {(uint8_t)(w >> 24), (uint8_t)(w >> 16), (uint8_t)(w >> 8), (uint8_t)w,
+                        (uint8_t)(h >> 24), (uint8_t)(h >> 16), (uint8_t)(h >> 8), (uint8_t)h, 8, 6, 0, 0, 0};
+    uint8_t *o = png + 8;
+    memcpy(png, "\x89PNG\r\n\x1a\n", 8);
+    png_chunk(&o, "IHDR", ihdr, 13);
+    uint8_t *z = o + 8, *q = z;
+    *q++ = 0x78;
+    *q++ = 0x01;
+    uint32_t a = 1, b = 0;
+    for (size_t i = 0; i < raw;) {
+        size_t n = raw - i < 65535 ? raw - i : 65535;
+        *q++ = i + n == raw;
+        *q++ = (uint8_t)n; *q++ = (uint8_t)(n >> 8); *q++ = (uint8_t)~n; *q++ = (uint8_t)(~n >> 8);
+        for (size_t k = 0; k < n; k++, i++) {
+            uint8_t v = i % row ? rgba[(i / row) * w * 4 + i % row - 1] : 0;
+            *q++ = v;
+            a = (a + v) % 65521;
+            b = (b + a) % 65521;
+        }
+    }
+    uint32_t ad = b << 16 | a;
+    *q++ = (uint8_t)(ad >> 24); *q++ = (uint8_t)(ad >> 16); *q++ = (uint8_t)(ad >> 8); *q++ = (uint8_t)ad;
+    png_chunk(&o, "IDAT", z, (uint32_t)(q - z));
+    png_chunk(&o, "IEND", (const uint8_t *)"", 0);
+    int ok = pal_write(path, png, (size_t)(o - png));
+    free(png);
+    return ok;
 }

@@ -60,7 +60,9 @@ ENTRY_SLOT = {1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 10: 10, 11: 
 # (file, USA address, Spanish disc's address, kind). Kinds: "w" a 16-bit text,
 # copied; "a" the same with its accents dropped (a screen with the USA font);
 # "n" an 8-bit small-font text, turned into the USA small font's codes
-# (no accents); "b" a line the Spanish disc merged into the one before, blank.
+# (no accents); "b" a line the Spanish disc merged into the one before, blank;
+# "t" an 8-bit text of the title's (its warnings and menu, the light gun's
+# messages, the memory card screens), copied.
 SCREENS = [
     ("OPTION.BIN", 0x800CC480, 0x800CC610, "n"), ("OPTION.BIN", 0x800CC48C, 0x800CC61C, "n"),
     ("OPTION.BIN", 0x800CC494, 0x800CC71C, "n"), ("OPTION.BIN", 0x800CC984, 0x800CCA9C, "n"),
@@ -84,9 +86,149 @@ SCREENS = [
     ("TITLE.BIN", 0x8007FF0C, 0x80080020, "w"), ("TITLE.BIN", 0x8007FD8C, 0x8007FEA0, "n"),
     ("TITLE.BIN", 0x8007FEF4, 0x80080008, "n"), ("TITLE.BIN", 0x8007FEFB, 0x8008000F, "n"),
     ("TITLE.BIN", 0x8007FF02, 0x80080016, "n"),
+    ("TITLE.BIN", 0x8007F248, 0x8007F3D4, "t"), ("TITLE.BIN", 0x8007F284, 0x8007F414, "t"), ("TITLE.BIN", 0x8007F2F4, 0x8007F480, "t"),
+    ("TITLE.BIN", 0x8007F334, 0x8007F4C0, "t"), ("TITLE.BIN", 0x8007F3E4, 0x8007F570, "t"), ("TITLE.BIN", 0x8007F41C, 0x8007F59C, "t"),
+    ("TITLE.BIN", 0x8007F450, 0x8007F5C0, "t"), ("TITLE.BIN", 0x8007F4E0, 0x8007F650, "t"), ("TITLE.BIN", 0x8007F510, 0x8007F680, "t"),
+    ("TITLE.BIN", 0x8007F534, 0x8007F6A8, "t"), ("TITLE.BIN", 0x8007F574, 0x8007F6E4, "t"), ("TITLE.BIN", 0x8007F5A0, 0x8007F6FC, "t"),
+    ("TITLE.BIN", 0x8007F5DC, 0x8007F73C, "t"), ("TITLE.BIN", 0x8007F614, 0x8007F768, "t"), ("TITLE.BIN", 0x8007F63C, 0x8007F77C, "t"),
+    ("TITLE.BIN", 0x8007F660, 0x8007F79C, "t"), ("TITLE.BIN", 0x8007F690, 0x8007F7C0, "t"), ("TITLE.BIN", 0x8007FF9C, 0x800800B0, "t"),
+    ("TITLE.BIN", 0x8007FFF4, 0x80080100, "t"), ("TITLE.BIN", 0x80080030, 0x8008012C, "t"), ("TITLE.BIN", 0x80080064, 0x80080150, "t"),
+    ("TITLE.BIN", 0x800800F0, 0x80080240, "t"), ("TITLE.BIN", 0x80080120, 0x800801E4, "t"), ("TITLE.BIN", 0x80080188, 0x80080258, "t"),
+    ("TITLE.BIN", 0x800801C0, 0x80080294, "t"), ("TITLE.BIN", 0x800801FC, 0x800802C0, "t"), ("TITLE.BIN", 0x80080224, 0x800802D4, "t"),
+    ("TITLE.BIN", 0x80080268, 0x800802F0, "t"), ("TITLE.BIN", 0x800802B4, 0x8008032C, "t"), ("TITLE.BIN", 0x800802EC, 0x80080358, "t"),
+    ("TITLE.BIN", 0x80080318, 0x80080258, "t"), ("TITLE.BIN", 0x80080350, 0x8008036C, "t"), ("TITLE.BIN", 0x80080388, 0x8008039C, "t"),
+    ("TITLE.BIN", 0x80080480, 0x80080574, "t"), ("TITLE.BIN", 0x80080490, 0x80080591, "t"), ("TITLE.BIN", 0x800804A8, 0x80080591, "t"),
+    ("TITLE.BIN", 0x800804CC, 0x800803E8, "t"), ("TITLE.BIN", 0x800804F0, 0x800805C0, "t"),
+    ("TITLE.BIN", 0x8007F8A0, 0x8007FA2C, "t"), ("TITLE.BIN", 0x8007F920, 0x8007FAA4, "t"), ("TITLE.BIN", 0x8007F9A0, 0x8007FA2C, "t"),
+    ("TITLE.BIN", 0x8007FA20, 0x8007FB2C, "t"), ("TITLE.BIN", 0x8007FAB8, 0x8007FBB8, "t"),
+    ("TITLE.BIN", 0x8007FB0C, 0x8007FC08, "t"), ("TITLE.BIN", 0x8007FB84, 0x8007FC7C, "t"), ("TITLE.BIN", 0x8007FC04, 0x8007FCF8, "t"),
+    ("TITLE.BIN", 0x8007FC44, 0x8007FD24, "t"),
 ]
+# RESPeCt's own words: the slot lists' words the Spanish disc draws as pictures
+# of its own font, which the memory card screens' font hasn't got (SALIR, and
+# its words for Hit and Kill), in letters ("back" keyed by the USA code's
+# address that writes it, save_screen.c); the light gun's question, shorter
+# (the disc's runs past its box).
+OWN_WORDS = [(0x8007D8EC, "fa2e002f001d00280025002efe"),   # SALIR
+             (0x800804D8, "00300045004e004b0016"),         # Tiro:
+             (0x800804E4, "001e003d0046003d004f"),         # Bajas (Kill: one letter more)
+             (0x8007FA8C, "f80af5086e3c51105d596251105563644b10545f5e5455105160655e6451632f")]   # ¿La mira está donde apuntas?
 PAL_OPTION_BASE = 0x800C4008     # where the Spanish OPTION.BIN loads
+# OPTTIM.BIN holds the menus' font three times (TIMs at 384,312, 64x126, 4-bit:
+# their texels here), and TITTIM.BIN four more, packed (the memory card screens
+# draw those); the translation put its letters (cells 87 to 107, the font's
+# rows 56 to 83, 128 bytes a row) in OPTTIM's first only.
+OPTTIM_FONTS = (0xD3130, 0x19C930, 0x266130)
+TITTIM_FONTS = (0x12B84, 0xA09FC, 0xD57D8, 0x10A1FC)   # packed TIMs
+FONT_TIM, FONT_HEAD = 16192, 64      # a font's TIM: its header, then its texels
+ES_ROWS = slice(56 * 128, 84 * 128)
+
+
+def lz_unpack(s, at, size):
+    """The title files' LZ: a u32 size, then groups of 8 items behind a flags
+    byte (bit set: a literal byte; clear: a u16, distance << 5 | length - 3).
+    (the size bytes at s[at:], the bytes it took), or None."""
+    if at + 4 > len(s) or struct.unpack_from("<I", s, at)[0] != size:
+        return None
+    d, i, flags = bytearray(), at + 4, 0
+    while len(d) < size:
+        if not flags & 0x100:
+            if i >= len(s):
+                return None
+            flags = s[i] | 0xFF00
+            i += 1
+        if flags & 1:
+            if i >= len(s):
+                return None
+            d.append(s[i])
+            i += 1
+        else:
+            if i + 2 > len(s):
+                return None
+            w = s[i] | s[i + 1] << 8
+            dist, n = w >> 5, (w & 31) + 3
+            i += 2
+            if not dist:
+                return None
+            for _ in range(min(n, size - len(d))):
+                d.append(d[-dist] if dist <= len(d) else 0)   # (before the start: zeros)
+        flags >>= 1
+    return bytes(d), i - at
+
+
+def lz_pack(d):
+    """d packed (greedy: the longest match, the nearest of those). Same as
+    port/src/mods/pal_spanish.c."""
+    out, i = bytearray(struct.pack("<I", len(d))), 0
+    while i < len(d):
+        fpos = len(out)
+        out.append(0)
+        flags = 0
+        for bit in range(8):
+            if i >= len(d):
+                break
+            best = bdist = 0
+            for dist in range(1, min(i, 2047) + 1):
+                m = 0
+                while m < 34 and i + m < len(d) and d[i + m] == d[i + m - dist]:
+                    m += 1
+                if m > best:
+                    best, bdist = m, dist
+                    if m == 34:
+                        break
+            if best >= 3:
+                out += struct.pack("<H", bdist << 5 | (best - 3))
+                i += best
+            else:
+                flags |= 1 << bit
+                out.append(d[i])
+                i += 1
+        out[fpos] = flags
+    return bytes(out)
+
+
+def put_letters(name, b, letters):
+    """The translation's letters (OPTTIM's first font's rows) put in the other
+    fonts of OPTTIM.BIN or TITTIM.BIN: a packed one, packed again where it was,
+    if it still ends in the sector it ended in and only over its zeros after it."""
+    b = bytearray(b)
+    if name == "OPTTIM.BIN":
+        for o in OPTTIM_FONTS[1:]:
+            b[o + ES_ROWS.start:o + ES_ROWS.stop] = letters
+    elif name == "TITTIM.BIN":
+        for at in TITTIM_FONTS:
+            r = lz_unpack(b, at, FONT_TIM)
+            if not r:
+                continue
+            font, used = bytearray(r[0]), r[1]
+            font[FONT_HEAD + ES_ROWS.start:FONT_HEAD + ES_ROWS.stop] = letters
+            packed = lz_pack(bytes(font))
+            room = ((at + used + 2047) & ~2047) - at
+            if len(packed) <= room and at + len(packed) <= len(b) and not any(b[at + used:at + len(packed)]):
+                b[at:at + len(packed)] = packed
+    return bytes(b)
+
+
 _ACCENTS = "AaIiOoUu?!Nn" "eEe" "oa\"\"Uu" "OoUuUuCc"     # cells 87..114 without accents
+
+
+def usa_layout(b):
+    """OPTTIM.BIN's last two pictures (the US set's pad screens, the set
+    RESPeCt shows) as the USA code reads them: the PAL disc keeps each alone
+    (38 sectors), the USA one with a strip of its own last 66 columns for
+    the next texture page (46 sectors). As pal_spanish.c's usa_layout."""
+    first, pal, usa = 1496, 38, 46
+    out = bytearray(b[:first * 2048])
+    for k in range(2):
+        part = b[(first + k * pal) * 2048:]
+        tim = part[8:]
+        cl = struct.unpack_from("<I", tim, 8)[0]
+        il, _, _, w, h = struct.unpack_from("<IHHHH", tim, 8 + cl)
+        tim = tim[:8 + cl + il]
+        px = tim[8 + cl + 12:]
+        strip = tim[:8 + cl] + struct.pack("<IHHHH", 12 + 66 * h, 832, 256, 33, h) +             b"".join(px[y * w * 2 + 254:y * w * 2 + 320] for y in range(h))
+        out += (struct.pack("<III", 2, 12, 12 + len(tim)) + tim + strip).ljust(usa * 2048, b"\0")
+    return bytes(out)
 
 
 def plain_glyph(g):
@@ -115,34 +257,6 @@ def narrow_code(g):
         c = " "
     return ord(c) - 0x20
 
-
-# Words of RESPeCt's own over menu words that are pictures (the Spanish disc
-# left those English): text/CAPTIONS.txt. The picture's colour depth, its
-# texels from VRAM's corner, the hash of that VRAM, the words.
-CAPTIONS = [
-    (1, 1426, 270, 1580, 297, 0xE9FA3DB5, "CONTROLES"),
-    (1, 1598, 267, 1693, 282, 0xCCC4E8D7, "TIPO DE MANDO"),
-    (1, 1454, 330, 1499, 345, 0x162212C3, "SIN USO"),
-    (1, 1641, 330, 1686, 345, 0x1DB97D8B, "SIN USO"),
-    (1, 1433, 352, 1518, 367, 0x962C3148, "BÚSQUEDA RÁPIDA"),
-    (1, 1639, 352, 1689, 367, 0x4B56846B, "APUNTAR"),
-    (1, 1454, 372, 1539, 387, 0x345005BE, "AVANZAR/CORRER"),
-    (1, 1429, 392, 1493, 407, 0xB5D13750, "GIRAR IZQ."),
-    (1, 1500, 392, 1570, 407, 0x6479D9EE, "GIRAR DCHA."),
-    (1, 1662, 392, 1707, 407, 0x162212C3, "SIN USO"),
-    (1, 1482, 413, 1516, 428, 0x70967DF7, "ATRÁS"),
-    (0, 2664, 256, 2728, 272, 0xB4F624C0, "ACEPTAR/ATACAR"),
-    (0, 2744, 256, 2808, 272, 0x31A53053, "CANCELAR"),
-    (1, 1487, 271, 1650, 288, 0x22C60DF3, "AJUSTAR PANTALLA"),
-    (1, 1440, 488, 1632, 504, 0x9E788A01, "PULSA START"),
-    (1, 1485, 273, 1586, 288, 0x0155CC85, "NUEVA PARTIDA"),
-    (1, 1482, 289, 1586, 304, 0x04121055, "CARGAR PARTIDA"),
-    (1, 1503, 305, 1569, 320, 0xE1BF3899, "OPCIONES"),
-    (0, 2817, 289, 2879, 303, 0xA775F1E4, "EQUIPAR"),
-    (0, 2881, 289, 2935, 303, 0x69831AB1, "COMBINAR"),
-    (0, 2937, 289, 2991, 303, 0x70B33E5C, "EXAMINAR"),
-    (0, 2993, 289, 3047, 303, 0xA6B62DF8, "CANCELAR"),
-]
 
 class Disc:
     def __init__(self, path):
@@ -224,11 +338,13 @@ def main():
         h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
     if h != 0x4DAF01E260EF3EA0:
         sys.exit("This PAL disc doesn't have the Tio Victor Spanish translation (v1.0.1) applied.")
+    letters = disc.read("OPTTIM.BIN")[OPTTIM_FONTS[0]:][ES_ROWS]
     for name in DATA_FILES:
         dst = os.path.join(out, *name.split("/"))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
+        data = put_letters(name, disc.read(name), letters)
         with open(dst, "wb") as f:
-            f.write(disc.read(name))
+            f.write(usa_layout(data) if name == "OPTTIM.BIN" else data)
 
     os.makedirs(os.path.join(out, "text"), exist_ok=True)
     with open(os.path.join(out, "text", "GAME.txt"), "w", encoding="utf-8", newline="\n") as f:
@@ -246,9 +362,9 @@ def main():
             f.write("@%08X\n" % usa)
             if kind == "b":
                 f.write("0000ffff\n")
-            elif kind == "n":
+            elif kind in ("n", "t"):
                 e = b.index(0xFF, o)
-                f.write(bytes(c if c >= 0xF0 else narrow_code(c) for c in b[o:e]).hex() + "ff\n")
+                f.write(bytes(c if c >= 0xF0 or kind == "t" else narrow_code(c) for c in b[o:e]).hex() + "ff\n")
             else:
                 e = o
                 while struct.unpack_from("<H", b, e)[0] != 0xFFFF:
@@ -257,17 +373,17 @@ def main():
                 if kind == "a":
                     codes = [plain_glyph(c) for c in codes]
                 f.write(struct.pack("<%dH" % len(codes), *codes).hex() + "\n")
+        for usa, words in OWN_WORDS:
+            f.write("@%08X\n%sff\n" % (usa, words))
     with open(os.path.join(out, "text", "UI.txt"), "w", encoding="utf-8", newline="\n") as f:   # RESPeCt's own words (the disc's are packed)
         f.write("# The inventory's labels, in RESPeCt's own Spanish (the Spanish disc's are in a packed file).\n"
                 "@RETURN\n{color 2}Volver{color 0}\n@NO_ITEM\nVACÍO\n@FULLY_LOADED\nYa está cargada.\n")
-    with open(os.path.join(out, "text", "CAPTIONS.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("# RESPeCt's own Spanish words over menu words that are pictures: @depth x0 y0 x1 y1 hash, then the words.\n")
-        for d, x0, y0, x1, y1, h, t in CAPTIONS:
-            f.write("@%d %d %d %d %d %08x\n%s\n" % (d, x0, y0, x1, y1, h, t))
     with open(os.path.join(out, "text", "CHARS.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# The Spanish font's letters (they sit where the USA font has German and French ones).\n")
         for g, ch in sorted(SPANISH.items()):
             f.write(f"{ch} {g}\n")
+    import lang_bundle    # RESPeCt's own additions (as the exe's, port/res/espanol.bin)
+    lang_bundle.apply(os.path.join(os.path.dirname(__file__), "..", "port", "res", "espanol.bin"), disc, out)
     print(f"Wrote the Spanish mod to {out}")
 
 

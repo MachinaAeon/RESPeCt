@@ -338,12 +338,13 @@ void n_textwin_Draw(void) {
  * x, y) as glyph sprites of that buffer, while 0x800BA9E0 is 2 or more:
  * 0xFFFE starts a new line (14 down), 0xFFFF ends, 0 is a space. 1 is a
  * script's Caption op, the voices' subtitles: the USA release hides them,
- * the French one (a mod's text/LANGUAGE.txt) shows them. */
+ * the French one shows them, and so does a mod's text/LANGUAGE.txt
+ * saying "french" or "subtitles". */
 void n_msg_DrawText(void) {
     FRAME(0x28);
     u32 buf = A0;
     s32 state = g_msgFlag9E0;
-    if (state == 0 || (state == 1 && !modfs_french())) return;
+    if (state == 0 || (state == 1 && !modfs_subtitles())) return;
     u32 s = GLYPHS + buf * (GLYPHS_PER_BUF * SPRITE_SIZE);
     u32 text = GV(u32, 0x800BA9E8);
     s32 x0 = GV(s32, 0x800BA9EC), y0 = GV(s32, 0x800BA9F0);

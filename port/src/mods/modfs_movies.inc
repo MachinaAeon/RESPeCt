@@ -109,6 +109,30 @@ static const uint32_t *video_picture(int fi, uint32_t frame, int *w, int *h) {
     return modvideo_frame(v->v, n < v->frames ? n : v->frames - 1, w, h);
 }
 
+/* A subtitle: M/OPENING.STR/S0344-0366.png, a see-through picture laid
+ * over the movie's whole picture (any size: it is scaled to it) while the
+ * screen shows frames 344 to 366 of that stream. Only words, so a
+ * translation can give its movies' subtitles without the disc's pictures. */
+typedef struct { int fi; uint32_t from, to; char *path; } Sub;
+static Sub *subs;
+static int nsubs, csubs;
+
+static int sub_apply(const char *mod, const char *rel, int fi, const char *name, const char *dot, const char *path) {
+    char *end;
+    long a = strtol(name + 1, &end, 10), b = *end == '-' ? strtol(end + 1, &end, 10) : -1;
+    if (end != dot || a < 1 || b < a) {
+        note("mods: %s/%s: name a subtitle by its frames (S0344-0366.png): not used", mod, rel);
+        return 1;
+    }
+    if (nsubs == csubs) {
+        csubs = csubs ? csubs * 2 : 64;
+        subs = realloc(subs, (size_t)csubs * sizeof *subs);
+    }
+    subs[nsubs++] = (Sub){fi, (uint32_t)a, (uint32_t)b, strdup(path)};
+    nused++;
+    return 1;
+}
+
 /* M/OPENING.STR/0042.png: frame 42 of that stream. */
 static int movie_apply(const char *mod, const char *rel, const char *up, const char *path) {
     if (video_apply(mod, rel, up, path)) return 1;
@@ -121,6 +145,7 @@ static int movie_apply(const char *mod, const char *rel, const char *up, const c
     snprintf(stream, sizeof stream, "%.*s", (int)(sl - up), up);
     int fi = disc_index(stream);
     if (fi < 0 || !strstr(stream, ".STR")) return 0;
+    if (sl[1] == 'S') return sub_apply(mod, rel, fi, sl + 1, dot, path);
     char *end;
     long frame = strtol(sl + 1, &end, 10);
     if (end == sl + 1 || end != dot || frame < 1) {
@@ -140,6 +165,10 @@ static int movie_apply(const char *mod, const char *rel, const char *up, const c
 /* Once every mod is in: sorted, a later mod's picture in place of an
  * earlier one's, and a line in the log for each stream. */
 static void movie_done(void) {
+    for (int i = 0, j; i < nsubs; i = j) {
+        for (j = i; j < nsubs && subs[j].fi == subs[i].fi; j++) {}
+        note("mods: %s: %d subtitles", disc_files[subs[i].fi].name, j - i);
+    }
     if (!npics) return;
     qsort(pics, (size_t)npics, sizeof *pics, cmp_pic);
     int n = 0;
@@ -358,4 +387,43 @@ const uint32_t *modfs_movie_picture(int *w, int *h) {
     *w = pw;
     *h = ph;
     return px;
+}
+
+/* display.c: the subtitle for what the screen shows now, laid over the
+ * picture made for it (BGRX, w x h). */
+void modfs_movie_subtitle(uint32_t *out, int w, int h) {
+    if (now.fi < 0 || g_frame - g_mdec_frame >= 8) return;
+    const Sub *p = NULL;
+    for (int i = nsubs - 1; i >= 0 && !p; i--)   /* a later mod's first */
+        if (subs[i].fi == now.fi && now.frame >= subs[i].from && now.frame <= subs[i].to) p = &subs[i];
+    if (!p) return;
+    static const Sub *have;
+    static uint8_t *img;
+    static int iw, ih;
+    if (p != have) {
+        have = p;
+        stbi_image_free(img);
+        img = NULL;
+        long n = 0;
+        int c;
+        uint8_t *d = load(p->path, &n);
+        img = d ? stbi_load_from_memory(d, (int)n, &iw, &ih, &c, 4) : NULL;
+        free(d);
+        if (!img) note("mods: %s: couldn't read it as a picture: not shown", p->path);
+    }
+    if (!img) return;
+    for (int y = 0; y < h; y++) {
+        const uint8_t *row = img + (size_t)((int64_t)y * ih / h) * iw * 4;
+        uint32_t *o = out + (size_t)y * w;
+        for (int x = 0; x < w; x++) {
+            const uint8_t *s = row + (size_t)((int64_t)x * iw / w) * 4;
+            uint32_t a = s[3];
+            if (!a) continue;
+            uint32_t c = o[x], b = c & 0xFF, g = (c >> 8) & 0xFF, r = (c >> 16) & 0xFF;
+            b = (s[2] * a + b * (255 - a)) / 255;
+            g = (s[1] * a + g * (255 - a)) / 255;
+            r = (s[0] * a + r * (255 - a)) / 255;
+            o[x] = b | g << 8 | r << 16;
+        }
+    }
 }
