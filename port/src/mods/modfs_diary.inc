@@ -109,7 +109,8 @@ static int pack_slot_apply(const char *mod, const char *rel, const char *what, T
             }
         }
     }
-    if (!why && kept && !modfs_hd_add(before, img, (uint32_t)w, (uint32_t)h))
+    int hd_kept = !why && kept && modfs_hd_add(before, img, (uint32_t)w, (uint32_t)h);
+    if (!why && kept && !hd_kept)
         why = "the changed picture doesn't fit the original packed block (at 2x or more, it would be used as its HD)";
     if (why) note("mods: %s/%s: %s: not used", mod, rel, why);
     else if (kept) {

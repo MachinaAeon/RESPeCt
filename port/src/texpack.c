@@ -183,6 +183,11 @@ static void add_mod_images(void) {
         e->img = mod_imgs[i].img;
         e->state = E_READY;
         e->mod = 1;
+        /* fill_gaps is for packs made from the USA game that leave pieces
+         * out. A mod's picture is made from extract's, so what it leaves
+         * see-through it means to: a page typed again would show the
+         * original's letters behind its own, a font's holes would fill. */
+        e->filled = 1;
     }
 }
 
@@ -406,7 +411,8 @@ void texpack_add_image(uint32_t hash, uint32_t pal, int w, int h, uint32_t *px) 
         if (mod_imgs[i].key == key) {
             free(mod_imgs[i].img.px);
             mod_imgs[i].img = (HdImg){w, h, px};
-            for (int j = 0; j < nentries; j++) if (entries[j].mod && entries[j].key == key) entries[j].img = mod_imgs[i].img;
+            for (int j = 0; j < nentries; j++)
+                if (entries[j].mod && entries[j].key == key) entries[j].img = mod_imgs[i].img;
             return;
         }
     mod_imgs = realloc(mod_imgs, (size_t)(nmod_imgs + 1) * sizeof *mod_imgs);
