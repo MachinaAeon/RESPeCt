@@ -2694,12 +2694,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s --build-mod spanish|french|portuguese /path/to/disc.cue\n", argv[0]);
         return 1;
     }
-    if (fresh) {
-        int n = SDL_GetCPUCount();
-        g_cfg.resolution_scale = n >= 16 ? 4 : n >= 8 ? 3 : n >= 4 ? 2 : 1;
-        rt_log("settings: first start, %d threads: resolution %dx", n, g_cfg.resolution_scale);
-        save_settings();
-    }
+    if (fresh) save_settings();                 /* (4x as on Windows: the processor's auto resolution lowers it if need be) */
     load_bindings();
     rt_set_look_limit(g_cfg.look_limit);
     g_cheat_god = g_cfg.god_mode;
