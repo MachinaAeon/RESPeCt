@@ -15,7 +15,7 @@ CHDR_CFLAGS = -O2 -w -I$(CHDR)/include -I$(CHDR) -Ithird_party -I$(CHDR)/deps/lz
 BUILD = build/linux
 
 GEN = $(wildcard gen/*.c)
-SRC = $(filter-out src/main_%.c,$(wildcard src/*.c src/mods/*.c))
+SRC = $(filter-out src/main_%.c src/render_gl.c,$(wildcard src/*.c src/mods/*.c))
 # the mod support's headers, its parts (modfs.c includes them) and generated tables
 MOD_DEPS = $(wildcard src/mods/*.h src/mods/*.inc src/mods/tables/*.h)
 DECOMP = $(wildcard decomp/*.c)
@@ -117,7 +117,12 @@ $(DBUILD)/src/main_sdl.o: src/main_sdl.c src/rt.h src/render.h src/texpack.h src
 	@mkdir -p $(dir $@)
 	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
 
-$(DBUILD)/RESPeCt: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o)
+# the graphics card through OpenGL (render_gl.c) in place of Direct3D (render_gpu.c)
+$(DBUILD)/src/render_gl.o: src/render_gl.c src/render_gl.glsl src/render_gpu.h src/texpack.h src/rt.h
+	@mkdir -p $(dir $@)
+	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
+
+$(DBUILD)/RESPeCt: $(filter-out $(DBUILD)/src/render_gpu.o,$(DSRC_O)) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/src/render_gl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o)
 	$(CC) -o $@ $^ $(SDL_LIBS) -lcurl -lz -lm -lpthread
 .PHONY: linux
 

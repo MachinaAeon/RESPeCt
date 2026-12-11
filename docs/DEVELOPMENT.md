@@ -193,6 +193,7 @@ machine code to C (`port/gen/`, generated from your disc, not in git) and
 | `rt.c`, `bios.c`, `thread.c` | CPU state, calls into overlays, BIOS services, threads and interrupts as coroutines |
 | `gpu.c`, `render.c` | GPU commands; rasterizer for the PS1's VRAM and a 1-4x high-resolution copy (worker threads) |
 | `render_gpu.c`, `render_gpu.hlsl` | The same high-resolution drawing on the graphics card (Direct3D 11 compute shaders), up to 8x |
+| `render_gl.c`, `render_gl.glsl` | The same on Linux (OpenGL 4.3 compute shaders): render_gpu.hlsl line for line in GLSL |
 | `gte.c` | Geometry coprocessor, with fractional screen positions, depths and models' matrices in full precision kept for the renderer |
 | `cdrom.c`, `iso.c` | CD drive and file system on the `.bin` image |
 | `spu.c`, `mdec.c` | Sound (voices, reverb, XA streaming) and movie decoding |
@@ -392,6 +393,21 @@ HD on and off. GPU HD was also observed in the Windows frontend at 8x.
 Interactive F2 and live renderer switching with HD, other hardware, and
 full-game pack compatibility remain unverified by these checks. Actual
 allocation failure during buffer growth has not been fault-injected.
+
+On Linux the card draws through OpenGL 4.3 instead (port/src/render_gl.c,
+built into `make linux` in place of render_gpu.c): its own context in a
+hidden SDL window, the same buffers, bins and passes, and
+render_gl.glsl, a line-for-line GLSL copy of render_gpu.hlsl. **A change
+to render_gpu.hlsl goes into render_gl.glsl too.** It needs double
+precision in shaders (GL_ARB_gpu_shader_fp64) and 15 storage buffer
+bindings; without them the processor draws. The picture comes back to the
+processor made at the window's size and SDL shows it (no present on the
+card yet). `RT_NO_GL=1` keeps it off. Tested against the processor with a
+headless runner linked with render_gl.o and SDL (Mesa's llvmpipe under
+Xvfb): ten rooms at 2x-4x, widescreen, HD replacement images and the
+smooth camera's redraw; all identical except a few hundred pixels a frame
+in two scenes, one 15-bit dither step apart (float rounding in the
+filtered texel).
 
 Frames from
 the headless runner with `RT_GPU=1` are identical to the CPU's;

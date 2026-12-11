@@ -12,8 +12,8 @@
  *
  * F1 opens the settings panel (the game pauses), as on Windows.
  *
- * Not here yet (the Windows version's): the graphics card renderer (the
- * processor draws) and with it the smooth camera. */
+ * The graphics card draws through OpenGL 4.3 compute shaders (render_gl.c)
+ * when it can; the picture comes back made at the window's size. */
 #include <SDL.h>
 #include <SDL_ttf.h>
 #include <curl/curl.h>
@@ -21,6 +21,7 @@
 #include "rt.h"
 #include "config.h"
 #include "render.h"
+#include "render_gpu.h"
 #include "texpack.h"
 #include "savestate.h"
 #include "captions.h"
@@ -927,10 +928,14 @@ static void menu_build(void) {
     add_item(0, IT_BOOL, "Skip intro", &g_cfg.skip_intro, 0, 1, 1, "Fast-forward the logos and warnings at startup.");
     add_item(0, IT_BOOL, "Fast-forward hint", &g_cfg.fast_forward_hint, 0, 1, 1, "Show \"Hold Space to fast-forward\" (Y on a controller) during cutscenes.");
     add_item(1, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
-    add_item(1, IT_SCALE, "Resolution", &g_cfg.resolution_scale, 1, 4, 1,
-             "Internal rendering resolution. Higher is sharper and needs a faster PC (drawn by the processor, up to 4x).");
+    add_item(1, IT_BOOL, "Graphics card", &g_cfg.graphics_card, 0, 1, 1,
+             "Draw with the graphics card (OpenGL 4.3): much faster, and resolutions up to 8x. HD texture packs are supported.");
+    add_item(1, IT_SCALE, "Resolution", &g_cfg.resolution_scale, 1, 8, 1,
+             "Internal rendering resolution. Higher is sharper and needs a faster PC (above 4x: graphics card).");
+    add_item(1, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
+             "With the graphics card, on a screen faster than 60 Hz: turning and walking are drawn at the screen's refresh rate, not the game's 30 frames a second. Enemies still move at 30.");
     add_item(1, IT_BOOL, "Auto resolution", &g_cfg.auto_resolution, 0, 1, 1,
-             "Lower the resolution by itself when this PC can't keep the game at full speed.");
+             "Lower the resolution by itself when this PC can't keep the game at full speed (it's drawn by the processor, not the graphics card).");
     add_item(1, IT_BOOL, "Widescreen (experimental)", &g_cfg.widescreen, 0, 1, 1,
              "16:9: a wider view of the 3D scene; the HUD keeps its shape. Some full-screen menus are stretched.");
     add_item(1, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
@@ -1017,6 +1022,7 @@ static void apply_settings(void) {
     g_true_color = g_cfg.true_color;
     g_hd_textures = g_cfg.hd_textures;
     g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20;
+    { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; }
     rt_set_look_limit(g_cfg.look_limit);
     g_cheat_god = g_cfg.god_mode;
     g_cheat_infinite_ammo = g_cfg.infinite_ammo;
@@ -1024,7 +1030,11 @@ static void apply_settings(void) {
     g_opt_widescreen = g_cfg.widescreen;
     g_subpixel = g_cfg.subpixel;
     if (!!g_cfg.fullscreen != !!fullscreen) toggle_fullscreen();
-    if (g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
+    if (!!g_cfg.graphics_card != render_on_gpu() && !render_set_gpu(g_cfg.graphics_card)) {
+        g_cfg.graphics_card = 0;
+        show_toast("No graphics card with OpenGL 4.3 and double precision here: drawing with the processor");
+    }
+    if (!render_on_gpu() && g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
     if (render_scale() != g_cfg.resolution_scale) {
         render_set_scale(g_cfg.resolution_scale);
         grab_frame();
@@ -1163,10 +1173,10 @@ static void change(int i, int dir) {
         break;
     }
     case IT_INT: case IT_SCALE: {
-        int *v = it->val;
+        int *v = it->val, hi = it->type == IT_SCALE && !render_on_gpu() ? 4 : (int)it->hi;
         *v += dir * (int)it->step;
         if (*v < it->lo) *v = (int)it->lo;
-        if (*v > it->hi) *v = (int)it->hi;
+        if (*v > hi) *v = hi;
         break;
     }
     case IT_BOOL: *(int *)it->val = !*(int *)it->val; break;
@@ -1543,6 +1553,35 @@ static void pump(void) {
     }
 }
 
+/* Smooth camera on a screen faster than 60 Hz: between the game's own
+ * frames, a picture for every refresh of the screen (smooth.c draws the
+ * camera as it is by then). With vsync each waits for its refresh in
+ * SDL_RenderPresent; without, they're spaced by the clock. */
+static int smooth_extra(uint64_t left) {
+    extern double g_smooth_lead;
+    if (!g_cfg.smooth_camera || menu_open || !render_gpu_active()) return 0;
+    static uint32_t checked;
+    static int hz;
+    if (!checked || SDL_GetTicks() - checked > 2000) {
+        checked = SDL_GetTicks();
+        SDL_DisplayMode m;
+        int d = SDL_GetWindowDisplayIndex(win);
+        hz = d >= 0 && !SDL_GetCurrentDisplayMode(d, &m) && m.refresh_rate > 1 ? m.refresh_rate : 60;
+    }
+    if (hz < 65) return 0;                       /* 60 Hz: the game's own pictures are every refresh there is */
+    uint64_t freq = SDL_GetPerformanceFrequency(), rp = freq / (uint64_t)hz;
+    if (left < rp) return 0;                     /* the game's next frame first */
+    static uint64_t last;
+    uint64_t now = SDL_GetPerformanceCounter();
+    if (!g_cfg.vsync && now - last < rp) return 0;
+    last = now;
+    g_smooth_lead = 1.0 / hz;                    /* seen at the next refresh */
+    grab_frame();
+    paint();
+    g_smooth_lead = 0;
+    return 1;
+}
+
 void plat_poll_look(void) {
     if (!captured || menu_open || suppress_keys) return;
     SDL_PumpEvents();
@@ -1572,7 +1611,7 @@ static int in_cutscene(void) {
  * step lower, with a message. */
 static void auto_resolution(int late) {
     static int frames, lates, quiet = 300;
-    if (!g_cfg.auto_resolution || render_scale() <= 1) { frames = lates = 0; return; }
+    if (!g_cfg.auto_resolution || render_scale() <= 1 || render_gpu_active()) { frames = lates = 0; return; }
     if (quiet > 0) { quiet--; return; }
     frames++;
     lates += late;
@@ -1642,8 +1681,14 @@ void plat_frame(void) {
         sum_wait += present_wait;
         frame_wait = present_wait;
     } else frame_wait = 0;
+    if (render_gpu_active()) rgpu_frame_tick();
     if (++nt >= 600) {
         double ms = 1000.0 / (double)freq;
+        if (render_gpu_active()) {
+            double ca, cm, pa, pm;
+            rgpu_timing(&ca, &cm, &pa, &pm);
+            if (ca >= 0) rt_log("timing: the graphics card %.1f ms a frame (slowest %.1f)", ca, cm);
+        }
         rt_log("timing: a frame on average: the game %.1f ms (slowest %.1f), the picture %.1f ms, showing it %.1f ms, "
                "waiting for the screen %.1f ms (%dx, %s, vsync %s)",
                sum_game * ms / nt, worst_game * ms, sum_grab * ms / nt, sum_show * ms / nt, sum_wait * ms / nt, render_scale(),
@@ -1698,6 +1743,7 @@ void plat_frame(void) {
         now = SDL_GetPerformanceCounter();
         if (now >= next_frame) break;
         uint64_t left = next_frame - now;
+        if (smooth_extra(left)) continue;
         if (left > freq / 500) SDL_Delay(1);
     }
     last_end = SDL_GetPerformanceCounter();
@@ -1857,8 +1903,6 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s --build-mod spanish|french|portuguese /path/to/disc.cue\n", argv[0]);
         return 1;
     }
-    g_cfg.graphics_card = 0;                     /* (the processor draws here) */
-    if (g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
     if (fresh) {
         int n = SDL_GetCPUCount();
         g_cfg.resolution_scale = n >= 16 ? 4 : n >= 8 ? 3 : n >= 4 ? 2 : 1;
@@ -1876,7 +1920,7 @@ int main(int argc, char **argv) {
         g_opt_movie_upscale = g_cfg.movie_upscaling;
         g_depth_buffer = g_cfg.depth_buffer;
         g_gap_fill = g_cfg.gap_fill;
-        g_smooth_camera = 0;
+        g_smooth_camera = g_cfg.smooth_camera;
         g_brightness = g_cfg.brightness;
         g_persp = g_cfg.perspective;
         g_smooth_tex = g_cfg.smooth_textures;
@@ -1896,7 +1940,7 @@ int main(int argc, char **argv) {
     {
         extern int g_opt_scale, g_opt_threads, g_gpu;
         g_opt_scale = g_cfg.resolution_scale;
-        g_gpu = 0;
+        g_gpu = g_cfg.graphics_card;              /* OpenGL 4.3 (render_gl.c); none: the processor, up to 4x */
         g_opt_threads = SDL_GetCPUCount();
     }
     g_opt_widescreen = g_cfg.widescreen;
