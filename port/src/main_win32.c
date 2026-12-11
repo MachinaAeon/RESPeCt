@@ -831,9 +831,9 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_RETURN && (lp & (1 << 29))) { toggle_fullscreen(); return 0; }
         break;
     case WM_KEYDOWN:
-        if (wp == VK_ESCAPE) set_capture(0);
+        if (wp == VK_ESCAPE && !menu_open) menu_toggle();   /* the settings (the mouse is let go there) */
         if (wp == VK_F11) toggle_fullscreen();
-        if (wp == VK_F1) menu_toggle();
+        if (wp == VK_F1 && !menu_open) menu_toggle();
         if (wp == VK_F3 && !(lp & (1 << 30))) open_achievements();
         if (wp == VK_F5) quick_save();
         if (wp == VK_F6) step_slot(-1);
@@ -1291,29 +1291,33 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS *ep) {
 enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV };
 typedef struct {
     int page, type;
+    const char *section;         /* the heading it's under on its page */
     const char *label;
     void *val;
     double lo, hi, step;
     const char *hint;
 } MenuItem;
 
-static const char *page_names[] = {"Mouse & game", "Video", "Audio", "Keys", "Saves", "Cheats", "Mods", "Achievements"};
-#define NPAGES 8
-#define ACH_PAGE 7                                /* the achievement list: no settings, a list to scroll */
+static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements"};
+#define NPAGES 10
+#define ACH_PAGE 9                                /* the achievement list: no settings, a list to scroll */
 static int ach_scroll;
 static MenuItem items[96];
 static int nitems;
 static int menu_page, menu_sel, menu_binding = -1, menu_bind_armed;
 static int was_captured;
-static RECT item_rect[96], tab_rect[NPAGES];
+static RECT item_rect[96], ctrl_rect[96], tab_rect[NPAGES];
+static int menu_scroll;                         /* the first line shown of a long page */
 
 static const char *action_labels[ACT_COUNT] = {
     "Move forward", "Move back", "Strafe left", "Strafe right", "Sprint", "Quick search (L1)",
     "Cross (OK)", "Triangle", "Square", "Circle", "Start", "Select", "R1", "L2", "R2", "Reload"};
 
+static const char *cur_section = "";
+static void sect(const char *name) { cur_section = name; }
 static void add_item(int page, int type, const char *label, void *val, double lo, double hi, double step,
                      const char *hint) {
-    items[nitems++] = (MenuItem){page, type, label, val, lo, hi, step, hint};
+    items[nitems++] = (MenuItem){page, type, cur_section, label, val, lo, hi, step, hint};
 }
 
 /* The Mods page: each mod folder on or off (mods/disabled.txt, read on
@@ -1374,99 +1378,117 @@ static void mods_save(void) {
 
 static void menu_build(void) {
     if (nitems) return;
+    sect("Mouse");
     add_item(0, IT_FLOAT, "Turn sensitivity", &g_cfg.sens_x, 0.1, 5.0, 0.1, "How fast the mouse turns you.");
     add_item(0, IT_FLOAT, "Look sensitivity", &g_cfg.sens_y, 0.1, 5.0, 0.1, "How fast the mouse looks up and down.");
     add_item(0, IT_BOOL, "Invert look", &g_cfg.invert_y, 0, 1, 1, "On: pushing the mouse forward looks down.");
     add_item(0, IT_INT, "Look up/down limit", &g_cfg.look_limit, 10, 85, 5, "How far you can look up or down, in degrees.");
+    sect("Menus");
     add_item(0, IT_BOOL, "Mouse in menus", &g_cfg.menu_mouse, 0, 1, 1,
              "The mouse moves menu cursors: left click = OK, right click = cancel.");
     add_item(0, IT_INT, "Menu cursor distance", &g_cfg.menu_mouse_step, 40, 800, 20,
              "Mouse movement per menu step. Lower = faster cursor.");
+    sect("Light gun");
     add_item(0, IT_BOOL, "Light gun", &g_cfg.light_gun, 0, 1, 1,
              "The mouse is a GunCon, as on the European release: aim and left click to shoot. Right click or forward walks, left/right turn, Start opens the status screen.");
     add_item(0, IT_BOOL, "Light gun sight", &g_cfg.light_gun_sight, 0, 1, 1,
              "The cursor shown as a cross while the light gun aims. Off: no sight, as on the console.");
-    add_item(0, IT_BOOL, "Controller", &g_cfg.pad_enabled, 0, 1, 1,
+    sect("Controller");
+    add_item(1, IT_BOOL, "Controller", &g_cfg.pad_enabled, 0, 1, 1,
              "Xbox controllers (others through Steam). Buttons can be changed in resurv.ini, [controller].");
-    add_item(0, IT_INT, "Controller turn speed", &g_cfg.pad_look_speed, 50, 1000, 25, "Degrees per second with the right stick all the way over.");
-    add_item(0, IT_INT, "Controller look speed", &g_cfg.pad_look_speed_y, 50, 1000, 25, "Up and down, degrees per second at full tilt.");
-    add_item(0, IT_BOOL, "Controller invert look", &g_cfg.pad_invert_y, 0, 1, 1, "On: pushing the right stick up looks down.");
-    add_item(0, IT_INT, "Controller vibration (%)", &g_cfg.pad_vibration, 0, 100, 10,
+    add_item(1, IT_INT, "Controller turn speed", &g_cfg.pad_look_speed, 50, 1000, 25, "Degrees per second with the right stick all the way over.");
+    add_item(1, IT_INT, "Controller look speed", &g_cfg.pad_look_speed_y, 50, 1000, 25, "Up and down, degrees per second at full tilt.");
+    add_item(1, IT_BOOL, "Controller invert look", &g_cfg.pad_invert_y, 0, 1, 1, "On: pushing the right stick up looks down.");
+    add_item(1, IT_INT, "Controller vibration (%)", &g_cfg.pad_vibration, 0, 100, 10,
              "How strongly the controller vibrates when the game shakes it (firing, attacks, events), as a DualShock would. 0 turns it off.");
-    add_item(0, IT_INT, "Controller dead zone", &g_cfg.pad_deadzone, 0, 50, 1, "How much stick movement around the centre is ignored, in %.");
-    add_item(0, IT_BOOL, "Skip intro", &g_cfg.skip_intro, 0, 1, 1, "Fast-forward the logos and warnings at startup.");
-    add_item(0, IT_BOOL, "Fast-forward hint", &g_cfg.fast_forward_hint, 0, 1, 1, "Show \"Hold Space to fast-forward\" (Y on a controller) during cutscenes.");
-    add_item(1, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
-    add_item(1, IT_BOOL, "Graphics card", &g_cfg.graphics_card, 0, 1, 1,
+    add_item(1, IT_INT, "Controller dead zone", &g_cfg.pad_deadzone, 0, 50, 1, "How much stick movement around the centre is ignored, in %.");
+    sect("Window");
+    add_item(2, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
+    add_item(2, IT_BOOL, "Smooth scaling", &g_cfg.smooth_scaling, 0, 1, 1, "Smooth the picture when scaling it to the window.");
+    sect("Picture");
+    add_item(2, IT_BOOL, "Graphics card", &g_cfg.graphics_card, 0, 1, 1,
              "Draw with the graphics card (Direct3D 11): much faster, and resolutions up to 8x. HD texture packs are supported.");
-    add_item(1, IT_SCALE, "Resolution", &g_cfg.resolution_scale, 1, 8, 1,
+    add_item(2, IT_SCALE, "Resolution", &g_cfg.resolution_scale, 1, 8, 1,
              "Internal rendering resolution. Higher is sharper and needs a faster PC (above 4x: graphics card).");
-    add_item(1, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
-             "With the graphics card: turning and walking are drawn at your screen's refresh rate, not the game's 30 frames a second. Enemies still move at 30.");
-    add_item(1, IT_BOOL, "Widescreen (experimental)", &g_cfg.widescreen, 0, 1, 1,
-             "16:9: a wider view of the 3D scene; the HUD keeps its shape. Some full-screen menus are stretched.");
-    add_item(1, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
-             "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
-    add_item(1, IT_FOV, "Field of view", &g_cfg.field_of_view, 60, 110, 5,
-             "How wide you see, across a 4:3 screen (widescreen adds more). Original is about 61 degrees.");
-    add_item(2, IT_INT, "Master volume (%)", &g_cfg.volume, 0, 100, 5, "Everything: sound effects, voices and music.");
-    add_item(2, IT_INT, "Music & voices (%)", &g_cfg.music_volume, 0, 100, 5,
-             "Music and speech streamed from the disc.");
-    add_item(2, IT_INT, "Sound effects (%)", &g_cfg.sfx_volume, 0, 100, 5, "Guns, footsteps, zombies, everything else.");
-    add_item(2, IT_BOOL, "Limiter", &g_cfg.limiter, 0, 1, 1,
-             "Turns loud moments down smoothly instead of letting them distort (clip). Recommended.");
-    add_item(2, IT_INT, "Same sound at once", &g_cfg.same_sound_limit, 0, 8, 1,
-             "How many copies of one sound effect may play together (a swarm of bugs starts dozens). 0 = no limit, as on the PlayStation.");
-    add_item(1, IT_BOOL, "Auto resolution", &g_cfg.auto_resolution, 0, 1, 1,
+    add_item(2, IT_BOOL, "Auto resolution", &g_cfg.auto_resolution, 0, 1, 1,
              "Lower the resolution by itself when this PC can't keep the game at full speed (it's drawn by the CPU, not the graphics card).");
-    add_item(1, IT_BOOL, "Perspective-correct textures", &g_cfg.perspective, 0, 1, 1,
+    add_item(2, IT_BOOL, "Widescreen (experimental)", &g_cfg.widescreen, 0, 1, 1,
+             "16:9: a wider view of the 3D scene; the HUD keeps its shape. Some full-screen menus are stretched.");
+    add_item(2, IT_FOV, "Field of view", &g_cfg.field_of_view, 60, 110, 5,
+             "How wide you see, across a 4:3 screen (widescreen adds more). Original is about 61 degrees.");
+    add_item(2, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
+             "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
+    sect("3D");
+    add_item(3, IT_BOOL, "Perspective-correct textures", &g_cfg.perspective, 0, 1, 1,
              "Textures stay straight on big walls and floors instead of bending and swimming as you move (the PlayStation can't do this). At 2x and higher, close floors and walls also stay whole instead of jumping as the game splits them.");
-    add_item(1, IT_BOOL, "Smooth textures", &g_cfg.smooth_textures, 0, 1, 1,
-             "Smooth the game's own textures on 3D surfaces at 2x and higher, as the PC version draws them, instead of square texels.");
-    add_item(1, IT_BOOL, "24-bit colour", &g_cfg.true_color, 0, 1, 1,
-             "Shade and blend the picture in 24-bit colour at 2x and higher, as the PC version does, instead of the PlayStation's 15 bits: smooth gradients, no banding in the dark.");
-    add_item(1, IT_BOOL, "Steady 3D", &g_cfg.subpixel, 0, 1, 1, "Smoother geometry without the PlayStation wobble.");
-    add_item(1, IT_BOOL, "Smooth scaling", &g_cfg.smooth_scaling, 0, 1, 1, "Smooth the picture when scaling it to the window.");
-    add_item(1, IT_BOOL, "Depth fix", &g_cfg.depth_buffer, 0, 1, 1,
+    add_item(3, IT_BOOL, "Steady 3D", &g_cfg.subpixel, 0, 1, 1, "Smoother geometry without the PlayStation wobble.");
+    add_item(3, IT_BOOL, "Depth fix", &g_cfg.depth_buffer, 0, 1, 1,
              "Keeps the back of a model from showing through its front (faces, legs), which shows at higher resolutions.");
-    add_item(1, IT_BOOL, "Close model gaps", &g_cfg.gap_fill, 0, 1, 1,
+    add_item(3, IT_BOOL, "Close model gaps", &g_cfg.gap_fill, 0, 1, 1,
              "Close the hair-thin gaps between models' parts and where walls meet, which flicker as things move at higher resolutions. Outlines stay as they are.");
+    add_item(3, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
+             "With the graphics card: turning and walking are drawn at your screen's refresh rate, not the game's 30 frames a second. Enemies still move at 30.");
+    sect("Colour and textures");
+    add_item(3, IT_BOOL, "Smooth textures", &g_cfg.smooth_textures, 0, 1, 1,
+             "Smooth the game's own textures on 3D surfaces at 2x and higher, as the PC version draws them, instead of square texels.");
+    add_item(3, IT_BOOL, "24-bit colour", &g_cfg.true_color, 0, 1, 1,
+             "Shade and blend the picture in 24-bit colour at 2x and higher, as the PC version does, instead of the PlayStation's 15 bits: smooth gradients, no banding in the dark.");
     if (texpack_loaded())
-        add_item(1, IT_BOOL, "HD textures", &g_cfg.hd_textures, 0, 1, 1,
+    add_item(3, IT_BOOL, "HD textures", &g_cfg.hd_textures, 0, 1, 1,
                  "Draw the game's textures from the HD texture pack next to the game (shows at resolution 2x and up). F2 also switches.");
-    add_item(1, IT_BOOL, "Upscale movies", &g_cfg.movie_upscaling, 0, 1, 1,
+    add_item(3, IT_BOOL, "Upscale movies", &g_cfg.movie_upscaling, 0, 1, 1,
              "Movies are only 320x240: scale them up to the internal resolution smoothly, softening the compression blocks.");
-    for (int a = 0; a < ACT_COUNT; a++)
-        add_item(3, IT_KEY, action_labels[a], (void *)(intptr_t)a, 0, 0, 0,
+    sect("Volume");
+    add_item(4, IT_INT, "Master volume (%)", &g_cfg.volume, 0, 100, 5, "Everything: sound effects, voices and music.");
+    add_item(4, IT_INT, "Music & voices (%)", &g_cfg.music_volume, 0, 100, 5,
+             "Music and speech streamed from the disc.");
+    add_item(4, IT_INT, "Sound effects (%)", &g_cfg.sfx_volume, 0, 100, 5, "Guns, footsteps, zombies, everything else.");
+    sect("Mixing");
+    add_item(4, IT_BOOL, "Limiter", &g_cfg.limiter, 0, 1, 1,
+             "Turns loud moments down smoothly instead of letting them distort (clip). Recommended.");
+    add_item(4, IT_INT, "Same sound at once", &g_cfg.same_sound_limit, 0, 8, 1,
+             "How many copies of one sound effect may play together (a swarm of bugs starts dozens). 0 = no limit, as on the PlayStation.");
+    for (int a = 0; a < ACT_COUNT; a++) {
+        sect(a < 5 ? "Movement" : "Buttons");
+    add_item(5, IT_KEY, action_labels[a], (void *)(intptr_t)a, 0, 0, 0,
                  "Enter or click: choose a new key (it replaces the first one). Delete: drop the extra keys.");
-    add_item(5, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
-    add_item(5, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
+    }
+    sect("Quick save");
+    add_item(6, IT_SLOT, "Slot", &save_slot, 1, SAVE_SLOTS, 1,
+             "Pick a slot with Left/Right (Shift: 10 at a time), or F6/F7 at any time. F5 saves to it and F9 loads it, even without this panel.");
+    add_item(6, IT_ACTION, "Save here", (void *)1, 0, 0, 0, "Save the game exactly as it is now into this slot.");
+    add_item(6, IT_ACTION, "Load this slot", (void *)2, 0, 0, 0, "Go back to the moment this slot was saved.");
+    sect("Startup");
+    add_item(7, IT_BOOL, "Skip intro", &g_cfg.skip_intro, 0, 1, 1, "Fast-forward the logos and warnings at startup.");
+    add_item(7, IT_BOOL, "Fast-forward hint", &g_cfg.fast_forward_hint, 0, 1, 1, "Show \"Hold Space to fast-forward\" (Y on a controller) during cutscenes.");
+    sect("Cheats");
+    add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
+    add_item(7, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
              "The magazine never runs down and no ammo is used. Overrides No reload.");
-    add_item(5, IT_BOOL, "No reload", &g_cfg.no_reload, 0, 1, 1,
+    add_item(7, IT_BOOL, "No reload", &g_cfg.no_reload, 0, 1, 1,
              "The magazine is refilled from your spare ammo as you fire, so you never reload. Ammo is still used up.");
-    add_item(5, IT_ACTION, "Give all weapons", (void *)3, 0, 0, 0,
+    add_item(7, IT_ACTION, "Give all weapons", (void *)3, 0, 0, 0,
              "Adds every weapon to your inventory, loaded, with plenty of ammo for each.");
     mods_list();
+    sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
-        add_item(6, IT_BOOL, mod_names[i], &mod_on[i], 0, 1, 1,
+    add_item(8, IT_BOOL, mod_names[i], &mod_on[i], 0, 1, 1,
                  "This mod's files (folder mods\\...). PC version mods go in as they are. Applies on the next start; what each file did is in resurv.log.");
-    add_item(6, IT_BOOL, "Plugins (native code)", &g_cfg.mod_plugins, 0, 1, 1,
+    sect("Options");
+    add_item(8, IT_BOOL, "Plugins (native code)", &g_cfg.mod_plugins, 0, 1, 1,
              "Run the DLLs mods bring in their plugins folder, like the PC version's DLL mods. Only for mods you trust. Next start.");
-    add_item(6, IT_BOOL, "Bigger enemy models (experimental)", &g_cfg.dynamic_mod_buffers, 0, 1, 1,
+    add_item(8, IT_BOOL, "Bigger enemy models (experimental)", &g_cfg.dynamic_mod_buffers, 0, 1, 1,
              "Enemy models and animations bigger than the PS1's memory takes, in the extra memory. Next start.");
-    add_item(6, IT_ACTION, "Open the mods folder", (void *)4, 0, 0, 0, "Opens the mods folder: one folder per mod.");
-    add_item(6, IT_ACTION, "Build the Spanish mod from a PAL disc", (void *)6, 0, 0, 0,
+    sect("Tools");
+    add_item(8, IT_ACTION, "Open the mods folder", (void *)4, 0, 0, 0, "Opens the mods folder: one folder per mod.");
+    add_item(8, IT_ACTION, "Build the Spanish mod from a PAL disc", (void *)6, 0, 0, 0,
              "Have the Spanish PAL disc (SLES-02732)? Pick its .cue, .bin or .chd and its Spanish text is made into mods\\espanol, from your own disc. Next start.");
-    add_item(6, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
+    add_item(8, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
              "Have the French PAL disc (SLES-02744)? Pick its .cue, .bin or .chd and its French text and subtitled movies are made into mods\\francais, from your own disc. Next start.");
-    add_item(6, IT_ACTION, "Build the Portuguese mod", (void *)8, 0, 0, 0,
+    add_item(8, IT_ACTION, "Build the Portuguese mod", (void *)8, 0, 0, 0,
              "RESPeCt's own Portuguese translation: pick your USA disc's .cue, .bin or .chd and it is made into mods\\portugues, from your own disc. Next start.");
-    add_item(6, IT_ACTION, "Write the originals", (void *)5, 0, 0, 0,
+    add_item(8, IT_ACTION, "Write the originals", (void *)5, 0, 0, 0,
              "Makes an extract folder; on the next start every file a mod can replace is written there, named as a mod names it.");
-    add_item(4, IT_SLOT, "Slot", &save_slot, 1, SAVE_SLOTS, 1,
-             "Pick a slot with Left/Right (Shift: 10 at a time), or F6/F7 at any time. F5 saves to it and F9 loads it, even without this panel.");
-    add_item(4, IT_ACTION, "Save here", (void *)1, 0, 0, 0, "Save the game exactly as it is now into this slot.");
-    add_item(4, IT_ACTION, "Load this slot", (void *)2, 0, 0, 0, "Go back to the moment this slot was saved.");
 }
 
 static int first_on_page(int page) {
@@ -1704,7 +1726,25 @@ static void menu_move(int dir) {
 
 static void menu_set_page(int p) {
     menu_page = (p + NPAGES) % NPAGES;
+    menu_scroll = 0;
     menu_sel = first_on_page(menu_page);
+}
+
+/* A slider dragged or clicked: the value under x, in steps. */
+static void menu_drag_slider(int x, int y) {
+    MenuItem *it = &items[menu_sel];
+    if (it->type != IT_INT && it->type != IT_FLOAT) return;
+    RECT r = ctrl_rect[menu_sel];
+    int w = r.right - r.left, h = r.bottom - r.top;
+    if (w <= 0 || y < r.top - h * 3 || y > r.bottom + h * 3) return;
+    double f = (double)(x - r.left) / (double)w;
+    if (f < 0) f = 0;
+    if (f > 1) f = 1;
+    double v = it->lo + f * (it->hi - it->lo);
+    v = it->lo + floor((v - it->lo) / it->step + 0.5) * it->step;
+    if (it->type == IT_FLOAT) *(float *)it->val = (float)v;
+    else *(int *)it->val = (int)v;
+    apply_settings();
 }
 
 /* Window messages while the panel is open. Returns 1 if handled. */
@@ -1762,6 +1802,7 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEMOVE:
         for (int i = 0; i < nitems; i++)
             if (items[i].page == menu_page && PtInRect(&item_rect[i], pt)) menu_sel = i;
+        if (wp & MK_LBUTTON) menu_drag_slider(pt.x, pt.y);
         return 1;
     case WM_LBUTTONDOWN: case WM_RBUTTONDOWN:
         for (int p = 0; p < NPAGES; p++)
@@ -1769,11 +1810,22 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
         for (int i = 0; i < nitems; i++)
             if (items[i].page == menu_page && PtInRect(&item_rect[i], pt)) {
                 menu_sel = i;
-                change(i, msg == WM_LBUTTONDOWN ? 1 : -1);
+                MenuItem *it = &items[i];
+                int right = msg == WM_RBUTTONDOWN;
+                if (PtInRect(&ctrl_rect[i], pt) && !right) {
+                    if (it->type == IT_INT || it->type == IT_FLOAT) { menu_drag_slider(pt.x, pt.y); return 1; }
+                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV) {
+                        change(i, pt.x < (ctrl_rect[i].left + ctrl_rect[i].right) / 2 ? -1 : 1);
+                        return 1;
+                    }
+                }
+                change(i, right ? -1 : 1);
+                return 1;
             }
         return 1;
     case WM_MOUSEWHEEL:
-        if (items[menu_sel].type != IT_KEY && items[menu_sel].type != IT_ACTION) change(menu_sel, (short)HIWORD(wp) > 0 ? 1 : -1);
+        menu_scroll -= (short)HIWORD(wp) > 0 ? 1 : -1;
+        if (menu_scroll < 0) menu_scroll = 0;
         return 1;
     }
     return 0;
@@ -1885,117 +1937,283 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
 
 static void open_achievements(void) { menu_page = ACH_PAGE; ach_scroll = 0; if (!menu_open) menu_toggle(); }
 
+/* ---- the panel's look (as main_sdl.c draws it): a sidebar of pages,
+ * sections, switches, sliders, key caps, buttons */
+
+static void g_fill(HDC dc, int x, int y, int w, int h, COLORREF c) {
+    HBRUSH b = CreateSolidBrush(c);
+    RECT r = {x, y, x + w, y + h};
+    FillRect(dc, &r, b);
+    DeleteObject(b);
+}
+
+static void g_round(HDC dc, int x, int y, int w, int h, int rad, COLORREF c) {
+    HBRUSH b = CreateSolidBrush(c);
+    HGDIOBJ ob = SelectObject(dc, b), op = SelectObject(dc, GetStockObject(NULL_PEN));
+    RoundRect(dc, x, y, x + w + 1, y + h + 1, rad * 2, rad * 2);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(b);
+}
+
+/* the whole window darkened (the game behind the panel) */
+static void g_dim(HDC dc, int w, int h, int alpha) {
+    static HDC mdc;
+    static HBITMAP bmp;
+    if (!mdc) {
+        BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), 1, 1, 1, 32, BI_RGB, 0, 0, 0, 0, 0}, {{0, 0, 0, 0}}};
+        void *bits;
+        mdc = CreateCompatibleDC(dc);
+        bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+        if (bmp) { *(uint32_t *)bits = 0; SelectObject(mdc, bmp); }
+    }
+    BLENDFUNCTION bf = {AC_SRC_OVER, 0, (BYTE)alpha, 0};
+    if (bmp) AlphaBlend(dc, 0, 0, w, h, mdc, 0, 0, 1, 1, bf);
+}
+
+typedef struct { HFONT title, bold, reg, small, smallreg; } PanelFonts;
+
+static void g_text(HDC dc, HFONT f, const char *s, int x, int y, int w, int h, int align, COLORREF c) {
+    if (!s || !*s) return;
+    wchar_t ws[300];
+    MultiByteToWideChar(CP_UTF8, 0, s, -1, ws, 300);
+    HGDIOBJ of = SelectObject(dc, f);
+    SetTextColor(dc, c);
+    SetBkMode(dc, TRANSPARENT);
+    RECT r = {x, y, x + w, y + h};
+    DrawTextW(dc, ws, -1, &r, (align == 0 ? DT_LEFT : align == 1 ? DT_RIGHT : DT_CENTER) | DT_VCENTER | DT_SINGLELINE |
+                                  DT_NOPREFIX | DT_END_ELLIPSIS);
+    SelectObject(dc, of);
+}
+
+static int g_text_w(HDC dc, HFONT f, const char *s) {
+    wchar_t ws[300];
+    MultiByteToWideChar(CP_UTF8, 0, s, -1, ws, 300);
+    HGDIOBJ of = SelectObject(dc, f);
+    SIZE sz = {0, 0};
+    GetTextExtentPoint32W(dc, ws, (int)wcslen(ws), &sz);
+    SelectObject(dc, of);
+    return sz.cx;
+}
+
+static void bare_label(const char *l, char *out, size_t n) {
+    snprintf(out, n, "%s", l);
+    char *u = strstr(out, " (%)");
+    if (u) *u = 0;
+}
+
+static void shown_value(const MenuItem *it, char *out, size_t n) {
+    int pct = strstr(it->label, "(%)") != NULL;
+    switch (it->type) {
+    case IT_FLOAT: snprintf(out, n, "%.1f", *(float *)it->val); break;
+    case IT_INT: snprintf(out, n, "%d%s", *(int *)it->val, pct ? "%" : !strcmp(it->label, "Look up/down limit") ? "\xC2\xB0" : ""); break;
+    case IT_SCALE: { int v = *(int *)it->val; snprintf(out, n, "%dx  \xC2\xB7  %d\xC3\x97%d", v, 320 * v, 240 * v); break; }
+    case IT_FOV: { int v = *(int *)it->val; if (v) snprintf(out, n, "%d\xC2\xB0", v); else snprintf(out, n, "Original (61\xC2\xB0)"); break; }
+    case IT_SLOT: { char w[48]; slot_when(*(int *)it->val, w, sizeof w); snprintf(out, n, "Slot %d  \xC2\xB7  %s", *(int *)it->val, w); break; }
+    default: value_text(it, out, n); break;
+    }
+}
+
+static const char *action_word(const MenuItem *it) {
+    switch ((intptr_t)it->val) {
+    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: return "Open";
+    case 5: return "Write"; default: return "Build";
+    }
+}
+
+#define RED RGB(168, 34, 34)
+#define TRACK RGB(58, 58, 64)
+static void draw_control(HDC dc, const PanelFonts *F, int i, int rx, int ry, int rw, int rh, int fh, int sel) {
+    MenuItem *it = &items[i];
+    COLORREF val = sel ? RGB(255, 255, 255) : RGB(205, 205, 210), dim = RGB(120, 120, 128);
+    SetRectEmpty(&ctrl_rect[i]);
+    char v[160];
+    switch (it->type) {
+    case IT_BOOL: {
+        int on = *(int *)it->val, sh = fh * 5 / 4, sw = sh * 2;
+        int tx = rx + rw - sw, ty = ry + (rh - sh) / 2;
+        g_round(dc, tx, ty, sw, sh, sh / 2, on ? RED : TRACK);
+        int k = sh - 6;
+        g_round(dc, on ? tx + sw - k - 3 : tx + 3, ty + 3, k, k, k / 2, RGB(240, 240, 240));
+        g_text(dc, F->reg, on ? "On" : "Off", tx - fh * 4, ry, fh * 4 - fh / 2, rh, 1, on ? val : dim);
+        SetRect(&ctrl_rect[i], tx, ty, tx + sw, ty + sh);
+        break;
+    }
+    case IT_INT: case IT_FLOAT: {
+        shown_value(it, v, sizeof v);
+        int vw = fh * 4, tw = rw - vw - fh / 2;
+        if (tw > fh * 14) tw = fh * 14;
+        double cur = it->type == IT_FLOAT ? *(float *)it->val : *(int *)it->val;
+        double f = it->hi > it->lo ? (cur - it->lo) / (it->hi - it->lo) : 0;
+        if (f < 0) f = 0;
+        if (f > 1) f = 1;
+        int th = fh / 3 < 4 ? 4 : fh / 3;
+        int tx = rx + rw - vw - fh / 2 - tw, ty = ry + (rh - th) / 2;
+        g_round(dc, tx, ty, tw, th, th / 2, TRACK);
+        g_round(dc, tx, ty, (int)(tw * f) > th ? (int)(tw * f) : th, th, th / 2, RED);
+        int k = fh;
+        g_round(dc, tx + (int)(tw * f) - k / 2, ry + (rh - k) / 2, k, k, k / 2, sel ? RGB(255, 255, 255) : RGB(220, 220, 225));
+        g_text(dc, F->reg, v, rx + rw - vw, ry, vw, rh, 1, val);
+        SetRect(&ctrl_rect[i], tx, ty, tx + tw, ty + th);
+        break;
+    }
+    case IT_SCALE: case IT_FOV: case IT_SLOT: {
+        shown_value(it, v, sizeof v);
+        int cw = rw * 6 / 10;
+        if (cw > fh * 20) cw = fh * 20;
+        int cx = rx + rw - cw, cy = ry + 2, chh = rh - 4;
+        g_round(dc, cx, cy, cw, chh, fh / 3, RGB(34, 34, 40));
+        COLORREF ar = sel ? RGB(230, 190, 90) : dim;
+        g_text(dc, F->title, "\xE2\x80\xB9", cx + fh / 2, cy, fh, chh, 2, ar);
+        g_text(dc, F->title, "\xE2\x80\xBA", cx + cw - fh * 3 / 2, cy, fh, chh, 2, ar);
+        g_text(dc, F->reg, v, cx + fh * 2, cy, cw - fh * 4, chh, 2, val);
+        SetRect(&ctrl_rect[i], cx, cy, cx + cw, cy + chh);
+        break;
+    }
+    case IT_KEY: {
+        int a = (int)(intptr_t)it->val, x = rx + rw;
+        if (i == menu_binding) {
+            if ((GetTickCount() / 400) % 2) g_text(dc, F->bold, "Press a key or button\xE2\x80\xA6", rx, ry, rw, rh, 1, RGB(255, 200, 80));
+            break;
+        }
+        if (!g_cfg.nkeys[a]) { g_text(dc, F->reg, "(none)", rx, ry, rw, rh, 1, dim); break; }
+        for (int k = g_cfg.nkeys[a] - 1; k >= 0; k--) {
+            int w = g_text_w(dc, F->small, g_cfg.keys[a][k]) + fh;
+            if (w < fh * 2) w = fh * 2;
+            int cx = x - w, cy = ry + 3, chh = rh - 6;
+            g_round(dc, cx, cy, w, chh, fh / 4, RGB(70, 70, 78));
+            g_round(dc, cx + 1, cy + 1, w - 2, chh - 4, fh / 4, sel ? RGB(50, 50, 58) : RGB(40, 40, 46));
+            g_text(dc, F->small, g_cfg.keys[a][k], cx, cy, w, chh - 2, 2, val);
+            x -= w + fh / 3;
+        }
+        break;
+    }
+    case IT_ACTION: {
+        const char *w = action_word(it);
+        char lab[40];
+        snprintf(lab, sizeof lab, "%s \xE2\x80\xBA", w);
+        int bw = g_text_w(dc, F->bold, w) + fh * 3, cx = rx + rw - bw, cy = ry + 3, chh = rh - 6;
+        g_round(dc, cx, cy, bw, chh, chh / 2, sel ? RED : RGB(90, 30, 30));
+        g_text(dc, F->bold, lab, cx, cy, bw, chh, 2, RGB(255, 255, 255));
+        SetRect(&ctrl_rect[i], cx, cy, cx + bw, cy + chh);
+        break;
+    }
+    }
+}
+
 static void menu_draw(HDC dc) {
     RECT cr;
     GetClientRect(hwnd, &cr);
     int cw = cr.right, ch = cr.bottom;
     if (cw < 64 || ch < 64) return;
-    /* sized to fit the tallest page (keys: 15 rows) in the window */
-    int fh = ch / 36;
+    int fh = ch / 44;
     if (fh < 12) fh = 12;
-    int row = fh * 7 / 5, pad = fh;
-    int pw = fh * 34, rows = 0;
-    for (int i = 0; i < nitems; i++) if (items[i].page == menu_page) rows++;
-    if (menu_page == ACH_PAGE) rows = 16;
-    int ph = pad + row * 2 + pad / 2 + rows * row + pad + row * 3 + pad;
-    if (pw > cw - 8) pw = cw - 8;
+    int m = fh, pw = fh * 64, ph = fh * 38;
+    if (pw > cw - 2 * m) pw = cw - 2 * m;
+    if (ph > ch - 2 * m) ph = ch - 2 * m;
     int px = (cw - pw) / 2, py = (ch - ph) / 2;
-    if (py < 0) py = 0;
+    COLORREF white = RGB(235, 235, 240), grey = RGB(140, 140, 148), gold = RGB(230, 190, 90), line = RGB(40, 40, 46);
+    PanelFonts F;
+    F.title = CreateFontA(-(fh * 6 / 5), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    F.bold = CreateFontA(-fh, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    F.reg = CreateFontA(-fh, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    F.small = CreateFontA(-(fh * 4 / 5), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    F.smallreg = CreateFontA(-(fh * 9 / 10), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
 
-    HFONT font = CreateFontA(-fh, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
-    HFONT bold = CreateFontA(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
-    HFONT small = CreateFontA(-fh * 4 / 5, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
-    HGDIOBJ oldf = SelectObject(dc, font);
-    SetBkMode(dc, TRANSPARENT);
+    g_dim(dc, cw, ch, 150);
+    g_round(dc, px, py, pw, ph, fh / 2, RGB(15, 15, 19));
+    int head = fh * 3;
+    g_text(dc, F.title, "SETTINGS", px + fh * 3 / 2, py, pw / 2, head, 0, white);
+    g_text(dc, F.smallreg, "Game paused  \xC2\xB7  RESPeCt " RESPECT_VERSION, px + pw / 2, py, pw / 2 - fh * 3 / 2, head, 1, grey);
+    g_fill(dc, px, py + head, pw, 1, line);
 
-    HBRUSH bg = CreateSolidBrush(RGB(18, 18, 22)), border = CreateSolidBrush(RGB(120, 24, 24));
-    HBRUSH selb = CreateSolidBrush(RGB(60, 20, 20)), tabb = CreateSolidBrush(RGB(40, 40, 46));
-    RECT panel = {px, py, px + pw, py + ph};
-    FillRect(dc, &panel, border);
-    RECT inner = {px + 2, py + 2, px + pw - 2, py + ph - 2};
-    FillRect(dc, &inner, bg);
-
-    int y = py + pad;
-    SelectObject(dc, bold);
-    SetTextColor(dc, RGB(230, 230, 230));
-    RECT tr = {px + pad, y, px + pw - pad, y + row};
-    DrawTextA(dc, "SETTINGS", -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(dc, small);
-    SetTextColor(dc, RGB(150, 150, 150));
-    DrawTextA(dc, "Game paused", -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-    y += row;
-
-    /* tabs */
-    SelectObject(dc, font);
-    int tws[NPAGES], need = 0, tx = px + pad;   /* each tab as wide as its name, sharing the row */
+    int sw = fh * 12, sy = py + head + fh / 2, srow = fh * 2;
+    g_fill(dc, px + sw, py + head, 1, ph - head - fh * 2, line);
     for (int p = 0; p < NPAGES; p++) {
-        SIZE s;
-        GetTextExtentPoint32A(dc, page_names[p], (int)strlen(page_names[p]), &s);
-        tws[p] = s.cx + row;
-        need += tws[p];
-    }
-    for (int p = 0; p < NPAGES; p++) {
-        int tw = need ? (int)((long long)tws[p] * (pw - 2 * pad) / need) : (pw - 2 * pad) / NPAGES;
-        RECT r = {tx, y, tx + tw - 4, y + row};
-        tx += tw;
+        RECT r = {px + fh / 2, sy + p * srow, px + sw - fh / 2, sy + p * srow + srow - 4};
         tab_rect[p] = r;
-        FillRect(dc, &r, p == menu_page ? border : tabb);
-        SetTextColor(dc, p == menu_page ? RGB(255, 255, 255) : RGB(170, 170, 170));
-        DrawTextA(dc, page_names[p], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    }
-    y += row + pad / 2;
-    if (menu_page == ACH_PAGE) {
-        draw_ach_list(dc, px + pad, y, pw - 2 * pad, rows * row, fh, row, font, small);
-        y += rows * row + pad + row * 2;
-        SelectObject(dc, small);
-        SetTextColor(dc, RGB(120, 120, 120));
-        RECT fr = {px + pad, y, px + pw - pad, y + row};
-        DrawTextA(dc, "Up/Down, wheel: scroll    Tab: page    F3: this list    F1/Esc: close", -1, &fr,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        SelectObject(dc, oldf);
-        DeleteObject(font); DeleteObject(bold); DeleteObject(small);
-        DeleteObject(bg); DeleteObject(border); DeleteObject(selb); DeleteObject(tabb);
-        return;
-    }
-
-    for (int i = 0; i < nitems; i++) {
-        if (items[i].page != menu_page) { SetRectEmpty(&item_rect[i]); continue; }
-        RECT r = {px + pad, y, px + pw - pad, y + row};
-        item_rect[i] = r;
-        if (i == menu_sel) FillRect(dc, &r, selb);
-        RECT lr = {r.left + fh / 2, r.top, r.right, r.bottom};
-        SetTextColor(dc, i == menu_sel ? RGB(255, 255, 255) : RGB(200, 200, 200));
-        DrawTextA(dc, items[i].label, -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        char v[96];
-        if (i == menu_binding) snprintf(v, sizeof v, "press a key or button...  (Esc cancels)");
-        else {
-            value_text(&items[i], v, sizeof v);
-            if (i == menu_sel && items[i].type != IT_KEY && items[i].type != IT_ACTION) {
-                char w[110];
-                snprintf(w, sizeof w, "<  %s  >", v);
-                snprintf(v, sizeof v, "%s", w);
-            }
+        if (p == menu_page) {
+            g_round(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, fh / 3, RGB(32, 32, 38));
+            g_round(dc, r.left, r.top + (r.bottom - r.top) / 4, fh / 4, (r.bottom - r.top) / 2, fh / 8, RGB(196, 40, 40));
         }
-        RECT vr = {r.left, r.top, r.right - fh / 2, r.bottom};
-        SetTextColor(dc, i == menu_binding ? RGB(255, 200, 80) : i == menu_sel ? RGB(255, 220, 220) : RGB(220, 160, 160));
-        DrawTextA(dc, v, -1, &vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-        y += row;
+        g_text(dc, F.bold, page_names[p], r.left + fh, r.top, r.right - r.left - fh, r.bottom - r.top, 0, p == menu_page ? white : grey);
     }
-    y += pad;
 
-    SelectObject(dc, small);
-    SetTextColor(dc, RGB(170, 170, 170));
-    RECT hr = {px + pad, y, px + pw - pad, y + row * 2};
-    DrawTextA(dc, items[menu_sel].hint, -1, &hr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS);
-    y += row * 2;
-    SetTextColor(dc, RGB(120, 120, 120));
-    RECT fr = {px + pad, y, px + pw - pad, y + row};
-    DrawTextA(dc, "Up/Down: choose    Left/Right, wheel: change    Tab: page    F1/Esc: close",
-              -1, &fr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    int cx = px + sw + fh * 3 / 2, cwid = pw - sw - fh * 3;
+    int foot = fh * 2, help = fh * 4;
+    int cy = py + head + fh / 2, cbottom = py + ph - foot - help - fh / 2;
+    g_text(dc, F.title, page_names[menu_page], cx, cy, cwid, fh * 2, 0, white);
+    cy += fh * 5 / 2;
+    if (menu_page == ACH_PAGE) {
+        draw_ach_list(dc, cx, cy, cwid, py + ph - foot - cy, fh, fh * 3 / 2, F.bold, F.smallreg);
+    } else {
+        int row = fh * 2, lines[160], nl = 0;
+        const char *sec = NULL;
+        for (int i = 0; i < nitems && nl < 158; i++) {
+            if (items[i].page != menu_page) { SetRectEmpty(&item_rect[i]); continue; }
+            if (items[i].section != sec) { sec = items[i].section; lines[nl++] = -1 - i; }
+            lines[nl++] = i;
+        }
+        int vis = (cbottom - cy) / row, sel_line = 0;
+        for (int l = 0; l < nl; l++) if (lines[l] == menu_sel) sel_line = l;
+        if (menu_scroll > nl - vis) menu_scroll = nl - vis;
+        if (menu_scroll < 0) menu_scroll = 0;
+        if (sel_line < menu_scroll + 1) menu_scroll = sel_line > 0 && lines[sel_line - 1] < 0 ? sel_line - 1 : sel_line;
+        if (sel_line >= menu_scroll + vis) menu_scroll = sel_line - vis + 1;
+        int y = cy;
+        for (int l = menu_scroll; l < nl && l < menu_scroll + vis; l++, y += row) {
+            if (lines[l] < 0) {
+                char up[64];
+                snprintf(up, sizeof up, "%s", items[-1 - lines[l]].section);
+                for (char *q = up; *q; q++) *q = (char)toupper((unsigned char)*q);
+                g_text(dc, F.small, up, cx, y + row / 3, cwid, row * 2 / 3, 0, gold);
+                continue;
+            }
+            int i = lines[l], sel = i == menu_sel;
+            RECT r = {cx, y, cx + cwid, y + row - 2};
+            item_rect[i] = r;
+            if (sel) g_round(dc, cx, y, cwid, row - 2, fh / 3, RGB(31, 31, 36));
+            char lab[96];
+            bare_label(items[i].label, lab, sizeof lab);
+            g_text(dc, F.reg, lab, cx + fh * 3 / 4, y, cwid * 45 / 100, row - 2, 0, sel ? white : RGB(200, 200, 206));
+            draw_control(dc, &F, i, cx + cwid * 45 / 100, y, cwid * 55 / 100 - fh * 3 / 4, row - 2, fh, sel);
+        }
+        for (int l = 0; l < nl; l++)
+            if ((l < menu_scroll || l >= menu_scroll + vis) && lines[l] >= 0) SetRectEmpty(&item_rect[lines[l]]);
+        if (menu_scroll > 0) g_text(dc, F.small, "\xE2\x96\xB2", cx, cy - fh, cwid, fh, 1, grey);
+        if (menu_scroll + vis < nl) g_text(dc, F.small, "\xE2\x96\xBC", cx, cbottom - fh / 2, cwid, fh, 1, grey);
 
-    SelectObject(dc, oldf);
-    DeleteObject(font); DeleteObject(bold); DeleteObject(small);
-    DeleteObject(bg); DeleteObject(border); DeleteObject(selb); DeleteObject(tabb);
+        int hy = py + ph - foot - help;
+        g_fill(dc, cx, hy, cwid, 1, line);
+        if (items[menu_sel].page == menu_page) {
+            wchar_t ws[600];
+            MultiByteToWideChar(CP_UTF8, 0, items[menu_sel].hint, -1, ws, 600);
+            HGDIOBJ of = SelectObject(dc, F.smallreg);
+            SetTextColor(dc, RGB(175, 175, 182));
+            RECT hr = {cx, hy + fh / 2, cx + cwid, hy + help - fh / 2};
+            DrawTextW(dc, ws, -1, &hr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS | DT_EDITCONTROL);
+            SelectObject(dc, of);
+        }
+    }
+
+    int fy = py + ph - foot;
+    g_fill(dc, px, fy, pw, 1, line);
+    static const char *keys[][2] = {{"\xE2\x86\x91\xE2\x86\x93", "Choose"}, {"\xE2\x86\x90\xE2\x86\x92", "Change"}, {"Enter", "Select"},
+                                    {"Tab", "Page"}, {"Esc", "Close"}};
+    static const char *pads[][2] = {{"D-pad", "Choose / change"}, {"A", "Select"}, {"LB RB", "Page"}, {"B", "Close"}};
+    int n = pad_ok ? 4 : 5, x = px + fh * 3 / 2;
+    for (int k = 0; k < n; k++) {
+        const char *cap = pad_ok ? pads[k][0] : keys[k][0], *what = pad_ok ? pads[k][1] : keys[k][1];
+        if (menu_page == ACH_PAGE && !pad_ok && (k == 1 || k == 2)) continue;
+        int w = g_text_w(dc, F.small, cap) + fh;
+        g_round(dc, x, fy + (foot - fh * 3 / 2) / 2, w, fh * 3 / 2, fh / 4, RGB(52, 52, 60));
+        g_text(dc, F.small, cap, x, fy + (foot - fh * 3 / 2) / 2, w, fh * 3 / 2, 2, white);
+        x += w + fh / 2;
+        int ww = g_text_w(dc, F.smallreg, what);
+        g_text(dc, F.smallreg, what, x, fy, ww + 2, foot, 0, grey);
+        x += ww + fh * 3 / 2;
+    }
+    DeleteObject(F.title); DeleteObject(F.bold); DeleteObject(F.reg); DeleteObject(F.small); DeleteObject(F.smallreg);
 }
 
 /* The game is paused in here while the panel is open. */
@@ -2107,7 +2325,7 @@ static void auto_resolution(int late) {
     grab_frame();
     save_settings();
     char m[160];
-    snprintf(m, sizeof m, "Resolution lowered to %dx to keep the game at full speed (F1 > Video)", s);
+    snprintf(m, sizeof m, "Resolution lowered to %dx to keep the game at full speed (Esc > Display)", s);
     show_toast(m);
     quiet = 600;
 }

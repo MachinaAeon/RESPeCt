@@ -35,14 +35,14 @@ isn't code-signed. Click **More info → Run anyway**.
 
 ### Running slowly?
 
-RESPeCt draws the game with your CPU unless you turn on **F1 › Video ›
+RESPeCt draws the game with your CPU unless you turn on **Esc › Display ›
 Graphics card**: then the graphics card draws it (Direct3D 11), much
 faster, and resolutions up to 8x become available. Drawn larger than your
 screen, the picture is shrunk to fit and edges come out smooth. HD
 texture packs work on both the graphics card and CPU. With the CPU the
 resolution setting matters most: the first start picks a resolution
 to suit your CPU, and if the game still can't keep up it lowers it by
-itself (with a message). You can change it any time in **F1 › Video ›
+itself (with a message). You can change it any time in **Esc › Display ›
 Resolution**.
 
 ### HD textures (optional)
@@ -94,12 +94,12 @@ Unlocks show on screen and are kept in quick saves.
 | | |
 |---|---|
 | Mouse | aim; left button fires. In menus it moves the cursor (left = OK, right = cancel) |
-| F1 | settings: video (resolution, widescreen, brightness...), sound, keys, controller, cheats |
+| Esc (or F1) | settings: display, graphics, sound, keys, controller, saves, cheats, mods. The mouse is free while they're open |
+| F3 | the achievement list |
 | F2 | HD textures on/off (with a texture pack) |
 | F5 / F9 | quick save / quick load (F6 / F7 pick the slot) |
 | F11 or Alt+Enter | fullscreen |
 | F12 | screenshot, as the window shows it (`screenshots` folder) |
-| Esc | release the mouse |
 
 **Controller:** Xbox controllers work out of the box (PlayStation and others
 through Steam Input). Left stick moves, right stick aims, RT fires, LT quick
@@ -107,7 +107,7 @@ search, A OK/run, B cancel, X reload, LB/RB change weapon, L3 sprint. Hold Y
 to fast-forward cutscenes and doors. L3 + R3 opens the settings. Buttons can be changed
 in `resurv.ini`.
 
-**Light gun:** F1 > Light gun (or `light_gun = 1` in `resurv.ini`) makes the
+**Light gun:** Esc > Controls > Light gun (or `light_gun = 1` in `resurv.ini`) makes the
 mouse a GunCon, as the European release plays it. Aim with the cursor and
 left click to shoot. Pulling the trigger off screen walks, so right click
 or forward walks (held, it runs; two quick pulls step back). Left and right

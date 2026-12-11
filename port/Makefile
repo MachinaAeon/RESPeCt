@@ -75,7 +75,7 @@ $(WBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	$(WIN_CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
 $(WBUILD)/ResidentEvilSurvivor.exe: $(WGEN_O) $(WSRC_O) $(WDECOMP_O) $(WBUILD)/src/main_win32.o $(WBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(WBUILD)/rc/%.o)
-	$(WIN_CC) -fuse-ld=lld -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -l:libwinpthread.a
+	$(WIN_CC) -fuse-ld=lld -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -lmsimg32 -l:libwinpthread.a
 .PHONY: win
 
 # Release build: no translated game code. The game's code is read from the
@@ -160,7 +160,7 @@ $(WDBUILD)/respect_res.o: res/respect.rc res/respect.ico res/portugues.bin res/e
 	$(WINDRES) --target=x86_64-w64-mingw32 -I res -i res/respect.rc -o $@
 
 $(WDBUILD)/RESPeCt.exe: $(WDSRC_O) $(WDDECOMP_O) $(WDMETA_O) $(WDBUILD)/src/main_win32.o $(WDBUILD)/chdr.o $(WDBUILD)/respect_res.o $(RC_SRCS:$(RC)/src/%.c=$(WDBUILD)/rc/%.o)
-	$(WIN_CC) -fuse-ld=lld -s -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -l:libwinpthread.a
+	$(WIN_CC) -fuse-ld=lld -s -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -lmsimg32 -l:libwinpthread.a
 .PHONY: dist windist
 
 # The download: the exe, the player's readme and the licenses, in a zip.
