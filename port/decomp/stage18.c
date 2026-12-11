@@ -83,36 +83,6 @@ void n_stage18_Room13Sequence(void) {
     GV(u32, GV(u32, LIGHTS + 0xC) + 0x44) = dist;
 }
 
-/* RESPeCt: room 13 with its lights off. The room's palettes come from the
- * disc with the rows its walls, floor, ceiling and door draw through (y 480,
- * 250 and 253) all see-through, until the switch's lights-on sequence
- * copies the lit rows (two below each) over them. So the room was drawn as
- * nothing at all, and HD packs that have pictures for those palettes showed
- * it half lit. Here those rows are the lit ones at a third, so the room is
- * properly dark and its switch can be found. Rows already set are left
- * alone. */
-extern uint16_t g_vram[512][1024];
-void gpu_load_image(int x, int y, int w, int h, const uint16_t *pixels);
-static void room13_dark(void) {
-    static const short rows[3][2] = {{480, 482}, {250, 252}, {253, 255}};   /* (off, lit) */
-    for (int k = 0; k < 3; k++)
-    for (int x = 0; x < 1024; x += 16) {
-        const uint16_t *off = &g_vram[rows[k][0]][x], *lit = &g_vram[rows[k][1]][x];
-        int any_off = 0, any_lit = 0;
-        for (int i = 0; i < 16; i++) { any_off |= off[i]; any_lit |= lit[i]; }
-        if (any_off || !any_lit) continue;
-        uint16_t row[16];
-        for (int i = 0; i < 16; i++) {
-            uint16_t c = lit[i];
-            if (!c) { row[i] = 0; continue; }   /* see-through stays so */
-            uint16_t r = (uint16_t)((c & 31) / 3), g = (uint16_t)(((c >> 5) & 31) / 3), b = (uint16_t)(((c >> 10) & 31) / 3);
-            row[i] = (uint16_t)((c & 0x8000) | b << 10 | g << 5 | r);
-            if (!row[i]) row[i] = 1;          /* black, not see-through */
-        }
-        gpu_load_image(x, rows[k][0], 16, 1, row);
-    }
-}
-
 /* The music back to track 0 (stopping the track playing). */
 static void music_back(u32 stop) {
     GCALL1(F_MUSIC_STOP, stop);
@@ -165,7 +135,6 @@ void n_stage18_RoomFrame(void) {
         g_musicSwapped = 1;
         break;
     case 13:
-        if (!flag_test(EVENT_FLAGS, 0x7A)) room13_dark();
         n_stage18_Room13Sequence();
         break;
     case 15:
