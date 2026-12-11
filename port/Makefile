@@ -127,7 +127,7 @@ $(DBUILD)/src/render_gl.o: src/render_gl.c src/render_gl.glsl src/render_gpu.h s
 
 $(DBUILD)/RESPeCt: $(filter-out $(DBUILD)/src/render_gpu.o,$(DSRC_O)) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/src/render_gl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o)
 	$(CC) -o $@ $^ $(SDL_LIBS) -lcurl -lz -lm -lpthread
-.PHONY: linux
+.PHONY: linux release-linux
 
 WDBUILD = build/windist
 WDSRC_O = $(SRC:src/%.c=$(WDBUILD)/src/%.o)
@@ -169,6 +169,16 @@ release: $(WDBUILD)/RESPeCt.exe release/README.txt release/THIRD_PARTY_LICENSES.
 	cp $(WDBUILD)/RESPeCt.exe release/README.txt release/THIRD_PARTY_LICENSES.txt build/release/RESPeCt/
 	cp ../LICENSE build/release/RESPeCt/LICENSE.txt
 	cd build/release && python3 -c "import shutil; shutil.make_archive('RESPeCt', 'zip', '.', 'RESPeCt')"
+
+# The Linux download: the program, its readme and the licenses, in a .tar.gz.
+release-linux: $(DBUILD)/RESPeCt release/README-linux.txt release/THIRD_PARTY_LICENSES.txt ../LICENSE
+	rm -rf build/release-linux && mkdir -p build/release-linux/RESPeCt
+	cp $(DBUILD)/RESPeCt build/release-linux/RESPeCt/RESPeCt
+	strip build/release-linux/RESPeCt/RESPeCt
+	cp release/README-linux.txt build/release-linux/RESPeCt/README.txt
+	cp release/THIRD_PARTY_LICENSES.txt build/release-linux/RESPeCt/
+	cp ../LICENSE build/release-linux/RESPeCt/LICENSE.txt
+	cd build/release-linux && tar czf RESPeCt-linux-x86_64.tar.gz RESPeCt
 	@if [ -e ../disc/image/survivor.bin ]; then python3 ../tools/audit_exe.py $(WDBUILD)/RESPeCt.exe | tail -1; fi
 .PHONY: release
 

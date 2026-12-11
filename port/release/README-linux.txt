@@ -1,0 +1,108 @@
+RESPeCt - Resident Evil Survivor PC port, for Linux
+===================================================
+
+RESPeCt is a fan-made PC version of Resident Evil Survivor (PlayStation,
+USA) with mouse aiming, widescreen and high resolutions. It's free, and it
+contains nothing from the game: it plays your own copy of the disc. This is
+the native Linux version (x86-64).
+
+SETTING UP
+----------
+1. Needs a recent distribution (glibc 2.38 or newer: Linux Mint 22,
+   Ubuntu 24.04, Fedora 39 and later) with SDL2, SDL2_ttf and libcurl.
+   On Mint / Ubuntu:
+       sudo apt install libsdl2-2.0-0 libsdl2-ttf-2.0-0 libcurl4t64
+2. Unpack this folder anywhere you like.
+3. Put your disc image of Resident Evil Survivor (USA, SLUS-01087) in the
+   same folder (the .bin and .cue, or a .chd), then run ./RESPeCt, or give
+   its path: ./RESPeCt /path/to/survivor.cue
+
+The disc image must be an exact copy of the USA release. resurv.ini,
+resurv.log, saves/, mods/ and screenshots/ are made next to the program.
+The Windows version's resurv.ini, quick saves and mods work here too.
+
+GRAPHICS
+--------
+The graphics card draws the game (OpenGL 4.3: Mesa's radeonsi or iris, or
+NVIDIA's driver), up to 8x, and the picture goes to the screen straight
+from it. Without a card that can, resurv.log says why and the processor
+draws it (up to 4x). Esc > Display has the resolution, widescreen, field
+of view, brightness and vsync; Esc > Graphics the smooth textures, 24-bit
+colour, HD textures and the smooth camera (screens faster than 60 Hz).
+
+HD TEXTURES (OPTIONAL)
+----------------------
+RESPeCt can use HD texture packs made for the Beetle PSX HW emulator, such
+as Leigiboy's "RE Survivor HQ Texture Pack" (downloaded separately from
+ModDB:
+https://www.moddb.com/mods/re-survivor-hq-texture-pack/downloads/re-survivor-hq-textures).
+All credit for the pack goes to Leigiboy; RESPeCt isn't affiliated with
+the pack, so report HD texture problems to us on GitHub
+(github.com/MachinaAeon/RESPeCt/issues), not to Leigiboy.
+
+Put the pack's folder (any name; images a few folders down are found) or
+the .zip/.rar/.7z it came in next to the program. An archive is unpacked
+once into a "textures" folder. A .rar needs unrar or 7-Zip with its RAR
+part (on Mint / Ubuntu: sudo apt install 7zip-rar), a .7z needs 7zip. F2
+turns HD textures on or off; they show at 2x and higher.
+
+MODS
+----
+As on Windows: one folder per mod in "mods", and the PC version's files
+work too. Esc > Mods switches them on and off and builds the Spanish,
+French and Portuguese mods from your own discs (it opens a file dialog
+with zenity or kdialog; without either:
+    ./RESPeCt --build-mod spanish|french|portuguese /path/to/disc.cue).
+More in docs/MODDING.md on the RESPeCt page.
+
+ACHIEVEMENTS (OPTIONAL)
+----------------------
+RESPeCt can earn the RetroAchievements (retroachievements.org) set made for
+the original game, in casual mode. In resurv.ini set achievements = 1 and
+give your account as ra_user and ra_password; after it logs in, the
+password is replaced by a login token. Each unlock pops up with its badge,
+and F3 (or the settings' Achievements page) lists them all with your
+progress.
+
+CONTROLS
+--------
+Mouse: aim and shoot (left button). In menus the mouse moves the cursor
+(left = OK, right = cancel).
+  Esc         settings (or F1); the mouse is free while they're open
+  F2          HD textures on/off (with a texture pack)
+  F3          the achievement list
+  F5 / F9     save / load a quick save; F6 / F7 pick the slot
+  F11         fullscreen (or Alt+Enter)
+  F12         screenshot (screenshots folder)
+Controller (Xbox, PlayStation and others SDL knows): left stick moves,
+right stick aims, RT fires, LT quick search, A OK / run, B cancel, X
+reload, LB / RB change weapon, L3 sprint, hold Y to fast-forward. L3 + R3
+opens the settings. Keys and controller buttons can be changed in the
+settings (Keys and Controller pages).
+
+CREDITS
+-------
+Graphics card renderer (up to 8x), steadier 3D, smooth textures, 24-bit
+colour, the depth and close-up fixes, full-motion mouse turning, and mod
+support: Trigger117 (github.com/Trigger117).
+Light gun mode, mod fixes, the French and Portuguese mods and the Spanish
+mod's additions: JasonHababou (github.com/JasonHababou).
+HD texture pack (separate download): Leigiboy.
+Spanish translation (read from your own translated Spanish PAL disc): Tío
+Victor (tiovictor.romhackhispano.org): PacoChan, Suikaze Raider, Ortew,
+TheMarkusBoy, PhOeNiX and IlDucci. All credit for the translation is
+theirs; they are not affiliated with RESPeCt.
+
+LEGAL
+-----
+RESPeCt is an unofficial fan project. It is not affiliated with, endorsed
+or sponsored by Capcom. Resident Evil and Resident Evil Survivor are trademarks
+of Capcom Co., Ltd. No game code, graphics, sound or other data from the game
+is included; you need your own legally obtained copy of the game.
+
+RESPeCt is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License, version 3 (see LICENSE.txt).
+It comes with no warranty. Its source code is published alongside each
+release.
+
+Third-party components and their licenses: see THIRD_PARTY_LICENSES.txt.

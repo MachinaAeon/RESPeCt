@@ -43,7 +43,7 @@ already unpacked pack folder works too, anywhere in this folder, and
 "texture_pack =" in resurv.ini can point to one elsewhere (such as
 RetroArch's copy).
 
-F2 turns HD textures on or off (also F1 > Video). They show at resolution
+F2 turns HD textures on or off (also Esc > Graphics). They show at resolution
 2x and higher. Entering a new room, a texture can show at its original
 resolution for a moment while its HD image loads.
 
@@ -53,18 +53,19 @@ RESPeCt draws the game with your graphics card (Direct3D 11), and the
 picture goes straight to the screen from there: fast, with resolutions
 up to 8x. Drawn larger than your screen, the picture is shrunk to fit and
 edges come out smooth. If your graphics card can't be used, or you turn
-off F1 > Video > Graphics card, the CPU draws it instead. With the CPU
+off Esc > Display > Graphics card, the CPU draws it instead. With the CPU
 the resolution setting matters most: the first start picks a resolution
 to suit your CPU, and if the game still can't keep up it lowers it by
-itself (with a message). You can change it any time in F1 > Video >
+itself (with a message). You can change it any time in Esc > Display >
 Resolution: 1x is the PlayStation's own, 2x is four times the work, 4x
 sixteen. HD texture packs work on both, and add a little more work.
-On Linux, through Proton or Wine, the graphics card works too.
+On Linux there's a native version (a separate download), which draws with
+the graphics card through OpenGL; this one works through Proton or Wine too.
 
 SMOOTH CAMERA
 -------------
-The game runs at 30 frames a second. With the graphics card, F1 > Video >
-Smooth camera draws turning and walking at your screen's refresh rate
+The game runs at 30 frames a second. With the graphics card, Esc > Graphics
+> Smooth camera draws turning and walking at your screen's refresh rate
 (60, or 120, 144, 240 on faster screens): the last picture is drawn again
 for every refresh from where the camera is by then. Enemies and animation
 still move at 30. It's experimental and off by default.
@@ -82,15 +83,13 @@ game says on start how many files it used, and resurv.log why any wasn't.
 More in docs/MODDING.md on the RESPeCt page.
 
 Spanish text: if you have the Spanish PAL disc (SLES-02732 with the Tío
-Victor translation, v1.0.1, applied), F1 > Mods > "Build the Spanish mod
+Victor translation, v1.0.1, applied), Esc > Mods > "Build the Spanish mod
 from a PAL disc" and pick its .cue, .bin or .chd. Its Spanish text, font,
 pictures and menu words are made into mods\espanol from your own disc
-(nothing of it comes with RESPeCt) and apply on the next start. Words that are
-pictures (the title menu, KEY CONFIG and the key names, ADJUST SCREEN,
-PRESS START BUTTON, the inventory's commands) get RESPeCt's own Spanish
-captions over them, and the inventory's Return / NO ITEM labels are
-RESPeCt's own words too. Still in English: EXIT, BGM and S·E, the status
-screen's panel titles, the credits and the memory card screens.
+(nothing of it comes with RESPeCt) and apply on the next start. RESPeCt
+adds its own: the option screens' pictures in Spanish, the files' names,
+the option buttons' words, the story before a new game and the movies'
+subtitles. Still in English: the credits and the memory card screens.
 
 The Spanish translation is the work of Tío Victor (see CREDITS). They are
 not affiliated with RESPeCt in any way and have not endorsed it. Their
@@ -98,7 +97,7 @@ translation was made for the PlayStation, so if something in the Spanish
 mod goes wrong in RESPeCt, it's our side: please report it on our GitHub
 (github.com/MachinaAeon/RESPeCt/issues).
 
-French text: if you have the French PAL disc (SLES-02744), F1 > Mods >
+French text: if you have the French PAL disc (SLES-02744), Esc > Mods >
 "Build the French mod from a PAL disc" and pick its .cue, .bin or .chd.
 Its French messages, item names and descriptions, files, maps, status
 screen, door messages, results screen, title messages and the movies with
@@ -109,25 +108,33 @@ has them, laid out as the French release does, and the voices get their
 French subtitles. The option menus' words and the inventory's labels are
 RESPeCt's own French. Still in English: the credits.
 
+Portuguese text: there's no Portuguese release, so RESPeCt has its own
+translation. Esc > Mods > "Build the Portuguese mod" and pick your USA
+disc's .cue, .bin or .chd: the texts, the movies' subtitles and the menus'
+pictures and letters are made into mods\portugues from your own disc, and
+apply on the next start.
+
 ACHIEVEMENTS (OPTIONAL)
 ----------------------
 RESPeCt can earn the RetroAchievements (retroachievements.org) set made for
 the original game, in casual mode (RetroAchievements' rule for decomp and
 recomp ports: casual only, the existing set as it is). In resurv.ini set
 achievements = 1 and give your account as ra_user and ra_password. After it
-logs in, the password is replaced by a login token. Unlocks show on screen
-and are kept in quick saves.
+logs in, the password is replaced by a login token. Each unlock pops up
+with its badge, and F3 (or the settings' Achievements page) lists them all
+with your progress. Unlocks are kept in quick saves.
 
 CONTROLS
 --------
 Mouse: aim and shoot (left button). In menus the mouse moves the cursor
 (left = OK, right = cancel). Keys can be changed in the settings.
-  F1          settings (video incl. brightness, sound, keys, cheats)
+  Esc         settings (or F1): display, graphics, sound, keys, controller,
+              saves, cheats, mods. The mouse is free while they're open.
   F2          HD textures on/off (with a texture pack)
+  F3          the achievement list
   F5 / F9     save / load a quick save; F6 / F7 pick the slot
   F11         fullscreen (or Alt+Enter)
   F12         screenshot (screenshots folder, captions included)
-  Esc         release the mouse
 Controller (Xbox controllers; PlayStation and others through Steam Input):
   Left stick / d-pad  move and strafe (menus: move the cursor)
   Right stick         look and aim
@@ -136,14 +143,15 @@ Controller (Xbox controllers; PlayStation and others through Steam Input):
   (stays on until you stop), R3 circle. Hold Y to fast-forward cutscenes
   and doors.
   L3 + R3 opens the settings: LB / RB pages, d-pad choose and change,
-  A change, B close. Buttons can be changed in resurv.ini [controller].
+  A change, B close. Each button can be changed on the settings'
+  Controller page.
   The controller vibrates as a DualShock would (firing, attacks, events):
-  F1 > Mouse & game > Controller vibration (%) sets how strongly.
-Light gun: F1 > Light gun plays as the European release did with a G-Con
+  Esc > Controller > Vibration sets how strongly.
+Light gun: Esc > Controls > Light gun plays as the European release did with a G-Con
 45, with the mouse as the gun: aim with the cursor, left button shoots,
 right button walks forward (hold to run, twice quickly to step back), A and
 B turn and move through menus. PC light guns that move the mouse cursor
-should work the same way. F1 > Light gun sight shows or hides the sight.
+should work the same way. Light gun sight shows or hides the sight.
 The game's own memory card save (offered after you die) goes on a memory
 card file next to the exe.
 
@@ -157,6 +165,8 @@ CREDITS
 Graphics card renderer (up to 8x), steadier 3D, smooth textures, 24-bit
 colour, the depth and close-up fixes, full-motion mouse turning, and mod
 support: Trigger117 (github.com/Trigger117).
+Light gun mode, mod fixes, the French and Portuguese mods and the Spanish
+mod's additions: JasonHababou (github.com/JasonHababou).
 HD texture pack (separate download): Leigiboy.
 Spanish translation (read from your own translated Spanish PAL disc): Tío
 Victor (tiovictor.romhackhispano.org): PacoChan, Suikaze Raider, Ortew,

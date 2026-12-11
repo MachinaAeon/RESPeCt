@@ -2,6 +2,9 @@ RESPeCt includes the following third-party software, used to read CHD and
 ZIP disc images and HD texture packs, and for RetroAchievements. Thanks to
 their authors.
 
+The Linux version also uses the system's own SDL2 and SDL2_ttf (zlib
+license) and libcurl (curl license), which aren't included with it.
+
 ==================================================================
 libchdr - https://github.com/rtissera/libchdr
 
