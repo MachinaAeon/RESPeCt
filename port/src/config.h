@@ -32,6 +32,7 @@ typedef struct {
     int widescreen;
     int subpixel;
     int smooth_scaling;
+    int vsync;                     /* Linux: show each picture at the screen's refresh (no tearing) */
     int movie_upscaling;
     int gap_fill;                  /* close gaps in distant models at high resolution */
     int smooth_camera;             /* draw the camera's motion at the screen's rate (smooth.c) */

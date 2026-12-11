@@ -95,6 +95,9 @@ static const char *default_ini =
     "subpixel = 1\n"
     "; Smooth the picture when scaling it to the window (0 = sharp pixels).\n"
     "smooth_scaling = 1\n"
+    "; Linux: show each picture at the screen's refresh, so it doesn't tear (1), or\n"
+    "; as soon as it's made (0)\n"
+    "vsync = 1\n"
     "; Upscale movies to the internal resolution (smoothed, compression blocks softened).\n"
     "movie_upscaling = 1\n"
     "; Draw 3D models front to back properly at higher resolutions (the PS1 has no\n"
@@ -216,6 +219,7 @@ static void set_defaults(void) {
     g_cfg.subpixel = 1;
     g_cfg.fullscreen = 1;
     g_cfg.smooth_scaling = 1;
+    g_cfg.vsync = 1;
     g_cfg.movie_upscaling = 1;
     g_cfg.depth_buffer = 1;
     g_cfg.gap_fill = 1;
@@ -310,6 +314,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "widescreen")) g_cfg.widescreen = i;
     else if (!strcmp(key, "subpixel")) g_cfg.subpixel = i;
     else if (!strcmp(key, "smooth_scaling")) g_cfg.smooth_scaling = i;
+    else if (!strcmp(key, "vsync")) g_cfg.vsync = i != 0;
     else if (!strcmp(key, "movie_upscaling")) g_cfg.movie_upscaling = i;
     else if (!strcmp(key, "depth_buffer")) g_cfg.depth_buffer = i;
     else if (!strcmp(key, "gap_fill")) g_cfg.gap_fill = i;
@@ -476,6 +481,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "widescreen")) snprintf(out, n, "%d", g_cfg.widescreen);
     else if (!strcmp(key, "subpixel")) snprintf(out, n, "%d", g_cfg.subpixel);
     else if (!strcmp(key, "smooth_scaling")) snprintf(out, n, "%d", g_cfg.smooth_scaling);
+    else if (!strcmp(key, "vsync")) snprintf(out, n, "%d", g_cfg.vsync);
     else if (!strcmp(key, "movie_upscaling")) snprintf(out, n, "%d", g_cfg.movie_upscaling);
     else if (!strcmp(key, "depth_buffer")) snprintf(out, n, "%d", g_cfg.depth_buffer);
     else if (!strcmp(key, "gap_fill")) snprintf(out, n, "%d", g_cfg.gap_fill);

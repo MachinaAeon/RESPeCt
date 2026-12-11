@@ -660,6 +660,7 @@ static void draw_overlays(void) {
 }
 
 static int shot_pending;
+static uint64_t present_wait;                 /* the last picture's SDL_RenderPresent (the refresh, with vsync) */
 static void screenshot(void);
 static void paint(void) {
     if (!tex || tex_w != frame_w || tex_h != frame_h) {
@@ -680,7 +681,9 @@ static void paint(void) {
     }
     if (shot_pending) { shot_pending = 0; screenshot(); }
     draw_overlays();
+    uint64_t t = SDL_GetPerformanceCounter();
     SDL_RenderPresent(ren);
+    present_wait = SDL_GetPerformanceCounter() - t;
 }
 
 /* F12: the picture as shown (without the messages over it), as
@@ -831,7 +834,7 @@ void plat_frame(void) {
     uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
     /* timing, every 10 s in the log: the game (and its drawing) between
      * frames, making the picture, showing it */
-    static uint64_t last_end, sum_game, sum_grab, sum_show, worst_game;
+    static uint64_t last_end, sum_game, sum_grab, sum_show, sum_wait, worst_game, frame_wait;
     static int nt;
     if (last_end) {
         uint64_t g = t0 - last_end;
@@ -846,14 +849,17 @@ void plat_frame(void) {
         paint();
         uint64_t t2 = SDL_GetPerformanceCounter();
         sum_grab += t1 - t0;
-        sum_show += t2 - t1;
-    }
+        sum_show += t2 - t1 - present_wait;
+        sum_wait += present_wait;
+        frame_wait = present_wait;
+    } else frame_wait = 0;
     if (++nt >= 600) {
         double ms = 1000.0 / (double)freq;
-        rt_log("timing: a frame on average: the game %.1f ms (slowest %.1f), the picture %.1f ms, showing it %.1f ms (%dx, %s)",
-               sum_game * ms / nt, worst_game * ms, sum_grab * ms / nt, sum_show * ms / nt, render_scale(),
-               fast ? "fast-forward" : "normal speed");
-        sum_game = sum_grab = sum_show = worst_game = 0;
+        rt_log("timing: a frame on average: the game %.1f ms (slowest %.1f), the picture %.1f ms, showing it %.1f ms, "
+               "waiting for the screen %.1f ms (%dx, %s, vsync %s)",
+               sum_game * ms / nt, worst_game * ms, sum_grab * ms / nt, sum_show * ms / nt, sum_wait * ms / nt, render_scale(),
+               fast ? "fast-forward" : "normal speed", g_cfg.vsync ? "on" : "off");
+        sum_game = sum_grab = sum_show = sum_wait = worst_game = 0;
         nt = 0;
     }
     pump();
@@ -886,6 +892,7 @@ void plat_frame(void) {
     uint64_t period = freq * (263ULL * 2152) / CPU_HZ;
     {   /* too slow: this frame's own work (the game, the picture, showing it) took most of a frame */
         uint64_t work = last_end ? now - last_end : 0;
+        work = work > frame_wait ? work - frame_wait : 0;
         auto_resolution(work > period * 95 / 100);
     }
     int q = audio_queued();
@@ -1095,7 +1102,10 @@ int main(int argc, char **argv) {
     win = SDL_CreateWindow("RESPeCt - Resident Evil Survivor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960,
                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!win) { fprintf(stderr, "RESPeCt: no window: %s\n", SDL_GetError()); return 1; }
-    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");      /* the pacing is ours: showing a picture mustn't wait for the screen */
+    /* vsync: each picture shown at the screen's refresh (no tearing). The
+     * pacing stays the game's own; the time spent waiting for the refresh
+     * doesn't count as the frame's work (auto resolution). */
+    SDL_SetHint(SDL_HINT_RENDER_VSYNC, g_cfg.vsync ? "1" : "0");
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!ren) { fprintf(stderr, "RESPeCt: no renderer: %s\n", SDL_GetError()); return 1; }
