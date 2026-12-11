@@ -64,22 +64,25 @@ static int diary_slot(Touched *t, const uint8_t *tab, const uint8_t *pages, unsi
     return 1;
 }
 
-static int diary_apply_picture(const char *mod, const char *rel, unsigned doc, unsigned page, const uint8_t *img, int w, int h) {
-    Touched *t;
-    const uint8_t *tab, *pages;
-    uint32_t at, len, count, slot, off[257], n = 0;
-    if (!diary_info(&t, &tab, &pages) || !diary_slot(t, tab, pages, doc, page, &at, &len, &count, &slot, off)) {
-        note("mods: %s/%s: no such PS1 diary page or invalid archive layout: not used", mod, rel); return 0;
-    }
+/* One picture of a packed archive (a count, the pictures' places, then
+ * each picture LZ-packed: CONFFILE's file pages, the pictures of CONPAU,
+ * TITTIM and CONFFILE) replaced in place: the archive is laid out again
+ * inside its own bytes (at, len), so nothing else on the disc moves. If
+ * the changed PS1 picture doesn't fit there, the disc's stays and the
+ * picture is its HD only (*kept). what: for the notes. 0: not used (said). */
+static int pack_slot_apply(const char *mod, const char *rel, const char *what, Touched *t, uint32_t at, uint32_t len,
+                           uint32_t count, uint32_t slot, const uint32_t *off, const uint8_t *img, int w, int h, int *kept_out) {
+    uint32_t n = 0;
+    *kept_out = 0;
     uint8_t *tim = lz_unpack(t->data + at + off[slot], off[slot + 1] - off[slot], &n);
-    if (!tim || !diary_tim_ok(tim, n)) { free(tim); note("mods: %s/%s: invalid packed page: not used", mod, rel); return 0; }
+    if (!tim || !diary_tim_ok(tim, n)) { free(tim); note("mods: %s/%s: invalid packed picture: not used", mod, rel); return 0; }
     uint8_t *before = malloc(n);
     if (!img || !before) { free(tim); free(before); note("mods: %s/%s: couldn't read or allocate the picture: not used", mod, rel); return 0; }
     memcpy(before, tim, n);
     const char *how = "", *why = tim_from_picture(tim, img, (uint32_t)w, (uint32_t)h, &how);
     uint8_t *packed = NULL, *out = NULL;
     uint32_t pn = 0;
-    int kept = 0;                                /* the disc's page kept, the picture its HD only */
+    int kept = 0;                                /* the disc's picture kept, the mod's its HD only */
     if (!why && memcmp(before, tim, n)) {
         packed = lz_pack(tim, n, &pn);
         uint32_t last_n = 0, consumed = 0;
@@ -91,8 +94,8 @@ static int diary_apply_picture(const char *mod, const char *rel, unsigned doc, u
             uint32_t z = i == slot ? pn : i + 1 == count ? consumed : off[i + 1] - off[i];
             need += ((uint64_t)z + 3) & ~UINT64_C(3);
         }
-        /* An HD page's PS1 version, made anew, often packs bigger than the
-         * disc's: the disc's page stays, and the picture is its HD. */
+        /* An HD picture's PS1 version, made anew, often packs bigger than
+         * the disc's: the disc's stays, and the picture is its HD. */
         if (!packed || !last_ok || need > len) kept = 1;
         else if (!(out = calloc(1, len))) why = "couldn't allocate the changed block";
         else {
@@ -107,22 +110,36 @@ static int diary_apply_picture(const char *mod, const char *rel, unsigned doc, u
         }
     }
     if (!why && kept && !modfs_hd_add(before, img, (uint32_t)w, (uint32_t)h))
-        why = "the changed page doesn't fit the original packed block (at 2x or more, it would be used as the page's HD)";
+        why = "the changed picture doesn't fit the original packed block (at 2x or more, it would be used as its HD)";
     if (why) note("mods: %s/%s: %s: not used", mod, rel, why);
     else if (kept) {
-        note("mods: %s/%s: PS1 diary %u page %u (HD only: the PS1 page stays as on the disc, the changed one doesn't fit its packed block)", mod, rel, doc, page);
-        pc_diary_disable(doc);
+        note("mods: %s/%s: %s (HD only: the PS1 picture stays as on the disc, the changed one doesn't fit its packed block)", mod, rel, what);
         nused++;
     } else {
         if (out) memcpy(t->data + at, out, len);   /* commit only after the complete block fits */
         vram_fix_add(before, tim);
         int hd = modfs_hd_add(tim, img, (uint32_t)w, (uint32_t)h);
-        note("mods: %s/%s: PS1 diary %u page %u (%s%s)", mod, rel, doc, page, how, hd ? ", with an HD replacement" : "");
-        pc_diary_disable(doc); /* Every successful native route takes priority. */
+        note("mods: %s/%s: %s (%s%s)", mod, rel, what, how, hd ? ", with an HD replacement" : "");
         nused++;
     }
+    *kept_out = kept;
     free(out); free(packed); free(before); free(tim);
     return why ? 0 : 1;
+}
+
+static int diary_apply_picture(const char *mod, const char *rel, unsigned doc, unsigned page, const uint8_t *img, int w, int h) {
+    Touched *t;
+    const uint8_t *tab, *pages;
+    uint32_t at, len, count, slot, off[257];
+    if (!diary_info(&t, &tab, &pages) || !diary_slot(t, tab, pages, doc, page, &at, &len, &count, &slot, off)) {
+        note("mods: %s/%s: no such PS1 diary page or invalid archive layout: not used", mod, rel); return 0;
+    }
+    char what[64];
+    snprintf(what, sizeof what, "PS1 diary %u page %u", doc, page);
+    int kept;
+    if (!pack_slot_apply(mod, rel, what, t, at, len, count, slot, off, img, w, h, &kept)) return 0;
+    pc_diary_disable(doc); /* Every successful native route takes priority. */
+    return 1;
 }
 
 static int diary_apply(const char *mod, const char *rel, const char *up, const char *path) {
@@ -156,6 +173,145 @@ static int diary_extract(void) {
             written += tim_png(rel, tim);
         }
         free(tim);
+    }
+    return written;
+}
+
+/* ------------------------------------------------------------ packed archives of pictures */
+
+/* CONPAU.BIN (the status screen: its weapons' pictures), TITTIM.BIN (the
+ * title, its menus, the warning and load screens) and CONFFILE.BIN (the
+ * files: their backgrounds, and the pages diary/ covers) hold most of
+ * their pictures in packed archives: at a sector, a count, the pictures'
+ * places, then each picture LZ-packed. Extract writes them as
+ * PICTURES/<file>/pack<a>/<n>.png (a: the archive in the file's order),
+ * and a mod's picture there goes back in place (pack_slot_apply). */
+typedef struct { uint32_t at, len, count; } PackArc;
+static const char *const pack_files[] = {"CONPAU.BIN", "TITTIM.BIN", "CONFFILE.BIN"};
+
+static int pack_file(const char *name) {
+    for (size_t i = 0; i < sizeof pack_files / sizeof pack_files[0]; i++)
+        if (!strcasecmp(name, pack_files[i])) return 1;
+    return 0;
+}
+
+/* The archive's pictures' places, off[count] its end (the last one's
+ * packed bytes): 0 if it isn't one. */
+static int pack_offsets(const uint8_t *b, uint32_t avail, uint32_t *count, uint32_t off[513]) {
+    if (avail < 8) return 0;
+    uint32_t n = rd32(b);
+    if (!n || n > 512 || 4 + 4 * n >= avail || rd32(b + 4) != 4 + 4 * n) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        off[i] = rd32(b + 4 + 4 * i);
+        if (off[i] >= avail || (i && off[i] <= off[i - 1])) return 0;
+    }
+    uint32_t got = 0, consumed = 0;
+    uint8_t *last = lz_unpack_size(b + off[n - 1], avail - off[n - 1], &got, &consumed);
+    int ok = last && diary_tim_ok(last, got);
+    free(last);
+    if (!ok) return 0;
+    off[n] = off[n - 1] + consumed;
+    uint8_t *first = lz_unpack(b + off[0], off[1] - off[0], &got);
+    ok = first && diary_tim_ok(first, got);
+    free(first);
+    *count = n;
+    return ok;
+}
+
+/* The file's archives, in its order. */
+static int pack_archives(Touched *t, PackArc *arc, int max) {
+    int n = 0;
+    static uint32_t off[513];
+    uint32_t size = t->nsec * 2048;
+    for (uint32_t at = 0; at + 8 <= size && n < max; at += 2048) {
+        uint32_t count;
+        if (!pack_offsets(t->data + at, size - at, &count, off)) continue;
+        uint32_t len = (off[count] + 2047) / 2048 * 2048;   /* its sectors: what the game reads */
+        arc[n++] = (PackArc){at, len, count};
+        at += len - 2048;
+    }
+    return n;
+}
+
+/* A file page diary/ already covers (CONFFILE.BIN). */
+static int pack_is_page(uint32_t at, uint32_t slot) {
+    Touched *t;
+    const uint8_t *tab, *pages;
+    if (!diary_info(&t, &tab, &pages)) return 0;
+    for (unsigned doc = 0; doc < DIARY_DOCS; doc++)
+        for (unsigned page = 1; page <= pages[doc * 3]; page++) {
+            uint32_t a, len, count, s, off[257];
+            if (diary_slot(t, tab, pages, doc, page, &a, &len, &count, &s, off) && a == at && s == slot) return 1;
+        }
+    return 0;
+}
+
+static int variant_apply(const char *mod, const char *rel, const char *path, const char *file, unsigned idx, const uint8_t *tim, unsigned palk);
+
+/* PICTURES/<file>/pack<a>/<n>.png (or <n>-<k>.png, HD through palette k). */
+static int pack_picture_apply(const char *mod, const char *rel, const char *path, const char *file, unsigned a, unsigned idx, unsigned palk) {
+    int fi = disc_index(file);
+    Touched *t = fi >= 0 && pack_file(file) ? touch(fi) : NULL;
+    static PackArc arc[256];
+    int na = t ? pack_archives(t, arc, 256) : 0;
+    static uint32_t off[513];
+    uint32_t count = 0;
+    if ((int)a >= na || !pack_offsets(t->data + arc[a].at, arc[a].len, &count, off) || idx >= count) {
+        note("mods: %s/%s: %s has no packed picture %u-%u (extract shows its pictures): not used", mod, rel, file, a, idx);
+        return 1;
+    }
+    if (!strcasecmp(file, "CONFFILE.BIN") && pack_is_page(arc[a].at, idx)) {
+        note("mods: %s/%s: a file's page: give it as diary/<file>/<page>.png: not used", mod, rel);
+        return 1;
+    }
+    char what[96];
+    snprintf(what, sizeof what, "%s's packed picture %u-%u", file, a, idx);
+    if (palk) {
+        uint32_t n = 0;
+        uint8_t *tim = lz_unpack(t->data + arc[a].at + off[idx], off[idx + 1] - off[idx], &n);
+        if (tim && diary_tim_ok(tim, n)) variant_apply(mod, rel, path, what, idx, tim, palk);
+        free(tim);
+        return 1;
+    }
+    long size = 0;
+    uint8_t *d = load(path, &size);
+    int w = 0, h = 0, c;
+    uint8_t *img = d && size > 0 && size <= INT32_MAX ? stbi_load_from_memory(d, (int)size, &w, &h, &c, 4) : NULL;
+    free(d);
+    if (!img || w <= 0 || h <= 0) note("mods: %s/%s: couldn't read the picture: not used", mod, rel);
+    else {
+        int kept;
+        pack_slot_apply(mod, rel, what, t, arc[a].at, arc[a].len, count, idx, off, img, w, h, &kept);
+    }
+    stbi_image_free(img);
+    return 1;
+}
+
+/* extract: every packed picture of those files (not the pages diary/ has). */
+static int tim_pngs(const char *rel, const uint8_t *tim);
+static int pack_extract(void) {
+    int written = 0;
+    static PackArc arc[256];
+    static uint32_t off[513];
+    for (size_t f = 0; f < sizeof pack_files / sizeof pack_files[0]; f++) {
+        int fi = disc_index(pack_files[f]);
+        Touched *t = fi >= 0 ? touch(fi) : NULL;
+        int na = t ? pack_archives(t, arc, 256) : 0;
+        for (int a = 0; a < na; a++) {
+            uint32_t count;
+            if (!pack_offsets(t->data + arc[a].at, arc[a].len, &count, off)) continue;
+            for (uint32_t k = 0; k < count; k++) {
+                if (f == 2 && pack_is_page(arc[a].at, k)) continue;
+                uint32_t n = 0;
+                uint8_t *tim = lz_unpack(t->data + arc[a].at + off[k], off[k + 1] - off[k], &n);
+                if (tim && diary_tim_ok(tim, n)) {
+                    char rel[96];
+                    snprintf(rel, sizeof rel, "PICTURES/%s/pack%03d/%03u.png", pack_files[f], a, k);
+                    written += tim_pngs(rel, tim);
+                }
+                free(tim);
+            }
+        }
     }
     return written;
 }

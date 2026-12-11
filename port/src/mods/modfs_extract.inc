@@ -353,6 +353,7 @@ int modfs_extract(void) {
         }
         free(d);
     }
+    files += pack_extract();                     /* the packed archives' pictures (CONPAU, TITTIM, CONFFILE) */
     static const char *const packed_files[] = {"OBJ.DAT", "EV_OBJ.DAT", "ITEMDAT.DAT"};   /* the pictures inside packed blocks */
     for (int a = 0; a < 3; a++) {
         int fi = disc_index(packed_files[a]);

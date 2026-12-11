@@ -73,6 +73,7 @@ mods/
 | The PC's music by its name | `BGM/012-BGM.WAV` (the ones matched to the PS1's music: the log says) | the PC's `PSX_DATA/BGM` |
 | Any picture of the disc (HUD, menus, typewriter, effects, textures) | `PICTURES/<file>/<n>.png`; 2x or more is also its HD version | `extract/PICTURES` |
 | A picture inside a packed block (enemies', objects', items' textures) | `PICTURES/OBJ.DAT/<block>-<part>/<n>.png` (also `EV_OBJ.DAT`, `ITEMDAT.DAT`); the block is packed again | `extract/PICTURES` |
+| A picture inside a packed archive (the inventory's icons, frames and background; the title, warning and load screens; the files' covers) | `PICTURES/CONPAU.BIN/pack000/<n>.png`, `PICTURES/TITTIM.BIN/pack<a>/<n>.png`, `PICTURES/CONFFILE.BIN/pack<a>/<n>.png` (the files' pages stay `diary/`); the archive is laid out again in its own sectors | `extract/PICTURES` |
 | Any texture in HD | a texture pack (see the README) | |
 | Weapons' fire rate and damage, damage per enemy type, every enemy's and boss's hit points, body-part damage | `data/COMBAT.txt` | `extract` |
 | A room's enemies (type, place, hit points) and pickups | `data/ROOMS.txt` (`@block`, as in `text/ROOMS.txt`) | `extract` |
@@ -378,6 +379,14 @@ large item pictures. The already mapped PC picture paths (maps, title,
 results and menus) use the same HD registration as BIGTIM, and so does
 every `PICTURES/<file>/<n>.png`, packed blocks' pictures included (the
 items' and enemies' textures in `ITEMDAT.DAT`, `OBJ.DAT`, `EV_OBJ.DAT`).
+CONPAU.BIN, TITTIM.BIN and CONFFILE.BIN keep most of their pictures in
+packed archives (a count, the pictures' places, each picture LZ-packed):
+`pack<a>` is the archive in the file's order. A changed picture is packed
+again inside its archive's own sectors; if the PS1 version made from an
+HD picture doesn't fit there, the disc's stays and yours is its HD only
+(the log says). The condition screen's heartbeat (`CONPAU.BIN/015.png`)
+is one flat colour through its first palette: the game animates it
+through the other 15, so give it as `015-<k>.png`.
 The rooms' textures in `B/STGBGn.BIN` are mostly not TIMs but the
 images of their models (HMD image primitives): they come after the
 file's TIMs, numbered on from them, and are given the same way.

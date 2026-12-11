@@ -513,6 +513,7 @@ static void variants_done(void) {
 }
 
 static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t *before, const uint8_t *tim, uint32_t tl);
+static int pack_picture_apply(const char *mod, const char *rel, const char *path, const char *file, unsigned a, unsigned idx, unsigned palk);
 
 static int picture_apply(const char *mod, const char *rel, const char *up, const char *path) {
     if (strncmp(up, "PICTURES/", 9)) return 0;
@@ -540,6 +541,14 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
     file[slash - (up + 9)] = 0;
     char *sub = strrchr(file, '/');              /* PICTURES/<file>/<block>-<part>/<n>.png: inside a packed block */
     unsigned pb = 0, pk = 0;
+    {   /* PICTURES/<file>/pack<a>/<n>.png: in a packed archive of pictures (modfs_diary.inc) */
+        unsigned pa;
+        char prest3[4];
+        if (sub && !strncasecmp(sub + 1, "pack", 4) && sscanf(sub + 5, "%u%3s", &pa, prest3) == 1) {
+            *sub = 0;
+            return pack_picture_apply(mod, rel, path, file, pa, idx, palk);
+        }
+    }
     char prest[4];
     Packed *pp = NULL;
     if (sub && sscanf(sub + 1, "%u-%u%3s", &pb, &pk, prest) == 2) *sub = 0;
