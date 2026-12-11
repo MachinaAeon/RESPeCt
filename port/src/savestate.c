@@ -442,6 +442,23 @@ static void room_window_state(StateIO *io) {
         io->bad = 1;
     }
 }
+/* RetroAchievements' progress (ra.c): where each achievement's conditions
+ * stood, so a quick save doesn't re-arm or lose them. A save without it
+ * starts them over. */
+static void ra_state(StateIO *io) {
+    extern uint32_t ra_progress(uint8_t **out);
+    extern void ra_restore(const uint8_t *p, uint32_t n);
+    if (io->mode == SS_SAVE) {
+        uint8_t *p = NULL;
+        uint32_t n = ra_progress(&p);
+        if (n) write_chunk(io, "ra.progress", p, n);
+        free(p);
+        return;
+    }
+    if (io->mode != SS_APPLY) return;
+    const Chunk *c = find_chunk(io, "ra.progress");
+    ra_restore(c ? c->data : NULL, c ? c->size : 0);
+}
 static void visit_all(StateIO *io) {
     mods_state(io);
     room_window_state(io);
@@ -463,6 +480,7 @@ static void visit_all(StateIO *io) {
     thread_state(io);
     decomp_state(io);
     { void texpack_state(StateIO *io); texpack_state(io); }
+    ra_state(io);
 }
 
 /* ------------------------------------------------------------ requests */

@@ -116,6 +116,15 @@ static const char *default_ini =
     "; Memory kept for HD textures, in MB.\n"
     "hd_texture_memory = 1536\n"
     "\n"
+    "[achievements]\n"
+    "; RetroAchievements (retroachievements.org): the achievement set made for the\n"
+    "; original game, earned in casual mode. Put your username and password here\n"
+    "; once: after it logs in, the password is replaced by a login token.\n"
+    "achievements = 0\n"
+    "ra_user =\n"
+    "ra_password =\n"
+    "ra_token =\n"
+    "\n"
     "[audio]\n"
     "; Volumes, 0-100 (%): everything, music and speech from the disc, sound effects.\n"
     "volume = 100\n"
@@ -264,6 +273,12 @@ static void parse_line(const char *section, char *key, char *val) {
         }
         return;
     }
+    {   /* the RetroAchievements account's words */
+        char *dst = !strcmp(key, "ra_user") ? g_cfg.ra_user : !strcmp(key, "ra_token") ? g_cfg.ra_token
+                  : !strcmp(key, "ra_password") ? g_cfg.ra_password : NULL;
+        size_t dn = !strcmp(key, "ra_password") ? sizeof g_cfg.ra_password : sizeof g_cfg.ra_user;
+        if (dst) { snprintf(dst, dn, "%s", trim(val)); return; }
+    }
     if (!strcmp(key, "texture_pack")) {
         char *v = trim(val);
         size_t n = strlen(v);
@@ -303,6 +318,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "hd_texture_memory")) g_cfg.hd_texture_memory = i < 256 ? 256 : i;
     else if (!strcmp(key, "dynamic_mod_buffers")) g_cfg.dynamic_mod_buffers = i == 1;
     else if (!strcmp(key, "mod_plugins")) g_cfg.mod_plugins = i == 1;
+    else if (!strcmp(key, "achievements")) g_cfg.achievements = i == 1;
     else if (!strcmp(key, "skip_intro")) g_cfg.skip_intro = i;
     else if (!strcmp(key, "fast_forward_hint")) g_cfg.fast_forward_hint = i;
     else if (!strcmp(key, "god_mode")) g_cfg.god_mode = i;
@@ -435,6 +451,10 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     for (int b = 0; b < PADB_COUNT; b++)
         if (!strcmp(key, g_pad_button_names[b])) { snprintf(out, n, "%s", g_cfg.pad_bind[b]); return 1; }
     if (!strcmp(key, "texture_pack")) snprintf(out, n, "%s", g_cfg.texture_pack);
+    else if (!strcmp(key, "achievements")) snprintf(out, n, "%d", g_cfg.achievements);
+    else if (!strcmp(key, "ra_user")) snprintf(out, n, "%s", g_cfg.ra_user);
+    else if (!strcmp(key, "ra_token")) snprintf(out, n, "%s", g_cfg.ra_token);
+    else if (!strcmp(key, "ra_password")) snprintf(out, n, "%s", g_cfg.ra_password);
     else if (!strcmp(key, "controller")) snprintf(out, n, "%d", g_cfg.pad_enabled);
     else if (!strcmp(key, "look_speed")) snprintf(out, n, "%d", g_cfg.pad_look_speed);
     else if (!strcmp(key, "look_speed_y")) snprintf(out, n, "%d", g_cfg.pad_look_speed_y);

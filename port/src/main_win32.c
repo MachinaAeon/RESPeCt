@@ -14,6 +14,7 @@
 #include <commdlg.h>
 #include <shellapi.h>
 #include <xinput.h>
+#include <winhttp.h>
 
 #include "rt.h"
 #include "config.h"
@@ -1991,6 +1992,12 @@ void plat_frame(void) {
         n_paint_ms++;
     }
     pump();
+    {   /* RetroAchievements (ra.c): this vertical blank's checks; a new login token kept */
+        void ra_frame(int paused);
+        int ra_settings_changed(void);
+        ra_frame(menu_open);
+        if (ra_settings_changed()) save_settings();
+    }
     if (menu_open) menu_run();
     if (quit) {
         set_capture(0);
@@ -2048,6 +2055,61 @@ void plat_fatal(const char *msg) {
 /* HD texture pack: see setup_win32.c (a folder next to the exe, or the
  * archive it came in, or where the texture_pack setting says). */
 int setup_texture_pack(HWND owner, const char *configured, char *out, size_t n);
+/* RetroAchievements' web requests (ra.c): WinHTTP, on ra.c's threads. The
+ * answer's HTTP status, or -1 if there was none. */
+static int win_http(const char *url, const char *post, const char *ctype, const char *ua, char **body, size_t *len) {
+    *body = NULL;
+    *len = 0;
+    wchar_t wurl[2048], wua[256], host[256], path[2048], extra[2048];
+    MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 2048);
+    MultiByteToWideChar(CP_UTF8, 0, ua, -1, wua, 256);
+    URL_COMPONENTS uc = {0};
+    uc.dwStructSize = sizeof uc;
+    uc.lpszHostName = host; uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = path; uc.dwUrlPathLength = 2048;
+    uc.lpszExtraInfo = extra; uc.dwExtraInfoLength = 2048;
+    if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) return -1;
+    wchar_t target[4096];
+    _snwprintf(target, 4096, L"%ls%ls", path, extra);
+    target[4095] = 0;
+    int status = -1;
+    HINTERNET s = WinHttpOpen(wua, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET c = s ? WinHttpConnect(s, host, uc.nPort, 0) : NULL;
+    HINTERNET r = c ? WinHttpOpenRequest(c, post ? L"POST" : L"GET", target, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                         uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0) : NULL;
+    if (r) {
+        WinHttpSetTimeouts(s, 10000, 10000, 30000, 30000);
+        wchar_t hdr[256] = L"";
+        if (post) {
+            wchar_t wct[128];
+            MultiByteToWideChar(CP_UTF8, 0, ctype ? ctype : "application/x-www-form-urlencoded", -1, wct, 128);
+            _snwprintf(hdr, 256, L"Content-Type: %ls\r\n", wct);
+            hdr[255] = 0;
+        }
+        DWORD pl = post ? (DWORD)strlen(post) : 0;
+        if (WinHttpSendRequest(r, post ? hdr : WINHTTP_NO_ADDITIONAL_HEADERS, post ? (DWORD)-1L : 0, (LPVOID)post, pl, pl, 0) &&
+            WinHttpReceiveResponse(r, NULL)) {
+            DWORD st = 0, sz = sizeof st;
+            if (WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &st, &sz,
+                                    WINHTTP_NO_HEADER_INDEX))
+                status = (int)st;
+            size_t cap = 0;
+            for (;;) {
+                DWORD avail = 0, got = 0;
+                if (!WinHttpQueryDataAvailable(r, &avail) || !avail) break;
+                if (*len + avail + 1 > cap) { cap = (*len + avail + 1) * 2; *body = realloc(*body, cap); }
+                if (!WinHttpReadData(r, *body + *len, avail, &got) || !got) break;
+                *len += got;
+            }
+            if (*body) (*body)[*len] = 0;
+        }
+    }
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    if (s) WinHttpCloseHandle(s);
+    return status;
+}
+
 static void open_texture_pack(void) {
     char dir[MAX_PATH * 2];
     if (setup_texture_pack(hwnd, g_cfg.texture_pack, dir, sizeof dir)) texpack_open(dir);
@@ -2156,6 +2218,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     }
     open_texture_pack();
     audio_init();
+    {
+        void ra_set_http(int (*fn)(const char *, const char *, const char *, const char *, char **, size_t *), const char *platform);
+        void ra_set_toast(void (*fn)(const char *msg));
+        ra_set_http(win_http, "Windows");
+        ra_set_toast(show_toast);
+    }
     if (!rt_boot(disc)) {
         char msg[512];
         snprintf(msg, sizeof msg, "Couldn't start the game from\n%s", disc);

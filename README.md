@@ -80,6 +80,15 @@ the PS1's where they differ. An empty `extract` folder next to the exe
 gets every original, named the way a mod names it. See
 [docs/MODDING.md](docs/MODDING.md).
 
+### Achievements (optional)
+
+RESPeCt can earn the [RetroAchievements](https://retroachievements.org)
+set made for the original game, in casual mode (RetroAchievements' rule for
+decomp and recomp ports: casual only, the existing set as it is). In
+`resurv.ini`, set `achievements = 1` and give your account as `ra_user` and
+`ra_password`. After it logs in, the password is replaced by a login token.
+Unlocks show on screen and are kept in quick saves.
+
 ### Controls
 
 | | |
@@ -163,5 +172,5 @@ If you distribute a modified version, it must also be under the GPL with its
 source code available.
 
 Third-party libraries (in `port/third_party/`, used to read CHD and ZIP
-files) keep their own licenses; see
+files, and rcheevos for RetroAchievements) keep their own licenses; see
 [port/release/THIRD_PARTY_LICENSES.txt](port/release/THIRD_PARTY_LICENSES.txt).

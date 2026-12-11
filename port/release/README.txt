@@ -109,6 +109,15 @@ has them, laid out as the French release does, and the voices get their
 French subtitles. The option menus' words and the inventory's labels are
 RESPeCt's own French. Still in English: the credits.
 
+ACHIEVEMENTS (OPTIONAL)
+----------------------
+RESPeCt can earn the RetroAchievements (retroachievements.org) set made for
+the original game, in casual mode (RetroAchievements' rule for decomp and
+recomp ports: casual only, the existing set as it is). In resurv.ini set
+achievements = 1 and give your account as ra_user and ra_password. After it
+logs in, the password is replaced by a login token. Unlocks show on screen
+and are kept in quick saves.
+
 CONTROLS
 --------
 Mouse: aim and shoot (left button). In menus the mouse moves the cursor

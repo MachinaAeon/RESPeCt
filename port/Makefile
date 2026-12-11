@@ -2,7 +2,13 @@
 CC ?= clang
 GEN_CFLAGS = -O1 -w -Iinclude -fno-strict-aliasing
 HOOK_CFLAGS = -fpatchable-function-entry=16 -fno-inline-functions
-SRC_CFLAGS = -O2 -g -Wall -Wextra -Wno-unused-parameter -Iinclude -Isrc -Isrc/mods -Isrc/mods/tables -Ithird_party -Ithird_party/libchdr/include -fno-strict-aliasing
+SRC_CFLAGS = -O2 -g -Wall -Wextra -Wno-unused-parameter -Iinclude -Isrc -Isrc/mods -Isrc/mods/tables -Ithird_party -Ithird_party/libchdr/include -fno-strict-aliasing -Ithird_party/rcheevos/include -DRC_STATIC -DRESPECT_VERSION='"$(RESPECT_VERSION)"'
+RESPECT_VERSION := $(shell git describe --tags --always 2>/dev/null || echo dev)
+# rcheevos (RetroAchievements; MIT): its runtime, client, server requests and disc hashing
+RC = third_party/rcheevos
+RC_SRCS = $(wildcard $(RC)/src/api/*.c $(RC)/src/client/*.c $(RC)/src/runtime/*.c $(RC)/src/util/*.c) \
+          $(RC)/src/hash/rc_hash.c $(RC)/src/hash/rc_hash_disc.c $(RC)/src/hash/rc_cdreader.c
+RC_CFLAGS = -O2 -w -I$(RC)/include -DRC_STATIC -DRC_CLIENT_SUPPORTS_HASH -DRC_HASH_NO_ROM -DRC_HASH_NO_ZIP -DRC_HASH_NO_ENCRYPTED
 # libchdr (CHD disc images; BSD) with its zlib (miniz, also used for .zip), LZMA, zstd and FLAC
 CHDR = third_party/libchdr
 CHDR_CFLAGS = -O2 -w -I$(CHDR)/include -I$(CHDR) -Ithird_party -I$(CHDR)/deps/lzma-26.02/include -I$(CHDR)/deps/zstd-1.5.7 -I$(CHDR)/deps/miniz-3.1.2 -DMINIZ_ARCHIVE_APIS -DMINIZ_STDIO
@@ -35,7 +41,7 @@ $(BUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
-$(BUILD)/resurv_headless: $(GEN_O) $(SRC_O) $(DECOMP_O) $(BUILD)/src/main_headless.o $(BUILD)/chdr.o
+$(BUILD)/resurv_headless: $(GEN_O) $(SRC_O) $(DECOMP_O) $(BUILD)/src/main_headless.o $(BUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(BUILD)/rc/%.o)
 	$(CC) -o $@ $^ -lz -lm -lpthread
 
 clean:
@@ -68,8 +74,8 @@ $(WBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	@mkdir -p $(dir $@)
 	$(WIN_CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
-$(WBUILD)/ResidentEvilSurvivor.exe: $(WGEN_O) $(WSRC_O) $(WDECOMP_O) $(WBUILD)/src/main_win32.o $(WBUILD)/chdr.o
-	$(WIN_CC) -fuse-ld=lld -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32
+$(WBUILD)/ResidentEvilSurvivor.exe: $(WGEN_O) $(WSRC_O) $(WDECOMP_O) $(WBUILD)/src/main_win32.o $(WBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(WBUILD)/rc/%.o)
+	$(WIN_CC) -fuse-ld=lld -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -l:libwinpthread.a
 .PHONY: win
 
 # Release build: no translated game code. The game's code is read from the
@@ -99,7 +105,7 @@ $(DBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
-$(DBUILD)/resurv_headless: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_headless.o $(DBUILD)/chdr.o
+$(DBUILD)/resurv_headless: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_headless.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o)
 	$(CC) -o $@ $^ -lz -lm -lpthread
 
 # Linux release with a window (SDL2 + SDL2_ttf): make linux -> build/dist/RESPeCt
@@ -111,8 +117,8 @@ $(DBUILD)/src/main_sdl.o: src/main_sdl.c src/rt.h src/render.h src/texpack.h src
 	@mkdir -p $(dir $@)
 	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
 
-$(DBUILD)/RESPeCt: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/chdr.o
-	$(CC) -o $@ $^ $(SDL_LIBS) -lz -lm -lpthread
+$(DBUILD)/RESPeCt: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o)
+	$(CC) -o $@ $^ $(SDL_LIBS) -lcurl -lz -lm -lpthread
 .PHONY: linux
 
 WDBUILD = build/windist
@@ -145,8 +151,8 @@ $(WDBUILD)/respect_res.o: res/respect.rc res/respect.ico res/portugues.bin res/e
 	@mkdir -p $(dir $@)
 	$(WINDRES) --target=x86_64-w64-mingw32 -I res -i res/respect.rc -o $@
 
-$(WDBUILD)/RESPeCt.exe: $(WDSRC_O) $(WDDECOMP_O) $(WDMETA_O) $(WDBUILD)/src/main_win32.o $(WDBUILD)/chdr.o $(WDBUILD)/respect_res.o
-	$(WIN_CC) -fuse-ld=lld -s -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32
+$(WDBUILD)/RESPeCt.exe: $(WDSRC_O) $(WDDECOMP_O) $(WDMETA_O) $(WDBUILD)/src/main_win32.o $(WDBUILD)/chdr.o $(WDBUILD)/respect_res.o $(RC_SRCS:$(RC)/src/%.c=$(WDBUILD)/rc/%.o)
+	$(WIN_CC) -fuse-ld=lld -s -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -l:libwinpthread.a
 .PHONY: dist windist
 
 # The download: the exe, the player's readme and the licenses, in a zip.
@@ -157,3 +163,17 @@ release: $(WDBUILD)/RESPeCt.exe release/README.txt release/THIRD_PARTY_LICENSES.
 	cd build/release && python3 -c "import shutil; shutil.make_archive('RESPeCt', 'zip', '.', 'RESPeCt')"
 	@if [ -e ../disc/image/survivor.bin ]; then python3 ../tools/audit_exe.py $(WDBUILD)/RESPeCt.exe | tail -1; fi
 .PHONY: release
+
+# rcheevos objects, per build
+$(BUILD)/rc/%.o: $(RC)/src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(RC_CFLAGS) -c $< -o $@
+$(WBUILD)/rc/%.o: $(RC)/src/%.c
+	@mkdir -p $(dir $@)
+	$(WIN_CC) $(RC_CFLAGS) -c $< -o $@
+$(DBUILD)/rc/%.o: $(RC)/src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(RC_CFLAGS) -c $< -o $@
+$(WDBUILD)/rc/%.o: $(RC)/src/%.c
+	@mkdir -p $(dir $@)
+	$(WIN_CC) $(RC_CFLAGS) -c $< -o $@

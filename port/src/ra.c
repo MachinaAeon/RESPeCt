@@ -1,0 +1,300 @@
+/* RetroAchievements (retroachievements.org), through its library rcheevos
+ * (third_party/rcheevos, MIT). The set made for the original game is used
+ * as it is: its conditions read the PlayStation's memory, and the game's
+ * memory here is the original's. As RetroAchievements asks of decomp and
+ * recomp ports: casual mode only (never hardcore), the existing set as is,
+ * and a User-Agent that says what this is.
+ *
+ * The front end gives a way to make web requests (ra_set_http) and to show
+ * a message (ra_set_toast), and calls ra_frame() once a vertical blank.
+ * Requests run on threads of their own; their answers are handed to
+ * rcheevos here, on the game's thread, in ra_frame. */
+#ifdef _WIN32
+#include <windows.h>                  /* before rt.h: its R macro clashes with winnt.h */
+#else
+#include <pthread.h>
+#endif
+#include "rt.h"
+#include "config.h"
+#include "rc_client.h"
+#include "rc_hash.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef RESPECT_VERSION
+#define RESPECT_VERSION "dev"
+#endif
+
+typedef int (*RaHttpFn)(const char *url, const char *post, const char *content_type, const char *user_agent,
+                        char **body, size_t *len);
+static RaHttpFn http;
+static void (*toast)(const char *msg);
+static const char *platform = "";
+
+void ra_set_http(RaHttpFn fn, const char *platform_name) { http = fn; platform = platform_name ? platform_name : ""; }
+void ra_set_toast(void (*fn)(const char *msg)) { toast = fn; }
+
+static rc_client_t *client;
+static int started, settings_changed, game_loaded;
+static char user_agent[160];
+
+static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void say(const char *fmt, ...) {
+    char m[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(m, sizeof m, fmt, ap);
+    va_end(ap);
+    rt_log("achievements: %s", m);
+    if (toast) toast(m);
+}
+
+int ra_settings_changed(void) { int c = settings_changed; settings_changed = 0; return c; }
+int ra_active(void) { return client != NULL && game_loaded; }
+
+/* ------------------------------------------------------------ memory
+ * The PlayStation's memory as RetroAchievements numbers it: RAM from 0
+ * (2 MB), then the scratchpad at 0x200000. */
+static uint32_t read_memory(uint32_t address, uint8_t *buffer, uint32_t num_bytes, rc_client_t *c) {
+    (void)c;
+    for (uint32_t i = 0; i < num_bytes; i++) {
+        uint32_t a = address + i;
+        if (a < 0x200000u) buffer[i] = MEM_R8(0x80000000u + a);
+        else if (a < 0x200400u) buffer[i] = MEM_R8(0x1F800000u + (a - 0x200000u));
+        else return i;
+    }
+    return num_bytes;
+}
+
+/* ------------------------------------------------------------ the web */
+typedef struct Req {
+    char *url, *post, *ctype;
+    rc_client_server_callback_t callback;
+    void *callback_data;
+    int status;
+    char *body;
+    size_t len;
+    struct Req *next;
+} Req;
+static Req *done;                     /* answered, for ra_frame */
+#ifdef _WIN32
+static CRITICAL_SECTION lock;
+static void lock_init(void) { InitializeCriticalSection(&lock); }
+static void lock_on(void) { EnterCriticalSection(&lock); }
+static void lock_off(void) { LeaveCriticalSection(&lock); }
+#else
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static void lock_init(void) {}
+static void lock_on(void) { pthread_mutex_lock(&lock); }
+static void lock_off(void) { pthread_mutex_unlock(&lock); }
+#endif
+
+#ifdef _WIN32
+static DWORD WINAPI request_thread(LPVOID arg) {
+#else
+static void *request_thread(void *arg) {
+#endif
+    Req *r = arg;
+    r->status = http ? http(r->url, r->post, r->ctype, user_agent, &r->body, &r->len) : -1;
+    lock_on();
+    Req **end = &done;                /* in the order they were answered */
+    while (*end) end = &(*end)->next;
+    *end = r;
+    lock_off();
+    return 0;
+}
+
+static char *dup(const char *s) { return s ? strdup(s) : NULL; }
+
+static void server_call(const rc_api_request_t *request, rc_client_server_callback_t callback, void *callback_data,
+                        rc_client_t *c) {
+    (void)c;
+    Req *r = calloc(1, sizeof *r);
+    r->url = dup(request->url);
+    r->post = dup(request->post_data);
+    r->ctype = dup(request->content_type);
+    r->callback = callback;
+    r->callback_data = callback_data;
+#ifdef _WIN32
+    HANDLE t = CreateThread(NULL, 0, request_thread, r, 0, NULL);
+    if (t) { CloseHandle(t); return; }
+#else
+    pthread_t t;
+    if (!pthread_create(&t, NULL, request_thread, r)) { pthread_detach(t); return; }
+#endif
+    r->status = -1;                   /* no thread: answered as failed */
+    lock_on();
+    r->next = done;
+    done = r;
+    lock_off();
+}
+
+static void answer_requests(void) {
+    lock_on();
+    Req *r = done;
+    done = NULL;
+    lock_off();
+    while (r) {
+        Req *next = r->next;
+        rc_api_server_response_t resp = {0};
+        resp.body = r->body;
+        resp.body_length = r->len;
+        resp.http_status_code = r->status < 0 ? RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR : r->status;
+        r->callback(&resp, r->callback_data);
+        free(r->url); free(r->post); free(r->ctype); free(r->body); free(r);
+        r = next;
+    }
+}
+
+/* ------------------------------------------------------------ the disc
+ * The game's hash, as RetroAchievements makes it for a PlayStation disc
+ * (its boot program's name and bytes), read through the disc image this
+ * plays from (any of its formats). */
+int cd_read_sector_raw(uint32_t lba, uint8_t out[2352]);
+static int track_handle = 1;
+static void *ra_cd_open(const char *path, uint32_t track) { (void)path; (void)track; return &track_handle; }
+static size_t ra_cd_read(void *h, uint32_t sector, void *buffer, size_t n) {
+    (void)h;
+    uint8_t raw[2352];
+    if (!cd_read_sector_raw(sector, raw)) return 0;
+    if (n > 2048) n = 2048;
+    memcpy(buffer, raw + 24, n);      /* (mode 2, form 1: the data after the header and subheader) */
+    return n;
+}
+static void ra_cd_close(void *h) { (void)h; }
+static uint32_t ra_cd_first(void *h) { (void)h; return 0; }
+
+/* ------------------------------------------------------------ events */
+static void event_handler(const rc_client_event_t *e, rc_client_t *c) {
+    switch (e->type) {
+    case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
+        say("Achievement unlocked: %s (%u points)", e->achievement->title, e->achievement->points);
+        break;
+    case RC_CLIENT_EVENT_GAME_COMPLETED: {
+        const rc_client_game_t *g = rc_client_get_game_info(c);
+        say("Every achievement of %s unlocked!", g ? g->title : "the game");
+        break;
+    }
+    case RC_CLIENT_EVENT_SERVER_ERROR:
+        rt_log("achievements: server error for %s: %s", e->server_error->api, e->server_error->error_message);
+        break;
+    case RC_CLIENT_EVENT_DISCONNECTED: say("RetroAchievements can't be reached: unlocks are kept and sent later"); break;
+    case RC_CLIENT_EVENT_RECONNECTED: say("RetroAchievements reached again: unlocks sent"); break;
+    case RC_CLIENT_EVENT_RESET: rc_client_reset(c); break;
+    default: break;
+    }
+}
+
+static void log_message(const char *message, const rc_client_t *c) { (void)c; rt_log("rcheevos: %s", message); }
+
+/* ------------------------------------------------------------ start */
+/* For tests (resurv_headless, RT_RA_HASH): the disc's hash in the log. */
+void ra_log_hash(void) {
+    struct rc_hash_cdreader reader = {ra_cd_open, ra_cd_read, ra_cd_close, ra_cd_first, NULL};
+    rc_hash_init_custom_cdreader(&reader);
+    char hash[33];
+    if (rc_hash_generate_from_file(hash, RC_CONSOLE_PLAYSTATION, "disc")) rt_log("achievements: the disc's hash %s", hash);
+    else rt_log("achievements: the disc's hash couldn't be made");
+}
+
+static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *ud) {
+    (void)ud;
+    if (result != RC_OK) {
+        if (result == RC_NO_GAME_LOADED) say("RetroAchievements doesn't know this disc (its hash: see resurv.log)");
+        else say("Achievements couldn't be loaded: %s", error && *error ? error : rc_error_str(result));
+        return;
+    }
+    game_loaded = 1;
+    const rc_client_game_t *g = rc_client_get_game_info(c);
+    rc_client_user_game_summary_t s;
+    rc_client_get_user_game_summary(c, &s);
+    if (!s.num_promoted_achievements) say("RetroAchievements: %s has no achievements yet", g ? g->title : "this game");
+    else say("RetroAchievements: %s, %u of %u achievements unlocked (casual mode)", g ? g->title : "the game",
+             s.num_unlocked_achievements, s.num_promoted_achievements);
+}
+
+static void load_game(void) {
+    struct rc_hash_cdreader reader = {ra_cd_open, ra_cd_read, ra_cd_close, ra_cd_first, NULL};
+    rc_hash_init_custom_cdreader(&reader);
+    char hash[33];
+    if (!rc_hash_generate_from_file(hash, RC_CONSOLE_PLAYSTATION, "disc")) {
+        say("Achievements: the disc's hash couldn't be made (resurv.log)");
+        return;
+    }
+    rt_log("achievements: the disc's hash %s", hash);
+    rc_client_begin_load_game(client, hash, game_loaded_cb, NULL);
+}
+
+static void logged_in(int result, const char *error, rc_client_t *c, void *ud) {
+    (void)ud;
+    if (result != RC_OK) {
+        const char *why = error && *error ? error : result == RC_NO_RESPONSE || result == RC_API_FAILURE
+                          ? "retroachievements.org didn't answer (offline?)" : rc_error_str(result);
+        rt_log("achievements: login result %d", result);
+        say("RetroAchievements: couldn't log in as %s: %s", g_cfg.ra_user, why);
+        if (result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN) {
+            g_cfg.ra_token[0] = 0;    /* (the password stays out: give it again) */
+            g_cfg.ra_password[0] = 0;
+            settings_changed = 1;
+        }
+        return;
+    }
+    const rc_client_user_t *u = rc_client_get_user_info(c);
+    if (u && u->token && strcmp(u->token, g_cfg.ra_token)) {
+        snprintf(g_cfg.ra_token, sizeof g_cfg.ra_token, "%s", u->token);
+        settings_changed = 1;
+    }
+    if (g_cfg.ra_password[0]) { g_cfg.ra_password[0] = 0; settings_changed = 1; }   /* the token from now on */
+    say("RetroAchievements: logged in as %s", u && u->display_name ? u->display_name : g_cfg.ra_user);
+    load_game();
+}
+
+static void start(void) {
+    started = 1;
+    if (!g_cfg.achievements) return;
+    if (!http) { rt_log("achievements: no web requests here"); return; }
+    if (!g_cfg.ra_user[0] || (!g_cfg.ra_token[0] && !g_cfg.ra_password[0])) {
+        say("Achievements are on, but resurv.ini has no RetroAchievements account yet (ra_user, ra_password)");
+        return;
+    }
+    lock_init();
+    client = rc_client_create(read_memory, server_call);
+    if (!client) return;
+    rc_client_enable_logging(client, RC_CLIENT_LOG_LEVEL_INFO, log_message);
+    rc_client_set_hardcore_enabled(client, 0);          /* casual only, as RetroAchievements asks of ports */
+    rc_client_set_event_handler(client, event_handler);
+    char clause[64] = "";
+    rc_client_get_user_agent_clause(client, clause, sizeof clause);
+    snprintf(user_agent, sizeof user_agent, "RESPeCt/%s (%s; Resident Evil Survivor decompilation) %s", RESPECT_VERSION,
+             platform, clause);
+    rt_log("achievements: as %s", user_agent);
+    if (g_cfg.ra_token[0]) rc_client_begin_login_with_token(client, g_cfg.ra_user, g_cfg.ra_token, logged_in, NULL);
+    else rc_client_begin_login_with_password(client, g_cfg.ra_user, g_cfg.ra_password, logged_in, NULL);
+}
+
+/* Once a vertical blank (the game's frame for the achievements' conditions). */
+void ra_frame(int paused) {
+    if (!started) start();
+    if (!client) return;
+    answer_requests();
+    if (game_loaded && !paused) rc_client_do_frame(client);
+    else rc_client_idle(client);
+}
+
+/* Quick saves (savestate.c): where the achievements' conditions stood. */
+uint32_t ra_progress(uint8_t **out) {
+    *out = NULL;
+    if (!client || !game_loaded) return 0;
+    size_t n = rc_client_progress_size(client);
+    if (!n || !(*out = malloc(n))) return 0;
+    if (rc_client_serialize_progress(client, *out) != RC_OK) { free(*out); *out = NULL; return 0; }
+    return (uint32_t)n;
+}
+
+void ra_restore(const uint8_t *p, uint32_t n) {
+    if (!client || !game_loaded) return;
+    if (p && n) rc_client_deserialize_progress(client, p);
+    else rc_client_deserialize_progress(client, NULL);   /* (a save from before: start them over) */
+}

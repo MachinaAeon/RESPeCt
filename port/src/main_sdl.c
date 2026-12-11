@@ -15,6 +15,7 @@
  * the light gun, the smooth camera and the language mods' builders. */
 #include <SDL.h>
 #include <SDL_ttf.h>
+#include <curl/curl.h>
 
 #include "rt.h"
 #include "config.h"
@@ -835,6 +836,12 @@ void plat_frame(void) {
         paint();
     }
     pump();
+    {   /* RetroAchievements (ra.c): this vertical blank's checks; a new login token kept */
+        void ra_frame(int paused);
+        int ra_settings_changed(void);
+        ra_frame(0);
+        if (ra_settings_changed()) save_settings();
+    }
     if (quit) {
         set_capture(0);
         if (pad) SDL_GameControllerRumble(pad, 0, 0, 0);
@@ -874,6 +881,50 @@ int plat_quit(void) { return quit; }
 void plat_fatal(const char *msg) {
     rt_log("fatal: %s", msg);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "RESPeCt", msg, win);
+}
+
+/* ------------------------------------------------------------ RetroAchievements' web requests
+ * (ra.c, on its threads): libcurl. The answer's HTTP status, or -1. */
+typedef struct { char *p; size_t n, cap; } HttpBuf;
+static size_t http_write(char *data, size_t size, size_t nmemb, void *u) {
+    HttpBuf *b = u;
+    size_t n = size * nmemb;
+    if (b->n + n + 1 > b->cap) {
+        b->cap = (b->n + n + 1) * 2;
+        b->p = realloc(b->p, b->cap);
+    }
+    memcpy(b->p + b->n, data, n);
+    b->n += n;
+    b->p[b->n] = 0;
+    return n;
+}
+static int curl_http(const char *url, const char *post, const char *ctype, const char *ua, char **body, size_t *len) {
+    HttpBuf b = {0};
+    CURL *c = curl_easy_init();
+    if (!c) return -1;
+    struct curl_slist *h = NULL;
+    char ct[160];
+    curl_easy_setopt(c, CURLOPT_URL, url);
+    curl_easy_setopt(c, CURLOPT_USERAGENT, ua);
+    curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, http_write);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
+    if (post) {
+        snprintf(ct, sizeof ct, "Content-Type: %s", ctype ? ctype : "application/x-www-form-urlencoded");
+        h = curl_slist_append(h, ct);
+        curl_easy_setopt(c, CURLOPT_HTTPHEADER, h);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, post);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE, (long)strlen(post));
+    }
+    long status = -1;
+    if (curl_easy_perform(c) == CURLE_OK) curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    curl_slist_free_all(h);
+    curl_easy_cleanup(c);
+    *body = b.p;
+    *len = b.n;
+    return (int)status;
 }
 
 /* ------------------------------------------------------------ start */
@@ -1058,6 +1109,13 @@ int main(int argc, char **argv) {
     }
     open_texture_pack();
     audio_init();
+    {
+        void ra_set_http(int (*fn)(const char *, const char *, const char *, const char *, char **, size_t *), const char *platform);
+        void ra_set_toast(void (*fn)(const char *msg));
+        curl_global_init(CURL_GLOBAL_DEFAULT);
+        ra_set_http(curl_http, "Linux");
+        ra_set_toast(show_toast);
+    }
     if (!rt_boot(disc)) {
         char msg[1400];
         snprintf(msg, sizeof msg, "Couldn't start the game from\n%s", disc);

@@ -60,6 +60,8 @@ typedef struct {
     char pad_bind[PADB_COUNT][16]; /* action per button (config.c lists them) */
     int dynamic_mod_buffers;       /* experimental model and synchronous TIM buffers, default off */
     int mod_plugins;               /* mods' plugins (native code, modplug.c), default off */
+    int achievements;              /* RetroAchievements (ra.c), casual mode */
+    char ra_user[64], ra_token[64], ra_password[128];   /* the account; the password only until it logs in */
 } Config;
 
 extern Config g_cfg;
