@@ -1265,6 +1265,7 @@ static void go_workers(void) { for (int i = 0; i < nworkers; i++) sem_post(&w_go
 static void wait_workers(void) { for (int i = 0; i < nworkers; i++) sem_wait(&w_done[i]); }
 #endif
 
+static void bands_for_queue(void);
 unsigned g_sync_count, g_sync_ops;
 void render_sync(void) {
     if (!nq) return;
@@ -1289,6 +1290,7 @@ void render_sync(void) {
     }
     if (gpu_on) gpu_run();
     else {
+        bands_for_queue();
         go_workers();
         run_ops(band_of[0][0], band_of[0][1]);
         wait_workers();
@@ -1303,6 +1305,32 @@ void render_sync(void) {
 }
 
 /* ------------------------------------------------------------ API */
+
+/* The bands over the rows this batch draws (most often the frame being
+ * drawn, about half of VRAM's rows), so every thread gets a share: split
+ * over all of VRAM, half the threads had nothing to draw. An op that
+ * wraps past VRAM's last row: the whole height. */
+static void bands_for_queue(void) {
+    int bands = nworkers + 1, h = 512 * S;
+    if (bands == 1) return;
+    int lo = 512, hi = 0;
+    for (int i = 0; i < nq && lo <= hi + 512; i++) {
+        const Op *o = &queue[i];
+        int y0, y1;                              /* native rows, y1 exclusive */
+        if (o->op == OP_PRIM) { y0 = o->prim.dy1; y1 = o->prim.dy2 + 1; }
+        else { y0 = o->y; y1 = o->y + o->h; }
+        if (y0 < 0 || y1 > 512 || y1 <= y0) { lo = 0; hi = 512; break; }
+        if (y0 < lo) lo = y0;
+        if (y1 > hi) hi = y1;
+    }
+    if (hi <= lo) { lo = 0; hi = 512; }
+    int r0 = lo * S, rn = (hi - lo) * S;
+    for (int i = 0; i < bands; i++) {
+        band_of[i][0] = r0 + rn * i / bands;
+        band_of[i][1] = r0 + rn * (i + 1) / bands;
+    }
+    (void)h;
+}
 
 static void set_bands(void) {
     int bands = nworkers + 1, h = 512 * S;

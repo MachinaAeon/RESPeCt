@@ -829,11 +829,32 @@ void plat_frame(void) {
     cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
     if (cutscene_frames && ff_held()) fast = 1;
     uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
+    /* timing, every 10 s in the log: the game (and its drawing) between
+     * frames, making the picture, showing it */
+    static uint64_t last_end, sum_game, sum_grab, sum_show, worst_game;
+    static int nt;
+    if (last_end) {
+        uint64_t g = t0 - last_end;
+        sum_game += g;
+        if (g > worst_game) worst_game = g;
+    }
     static uint64_t last_paint;
     if (!fast || t0 - last_paint >= freq / 60) {
         last_paint = t0;
         grab_frame();
+        uint64_t t1 = SDL_GetPerformanceCounter();
         paint();
+        uint64_t t2 = SDL_GetPerformanceCounter();
+        sum_grab += t1 - t0;
+        sum_show += t2 - t1;
+    }
+    if (++nt >= 600) {
+        double ms = 1000.0 / (double)freq;
+        rt_log("timing: a frame on average: the game %.1f ms (slowest %.1f), the picture %.1f ms, showing it %.1f ms (%dx, %s)",
+               sum_game * ms / nt, worst_game * ms, sum_grab * ms / nt, sum_show * ms / nt, render_scale(),
+               fast ? "fast-forward" : "normal speed");
+        sum_game = sum_grab = sum_show = worst_game = 0;
+        nt = 0;
     }
     pump();
     {   /* RetroAchievements (ra.c): this vertical blank's checks; a new login token kept */
@@ -855,6 +876,7 @@ void plat_frame(void) {
         int16_t junk[1024 * 2];
         while (spu_take_samples(junk, 1024) > 0) {}
         next_frame = 0;
+        last_end = SDL_GetPerformanceCounter();
         return;
     }
     audio_pump_to(0);
@@ -862,7 +884,10 @@ void plat_frame(void) {
      * about 59.83 Hz), nudged by the sound queue so sound never drifts. */
     uint64_t now = SDL_GetPerformanceCounter();
     uint64_t period = freq * (263ULL * 2152) / CPU_HZ;
-    auto_resolution(next_frame && now > next_frame + period / 8);
+    {   /* too slow: this frame's own work (the game, the picture, showing it) took most of a frame */
+        uint64_t work = last_end ? now - last_end : 0;
+        auto_resolution(work > period * 95 / 100);
+    }
     int q = audio_queued();
     if (audio_dev && q > AUDIO_TARGET + 2) period += period / 50;
     else if (audio_dev && q < AUDIO_TARGET - 2) period -= period / 50;
@@ -874,6 +899,7 @@ void plat_frame(void) {
         uint64_t left = next_frame - now;
         if (left > freq / 500) SDL_Delay(1);
     }
+    last_end = SDL_GetPerformanceCounter();
 }
 
 int plat_quit(void) { return quit; }
@@ -1069,6 +1095,7 @@ int main(int argc, char **argv) {
     win = SDL_CreateWindow("RESPeCt - Resident Evil Survivor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960,
                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!win) { fprintf(stderr, "RESPeCt: no window: %s\n", SDL_GetError()); return 1; }
+    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");      /* the pacing is ours: showing a picture mustn't wait for the screen */
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!ren) { fprintf(stderr, "RESPeCt: no renderer: %s\n", SDL_GetError()); return 1; }
