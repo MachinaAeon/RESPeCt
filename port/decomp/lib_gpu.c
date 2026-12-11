@@ -561,12 +561,19 @@ void n_libgpu_TimedOut(void) {
  * once, returning 0; otherwise queue it (data copied when size is
  * given), arm the DMA callback (DMACallback (2, 800373BC)) and run the
  * queue, returning the entries left. The original's s-registers. */
+/* The last function handed to the queue since the driver's reset: on the
+ * console the GPU is often busy and it lands in the queue's memory, where
+ * RetroAchievements sets look (0x8006A212, as "the game is running");
+ * here it's run at once and the queue stays empty (ra.c reads this). */
+u32 g_gpu_queued_func;
+
 void n_libgpu_Enqueue(void) {
     FRAME(0x28);
     u32 sv[4] = { R[16], R[17], R[18], R[19] };
     for (int i = 0; i < 4; i++) MEM_W32(sp + 0x10 + (u32)i * 4, sv[i]);
     MEM_W32(sp + 0x20, R[31]);
     R[19] = A0; R[16] = A1; R[17] = A2; R[18] = A3;
+    g_gpu_queued_func = A0;
 #define Q_IN    GV(u32, 0x80061A74u)
 #define Q_OUT   GV(u32, 0x80061A78u)
 #define Q_ENTRY(i) (0x8006A210u + (i) * 0x60)
@@ -1261,6 +1268,7 @@ void n_libgpu_DriverReset(void) {
         MEM_W32(GV(u32, 0x80061A54u), 0);
         gcall(0x80037F00u, 0x8006A108u, 0, 0x100, R[7]);
         gcall(0x80037F00u, 0x8006A210u, 0, 0x1800, R[7]);
+        g_gpu_queued_func = 0;
         break;
     case 1: case 3:
         MEM_W32(GV(u32, 0x80061A60u), 0x401);

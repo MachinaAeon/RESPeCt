@@ -57,11 +57,26 @@ int ra_active(void) { return client != NULL && game_loaded; }
 /* ------------------------------------------------------------ memory
  * The PlayStation's memory as RetroAchievements numbers it: RAM from 0
  * (2 MB), then the scratchpad at 0x200000. */
+/* The GPU driver's queue (0x8006A210, 64 entries of 0x60 bytes, the
+ * function first): on the console commands wait there while the GPU is
+ * busy, and the game's set checks a byte of the first one (0x6A212 = 3:
+ * a function at 0x8003xxxx, "the game is running"). Here they run at once
+ * and the queue stays empty, so an empty entry reads as the console's
+ * would: the last function handed to it since the driver's reset. */
+static uint8_t queue_byte(uint32_t a) {
+    extern uint32_t g_gpu_queued_func;
+    uint8_t v = MEM_R8(0x80000000u + a);
+    uint32_t off = (a - 0x6A210u) % 0x60u, entry = a - off;
+    if (off < 4 && g_gpu_queued_func && !MEM_R32(0x80000000u + entry)) v = (uint8_t)(g_gpu_queued_func >> (8 * off));
+    return v;
+}
+
 static uint32_t read_memory(uint32_t address, uint8_t *buffer, uint32_t num_bytes, rc_client_t *c) {
     (void)c;
     for (uint32_t i = 0; i < num_bytes; i++) {
         uint32_t a = address + i;
-        if (a < 0x200000u) buffer[i] = MEM_R8(0x80000000u + a);
+        if (a >= 0x6A210u && a < 0x6A210u + 64 * 0x60u) buffer[i] = queue_byte(a);
+        else if (a < 0x200000u) buffer[i] = MEM_R8(0x80000000u + a);
         else if (a < 0x200400u) buffer[i] = MEM_R8(0x1F800000u + (a - 0x200000u));
         else return i;
     }
