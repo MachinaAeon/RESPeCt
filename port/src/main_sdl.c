@@ -684,15 +684,42 @@ static void picture_area(int *x, int *y, int *w, int *h) {
     *y = (ch - *h) / 2;
 }
 
+/* The picture: made on the card and copied into SDL's texture there
+ * (render_gl.c, rgpu_gl_show) when it can be, else into frame_buf. */
+static int picture_on_tex, gl_show_failed;
+int rgpu_gl_show(SDL_Texture *t, int pw, int ph);
+
+static int make_tex(void) {
+    if (tex && tex_w == frame_w && tex_h == frame_h) return 0;
+    if (tex) SDL_DestroyTexture(tex);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, g_cfg.smooth_scaling ? "linear" : "nearest");
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, frame_w, frame_h);
+    tex_w = frame_w;
+    tex_h = frame_h;
+    return 1;
+}
+
 static void grab_frame(void) {
-    extern int g_display_w, g_display_h, g_display_smooth, g_display_keep_gpu;
-    g_display_keep_gpu = 0;
+    extern int g_display_w, g_display_h, g_display_smooth, g_display_keep_gpu, g_display_kept;
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
     g_display_w = dw > 0 ? dw : 0;
     g_display_h = dh > 0 ? dh : 0;
     g_display_smooth = g_cfg.smooth_scaling;
+    g_display_keep_gpu = !gl_show_failed && render_gpu_active() && rgpu_present_active();
     display_grab_bgrx(frame_buf, &frame_w, &frame_h);
+    picture_on_tex = 0;
+    if (g_display_kept) {
+        make_tex();
+        if (tex && rgpu_gl_show(tex, frame_w, frame_h)) picture_on_tex = 1;
+        else {                                   /* through the processor from now on */
+            gl_show_failed = 1;
+            rt_log("gpu: the picture couldn't go to SDL's texture on the card: it goes through the processor");
+            g_display_keep_gpu = 0;
+            display_grab_bgrx(frame_buf, &frame_w, &frame_h);
+        }
+    }
+    g_display_keep_gpu = 0;
 }
 
 static TTF_Font *font(int px) {
@@ -772,17 +799,12 @@ static int shot_pending;
 static uint64_t present_wait;                 /* the last picture's SDL_RenderPresent (the refresh, with vsync) */
 static void screenshot(void);
 static void paint_with(void (*over)(void)) {
-    if (!tex || tex_w != frame_w || tex_h != frame_h) {
-        if (tex) SDL_DestroyTexture(tex);
-        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, g_cfg.smooth_scaling ? "linear" : "nearest");
-        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, frame_w, frame_h);
-        tex_w = frame_w;
-        tex_h = frame_h;
-    }
+    int fresh = make_tex();
+    if (picture_on_tex && fresh && tex && !rgpu_gl_show(tex, frame_w, frame_h)) picture_on_tex = 0;   /* (a new texture: the card's picture again) */
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     if (tex) {
-        SDL_UpdateTexture(tex, NULL, frame_buf, frame_w * 4);
+        if (!picture_on_tex) SDL_UpdateTexture(tex, NULL, frame_buf, frame_w * 4);
         int dx, dy, dw, dh;
         picture_area(&dx, &dy, &dw, &dh);
         SDL_Rect d = {dx, dy, dw, dh};
@@ -1853,18 +1875,228 @@ static int find_disc(const char *arg, char *path, size_t n) {
 
 /* A folder of HD textures: the one resurv.ini names, or textures/ next to
  * the program. */
-static void open_texture_pack(void) {
-    char p[1200];
-    if (g_cfg.texture_pack[0]) {
-        if (g_cfg.texture_pack[0] == '/') snprintf(p, sizeof p, "%s", g_cfg.texture_pack);
-        else snprintf(p, sizeof p, "%s%s", base_dir, g_cfg.texture_pack);
-        struct stat st;
-        if (!stat(p, &st) && S_ISDIR(st.st_mode)) { texpack_open(p); return; }
-        rt_log("texpack: %s wasn't found", p);
+/* ------------------------------------------------------------ HD texture pack
+ * As on Windows (setup_win32.c): the pack set in resurv.ini (a folder or an
+ * archive), or a folder of pack images anywhere next to the program (a few
+ * levels down), or an archive next to it (.zip, .rar, .7z), unpacked once
+ * into "textures" with whatever unpacker the system has. */
+static int pack_image_name(const char *name) {
+    unsigned h, p;
+    int n = 0;
+    if (sscanf(name, "%x-%x.%n", &h, &p, &n) != 2 || !n)
+        if (sscanf(name, "%x.%n", &h, &n) != 1 || !n) return 0;
+    const char *e = name + n;
+    return !strcasecmp(e, "png") || !strcasecmp(e, "jpg") || !strcasecmp(e, "jpeg") || !strcasecmp(e, "bmp") || !strcasecmp(e, "tga");
+}
+
+static int is_dir(const char *p) { struct stat st; return !stat(p, &st) && S_ISDIR(st.st_mode); }
+
+static int pack_images_in(const char *dir) {
+    DIR *d = opendir(dir);
+    struct dirent *de;
+    int n = 0;
+    while (d && n < 20 && (de = readdir(d))) n += pack_image_name(de->d_name);
+    if (d) closedir(d);
+    return n;
+}
+
+static int not_pack_folder(const char *name) {
+    return !strcasecmp(name, "data") || !strcasecmp(name, "saves") || !strcasecmp(name, "disc") || !strcasecmp(name, "mods") ||
+           !strcasecmp(name, "screenshots") || !strcasecmp(name, "extract");
+}
+
+static int find_pack_dir(const char *dir, int depth, char *out, size_t n) {
+    if (pack_images_in(dir) >= 20) { snprintf(out, n, "%s", dir); return 1; }
+    if (depth >= 4) return 0;
+    DIR *d = opendir(dir);
+    struct dirent *de;
+    int found = 0;
+    while (d && !found && (de = readdir(d))) {
+        if (de->d_name[0] == '.' || (depth == 0 && not_pack_folder(de->d_name))) continue;
+        char sub[1400];
+        snprintf(sub, sizeof sub, "%s/%s", dir, de->d_name);
+        if (is_dir(sub)) found = find_pack_dir(sub, depth + 1, out, n);
     }
-    snprintf(p, sizeof p, "%stextures", base_dir);
-    struct stat st;
-    if (!stat(p, &st) && S_ISDIR(st.st_mode)) texpack_open(p);
+    if (d) closedir(d);
+    return found;
+}
+
+static int is_archive(const char *name) {
+    const char *e = strrchr(name, '.');
+    return e && (!strcasecmp(e, ".zip") || !strcasecmp(e, ".rar") || !strcasecmp(e, ".7z"));
+}
+
+static int have_tool(const char *t) {
+    char c[128];
+    snprintf(c, sizeof c, "command -v %s >/dev/null 2>&1", t);
+    return system(c) == 0;
+}
+
+/* a message on a black window while something takes a while */
+static void busy_screen(const char *msg) {
+    if (!ren) return;
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) if (e.type == SDL_QUIT || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE)) quit = 1;
+    int cw, ch;
+    SDL_GetRendererOutputSize(ren, &cw, &ch);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    int fh = ch / 26 < 14 ? 14 : ch / 26;
+    text_at(msg, fh, (SDL_Rect){fh * 2, ch / 2 - fh * 2, cw - fh * 4, fh * 6}, 0, (SDL_Color){235, 235, 235, 255}, 1);
+    SDL_RenderPresent(ren);
+}
+
+/* The command that lists (dest NULL) or unpacks the archive into dest, with
+ * the first unpacker the system has; 0: none. */
+static int archive_cmd(const char *archive, const char *dest, char *cmd, size_t n) {
+    const char *e = strrchr(archive, '.');
+    int zip = !strcasecmp(e, ".zip"), rar = !strcasecmp(e, ".rar");
+    cmd[0] = 0;
+    if (have_tool("7z") || have_tool("7zz")) {
+        const char *t = have_tool("7z") ? "7z" : "7zz";
+        if (dest) snprintf(cmd, n, "%s x -y -bb1 -o\"%s\" \"%s\" 2>&1", t, dest, archive);
+        else snprintf(cmd, n, "%s l -ba \"%s\" 2>&1", t, archive);
+    } else if (have_tool("bsdtar")) {
+        if (dest) snprintf(cmd, n, "bsdtar -xvf \"%s\" -C \"%s\" 2>&1", archive, dest);
+        else snprintf(cmd, n, "bsdtar -tf \"%s\" 2>&1", archive);
+    } else if (rar && have_tool("unrar")) {
+        if (dest) snprintf(cmd, n, "unrar x -o+ \"%s\" \"%s/\" 2>&1", archive, dest);
+        else snprintf(cmd, n, "unrar lb \"%s\" 2>&1", archive);
+    } else if (zip && have_tool("unzip")) {
+        if (dest) snprintf(cmd, n, "unzip -o \"%s\" -d \"%s\" 2>&1", archive, dest);
+        else snprintf(cmd, n, "unzip -Z1 \"%s\" 2>&1", archive);
+    } else if (zip && have_tool("python3")) {
+        if (dest)
+            snprintf(cmd, n, "python3 -c 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);[print(m) or z.extract(m,sys.argv[2]) for m in z.namelist()]' \"%s\" \"%s\" 2>&1",
+                     archive, dest);
+        else snprintf(cmd, n, "python3 -c 'import sys,zipfile;print(\"\\n\".join(zipfile.ZipFile(sys.argv[1]).namelist()))' \"%s\" 2>&1", archive);
+    }
+    return cmd[0] != 0;
+}
+
+/* Pack images named in the command's output (a listing or an unpacker's
+ * progress), the screen kept up to date if msg. */
+static int run_counting(const char *cmd, const char *msg, int *exit_code) {
+    FILE *p = popen(cmd, "r");
+    if (!p) { *exit_code = -1; return 0; }
+    char line[1024], m[300];
+    int n = 0;
+    uint32_t shown = 0;
+    while (fgets(line, sizeof line, p)) {
+        size_t l = strcspn(line, "\r\n");
+        while (l && (line[l - 1] == ' ' || line[l - 1] == '\t')) l--;
+        line[l] = 0;
+        const char *b = strrchr(line, '/');
+        if (!b) b = strrchr(line, ' ');
+        b = b ? b + 1 : line;
+        n += pack_image_name(b);
+        if (msg && SDL_GetTicks() - shown > 100) {
+            shown = SDL_GetTicks();
+            snprintf(m, sizeof m, "%s\n%d images", msg, n);
+            busy_screen(m);
+        }
+    }
+    *exit_code = pclose(p);
+    return n;
+}
+
+/* Unpack the archive into dest if it holds a pack. 1: done; 0: not a pack,
+ * or why says why it couldn't be. */
+static int unpack_archive(const char *archive, const char *dest, char *why, size_t wn) {
+    char cmd[3000];
+    const char *e = strrchr(archive, '.');
+    if (!archive_cmd(archive, NULL, cmd, sizeof cmd)) {
+        snprintf(why, wn, "this system has nothing that opens %s files (on Mint: sudo apt install 7zip)", e);
+        return 0;
+    }
+    int r, listed = run_counting(cmd, NULL, &r);
+    rt_log("texpack: %s lists %d pack images (exit %d)", archive, listed, r);
+    if (listed < 20) {
+        if (r != 0) snprintf(why, wn, "it couldn't be read (resurv.log has the command)");
+        return 0;
+    }
+    archive_cmd(archive, dest, cmd, sizeof cmd);
+    mkdir(dest, 0755);
+    rt_log("texpack: unpacking: %s", cmd);
+    int n = run_counting(cmd, "Unpacking the HD texture pack (one time only)...", &r);
+    rt_log("texpack: unpacked %d images (exit %d)", n, r);
+    if (r != 0 && n < listed) { snprintf(why, wn, "unpacking it stopped part way (is the disk full?)"); return 0; }
+    return 1;
+}
+
+static void open_texture_pack(void) {
+    char out[1400], why[300] = "", path[1200], tex[1200];
+    snprintf(tex, sizeof tex, "%stextures", base_dir);
+    if (g_cfg.texture_pack[0]) {
+        if (g_cfg.texture_pack[0] == '/') snprintf(path, sizeof path, "%s", g_cfg.texture_pack);
+        else snprintf(path, sizeof path, "%s%s", base_dir, g_cfg.texture_pack);
+        size_t l = strlen(path);
+        while (l > 1 && path[l - 1] == '/') path[--l] = 0;
+        if (is_dir(path) && find_pack_dir(path, 1, out, sizeof out)) { texpack_open(out); return; }
+        if (!is_dir(path) && access(path, R_OK) == 0 && is_archive(path)) {
+            if (find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out); return; }
+            if (unpack_archive(path, tex, why, sizeof why) && find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out); return; }
+        }
+        rt_log("texpack: texture_pack = %s wasn't found or holds no HD textures%s%s; looking next to the program", g_cfg.texture_pack,
+               why[0] ? ": " : "", why);
+    }
+    {   /* a folder of images anywhere next to the program */
+        char d[1200];
+        snprintf(d, sizeof d, "%s", base_dir);
+        if (strlen(d) > 1) d[strlen(d) - 1] = 0;
+        if (find_pack_dir(d, 0, out, sizeof out) && strcmp(out, d)) { texpack_open(out); return; }
+    }
+    /* an archive next to it, unpacked once (packs before a .zip of the disc) */
+    DIR *dd = opendir(base_dir);
+    struct dirent *de;
+    char cand[16][1200];
+    int nc = 0;
+    while (dd && nc < 16 && (de = readdir(dd))) {
+        char p[1400];
+        struct stat st;
+        snprintf(p, sizeof p, "%s%s", base_dir, de->d_name);
+        if (!is_archive(de->d_name) || stat(p, &st) || !S_ISREG(st.st_mode) || st.st_size < (1 << 20)) continue;
+        snprintf(cand[nc++], sizeof cand[0], "%s", p);
+        if (strcasestr(de->d_name, "textur") && nc > 1) {
+            char t[1200];
+            memcpy(t, cand[0], sizeof t); memcpy(cand[0], cand[nc - 1], sizeof t); memcpy(cand[nc - 1], t, sizeof t);
+        }
+    }
+    if (dd) closedir(dd);
+    for (int i = 0; i < nc; i++) {
+        /* only what holds pack images: a look at its listing would need the
+         * same tools, so it's unpacked and checked (a disc's .zip has none) */
+        char tmp[1300];
+        snprintf(tmp, sizeof tmp, "%s.unpacking", tex);
+        why[0] = 0;
+        if (!unpack_archive(cand[i], tmp, why, sizeof why)) {
+            char cmd[1400];
+            snprintf(cmd, sizeof cmd, "rm -rf \"%s\"", tmp);
+            if (system(cmd) != 0) {}
+            if (strcasestr(cand[i], "textur") && why[0]) {
+                char m[400];
+                snprintf(m, sizeof m, "The HD texture pack can't be unpacked here: %s. Or unpack it into this folder yourself.", why);
+                show_toast(m);
+                rt_log("texpack: %s: %s", cand[i], why);
+            }
+            continue;
+        }
+        if (find_pack_dir(tmp, 1, out, sizeof out)) {
+            if (!is_dir(tex) && rename(tmp, tex) == 0) {
+                if (find_pack_dir(tex, 1, out, sizeof out)) {
+                    rt_log("texpack: %s unpacked into textures/ (it can be deleted now)", cand[i]);
+                    show_toast("HD texture pack installed (the \"textures\" folder); the archive can be deleted now");
+                    texpack_open(out);
+                    return;
+                }
+            } else { texpack_open(out); return; }
+        } else {
+            char cmd[1400];
+            snprintf(cmd, sizeof cmd, "rm -rf \"%s\"", tmp);
+            if (system(cmd) != 0) {}
+        }
+    }
+    if (!nc) rt_log("texpack: no HD texture pack next to the program");
 }
 
 static void find_font(void) {

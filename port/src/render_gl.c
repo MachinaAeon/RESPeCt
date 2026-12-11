@@ -89,12 +89,18 @@ typedef char GLch;
     GLF(GLenum, p_GetError, (void)) \
     GLF(void, p_GetIntegerv, (GLenum, GLint *)) \
     GLF(const GLubyte *, p_GetString, (GLenum)) \
-    GLF(void, p_Flush, (void))
+    GLF(void, p_Flush, (void)) \
+    GLF(void, p_BindTexture, (GLenum, GLuint)) \
+    GLF(void, p_TexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *)) \
+    GLF(void, p_PixelStorei, (GLenum, GLint)) \
+    GLF(GLsync, p_FenceSync, (GLenum, GLbitfield)) \
+    GLF(void, p_WaitSync, (GLsync, GLbitfield, GLuint64)) \
+    GLF(void, p_DeleteSync, (GLsync))
 GL_FUNCS
 #undef GLF
 
-static SDL_Window *gwin;
-static SDL_GLContext gctx;
+static SDL_Window *gwin, *sdl_win;
+static SDL_GLContext gctx, sdl_ctx;               /* ours; SDL's renderer's, shared with ours */
 static int broken;
 
 /* every call works in this context (SDL's renderer has its own) */
@@ -109,6 +115,8 @@ static Buf b_hl, b_bare, b_z, b_zid, b_tmp;
 static Buf b_ops, b_vram, b_pool, b_tiles, b_bins, b_hd;
 static Buf b_gamma, b_pic, b_pmask, b_pic2;
 static GLuint ub_params, ub_pic, ub_scale;
+static Buf *last_pic;                            /* the picture rgpu_picture left on the card */
+static int last_pw, last_ph;
 static GLuint p_draw, p_copy_out, p_copy_in, p_read_out, p_pic_color, p_holes_across, p_holes_down, p_cracks_across,
     p_cracks_down, p_pic_scale;
 static int S, W, H;
@@ -277,7 +285,10 @@ static int load_funcs(void) {
         {(void **)&p_GenQueries, "glGenQueries"}, {(void **)&p_QueryCounter, "glQueryCounter"},
         {(void **)&p_GetQueryObjectiv, "glGetQueryObjectiv"}, {(void **)&p_GetQueryObjectui64v, "glGetQueryObjectui64v"},
         {(void **)&p_GetError, "glGetError"}, {(void **)&p_GetIntegerv, "glGetIntegerv"},
-        {(void **)&p_GetString, "glGetString"}, {(void **)&p_Flush, "glFlush"}};
+        {(void **)&p_GetString, "glGetString"}, {(void **)&p_Flush, "glFlush"},
+        {(void **)&p_BindTexture, "glBindTexture"}, {(void **)&p_TexSubImage2D, "glTexSubImage2D"},
+        {(void **)&p_PixelStorei, "glPixelStorei"}, {(void **)&p_FenceSync, "glFenceSync"},
+        {(void **)&p_WaitSync, "glWaitSync"}, {(void **)&p_DeleteSync, "glDeleteSync"}};
     for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
         if (!(*t[i].fn = SDL_GL_GetProcAddress(t[i].name))) { rt_log("gpu: OpenGL has no %s", t[i].name); return 0; }
     return 1;
@@ -299,7 +310,16 @@ static int init_device(int scale) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     gwin = SDL_CreateWindow("RESPeCt gpu", 0, 0, 16, 16, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
-    if (gwin) gctx = SDL_GL_CreateContext(gwin);
+    /* sharing with SDL's renderer (its context is the current one): the
+     * picture goes into its texture on the card (rgpu_gl_show) */
+    if (gwin && prev && !getenv("RT_GL_NOSHARE")) {
+        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
+        gctx = SDL_GL_CreateContext(gwin);
+        if (gctx) { sdl_ctx = prev; sdl_win = prev_win; }
+        else rt_log("gpu: no context shared with SDL's (%s): the picture goes through the processor", SDL_GetError());
+        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
+    }
+    if (gwin && !gctx) gctx = SDL_GL_CreateContext(gwin);
     SDL_GL_ResetAttributes();
     if (!gctx) {
         rt_log("gpu: no OpenGL 4.3 (%s)", SDL_GetError());
@@ -676,19 +696,80 @@ void rgpu_picture(int x, int y, int w, int h, int gaps, const uint8_t gamma8[256
     }
     if (scaled) run(p_pic_scale, ((GLuint)ow + 15) / 16, ((GLuint)oh + 15) / 16);
     tq_mark(1);
-    if (!out) return;
+    last_pic = scaled ? &b_pic2 : &b_pic;
+    last_pw = scaled ? ow : w;
+    last_ph = scaled ? oh : h;
+    if (!out) { p_Flush(); return; }
     p_BindBuffer(GL_SHADER_STORAGE_BUFFER, scaled ? b_pic2.id : b_pic.id);
     p_GetBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, (GLsizeiptr)(n * 4), out);
 }
 
-/* The picture is shown by SDL (main_sdl.c), from the processor's copy. */
-int rgpu_present_on(void *hwnd) { (void)hwnd; return 0; }
+/* The picture is shown by SDL (main_sdl.c). With the contexts shared it
+ * stays on the card: rgpu_gl_show copies it into SDL's texture there (no
+ * trip through the processor, no waiting for the card); the processor's
+ * copy otherwise. */
+#ifndef GL_PIXEL_UNPACK_BUFFER
+#define GL_PIXEL_UNPACK_BUFFER 0x88EC
+#endif
+#ifndef GL_PIXEL_BUFFER_BARRIER_BIT
+#define GL_PIXEL_BUFFER_BARRIER_BIT 0x00000080
+#endif
+#ifndef GL_TEXTURE_RECTANGLE
+#define GL_TEXTURE_RECTANGLE 0x84F5
+#endif
+#ifndef GL_SYNC_GPU_COMMANDS_COMPLETE
+#define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
+#endif
+#ifndef GL_TIMEOUT_IGNORED
+#define GL_TIMEOUT_IGNORED 0xFFFFFFFFFFFFFFFFull
+#endif
+#ifndef GL_UNSIGNED_INT_8_8_8_8_REV
+#define GL_UNSIGNED_INT_8_8_8_8_REV 0x8367
+#endif
+#ifndef GL_BGRA
+#define GL_BGRA 0x80E1
+#endif
+#ifndef GL_UNPACK_ROW_LENGTH
+#define GL_UNPACK_ROW_LENGTH 0x0CF2
+#endif
+
+int rgpu_present_on(void *hwnd) { (void)hwnd; return sdl_ctx != NULL; }
 int rgpu_present(const uint32_t *cpu, int pw, int ph, int dx, int dy, int dw, int dh, int smooth,
                  void (*overlay)(void *hdc, void *arg), void *arg) {
     (void)cpu; (void)pw; (void)ph; (void)dx; (void)dy; (void)dw; (void)dh; (void)smooth; (void)overlay; (void)arg;
     return 0;
 }
-int rgpu_present_active(void) { return 0; }
+int rgpu_present_active(void) { return gctx && sdl_ctx != NULL && !broken; }
+
+/* The last picture (pw x ph) into SDL's texture (an SDL_Texture of that size,
+ * ARGB8888). 0: it couldn't be (the caller has no picture: make one on the
+ * processor). */
+int rgpu_gl_show(SDL_Texture *t, int pw, int ph) {
+    if (!rgpu_present_active() || !last_pic || pw != last_pw || ph != last_ph) return 0;
+    float tw = 0, th = 0;
+    if (SDL_GL_BindTexture(t, &tw, &th) != 0) return 0;     /* (makes SDL's context current) */
+    GLint id = 0;
+    p_GetIntegerv(0x8069 /* GL_TEXTURE_BINDING_2D */, &id);
+    GLenum target = 0x0DE1; /* GL_TEXTURE_2D */
+    if (!id) { p_GetIntegerv(0x84F6 /* GL_TEXTURE_BINDING_RECTANGLE */, &id); target = GL_TEXTURE_RECTANGLE; }
+    SDL_GL_UnbindTexture(t);
+    if (!id || !cur()) return 0;
+    p_MemoryBarrier(GL_PIXEL_BUFFER_BARRIER_BIT);
+    p_BindBuffer(GL_PIXEL_UNPACK_BUFFER, last_pic->id);
+    p_BindTexture(target, (GLuint)id);
+    p_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    p_TexSubImage2D(target, 0, 0, 0, pw, ph, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, (const void *)0);
+    p_BindTexture(target, 0);
+    p_BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    GLsync fence = p_FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    p_Flush();
+    if (SDL_GL_MakeCurrent(sdl_win, sdl_ctx) != 0) { p_DeleteSync(fence); return 0; }
+    p_WaitSync(fence, 0, GL_TIMEOUT_IGNORED);           /* SDL's drawing waits for it on the card, not us */
+    p_DeleteSync(fence);
+    static int said;
+    if (!said) { said = 1; rt_log("gpu: the picture goes to the screen straight from the card"); }
+    return 1;
+}
 
 void rgpu_write(const uint16_t *hires, const uint16_t *low, const uint8_t *bare, const float *z, const uint32_t *zid) {
     if (!gctx || !cur()) return;

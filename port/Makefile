@@ -117,6 +117,9 @@ $(DBUILD)/src/main_sdl.o: src/main_sdl.c src/rt.h src/render.h src/texpack.h src
 	@mkdir -p $(dir $@)
 	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
 
+# the version (RESPECT_VERSION) in ra.c's User-Agent: made again with each commit
+$(DBUILD)/src/ra.o $(WDBUILD)/src/ra.o $(BUILD)/src/ra.o: $(wildcard ../.git/HEAD ../.git/index)
+
 # the graphics card through OpenGL (render_gl.c) in place of Direct3D (render_gpu.c)
 $(DBUILD)/src/render_gl.o: src/render_gl.c src/render_gl.glsl src/render_gpu.h src/texpack.h src/rt.h
 	@mkdir -p $(dir $@)
