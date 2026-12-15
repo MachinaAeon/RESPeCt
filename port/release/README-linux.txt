@@ -12,6 +12,10 @@ SETTING UP
    Ubuntu 24.04, Fedora 39 and later) with SDL2, SDL2_ttf and libcurl.
    On Mint / Ubuntu:
        sudo apt install libsdl2-2.0-0 libsdl2-ttf-2.0-0 libcurl4t64
+   On Fedora:
+       sudo dnf install SDL2 SDL2_ttf libcurl
+   The text uses the DejaVu Sans font in the fonts folder; a font.ttf of
+   your own next to the program is used instead if you put one there.
 2. Unpack this folder anywhere you like.
 3. Put your disc image of Resident Evil Survivor (USA, SLUS-01087) in the
    same folder (the .bin and .cue, or a .chd), then run ./RESPeCt, or give

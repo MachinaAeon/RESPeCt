@@ -745,27 +745,33 @@ int rgpu_present_active(void) { return gctx && sdl_ctx != NULL && !broken; }
  * ARGB8888). 0: it couldn't be (the caller has no picture: make one on the
  * processor). */
 int rgpu_gl_show(SDL_Texture *t, int pw, int ph) {
-    if (!rgpu_present_active() || !last_pic || pw != last_pw || ph != last_ph) return 0;
-    float tw = 0, th = 0;
-    if (SDL_GL_BindTexture(t, &tw, &th) != 0) return 0;     /* (makes SDL's context current) */
-    GLint id = 0;
-    p_GetIntegerv(0x8069 /* GL_TEXTURE_BINDING_2D */, &id);
-    GLenum target = 0x0DE1; /* GL_TEXTURE_2D */
-    if (!id) { p_GetIntegerv(0x84F6 /* GL_TEXTURE_BINDING_RECTANGLE */, &id); target = GL_TEXTURE_RECTANGLE; }
-    SDL_GL_UnbindTexture(t);
-    if (!id || !cur()) return 0;
+    if (!rgpu_present_active() || !last_pic || pw != last_pw || ph != last_ph || !cur()) return 0;
+    /* The copy runs in SDL's own context: a texture changed from another
+     * context is only seen there once it is bound again, and SDL (above all
+     * sdl2-compat, on SDL3) keeps its texture bound, so it went on showing
+     * old pictures. The picture buffer is shared and bound afresh each time. */
     p_MemoryBarrier(GL_PIXEL_BUFFER_BARRIER_BIT);
-    p_BindBuffer(GL_PIXEL_UNPACK_BUFFER, last_pic->id);
-    p_BindTexture(target, (GLuint)id);
-    p_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    p_TexSubImage2D(target, 0, 0, 0, pw, ph, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, (const void *)0);
-    p_BindTexture(target, 0);
-    p_BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
     GLsync fence = p_FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     p_Flush();
-    if (SDL_GL_MakeCurrent(sdl_win, sdl_ctx) != 0) { p_DeleteSync(fence); return 0; }
-    p_WaitSync(fence, 0, GL_TIMEOUT_IGNORED);           /* SDL's drawing waits for it on the card, not us */
+    float tw = 0, th = 0;
+    if (SDL_GL_BindTexture(t, &tw, &th) != 0) { cur(); p_DeleteSync(fence); return 0; }   /* (SDL's context now) */
+    GLint id = 0, row = 0, unpack = 0;
+    GLenum target = 0x0DE1; /* GL_TEXTURE_2D */
+    p_GetIntegerv(0x8069 /* GL_TEXTURE_BINDING_2D */, &id);
+    if (!id) { p_GetIntegerv(0x84F6 /* GL_TEXTURE_BINDING_RECTANGLE */, &id); target = GL_TEXTURE_RECTANGLE; }
+    if (id) {
+        p_WaitSync(fence, 0, GL_TIMEOUT_IGNORED);          /* on the card: the picture is done first */
+        p_GetIntegerv(GL_UNPACK_ROW_LENGTH, &row);
+        p_GetIntegerv(0x88EF /* GL_PIXEL_UNPACK_BUFFER_BINDING */, &unpack);
+        p_BindBuffer(GL_PIXEL_UNPACK_BUFFER, last_pic->id);
+        p_PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        p_TexSubImage2D(target, 0, 0, 0, pw, ph, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, (const void *)0);
+        p_PixelStorei(GL_UNPACK_ROW_LENGTH, row);
+        p_BindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack);
+    }
+    SDL_GL_UnbindTexture(t);
     p_DeleteSync(fence);
+    if (!id) return 0;
     static int said;
     if (!said) { said = 1; rt_log("gpu: the picture goes to the screen straight from the card"); }
     return 1;

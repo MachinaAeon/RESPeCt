@@ -2638,11 +2638,20 @@ static void find_font(void) {
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
         "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf", "/usr/share/fonts/noto/NotoSans-Bold.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/DejaVuSans-Bold.ttf", "/usr/share/fonts/google-noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf", "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
     };
     char own[1200];
     snprintf(own, sizeof own, "%sfont.ttf", base_dir);         /* one of the player's own, if they want */
     if (!access(own, R_OK)) { snprintf(font_path, sizeof font_path, "%s", own); return; }
+    snprintf(own, sizeof own, "%sfonts/DejaVuSans-Bold.ttf", base_dir);   /* the one that comes with it */
+    if (!access(own, R_OK)) {
+        snprintf(font_path, sizeof font_path, "%s", own);
+        snprintf(own, sizeof own, "%sfonts/DejaVuSans.ttf", base_dir);
+        if (!access(own, R_OK)) snprintf(font_path_regular, sizeof font_path_regular, "%s", own);
+        return;
+    }
     for (size_t i = 0; i < sizeof fonts / sizeof fonts[0]; i++)
         if (!access(fonts[i], R_OK)) {
             snprintf(font_path, sizeof font_path, "%s", fonts[i]);
@@ -2661,6 +2670,21 @@ static void find_font(void) {
             }
             return;
         }
+    FILE *fc = popen("fc-match -f '%{file}' 'sans:bold' 2>/dev/null", "r");    /* fontconfig knows the rest */
+    if (fc) {
+        char f[1024] = {0};
+        if (fgets(f, sizeof f, fc) && f[0] == '/' && !access(f, R_OK)) snprintf(font_path, sizeof font_path, "%s", f);
+        pclose(fc);
+        if (font_path[0]) {
+            if ((fc = popen("fc-match -f '%{file}' 'sans' 2>/dev/null", "r"))) {
+                char r[1024] = {0};
+                if (fgets(r, sizeof r, fc) && r[0] == '/' && !access(r, R_OK))
+                    snprintf(font_path_regular, sizeof font_path_regular, "%s", r);
+                pclose(fc);
+            }
+            return;
+        }
+    }
     rt_log("text: no font found (messages show in resurv.log only)");
 }
 
@@ -2739,7 +2763,10 @@ int main(int argc, char **argv) {
         fprintf(stderr, "RESPeCt: couldn't start SDL: %s\n", SDL_GetError());
         return 1;
     }
-    if (TTF_Init() == 0) find_font();
+    if (TTF_Init() == 0) {
+        find_font();
+        if (font_path[0]) rt_log("text: %s%s%s", font_path, font_path_regular[0] ? " and " : "", font_path_regular);
+    } else rt_log("text: SDL_ttf didn't start (%s)", TTF_GetError());
     win = SDL_CreateWindow("RESPeCt - Resident Evil Survivor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960,
                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!win) { fprintf(stderr, "RESPeCt: no window: %s\n", SDL_GetError()); return 1; }

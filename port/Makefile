@@ -178,6 +178,7 @@ release-linux: $(DBUILD)/RESPeCt release/README-linux.txt release/THIRD_PARTY_LI
 	cp release/README-linux.txt build/release-linux/RESPeCt/README.txt
 	cp release/THIRD_PARTY_LICENSES.txt build/release-linux/RESPeCt/
 	cp ../LICENSE build/release-linux/RESPeCt/LICENSE.txt
+	mkdir -p build/release-linux/RESPeCt/fonts && cp release/fonts/DejaVuSans.ttf release/fonts/DejaVuSans-Bold.ttf build/release-linux/RESPeCt/fonts/
 	cd build/release-linux && tar czf RESPeCt-linux-x86_64.tar.gz RESPeCt
 	@if [ -e ../disc/image/survivor.bin ]; then python3 ../tools/audit_exe.py $(WDBUILD)/RESPeCt.exe | tail -1; fi
 .PHONY: release
