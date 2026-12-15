@@ -196,10 +196,10 @@ static void buf_put(Buf *b, const void *data, UINT n) {
  * for the arena's round, gpu_gen), so a frame drawn in several batches
  * doesn't send the same images again for each. The arena starts again
  * when the pack frees an image (its pixels may be reused) or fills up.
- * Bounded by D3D11's guaranteed 128 MiB resource size. */
-#define HD_MAX_WORDS (128u * 1024u * 1024u / 4u)
-static uint32_t *hd_arena;
-static UINT hd_used, hd_cap;
+ * Grown on the card by doubling, up to hd_max words: 512 MiB (D3D11's
+ * most elements in a buffer view), or a quarter of the card's own memory
+ * if that's less, but never under the 128 MiB every card allows. */
+static UINT hd_used, hd_cap, hd_max = 128u * 1024u * 1024u / 4u;
 static uint32_t hd_gen = 1;                       /* this arena round (never 0) */
 static unsigned hd_texgen;
 static int hd_warned;
@@ -208,7 +208,7 @@ void rgpu_hd_reset(void) { hd_used = 0; if (++hd_gen == 0) hd_gen = 1; }
 
 /* After a batch: keep the arena unless the pack freed something or it's 3/4 full. */
 void rgpu_hd_keep(unsigned texgen) {
-    if (texgen != hd_texgen || hd_used > HD_MAX_WORDS / 4 * 3) { hd_texgen = texgen; rgpu_hd_reset(); }
+    if (texgen != hd_texgen || hd_used > hd_max / 4 * 3) { hd_texgen = texgen; rgpu_hd_reset(); }
 }
 
 int rgpu_hd_add(const HdImg *cim, uint32_t *offset) {
@@ -216,34 +216,40 @@ int rgpu_hd_add(const HdImg *cim, uint32_t *offset) {
     if (!dev || !im || !im->px || im->w <= 0 || im->h <= 0) return 0;
     if (im->gpu_gen == hd_gen) { *offset = im->gpu_off; return 1; }
     size_t pixels = (size_t)im->w * (size_t)im->h;
-    if (pixels > HD_MAX_WORDS - hd_used) goto failed;
+    if (pixels > hd_max - hd_used) goto failed;
     UINT end = hd_used + (UINT)pixels;
-    if (end > hd_cap) {
-        UINT cap = hd_cap ? hd_cap : 1024;
-        while (cap < end) cap *= 2;
-        uint32_t *arena = realloc(hd_arena, (size_t)cap * 4);
-        if (!arena) goto failed;
-        hd_arena = arena; hd_cap = cap;
-    }
-    memcpy(hd_arena + hd_used, im->px, pixels * 4);
-    if (b_hd.n < end) {
+    if (end > hd_cap || b_hd.n < end) {
         /* Allocate transactionally: existing descriptors must remain valid
          * if this image cannot be transferred. */
+        UINT cap = hd_cap ? hd_cap : 1u << 20;
+        while (cap < end) cap = cap > hd_max / 2 ? hd_max : cap * 2;
         Buf next = {0};
-        if (!buf_make(&next, hd_cap, 4, 0, NULL)) { buf_free(&next); goto failed; }
-        buf_put(&next, hd_arena, end);
+        if (!buf_make(&next, cap, 4, 0, NULL)) {
+            buf_free(&next);
+            hd_max = hd_cap > 0 ? hd_cap : hd_max;
+            rt_log("gpu: no room for %u MiB of HD textures on the card: %u MiB it is", cap >> 18, hd_max >> 18);
+            goto failed;
+        }
+        if (hd_used) {                                /* the images so far, copied on the card */
+            D3D11_BOX box = {0, 0, 0, hd_used * 4, 1, 1};
+            ID3D11DeviceContext_CopySubresourceRegion(ctx, (ID3D11Resource *)next.buf, 0, 0, 0, 0,
+                                                      (ID3D11Resource *)b_hd.buf, 0, &box);
+        }
         buf_free(&b_hd); b_hd = next;
-    } else {
-        D3D11_BOX box = {hd_used * 4, 0, 0, end * 4, 1, 1};
-        ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)b_hd.buf, 0, &box, im->px, 0, 0);
+        hd_cap = cap;
     }
+    D3D11_BOX box = {hd_used * 4, 0, 0, end * 4, 1, 1};
+    ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)b_hd.buf, 0, &box, im->px, 0, 0);
     *offset = hd_used;
     im->gpu_off = hd_used;
     im->gpu_gen = hd_gen;
     hd_used = end;
     return 1;
 failed:
-    if (!hd_warned) { rt_log("gpu: HD texture transfer failed; using original texture (128 MiB batch limit)"); hd_warned = 1; }
+    if (!hd_warned) {
+        rt_log("gpu: HD textures over %u MiB in one go: the rest show their original textures", hd_max >> 18);
+        hd_warned = 1;
+    }
     return 0;
 }
 
@@ -381,6 +387,10 @@ static int init_device(int scale) {
     W = 1024 * S;
     H = 512 * S;
     if (!make_picture()) return 0;
+    {   /* the HD arena's limit */
+        unsigned long long q = (unsigned long long)best_mem / 4, most = 512ull << 20, least = 128ull << 20;
+        hd_max = (UINT)((q > most ? most : q < least ? least : q) / 4);
+    }
     rt_log("gpu: drawing on %s (%u MB), %dx", name, (unsigned)(best_mem >> 20), S);
     return 1;
 }

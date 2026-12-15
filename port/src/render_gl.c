@@ -141,6 +141,7 @@ static void buf_free(Buf *b) {
 static int buf_make(Buf *b, size_t bytes, const void *init) {
     buf_free(b);
     if (!bytes) bytes = 4;
+    for (int i = 0; i < 8 && p_GetError() != GL_NO_ERROR; i++) {}   /* (an older error isn't this one's) */
     p_GenBuffers(1, &b->id);
     p_BindBuffer(GL_SHADER_STORAGE_BUFFER, b->id);
     p_BufferData(GL_SHADER_STORAGE_BUFFER, (GLsizeiptr)bytes, init, GL_DYNAMIC_DRAW);
@@ -185,10 +186,14 @@ static void run(GLuint prog, GLuint gx, GLuint gy) {
 }
 
 /* ------------------------------------------------------------ HD images
- * As render_gpu.c: one arena on the card, an image sent once a round. */
-#define HD_MAX_WORDS (128u * 1024u * 1024u / 4u)
-static uint32_t *hd_arena;
-static uint32_t hd_used, hd_cap;
+ * As render_gpu.c: one arena on the card, an image sent once a round
+ * (gpu_gen), grown on the card by doubling, up to hd_max words: 512 MiB,
+ * or the driver's largest storage block if that's less. */
+#ifndef GL_COPY_READ_BUFFER
+#define GL_COPY_READ_BUFFER 0x8F36
+#define GL_COPY_WRITE_BUFFER 0x8F37
+#endif
+static uint32_t hd_used, hd_cap, hd_max = 128u * 1024u * 1024u / 4u;
 static uint32_t hd_gen = 1;
 static unsigned hd_texgen;
 static int hd_warned;
@@ -196,7 +201,7 @@ static int hd_warned;
 void rgpu_hd_reset(void) { hd_used = 0; if (++hd_gen == 0) hd_gen = 1; }
 
 void rgpu_hd_keep(unsigned texgen) {
-    if (texgen != hd_texgen || hd_used > HD_MAX_WORDS / 4 * 3) { hd_texgen = texgen; rgpu_hd_reset(); }
+    if (texgen != hd_texgen || hd_used > hd_max / 4 * 3) { hd_texgen = texgen; rgpu_hd_reset(); }
 }
 
 int rgpu_hd_add(const HdImg *cim, uint32_t *offset) {
@@ -204,32 +209,39 @@ int rgpu_hd_add(const HdImg *cim, uint32_t *offset) {
     if (!gctx || !im || !im->px || im->w <= 0 || im->h <= 0 || !cur()) return 0;
     if (im->gpu_gen == hd_gen) { *offset = im->gpu_off; return 1; }
     size_t pixels = (size_t)im->w * (size_t)im->h;
-    if (pixels > HD_MAX_WORDS - hd_used) goto failed;
+    if (pixels > hd_max - hd_used) goto failed;
     uint32_t end = hd_used + (uint32_t)pixels;
-    if (end > hd_cap) {
-        uint32_t cap = hd_cap ? hd_cap : 1024;
-        while (cap < end) cap *= 2;
-        uint32_t *arena = realloc(hd_arena, (size_t)cap * 4);
-        if (!arena) goto failed;
-        hd_arena = arena;
-        hd_cap = cap;
-    }
-    memcpy(hd_arena + hd_used, im->px, pixels * 4);
-    if (b_hd.bytes < (size_t)end * 4) {
+    if (end > hd_cap || b_hd.bytes < (size_t)end * 4) {
+        uint32_t cap = hd_cap ? hd_cap : 1u << 20;
+        while (cap < end) cap = cap > hd_max / 2 ? hd_max : cap * 2;
         Buf next = {0};
-        if (!buf_make(&next, (size_t)hd_cap * 4, NULL)) goto failed;
-        buf_put(&next, 0, hd_arena, (size_t)end * 4);
+        if (!buf_make(&next, (size_t)cap * 4, NULL)) {       /* the card is out of room: this is as big as it gets */
+            hd_max = hd_cap > 0 ? hd_cap : hd_max;
+            rt_log("gpu: no room for %u MiB of HD textures on the card: %u MiB it is", cap >> 18, hd_max >> 18);
+            goto failed;
+        }
+        if (hd_used) {                                         /* the images so far, copied on the card */
+            p_BindBuffer(GL_COPY_READ_BUFFER, b_hd.id);
+            p_BindBuffer(GL_COPY_WRITE_BUFFER, next.id);
+            p_CopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, (GLsizeiptr)hd_used * 4);
+            p_BindBuffer(GL_COPY_READ_BUFFER, 0);
+            p_BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        }
         buf_free(&b_hd);
         b_hd = next;
-    } else
-        buf_put(&b_hd, (size_t)hd_used * 4, im->px, pixels * 4);
+        hd_cap = cap;
+    }
+    buf_put(&b_hd, (size_t)hd_used * 4, im->px, pixels * 4);
     *offset = hd_used;
     im->gpu_off = hd_used;
     im->gpu_gen = hd_gen;
     hd_used = end;
     return 1;
 failed:
-    if (!hd_warned) { rt_log("gpu: HD texture transfer failed; using original texture (128 MiB batch limit)"); hd_warned = 1; }
+    if (!hd_warned) {
+        rt_log("gpu: HD textures over %u MiB in one go: the rest show their original textures", hd_max >> 18);
+        hd_warned = 1;
+    }
     return 0;
 }
 
@@ -337,6 +349,8 @@ static int init_device(int scale) {
         rt_log("gpu: OpenGL %s on %s (%d storage bindings, %d per shader, blocks up to %d MB)", p_GetString(GL_VERSION), name,
                bindings, blocks, size >> 20);
         if (bindings < 15 || blocks < 10) { rt_log("gpu: %s has too few storage buffers for the shaders", name); ok = 0; }
+        uint64_t most = (uint64_t)(uint32_t)size, want = 512ull << 20;    /* the HD arena's limit */
+        hd_max = (uint32_t)((most < want ? most : want) / 4);
     }
     if (ok) {
         p_draw = compile("draw");
