@@ -401,7 +401,8 @@ static int pack_image_name(const char *name) {
     unsigned h, p;
     int n = 0;
     if (sscanf(name, "%x-%x.%n", &h, &p, &n) != 2 || !n)
-        if (sscanf(name, "%x.%n", &h, &n) != 1 || !n) return 0;
+        if (sscanf(name, "%x-index.%n", &h, &n) != 1 || !n)      /* (palette indices: texpack.c) */
+            if (sscanf(name, "%x.%n", &h, &n) != 1 || !n) return 0;
     const char *e = name + n;
     return !_stricmp(e, "png") || !_stricmp(e, "jpg") || !_stricmp(e, "jpeg") || !_stricmp(e, "bmp") || !_stricmp(e, "tga");
 }
@@ -415,7 +416,7 @@ static int pack_images_in(const char *dir) {
     int n = 0;
     do {
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && pack_image_name(fd.cFileName)) n++;
-    } while (n < 20 && FindNextFileA(h, &fd));
+    } while (FindNextFileA(h, &fd));
     FindClose(h);
     return n;
 }
@@ -426,26 +427,42 @@ static int not_pack_folder(const char *name) {
     return !_stricmp(name, "data") || !_stricmp(name, "saves") || !_stricmp(name, "disc") || !_stricmp(name, "mods");
 }
 
-/* The folder holding a pack's images: dir itself, or one in it (a few levels
- * down: archives often hold a folder or two around the images). */
-static int find_pack_dir(const char *dir, int depth, char *out, size_t n) {
-    if (pack_images_in(dir) >= 20) { snprintf(out, n, "%s", dir); return 1; }
-    if (depth >= 3) return 0;
+/* A mod's HD add-on, "<name>-hd\\textures" (JasonHababou's HD text, one per
+ * language): it goes in mods, over the pack, and is never the pack. */
+static int addon_path(const char *p) {
+    for (const char *t = p; (t = StrStrIA_(t, "-hd")) != NULL; t++)
+        if ((t[3] == '\\' || t[3] == '/') && !_strnicmp(t + 4, "textures", 8) && (!t[12] || t[12] == '\\' || t[12] == '/'))
+            return 1;
+    return 0;
+}
+
+/* The folder holding a pack's images: the one with the most of them (at
+ * least 20), dir itself or one in it a few levels down (archives often hold
+ * a folder or two around the images; an add-on next to the pack has fewer). */
+static void best_pack_dir(const char *dir, int depth, int *best, char *out, size_t n) {
+    if (addon_path(dir)) return;
+    int here = pack_images_in(dir);
+    if (here >= 20 && here > *best) { *best = here; snprintf(out, n, "%s", dir); }
+    if (depth >= 3) return;
     char pat[MAX_PATH];
     snprintf(pat, sizeof pat, "%s\\*", dir);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pat, &fd);
-    if (h == INVALID_HANDLE_VALUE) return 0;
-    int found = 0;
+    if (h == INVALID_HANDLE_VALUE) return;
     do {
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
         if (depth == 0 && not_pack_folder(fd.cFileName)) continue;
         char sub[MAX_PATH];
         snprintf(sub, sizeof sub, "%s\\%s", dir, fd.cFileName);
-        found = find_pack_dir(sub, depth + 1, out, n);
-    } while (!found && FindNextFileA(h, &fd));
+        best_pack_dir(sub, depth + 1, best, out, n);
+    } while (FindNextFileA(h, &fd));
     FindClose(h);
-    return found;
+}
+
+static int find_pack_dir(const char *dir, int depth, char *out, size_t n) {
+    int best = 0;
+    best_pack_dir(dir, depth, &best, out, n);
+    return best > 0;
 }
 
 /* Windows' own tar.exe (bsdtar, in Windows 10 1803 and later; Windows 11
@@ -494,13 +511,13 @@ static int run_tar(const char *args, void (*line)(const char *, void *), void *c
     return (int)code;
 }
 
-typedef struct { int images, lines; char last[256]; } TarCount;
+typedef struct { int images, addon, lines; char last[256]; } TarCount;
 
 static void count_line(const char *l, void *ctx) {
     TarCount *c = ctx;
     const char *b = l + strlen(l);
     while (b > l && b[-1] != '/' && b[-1] != '\\') b--;
-    if (pack_image_name(b)) c->images++;
+    if (pack_image_name(b)) { c->images++; if (addon_path(l)) c->addon++; }
     c->lines++;
     snprintf(c->last, sizeof c->last, "%s", l);
 }
@@ -536,6 +553,11 @@ static int unpack_pack(HWND owner, const char *archive, const char *dir, char *w
         return 0;
     }
     if (c.images < 20) return 0;                         /* something else: a disc image, say */
+    if (c.images - c.addon < 20) {                       /* mods' HD add-ons (addon_path), not a pack */
+        snprintf(why, wn, "%s holds HD add-ons for mods, not a texture pack. Copy your language's folder from it "
+                 "(english-hd, say) into the mods folder: they go over Leigiboy's pack.", base_name(archive));
+        return -1;
+    }
     char dest[MAX_PATH];
     snprintf(dest, sizeof dest, "%stextures", dir);
     CreateDirectoryA(dest, NULL);
@@ -591,7 +613,7 @@ int setup_texture_pack(HWND owner, const char *configured, char *out, size_t n) 
             char tex[MAX_PATH];
             snprintf(tex, sizeof tex, "%stextures", dir);
             if (find_pack_dir(tex, 1, out, n)) return 1;   /* unpacked before */
-            if (unpack_pack(owner, path, dir, why, sizeof why) && find_pack_dir(tex, 1, out, n)) return 1;
+            if (unpack_pack(owner, path, dir, why, sizeof why) > 0 && find_pack_dir(tex, 1, out, n)) return 1;
         }
         char msg[1200];
         snprintf(msg, sizeof msg, "The HD texture pack set in resurv.ini (texture_pack = %s) wasn't found or holds no HD textures.\n\n"
@@ -642,7 +664,9 @@ int setup_texture_pack(HWND owner, const char *configured, char *out, size_t n) 
     FindClose(h);
     for (int i = 0; i < nc; i++) {
         why[0] = 0;
-        if (unpack_pack(owner, cand[i], dir, why, sizeof why)) {
+        int u = unpack_pack(owner, cand[i], dir, why, sizeof why);
+        if (u < 0) { MessageBoxA(owner, why, TITLE, MB_ICONINFORMATION); continue; }
+        if (u) {
             char tex[MAX_PATH];
             snprintf(tex, sizeof tex, "%stextures", dir);
             if (!find_pack_dir(tex, 1, out, n)) return 0;

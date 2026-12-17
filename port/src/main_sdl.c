@@ -2384,7 +2384,8 @@ static int pack_image_name(const char *name) {
     unsigned h, p;
     int n = 0;
     if (sscanf(name, "%x-%x.%n", &h, &p, &n) != 2 || !n)
-        if (sscanf(name, "%x.%n", &h, &n) != 1 || !n) return 0;
+        if (sscanf(name, "%x-index.%n", &h, &n) != 1 || !n)      /* (palette indices: texpack.c) */
+            if (sscanf(name, "%x.%n", &h, &n) != 1 || !n) return 0;
     const char *e = name + n;
     return !strcasecmp(e, "png") || !strcasecmp(e, "jpg") || !strcasecmp(e, "jpeg") || !strcasecmp(e, "bmp") || !strcasecmp(e, "tga");
 }
@@ -2395,30 +2396,46 @@ static int pack_images_in(const char *dir) {
     DIR *d = opendir(dir);
     struct dirent *de;
     int n = 0;
-    while (d && n < 20 && (de = readdir(d))) n += pack_image_name(de->d_name);
+    while (d && (de = readdir(d))) n += pack_image_name(de->d_name);
     if (d) closedir(d);
     return n;
 }
 
 static int not_pack_folder(const char *name) {
     return !strcasecmp(name, "data") || !strcasecmp(name, "saves") || !strcasecmp(name, "disc") || !strcasecmp(name, "mods") ||
-           !strcasecmp(name, "screenshots") || !strcasecmp(name, "extract");
+           !strcasecmp(name, "screenshots") || !strcasecmp(name, "extract") || !strcasecmp(name, "fonts");
 }
 
-static int find_pack_dir(const char *dir, int depth, char *out, size_t n) {
-    if (pack_images_in(dir) >= 20) { snprintf(out, n, "%s", dir); return 1; }
-    if (depth >= 4) return 0;
+/* A mod's HD add-on, "<name>-hd/textures" (JasonHababou's HD text, one per
+ * language): it goes in mods, over the pack, and is never the pack. */
+static int addon_path(const char *p) {
+    const char *t = strcasestr(p, "-hd/textures");
+    return t && (t[12] == 0 || t[12] == '/');
+}
+
+/* The folder of a pack's images: the one with the most of them (at least 20)
+ * in dir or a few levels down; archives often hold a folder or two around
+ * the images, and an add-on unpacked next to the pack has fewer. */
+static void best_pack_dir(const char *dir, int depth, int *best, char *out, size_t n) {
+    if (addon_path(dir)) return;
+    int here = pack_images_in(dir);
+    if (here >= 20 && here > *best) { *best = here; snprintf(out, n, "%s", dir); }
+    if (depth >= 4) return;
     DIR *d = opendir(dir);
     struct dirent *de;
-    int found = 0;
-    while (d && !found && (de = readdir(d))) {
+    while (d && (de = readdir(d))) {
         if (de->d_name[0] == '.' || (depth == 0 && not_pack_folder(de->d_name))) continue;
         char sub[1400];
         snprintf(sub, sizeof sub, "%s/%s", dir, de->d_name);
-        if (is_dir(sub)) found = find_pack_dir(sub, depth + 1, out, n);
+        if (is_dir(sub)) best_pack_dir(sub, depth + 1, best, out, n);
     }
     if (d) closedir(d);
-    return found;
+}
+
+static int find_pack_dir(const char *dir, int depth, char *out, size_t n) {
+    int best = 0;
+    best_pack_dir(dir, depth, &best, out, n);
+    return best > 0;
 }
 
 static int is_archive(const char *name) {
@@ -2479,6 +2496,7 @@ static int archive_cmd(const char *archive, const char *dest, char *cmd, size_t 
 
 /* Pack images named in the command's output (a listing or an unpacker's
  * progress), the screen kept up to date if msg. */
+static int addon_images;                       /* of those, in a mod's HD add-on (addon_path) */
 static int run_counting(const char *cmd, const char *msg, int *exit_code) {
     FILE *p = popen(cmd, "r");
     if (!p) { *exit_code = -1; return 0; }
@@ -2492,7 +2510,7 @@ static int run_counting(const char *cmd, const char *msg, int *exit_code) {
         const char *b = strrchr(line, '/');
         if (!b) b = strrchr(line, ' ');
         b = b ? b + 1 : line;
-        n += pack_image_name(b);
+        if (pack_image_name(b)) { n++; if (addon_path(line)) addon_images++; }
         if (msg && SDL_GetTicks() - shown > 100) {
             shown = SDL_GetTicks();
             snprintf(m, sizeof m, "%s\n%d images", msg, n);
@@ -2512,11 +2530,19 @@ static int unpack_archive(const char *archive, const char *dest, char *why, size
         snprintf(why, wn, "this system has nothing that opens %s files (on Mint: sudo apt install 7zip)", e);
         return 0;
     }
+    addon_images = 0;
     int r, listed = run_counting(cmd, NULL, &r);
-    rt_log("texpack: %s lists %d pack images (exit %d)", archive, listed, r);
+    rt_log("texpack: %s lists %d pack images, %d of them in mods' HD add-ons (exit %d)", archive, listed, addon_images, r);
     if (listed < 20) {
         if (r != 0) snprintf(why, wn, "it couldn't be read (resurv.log has the command)");
         return 0;
+    }
+    if (listed - addon_images < 20) {               /* (not a pack's worth outside the add-ons) */
+        const char *b = strrchr(archive, '/');
+        snprintf(why, wn, "%s holds HD add-ons for mods, not a texture pack: copy your language's folder from it "
+                 "(english-hd, say) into the mods folder; they go over Leigiboy's pack", b ? b + 1 : archive);
+        rt_log("texpack: %s", why);
+        return -1;
     }
     archive_cmd(archive, dest, cmd, sizeof cmd);
     mkdir(dest, 0755);
@@ -2569,7 +2595,7 @@ static void open_texture_pack(void) {
         if (is_dir(path) && find_pack_dir(path, 1, out, sizeof out)) { texpack_open(out), check_pack(out); return; }
         if (!is_dir(path) && access(path, R_OK) == 0 && is_archive(path)) {
             if (find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out), check_pack(out); return; }
-            if (unpack_archive(path, tex, why, sizeof why) && find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out), check_pack(out); return; }
+            if (unpack_archive(path, tex, why, sizeof why) > 0 && find_pack_dir(tex, 1, out, sizeof out)) { texpack_open(out), check_pack(out); return; }
         }
         rt_log("texpack: texture_pack = %s wasn't found or holds no HD textures%s%s; looking next to the program", g_cfg.texture_pack,
                why[0] ? ": " : "", why);
@@ -2603,7 +2629,9 @@ static void open_texture_pack(void) {
         char tmp[1300];
         snprintf(tmp, sizeof tmp, "%s.unpacking", tex);
         why[0] = 0;
-        if (!unpack_archive(cand[i], tmp, why, sizeof why)) {
+        int u = unpack_archive(cand[i], tmp, why, sizeof why);
+        if (u < 0) { show_toast(why); continue; }
+        if (!u) {
             char cmd[1400];
             snprintf(cmd, sizeof cmd, "rm -rf \"%s\"", tmp);
             if (system(cmd) != 0) {}
