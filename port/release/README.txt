@@ -47,6 +47,14 @@ F2 turns HD textures on or off (also Esc > Graphics). They show at resolution
 2x and higher. Entering a new room, a texture can show at its original
 resolution for a moment while its HD image loads.
 
+Leigiboy's pack is in English and leaves a few pictures at their original
+size. JasonHababou's "HD text & languages" add-ons (ModDB:
+https://www.moddb.com/mods/hd-text-languages-for-respect-resident-evil-survivor)
+add them in HD, in English, French, Spanish or Portuguese: copy the folder
+for your language (english-hd, say) into the "mods" folder, one at a time.
+They go over Leigiboy's pack. Their archive isn't a texture pack itself, so
+don't unpack it into this folder.
+
 RUNNING SLOWLY?
 ---------------
 RESPeCt draws the game with your graphics card (Direct3D 11), and the
@@ -89,7 +97,7 @@ pictures and menu words are made into mods\espanol from your own disc
 (nothing of it comes with RESPeCt) and apply on the next start. RESPeCt
 adds its own: the option screens' pictures in Spanish, the files' names,
 the option buttons' words, the story before a new game and the movies'
-subtitles. Still in English: the credits and the memory card screens.
+subtitles. Still in English: the credits.
 
 The Spanish translation is the work of Tío Victor (see CREDITS). They are
 not affiliated with RESPeCt in any way and have not endorsed it. Their
@@ -151,7 +159,9 @@ Light gun: Esc > Controls > Light gun plays as the European release did with a G
 45, with the mouse as the gun: aim with the cursor, left button shoots,
 right button walks forward (hold to run, twice quickly to step back), A and
 B turn and move through menus. PC light guns that move the mouse cursor
-should work the same way. Light gun sight shows or hides the sight.
+should work the same way. Light gun sight shows or hides the sight. Move
+while aiming lets the movement keys or d-pad walk, sprint and turn while
+you aim and shoot, which the original can't do.
 The game's own memory card save (offered after you die) goes on a memory
 card file next to the exe.
 

@@ -50,6 +50,14 @@ once into a "textures" folder. A .rar needs unrar or 7-Zip with its RAR
 part (on Mint / Ubuntu: sudo apt install 7zip-rar), a .7z needs 7zip. F2
 turns HD textures on or off; they show at 2x and higher.
 
+Leigiboy's pack is in English and leaves a few pictures at their original
+size. JasonHababou's "HD text & languages" add-ons (ModDB:
+https://www.moddb.com/mods/hd-text-languages-for-respect-resident-evil-survivor)
+add them in HD, in English, French, Spanish or Portuguese: copy the folder
+for your language (english-hd, say) into the "mods" folder, one at a time.
+They go over Leigiboy's pack. Their archive isn't a texture pack itself, so
+don't unpack it into this folder.
+
 MODS
 ----
 As on Windows: one folder per mod in "mods", and the PC version's files
@@ -83,6 +91,13 @@ right stick aims, RT fires, LT quick search, A OK / run, B cancel, X
 reload, LB / RB change weapon, L3 sprint, hold Y to fast-forward. L3 + R3
 opens the settings. Keys and controller buttons can be changed in the
 settings (Keys and Controller pages).
+Light gun: Esc > Controls > Light gun plays as the European release did with
+a G-Con 45, with the mouse as the gun: aim with the cursor, left button
+shoots, right button walks forward (hold to run, twice quickly to step
+back), left and right turn and move through menus. PC light guns that move
+the mouse cursor should work the same way. Move while aiming lets the
+movement keys or d-pad walk, sprint and turn while you aim and shoot, which
+the original can't do.
 
 CREDITS
 -------

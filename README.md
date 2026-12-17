@@ -1,9 +1,11 @@
 # RESPeCt
 
 **RESPeCt** is a free, unofficial PC version of *Resident Evil Survivor*
-(PlayStation, USA, `SLUS-01087`). It adds full mouse-and-keyboard aiming,
-widescreen and high resolutions up to 8x (drawn on your graphics card or
-CPU), controller support, HD texture pack support, mod support, and quick
+(PlayStation, USA, `SLUS-01087`), native on Windows and Linux. It's built
+on a decompilation of the game, not an emulator. It adds full
+mouse-and-keyboard aiming, widescreen and high resolutions up to 8x (drawn on
+your graphics card or CPU), controller support, HD texture pack support, mod
+support, French, Spanish and Portuguese text, RetroAchievements, and quick
 saves.
 
 It contains **no code or data from the game**. You supply your own copy of
@@ -33,17 +35,32 @@ memory card and the installed data. To uninstall, delete the folder (back up
 Windows may warn that the program is from an unknown publisher, because it
 isn't code-signed. Click **More info → Run anyway**.
 
+### On Linux
+
+Download `RESPeCt-linux-x86_64.tar.gz` from [Releases](../../releases),
+unpack it anywhere, put your disc image next to `RESPeCt` and run it. It's a
+native build (no Wine or Proton) and draws with your graphics card through
+OpenGL 4.3. It needs SDL2, SDL2_ttf and libcurl from your distribution:
+
+```
+sudo apt install libsdl2-2.0-0 libsdl2-ttf-2.0-0 libcurl4t64   # Debian, Ubuntu, Mint
+sudo dnf install SDL2 SDL2_ttf libcurl                           # Fedora
+```
+
+Everything else works as on Windows; `README.txt` in the download has the
+details. The Windows version runs under Proton or Wine too.
+
 ### Running slowly?
 
-RESPeCt draws the game with your CPU unless you turn on **Esc › Display ›
-Graphics card**: then the graphics card draws it (Direct3D 11), much
-faster, and resolutions up to 8x become available. Drawn larger than your
-screen, the picture is shrunk to fit and edges come out smooth. HD
-texture packs work on both the graphics card and CPU. With the CPU the
-resolution setting matters most: the first start picks a resolution
-to suit your CPU, and if the game still can't keep up it lowers it by
-itself (with a message). You can change it any time in **Esc › Display ›
-Resolution**.
+RESPeCt draws the game with your graphics card (Direct3D 11 on Windows,
+OpenGL on Linux), and the picture goes straight to the screen from there:
+fast, with resolutions up to 8x. Drawn larger than your screen, the picture
+is shrunk to fit and edges come out smooth. If your graphics card can't be
+used, or you turn off **Esc › Display › Graphics card**, the CPU draws it
+instead. With the CPU the resolution setting matters most: the first start
+picks a resolution to suit your CPU, and if the game still can't keep up it
+lowers it by itself (with a message). You can change it any time in
+**Esc › Display › Resolution**. HD texture packs work with both.
 
 ### HD textures (optional)
 
@@ -68,6 +85,13 @@ folder works anywhere in the RESPeCt folder, and `texture_pack =` in
 
 **F2** turns HD textures on and off. They show at resolution 2x and higher.
 
+Leigiboy's pack is in English and leaves a few pictures at their original
+size. JasonHababou's
+**[HD text & languages add-ons](https://www.moddb.com/mods/hd-text-languages-for-respect-resident-evil-survivor)**
+add them in HD, in English, French, Spanish or Portuguese. Copy the folder
+for your language (`english-hd`, say) into the `mods` folder; they go over
+Leigiboy's pack. Use only one at a time.
+
 ### Mods (optional)
 
 Files in a `mods` folder next to `RESPeCt.exe` take the place of the
@@ -79,6 +103,22 @@ too (`PSX_DATA`, `Resource`, and its enemies' `.NAB`/`.NAC`), converted to
 the PS1's where they differ. An empty `extract` folder next to the exe
 gets every original, named the way a mod names it. See
 [docs/MODDING.md](docs/MODDING.md).
+
+### Languages (optional)
+
+RESPeCt builds French, Spanish and Portuguese versions as mods, from your own
+discs; nothing of them comes with it. In **Esc › Mods**:
+
+- **French:** from the French PAL disc (`SLES-02744`).
+- **Spanish:** from the Spanish PAL disc (`SLES-02732`) with
+  [Tío Victor](https://tiovictor.romhackhispano.org)'s translation
+  (v1.0.1) applied.
+- **Portuguese:** RESPeCt's own translation, from your USA disc (there was
+  no Portuguese release).
+
+Each goes into the `mods` folder and applies on the next start. RESPeCt adds
+what the disc lacks: its option screens, menus and subtitles where the
+release had none.
 
 ### Achievements (optional)
 
@@ -114,19 +154,22 @@ or forward walks (held, it runs; two quick pulls step back). Left and right
 are the gun's A and B buttons (turn, menus), Start is A+B (status screen)
 and Select is A+B with the trigger (map). Light gun sight off hides the
 cursor, as on the console or with a light gun that moves the cursor itself.
+**Move while aiming** (`light_gun_move = 1`) lets the movement keys or d-pad
+walk, sprint and turn while you aim and shoot, which the original can't do.
 
 The game's own memory card save (offered after dying) goes on a memory card file
 next to the exe.
 
 ## How it works
 
-The game's code is being decompiled into readable C (`port/decomp/`, over
-1,100 functions so far). The C runs natively. The rest of the game's code is
-read from your disc and run by a built-in interpreter (`port/src/interp.c`).
-The interpreter follows exactly the same rules as the project's static
-recompiler, which the developers use. Both builds are checked against each
-other RAM-for-RAM across dozens of recorded play sessions
-(`tools/eq/`).
+The game's code is decompiled into readable C (`port/decomp/`): about 4,000
+of its 4,600 functions (87%) so far, from the kernel and the game's main
+program to its menus, enemies and bosses. The C runs natively. The rest is
+read from your disc and run by a built-in interpreter (`port/src/interp.c`),
+which follows exactly the same rules as the project's static recompiler.
+Every decompiled function is checked against the original RAM-for-RAM across
+dozens of recorded play sessions (`tools/eq/`), so the game plays as it did
+on the PlayStation.
 
 The PlayStation hardware is re-created in `port/src/`: the GPU (with a
 high-resolution renderer), the geometry coprocessor, sound, the CD drive,
@@ -136,13 +179,16 @@ in [port/decomp/README.md](port/decomp/README.md).
 
 ## Building
 
-You need clang and a MinGW-w64 sysroot (for Windows). No game files are
-needed to build the release:
+No game files are needed to build the release. For Windows you need clang
+and a MinGW-w64 sysroot; for Linux, a C compiler and the SDL2, SDL2_ttf and
+libcurl development packages:
 
 ```
-make -C port windist     # port/build/windist/RESPeCt.exe
-make -C port release     # port/build/release/RESPeCt.zip
-make -C port dist        # Linux headless runner, for testing
+make -C port windist         # port/build/windist/RESPeCt.exe
+make -C port release         # port/build/release/RESPeCt.zip
+make -C port linux           # port/build/dist/RESPeCt
+make -C port release-linux   # port/build/release-linux/RESPeCt-linux-x86_64.tar.gz
+make -C port dist            # Linux headless runner, for testing
 ```
 
 `WIN_SYSROOT` points at the sysroot (default `~/toolchain/sysroot`).
@@ -153,6 +199,12 @@ make -C port dist        # Linux headless runner, for testing
   colour, the depth and close-up fixes, full-motion mouse turning, and mod
   support (the `mods` folder, the PC version's files, game data as text,
   plugins): **[Trigger117](https://github.com/Trigger117)**
+- Light gun mode, mod fixes, the French and Portuguese mods and the Spanish
+  mod's additions, HD text add-ons:
+  **[JasonHababou](https://github.com/JasonHababou)**
+- Spanish translation (read from your own translated disc): **Tío Victor**
+  (PacoChan, Suikaze Raider, Ortew, TheMarkusBoy, PhOeNiX and IlDucci); not
+  affiliated with RESPeCt.
 - HD texture pack: [RE Survivor HQ Texture Pack](https://www.moddb.com/mods/re-survivor-hq-texture-pack/downloads/re-survivor-hq-textures)
   by **Leigiboy** (separate download; not affiliated with RESPeCt).
 

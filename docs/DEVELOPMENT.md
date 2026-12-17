@@ -20,9 +20,9 @@ the game. Everything taken from the disc lives in `disc/`, `asm/` and
 | Controller input code located and named | done (see Input) |
 | Player control and aiming code located and named | done (see Player control) |
 | C replacement pipeline (first function: `player_AimMode`) | done, confirmed in game |
-| Menu overlays (`TITLE`, `OPTION`, `SCORE`, …) | not started |
-| Native PC build (static recompilation + runtime) | playable on Windows |
-| Decompile to C | in progress: player control and camera, the HUD panel system, the weapon HUD (bullet row, casings, reload animations for every weapon), reload logic, item lists (`port/decomp/`, ~80 functions) |
+| Menu overlays (`TITLE`, `OPTION`, `SCORE`, …) | decompiled in part (see Decompile to C) |
+| Native PC build (decompiled C, the rest interpreted, + runtime) | playable start to finish on Windows (Direct3D 11) and Linux (OpenGL) |
+| Decompile to C | in progress: 4,000 of the 4,581 functions in meta/meta.c's tables (87%), each RAM-identical to the original (`tools/eq`): the kernel (979 of 1,029), `TEST.BIN` (640 of 648), the menus, enemies and bosses (`port/decomp/`) |
 
 ## Disc layout (code)
 
