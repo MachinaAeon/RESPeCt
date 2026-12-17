@@ -35,6 +35,10 @@ static const char *default_ini =
     "; 1 = the light gun's sight: a cross for the cursor. 0 hides it, as on\n"
     "; the console (or with a light gun that sets the cursor itself).\n"
     "light_gun_sight = 1\n"
+    "; 1 = with the light gun, the movement keys (or d-pad) walk, sprint and\n"
+    "; turn while you aim and shoot, which the original can't do. 0: as on\n"
+    "; the console, you walk by pulling the trigger off screen.\n"
+    "light_gun_move = 0\n"
     "\n"
     "[keys]\n"
     "; Each action takes one or more keys separated by commas.\n"
@@ -321,6 +325,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "menu_mouse_step")) g_cfg.menu_mouse_step = i;
     else if (!strcmp(key, "light_gun")) g_cfg.light_gun = i;
     else if (!strcmp(key, "light_gun_sight")) g_cfg.light_gun_sight = i;
+    else if (!strcmp(key, "light_gun_move")) g_cfg.light_gun_move = i;
     else if (!strcmp(key, "fullscreen")) g_cfg.fullscreen = i;
     else if (!strcmp(key, "resolution_scale")) g_cfg.resolution_scale = i;
     else if (!strcmp(key, "graphics_card")) g_cfg.graphics_card = i;
@@ -487,6 +492,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "menu_mouse_step")) snprintf(out, n, "%d", g_cfg.menu_mouse_step);
     else if (!strcmp(key, "light_gun")) snprintf(out, n, "%d", g_cfg.light_gun);
     else if (!strcmp(key, "light_gun_sight")) snprintf(out, n, "%d", g_cfg.light_gun_sight);
+    else if (!strcmp(key, "light_gun_move")) snprintf(out, n, "%d", g_cfg.light_gun_move);
     else if (!strcmp(key, "fullscreen")) snprintf(out, n, "%d", g_cfg.fullscreen);
     else if (!strcmp(key, "resolution_scale")) snprintf(out, n, "%d", g_cfg.resolution_scale);
     else if (!strcmp(key, "graphics_card")) snprintf(out, n, "%d", g_cfg.graphics_card);

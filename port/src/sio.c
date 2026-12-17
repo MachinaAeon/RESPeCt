@@ -62,6 +62,7 @@ void port_rumble_tick(void) {
 #define GUN_SHOT   0x80062E2Cu
 
 int port_light_gun(void) { return g_input.gun; }
+int port_gun_move(void) { return g_input.gun ? g_input.gun_move : 0; }   /* player.c: guncon_section */
 
 static int gun_x_seen(uint32_t raw) { return (int)(((uint64_t)(raw * 320u) * 0x057619F1u) >> 35); }
 

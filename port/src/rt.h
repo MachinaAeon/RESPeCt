@@ -143,6 +143,7 @@ typedef struct {
     int gun;                 /* light gun: port 1 answers as a GunCon */
     int gun_x, gun_y;        /* where it points, in the game's 320x240 picture; -1: off screen */
     int gun_trigger, gun_a, gun_b;
+    uint16_t gun_move;       /* light gun with movement (#26): PS1 direction bits, and Cross for sprint, to walk and turn by */
 } InputState;
 extern InputState g_input;
 void input_guncon(uint8_t out[8]);   /* sio.c: a GunCon's answer (type, then buttons, X, Y) */

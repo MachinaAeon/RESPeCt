@@ -321,7 +321,29 @@ static void update_turn_speed(void) {
  * last, or the turn kept); the trigger pulled with the gun off screen
  * walks (field_input.c times running and stepping back). turn: the turn
  * flags of the frame before. */
+int port_gun_move(void);                    /* port/src/sio.c: keys or d-pad, 0 unless that setting */
+#define GK_UP    0x0010                     /* (PS1 button bits) */
+#define GK_RIGHT 0x0020
+#define GK_DOWN  0x0040
+#define GK_LEFT  0x0080
+#define GK_RUN   0x4000                     /* Cross: sprint */
+
+/* The port's light gun with movement (#26): the keys or d-pad walk (sprint
+ * runs) and turn while the gun aims and fires, which the GunCon alone
+ * can't do. 1 if they moved or turned. */
+static s32 gun_keys(u32 *f) {
+    u32 k = (u32)port_gun_move();
+    if (!(k & (GK_UP | GK_DOWN | GK_LEFT | GK_RIGHT))) return 0;
+    if (k & GK_RIGHT) { *f |= MOVE_TURN_RIGHT; D_800B4E01 = 0xFF; }
+    else if (k & GK_LEFT) { *f |= MOVE_TURN_LEFT; D_800B4E01 = 0; }
+    if (k & GK_UP) { *f |= MOVE_WALK | MOVE_FWD; g_playerMoveSpeed = (k & GK_RUN) ? SPEED_RUN : SPEED_WALK; }
+    else if (k & GK_DOWN) { *f |= MOVE_WALK | MOVE_BACK; g_playerMoveSpeed = SPEED_BACK; }
+    return 1;
+}
+
 static void guncon_section(u32 turn) {
+    {   u32 f = g_playerMoveFlags & ~(MOVE_TURN_RIGHT | MOVE_TURN_LEFT);
+        if (gun_keys(&f)) { g_playerMoveFlags = f; return; } }
     u32 ab = g_buttons & (GUN_A | GUN_B);
     u32 f = g_playerMoveFlags & ~(MOVE_TURN_RIGHT | MOVE_TURN_LEFT);
     if (ab == GUN_A) f |= MOVE_TURN_LEFT;

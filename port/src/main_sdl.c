@@ -595,6 +595,11 @@ static void gun_input(uint16_t b) {
             y = (my - py) * 240 / ph;
         }
     }
+    /* Move while aiming (#26): in play the directions (and sprint) walk and
+     * turn (player.c) instead of being the trigger off screen, A and B. */
+    int moving = on && g_cfg.light_gun_move && game_player_in_control();
+    g_input.gun_move = moving ? (uint16_t)(b & (PS_UP | PS_DOWN | PS_LEFT | PS_RIGHT | PS_CROSS)) : 0;
+    if (moving) b &= (uint16_t)~(PS_UP | PS_LEFT | PS_RIGHT);
     int walk = on && (key_down(VK_RBUTTON) || (b & (PS_UP | PS_SELECT)));
     g_input.gun_trigger = (on && key_down(VK_LBUTTON)) || walk;
     g_input.gun_x = walk ? -1 : x;
@@ -970,6 +975,8 @@ static void menu_build(void) {
              "The mouse is a GunCon, as on the European release: aim and left click to shoot. Right click or forward walks, left/right turn, Start opens the status screen.");
     add_item(0, IT_BOOL, "Light gun sight", &g_cfg.light_gun_sight, 0, 1, 1,
              "The cursor shown as a cross while the light gun aims. Off: no sight, as on the console.");
+    add_item(0, IT_BOOL, "Move while aiming", &g_cfg.light_gun_move, 0, 1, 1,
+             "With the light gun, the movement keys or d-pad walk, sprint and turn while you aim and shoot. Off: as on the console, you walk by shooting off screen.");
     sect("Controller");
     add_item(1, IT_BOOL, "Controller", &g_cfg.pad_enabled, 0, 1, 1,
              "Game controllers (Xbox, PlayStation and others SDL knows). Buttons can be changed in resurv.ini, [controller].");

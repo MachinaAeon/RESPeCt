@@ -30,6 +30,7 @@ typedef struct {
     int menu_mouse, menu_mouse_step;
     int light_gun;             /* the mouse as a GunCon */
     int light_gun_sight;       /* its cursor shown (a cross) */
+    int light_gun_move;        /* keys and d-pad walk and turn while it aims (#26) */
     char keys[ACT_COUNT][MAX_KEYS_PER_ACTION][16];
     int nkeys[ACT_COUNT];
     int fullscreen;
