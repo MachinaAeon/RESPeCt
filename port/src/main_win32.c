@@ -2608,8 +2608,17 @@ static int find_disc(char *path, size_t n, const char *cmdline_arg) {
     return setup_find_disc(hwnd, cmdline_arg, ini, path, n);
 }
 
+int prepare_main(const char *base, int argc, char **argv);
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     (void)prev;
+    if (__argc > 1 && !strcmp(__argv[1], "--prepare")) {   /* RecompLauncher's setup step: no window (prepare.c) */
+        char base[MAX_PATH];
+        GetModuleFileNameA(NULL, base, MAX_PATH);
+        char *sl = strrchr(base, '\\');
+        if (sl) sl[1] = 0;
+        return prepare_main(base, __argc, __argv);
+    }
     char disc[MAX_PATH];
     char arg[MAX_PATH] = "";
     if (cmd && *cmd) {

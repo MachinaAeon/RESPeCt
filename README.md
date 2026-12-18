@@ -13,7 +13,7 @@ the disc, and RESPeCt installs what it needs from it.
 
 ## Playing
 
-1. Download `RESPeCt.zip` from [Releases](../../releases) and unzip it anywhere.
+1. Download `RESPeCt-<version>-windows-x64.zip` from [Releases](../../releases) and unzip it anywhere.
 2. Put your disc image of *Resident Evil Survivor* (USA) in the same folder
    as `RESPeCt.exe`. Any of these work:
    - a `.bin` and `.cue` pair
@@ -35,9 +35,17 @@ memory card and the installed data. To uninstall, delete the folder (back up
 Windows may warn that the program is from an unknown publisher, because it
 isn't code-signed. Click **More info → Run anyway**.
 
+### With RecompLauncher
+
+RESPeCt is on [RecompLauncher](https://recomplauncher.com/game/respect), with
+Easy Setup: install it there, pick your disc image (the `.cue` with its
+`.bin`, or a `.chd`), and the launcher checks it and installs the game's data
+for you. Its main settings are on the game's page, and your quick saves are
+backed up after every session.
+
 ### On Linux
 
-Download `RESPeCt-linux-x86_64.tar.gz` from [Releases](../../releases),
+Download `RESPeCt-<version>-linux-x86_64.tar.gz` from [Releases](../../releases),
 unpack it anywhere, put your disc image next to `RESPeCt` and run it. It's a
 native build (no Wine or Proton) and draws with your graphics card through
 OpenGL 4.3. It needs SDL2, SDL2_ttf and libcurl from your distribution:
@@ -185,9 +193,9 @@ libcurl development packages:
 
 ```
 make -C port windist         # port/build/windist/RESPeCt.exe
-make -C port release         # port/build/release/RESPeCt.zip
+make -C port release         # port/build/release/RESPeCt-<version>-windows-x64.zip
 make -C port linux           # port/build/dist/RESPeCt
-make -C port release-linux   # port/build/release-linux/RESPeCt-linux-x86_64.tar.gz
+make -C port release-linux   # port/build/release-linux/RESPeCt-<version>-linux-x86_64.tar.gz
 make -C port dist            # Linux headless runner, for testing
 ```
 

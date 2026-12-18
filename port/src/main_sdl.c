@@ -2729,6 +2729,10 @@ int main(int argc, char **argv) {
         snprintf(base_dir, sizeof base_dir, "%s", b ? b : "./");
         SDL_free(b);
     }
+    if (argc > 1 && !strcmp(argv[1], "--prepare")) {        /* RecompLauncher's setup step: no window (prepare.c) */
+        int prepare_main(const char *base, int argc, char **argv);
+        return prepare_main(base_dir, argc, argv);
+    }
     char logpath[1200];
     snprintf(logpath, sizeof logpath, "%sresurv.log", base_dir);
     FILE *lf = fopen(logpath, "w");

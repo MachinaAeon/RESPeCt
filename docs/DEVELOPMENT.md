@@ -246,7 +246,7 @@ and a MinGW-w64 sysroot in `~/toolchain/sysroot`).
 
 The translated build is made from the player's disc, so it can't be handed
 out. The release build (`make -C port dist` for Linux headless, `make -C port
-windist` for Windows, `make -C port release` for the download zip, `RESPeCt.zip`) has no
+windist` for Windows, `make -C port release` for the download zip, `RESPeCt-<version>-windows-x64.zip`) has no
 `port/gen` at all: `port/src/interp.c` runs the game's own code from RAM,
 where the game loads it from the player's disc, following exactly the rules
 the recompiler translates by, so both builds behave identically (`tools/eq`
