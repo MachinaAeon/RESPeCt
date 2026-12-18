@@ -2515,6 +2515,8 @@ static int archive_cmd(const char *archive, const char *dest, char *cmd, size_t 
 /* Pack images named in the command's output (a listing or an unpacker's
  * progress), the screen kept up to date if msg. */
 static int addon_images;                       /* of those, in a mod's HD add-on (addon_path) */
+static int quiet_total;                        /* >0: RecompLauncher's setup step: progress lines, not the screen */
+void prepare_progress(double f, const char *text);   /* prepare.c */
 static int run_counting(const char *cmd, const char *msg, int *exit_code) {
     FILE *p = popen(cmd, "r");
     if (!p) { *exit_code = -1; return 0; }
@@ -2529,7 +2531,9 @@ static int run_counting(const char *cmd, const char *msg, int *exit_code) {
         if (!b) b = strrchr(line, ' ');
         b = b ? b + 1 : line;
         if (pack_image_name(b)) { n++; if (addon_path(line)) addon_images++; }
-        if (msg && SDL_GetTicks() - shown > 100) {
+        if (msg && quiet_total) {
+            if (n % 25 == 0) prepare_progress((double)n / quiet_total, "Unpacking the HD texture pack");
+        } else if (msg && SDL_GetTicks() - shown > 100) {
             shown = SDL_GetTicks();
             snprintf(m, sizeof m, "%s\n%d images", msg, n);
             busy_screen(m);
@@ -2562,6 +2566,7 @@ static int unpack_archive(const char *archive, const char *dest, char *why, size
         rt_log("texpack: %s", why);
         return -1;
     }
+    if (quiet_total) quiet_total = listed;
     archive_cmd(archive, dest, cmd, sizeof cmd);
     mkdir(dest, 0755);
     rt_log("texpack: unpacking: %s", cmd);
@@ -2573,6 +2578,28 @@ static int unpack_archive(const char *archive, const char *dest, char *why, size
         else snprintf(why, wn, "unpacking it failed (is the disk full? resurv.log has the command)");
         return 0;
     }
+    return 1;
+}
+
+/* RecompLauncher's setup step (prepare.c): the HD pack the player picked,
+ * into base/textures, with no window. 2: a pack is there already. */
+static int prepare_unpack_hd(const char *base, const char *archive, char *why, size_t wn) {
+    char tex[1300], tmp[1300], out[1400];
+    snprintf(tex, sizeof tex, "%stextures", base);
+    snprintf(tmp, sizeof tmp, "%stextures.unpacking", base);
+    if (find_pack_dir(tex, 1, out, sizeof out)) return 2;
+    quiet_total = 1;
+    int r = unpack_archive(archive, tmp, why, wn);
+    quiet_total = 0;
+    if (r <= 0) {
+        if (!r && !why[0]) snprintf(why, wn, "it isn't an HD texture pack");
+        char cmd[1400];
+        snprintf(cmd, sizeof cmd, "rm -rf '%s'", tmp);
+        if (system(cmd)) {}
+        return r;
+    }
+    if (rename(tmp, tex)) { snprintf(why, wn, "the textures folder couldn't be made (one is in the way?)"); return 0; }
+    if (!find_pack_dir(tex, 1, out, sizeof out)) { snprintf(why, wn, "no pack images ended up in the textures folder"); return 0; }
     return 1;
 }
 
@@ -2741,8 +2768,9 @@ int main(int argc, char **argv) {
         SDL_free(b);
     }
     if (argc > 1 && !strcmp(argv[1], "--prepare")) {        /* RecompLauncher's setup step: no window (prepare.c) */
-        int prepare_main(const char *base, int argc, char **argv);
-        return prepare_main(base_dir, argc, argv);
+        int prepare_main(const char *base, int argc, char **argv,
+                         int (*unpack)(const char *base, const char *archive, char *why, size_t wn));
+        return prepare_main(base_dir, argc, argv, prepare_unpack_hd);
     }
     char logpath[1200];
     snprintf(logpath, sizeof logpath, "%sresurv.log", base_dir);

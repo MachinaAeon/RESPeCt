@@ -523,6 +523,8 @@ static void count_line(const char *l, void *ctx) {
 }
 
 typedef struct { int done, total; } TarProgress;
+static int quiet_unpack;                         /* RecompLauncher's setup step: progress lines, no window */
+void prepare_progress(double f, const char *text);   /* prepare.c */
 
 static void progress_line(const char *l, void *ctx) {
     TarProgress *p = ctx;
@@ -530,6 +532,10 @@ static void progress_line(const char *l, void *ctx) {
     while (b > l && b[-1] != '/' && b[-1] != '\\') b--;
     if (!pack_image_name(b)) return;
     p->done++;
+    if (quiet_unpack) {
+        if (p->done % 25 == 0 || p->done == p->total) prepare_progress((double)p->done / (p->total ? p->total : 1), "Unpacking the HD texture pack");
+        return;
+    }
     if (p->done % 25 == 0 || p->done == p->total) {
         char msg[200];
         snprintf(msg, sizeof msg, "Unpacking the HD texture pack (one time only)...\n%d of %d images", p->done, p->total);
@@ -561,16 +567,30 @@ static int unpack_pack(HWND owner, const char *archive, const char *dir, char *w
     char dest[MAX_PATH];
     snprintf(dest, sizeof dest, "%stextures", dir);
     CreateDirectoryA(dest, NULL);
-    progress_open(owner, "Unpacking the HD texture pack (one time only)...");
+    if (!quiet_unpack) progress_open(owner, "Unpacking the HD texture pack (one time only)...");
     TarProgress p = {0, c.images};
     snprintf(args, sizeof args, "-xvf \"%s\" -C \"%s\"", archive, dest);
     r = run_tar(args, progress_line, &p);
-    progress_close();
+    if (!quiet_unpack) progress_close();
     if (r != 0) {
         snprintf(why, wn, "unpacking it stopped part way (is the disk full?)");
         return 0;
     }
     return 1;
+}
+
+/* RecompLauncher's setup step (prepare.c): the HD pack the player picked,
+ * into base\textures, without a window. 2: a pack is there already. */
+int setup_unpack_hd(const char *base, const char *archive, char *why, size_t wn) {
+    char tex[MAX_PATH], out[MAX_PATH];
+    snprintf(tex, sizeof tex, "%stextures", base);
+    if (find_pack_dir(tex, 1, out, sizeof out)) return 2;
+    quiet_unpack = 1;
+    int r = unpack_pack(NULL, archive, base, why, wn);
+    quiet_unpack = 0;
+    if (r == 0 && !why[0]) snprintf(why, wn, "%s isn't an HD texture pack", base_name(archive));
+    if (r > 0 && !find_pack_dir(tex, 1, out, sizeof out)) { snprintf(why, wn, "no pack images ended up in the textures folder"); return 0; }
+    return r;
 }
 
 static int is_archive(const char *name) {

@@ -2624,7 +2624,9 @@ static int find_disc(char *path, size_t n, const char *cmdline_arg) {
     return setup_find_disc(hwnd, cmdline_arg, ini, path, n);
 }
 
-int prepare_main(const char *base, int argc, char **argv);
+int prepare_main(const char *base, int argc, char **argv,
+                 int (*unpack)(const char *base, const char *archive, char *why, size_t wn));
+int setup_unpack_hd(const char *base, const char *archive, char *why, size_t wn);
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     (void)prev;
@@ -2633,7 +2635,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         GetModuleFileNameA(NULL, base, MAX_PATH);
         char *sl = strrchr(base, '\\');
         if (sl) sl[1] = 0;
-        return prepare_main(base, __argc, __argv);
+        return prepare_main(base, __argc, __argv, setup_unpack_hd);
     }
     char disc[MAX_PATH];
     char arg[MAX_PATH] = "";

@@ -29,6 +29,22 @@
           "crc32": "ff8550fa"
         }
       ]
+    },
+    {
+      "id": "hdpack",
+      "label": "HD textures (optional): Leigiboy's RE Survivor HQ Texture Pack, the .rar you downloaded from ModDB (moddb.com/mods/re-survivor-hq-texture-pack). It's unpacked into the game's textures folder.",
+      "role": "dlc",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "rar",
+            "zip",
+            "7z"
+          ]
+        }
+      ]
     }
   ],
   "prepare": {
@@ -38,7 +54,8 @@
     ],
     "args": [
       "--prepare",
-      "--game={input:game}"
+      "--game={input:game}",
+      "--hd-pack={input:hdpack}"
     ],
     "label": "Installing the game's data from your disc (about 430 MB, one time only)",
     "done": [
@@ -459,6 +476,7 @@
     "5": "That's a different PlayStation game. RESPeCt needs Resident Evil Survivor, USA release (SLUS-01087).",
     "6": "That file can't be read as a CD image. Pick the .cue (with its .bin) or a .chd; .iso files leave out the music and voices.",
     "7": "That disc image isn't an exact copy of the USA disc (a Redump dump is needed), or it's incomplete.",
-    "8": "The game's data couldn't be written: is the drive full? It needs about 430 MB."
+    "8": "The game's data couldn't be written: is the drive full? It needs about 430 MB.",
+    "9": "The HD texture pack couldn't be unpacked (the game is installed and plays without it). Pick the pack's own .rar, .zip or .7z; on Windows 10 a .rar needs unpacking into the game's folder with 7-Zip instead. Its log line says more."
   }
 }
