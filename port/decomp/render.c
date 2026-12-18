@@ -119,8 +119,10 @@ void n_render_SortModels(void) {
 }
 
 /* 8006D4D0: sort the whole scene into this frame's tables. */
+extern int g_gte_sorting;                    /* port/src/gte.c */
 void n_render_SortFrame(void) {
     FRAME(0x58);
+    g_gte_sorting = 1;
     u32 ls = sp + 0x10;
     GV(s16, 0x800AF56A) = 0;
     GV(u32, 0x800BAA08) = 0;
@@ -187,6 +189,7 @@ void n_render_SortFrame(void) {
     GCALL2(F_GS_SORT_OT, OT(OT_OVERLAY), OT(OT_SCREEN));
     if (GV(u32, 0x800A0CB0))
         GCALL2(F_ADD_PRIM, GV(u32, OT(OT_SCREEN) + 0x10), 0x800B3CF8u);
+    g_gte_sorting = 0;
 }
 
 /* 8006D8B4: place the enemies' shadows (two quads under each, see

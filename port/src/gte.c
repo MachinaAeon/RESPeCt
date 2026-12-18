@@ -44,6 +44,8 @@ static void moving_push(uint32_t word, float x, float y, float z, uint32_t o);  
 static void matrix_written(int r, uint32_t v);                        /* precise matrices, below */
 static int prec_rot, prec_trans;
 static float sxy_fz[3];                                 /* depths for the picture, below */
+static double sxy_view[3][3];                           /* the SXY stack's corners in view space (rtp), */
+static uint8_t sxy_view_ok[3], sxy_near[3];             /* where known; and those handed on unprojected (GTE_VIEW_Z) */
 static uint32_t sxy_fo[3];                              /* their models, below */
 static uint32_t prec_obj;                               /* the model the precise matrix belongs to, below */
 static int precise_view(const int64_t m[3], int16_t vx, int16_t vy, int16_t vz, double out[3]);
@@ -63,7 +65,7 @@ uint32_t gte_read_data(int r) {
     case 12: case 13: case 14: case 15: {
         int k = r == 15 ? 2 : r - 12;
         uint32_t w = pack(G.sx[k], G.sy[k]);
-        moving_push(w, G.fx[k], G.fy[k], sxy_fz[k] >= 0 ? sxy_fz[k] : (float)G.sz[k + 1], sxy_fo[k]);
+        moving_push(w, G.fx[k], G.fy[k], sxy_fz[k] >= 0 || sxy_near[k] ? sxy_fz[k] : (float)G.sz[k + 1], sxy_fo[k]);
         return w;
     }
     case 16: case 17: case 18: case 19: return G.sz[r - 16];
@@ -94,6 +96,7 @@ void gte_write_data(int r, uint32_t v) {
         G.sx[r - 12] = lo; G.sy[r - 12] = hi; G.fx[r - 12] = lo; G.fy[r - 12] = hi;
         sxy_fz[r - 12] = -1;
         sxy_fo[r - 12] = 0;
+        sxy_view_ok[r - 12] = sxy_near[r - 12] = 0;
         moving_frac(v, &G.fx[r - 12], &G.fy[r - 12]);     /* a point read back: its fractions too */
         break;
     case 15:
@@ -102,6 +105,9 @@ void gte_write_data(int r, uint32_t v) {
         G.sx[2] = lo; G.sy[2] = hi; G.fx[2] = lo; G.fy[2] = hi;
         sxy_fz[0] = sxy_fz[1]; sxy_fz[1] = sxy_fz[2]; sxy_fz[2] = -1;
         sxy_fo[0] = sxy_fo[1]; sxy_fo[1] = sxy_fo[2]; sxy_fo[2] = 0;
+        memmove(sxy_view[0], sxy_view[1], sizeof sxy_view[0] * 2);
+        sxy_view_ok[0] = sxy_view_ok[1]; sxy_view_ok[1] = sxy_view_ok[2]; sxy_view_ok[2] = 0;
+        sxy_near[0] = sxy_near[1]; sxy_near[1] = sxy_near[2]; sxy_near[2] = 0;
         moving_frac(v, &G.fx[2], &G.fy[2]);
         break;
     case 16: case 17: case 18: case 19: G.sz[r - 16] = (uint16_t)v; break;
@@ -251,22 +257,35 @@ static void precise_record(int16_t sx, int16_t sy, float fx, float fy, float fz,
  * are still reported, and those polygons are still split. */
 uint32_t g_gte_pc;                                /* interp.c: the GTE command's address */
 int g_whole_polys;                                /* rt.c */
+int g_gte_sorting;                                /* decomp/render.c: the scene's models being sorted */
 extern int g_subpixel;
-static int whole_corner(void) {
-    return g_whole_polys && g_subpixel && g_gte_pc >= 0x8003DF90u && g_gte_pc < 0x80058600u &&
-           !(G.flag & (3u << 17));
+/* The drivers still in the original code run interpreted (their address
+ * tells); the decompiled ones have none, and count while render_SortFrame
+ * sorts the scene's models. */
+static int whole_context(void) {
+    int driver = g_gte_pc ? g_gte_pc >= 0x8003DF90u && g_gte_pc < 0x80058600u : g_gte_sorting;
+    return g_whole_polys && g_subpixel && driver;
 }
+static int whole_corner(void) { return whole_context() && !(G.flag & (3u << 17)); }
 
 /* NCLIP from the corners' fractions, when they're the whole ones' own (the
  * high-resolution picture; RT_INT_NCLIP: whole pixels, for comparisons).
  * Within a few pixels: a model's precise matrices put its corners up to a
  * pixel or so from the GTE's own. */
+/* A fraction and its whole position agree: within a few pixels, or the
+ * whole one clamped at the screen's limit (a whole corner, push_sxy) with
+ * the true position beyond it: a tall wall whose top is far above the
+ * screen, which on whole pixels comes out edge-on and is dropped. */
+static int near_whole(float f, int16_t w) {
+    if (fabsf(f - w) <= 4.0f) return 1;
+    return (w == -0x400 && f < -1020.0f) || (w == 0x3FF && f > 1019.0f);
+}
 static int precise_nclip(void) {
     static int off = -1;
     if (off < 0) off = getenv("RT_INT_NCLIP") != NULL;
     if (off || !g_subpixel) return 0;
     for (int i = 0; i < 3; i++)
-        if (fabsf(G.fx[i] - G.sx[i]) > 4.0f || fabsf(G.fy[i] - G.sy[i]) > 4.0f) return 0;
+        if (!near_whole(G.fx[i], G.sx[i]) || !near_whole(G.fy[i], G.sy[i])) return 0;
     return 1;
 }
 
@@ -276,6 +295,8 @@ static int precise_nclip(void) {
  * shirt it pokes out of) are told apart by these. */
 static float sxy_fz[3] = {-1, -1, -1};
 
+static double push_view[3];                             /* rtp: the corner being pushed, in view space */
+static int push_view_ok, push_near;
 static void push_sxy(int32_t x, int32_t y, float fx, float fy, float fz, uint32_t o) {
     int whole = whole_corner();
     if (x < -0x400) { if (!whole) { G.flag |= 1u << 14; fx = -1024.0f; } x = -0x400; }
@@ -287,6 +308,11 @@ static void push_sxy(int32_t x, int32_t y, float fx, float fy, float fz, uint32_
     G.sx[2] = (int16_t)x; G.sy[2] = (int16_t)y; G.fx[2] = fx; G.fy[2] = fy;
     sxy_fz[0] = sxy_fz[1]; sxy_fz[1] = sxy_fz[2]; sxy_fz[2] = fz;
     sxy_fo[0] = sxy_fo[1]; sxy_fo[1] = sxy_fo[2]; sxy_fo[2] = o;
+    memmove(sxy_view[0], sxy_view[1], sizeof sxy_view[0] * 2);
+    memcpy(sxy_view[2], push_view, sizeof push_view);
+    sxy_view_ok[0] = sxy_view_ok[1]; sxy_view_ok[1] = sxy_view_ok[2]; sxy_view_ok[2] = (uint8_t)push_view_ok;
+    sxy_near[0] = sxy_near[1]; sxy_near[1] = sxy_near[2]; sxy_near[2] = (uint8_t)push_near;
+    push_view_ok = push_near = 0;
     precise_record((int16_t)x, (int16_t)y, fx, fy, fz, o);
 }
 
@@ -341,6 +367,7 @@ void gte_projection(double *h, double *ofx, double *ofy) {
 
 static void rtp(int i, int last) {
     V3 v = G.v[i];
+    uint32_t flag_in = G.flag;                   /* (the flags before this corner) */
     int64_t m[3];
     for (int r = 0; r < 3; r++) {
         m[r] = chk_mac(r + 1, ((int64_t)G.tr[r] << 12) + (int64_t)G.rt[r][0] * v.x +
@@ -381,6 +408,44 @@ static void rtp(int i, int last) {
         if (whole_z < 0) whole_z = getenv("RT_INT_Z") != NULL;
         if (!whole_z && pv[2] < 65535) fz = (float)pv[2];
         fo = prec_obj;
+    }
+    /* A corner in front of the camera but closer than half the projection
+     * distance overflows the hardware's division, and one behind the camera
+     * can't be projected at all; the game drops the polygon either way (or
+     * splits it and drops the pieces): a crate or wall right beside you
+     * shows as a black wedge, and a tall wall running past you loses a
+     * whole section, which pops back as you turn. On a 4:3 screen those
+     * mostly lie outside the picture; a wide view (widescreen, field of
+     * view) shows them. For the high-resolution picture:
+     *  - a corner nearer than GTE_NEAR_Z, or behind, isn't projected: it is
+     *    handed on as it stands in view space (GTE_VIEW_Z added to its
+     *    depth marks it), and gpu.c cuts the polygon at the near plane;
+     *  - one beyond that is placed by its exact view position (the matrix
+     *    product, kept whole above), and so is one far off the screen's
+     *    top or side, which overflows the position's sum the same way.
+     * Only what this corner raised is forgiven. */
+    {
+        uint32_t mine = G.flag & ~flag_in, forgive = (1u << 17) | (1u << 16) | (1u << 15);
+        double z = (double)m[2] / 4096.0;
+        if (whole_context()) {
+            push_view[0] = (double)m[0] / 4096.0; push_view[1] = (double)m[1] / 4096.0; push_view[2] = z;
+            push_view_ok = 1;
+            if (z < GTE_NEAR_Z) {
+                fx = (float)push_view[0];
+                fy = (float)push_view[1];
+                fz = (float)(GTE_VIEW_Z + (z < -60000 ? -60000 : z));
+                push_near = 1;
+                G.flag = flag_in | (mine & ~(0x7F87E000u | (1u << 12)));
+            } else if (mine & forgive) {
+                if (mine & (1u << 17)) {
+                    double k = projection_h() / z;
+                    fx = (float)(push_view[0] * k * (g_widescreen ? 0.75 : 1.0) + G.ofx / 65536.0);
+                    fy = (float)(push_view[1] * k + G.ofy / 65536.0);
+                    if (z < 65535) fz = (float)z;
+                }
+                G.flag = flag_in | (mine & ~forgive);
+            }
+        }
     }
     push_sxy((int32_t)(x >> 16), (int32_t)(y >> 16), fx, fy, fz, fo);
     if (last) {
@@ -454,11 +519,22 @@ void gte_command(uint32_t cmd) {
     int op = cmd & 0x3F;
     switch (op) {
     case 0x01: rtp(0, 1); break;                                     /* RTPS */
-    case 0x30: rtp(0, 0); rtp(1, 0); rtp(2, 1); break;               /* RTPT */
+    case 0x30:                                                       /* RTPT */
+        rtp(0, 0); rtp(1, 0); rtp(2, 1);
+        /* (all three at or behind the camera: nothing of it to draw) */
+        if (sxy_near[0] && sxy_near[1] && sxy_near[2]) G.flag |= 1u << 17;
+        break;
     case 0x06: {                                                     /* NCLIP */
         int64_t v = (int64_t)G.sx[0] * G.sy[1] + (int64_t)G.sx[1] * G.sy[2] + (int64_t)G.sx[2] * G.sy[0] -
                     (int64_t)G.sx[0] * G.sy[2] - (int64_t)G.sx[1] * G.sy[0] - (int64_t)G.sx[2] * G.sy[1];
-        if (precise_nclip()) {
+        if ((sxy_near[0] | sxy_near[1] | sxy_near[2]) && sxy_view_ok[0] && sxy_view_ok[1] && sxy_view_ok[2]) {
+            /* A corner at or behind the camera has no place on the screen:
+             * the face's side from the three in view space (the sign is the
+             * screen's own where all three are in front). */
+            const double *a = sxy_view[0], *b = sxy_view[1], *c = sxy_view[2];
+            double d = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+            v = d > 0 ? 0x10000 : d < 0 ? -0x10000 : 0;
+        } else if (precise_nclip()) {
             /* The face's side from its corners' true positions: on whole
              * pixels a small or distant face that's nearly edge-on, or a
              * hair's width, comes out the wrong way or of no area at all, so

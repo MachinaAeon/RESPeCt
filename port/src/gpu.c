@@ -189,6 +189,71 @@ static void prim_2d(const RPrim *p, int umin, int vmin, int umax, int vmax, floa
     caption_prim(p->tx, p->ty, p->depth, p->clut_x, p->clut_y, umin, vmin, umax, vmax, x0, y0, x1, y1, bright, g.da_x1, g.da_y1, dw, dh);
 }
 
+/* A polygon with corners the GTE didn't project (nearer than GTE_NEAR_Z or
+ * behind the camera: gte.c, rtp): cut at the near plane in view space,
+ * then projected and drawn. The game drops such a polygon; in a wide view
+ * that's a wall beside you missing till you turn. v: its corners (x and y
+ * with the drawing offset; z as gte_precise gave it). */
+typedef struct { double x, y, z, r, g, b, u, v; } NearVtx;
+
+static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx, double ofy) {
+    NearVtx in[3], out[5];
+    int n = 0;
+    memcpy(in, t, sizeof in);
+    for (int i = 0; i < 3; i++) {
+        const NearVtx *a = &in[i], *b = &in[(i + 1) % 3];
+        int ain = a->z >= GTE_NEAR_Z, bin = b->z >= GTE_NEAR_Z;
+        if (ain) out[n++] = *a;
+        if (ain != bin) {
+            /* (always from the corner in front, so two triangles cut the
+             * edge they share at the very same point) */
+            const NearVtx *f = ain ? a : b, *o = ain ? b : a;
+            double k = (f->z - GTE_NEAR_Z) / (f->z - o->z);
+            NearVtx c;
+            c.x = f->x + (o->x - f->x) * k; c.y = f->y + (o->y - f->y) * k; c.z = GTE_NEAR_Z;
+            c.r = f->r + (o->r - f->r) * k; c.g = f->g + (o->g - f->g) * k; c.b = f->b + (o->b - f->b) * k;
+            c.u = f->u + (o->u - f->u) * k; c.v = f->v + (o->v - f->v) * k;
+            out[n++] = c;
+        }
+    }
+    if (n < 3) return;
+    RVtx q[5];
+    for (int i = 0; i < n; i++) {
+        double k = h / out[i].z;
+        q[i].x = (float)(out[i].x * k * ws + ofx + g.off_x);
+        q[i].y = (float)(out[i].y * k + ofy + g.off_y);
+        q[i].z = (float)out[i].z;
+        q[i].r = (int)(out[i].r + 0.5); q[i].g = (int)(out[i].g + 0.5); q[i].b = (int)(out[i].b + 0.5);
+        q[i].u = (int)(out[i].u + 0.5); q[i].v = (int)(out[i].v + 0.5);
+    }
+    for (int i = 1; i + 1 < n; i++) {
+        p->v[0] = q[0]; p->v[1] = q[i]; p->v[2] = q[i + 1];
+        render_prim(p);
+    }
+}
+
+static void near_poly(RPrim *p, const RVtx *v, int nv, uint32_t obj) {
+    extern int g_widescreen;
+    double h, ofx, ofy, ws = g_widescreen ? 0.75 : 1.0;
+    gte_projection(&h, &ofx, &ofy);
+    NearVtx w[4];
+    for (int i = 0; i < nv; i++) {
+        if (v[i].z < GTE_VIEW_Z / 2) {                    /* as it stands in view space */
+            w[i].x = v[i].x - g.off_x; w[i].y = v[i].y - g.off_y; w[i].z = v[i].z - GTE_VIEW_Z;
+        } else {                                          /* projected: back to view space */
+            if (!(v[i].z > 0) || h <= 0) return;
+            w[i].z = v[i].z;
+            w[i].x = (v[i].x - g.off_x - ofx) * v[i].z / (h * ws);
+            w[i].y = (v[i].y - g.off_y - ofy) * v[i].z / h;
+        }
+        w[i].r = v[i].r; w[i].g = v[i].g; w[i].b = v[i].b; w[i].u = v[i].u; w[i].v = v[i].v;
+    }
+    p->zt = 2;
+    p->obj = obj;
+    near_tri(p, &w[0], h, ws, ofx, ofy);
+    if (nv == 4) near_tri(p, &w[1], h, ws, ofx, ofy);
+}
+
 static void exec_poly(void) {
     uint32_t c = g.cmd[0];
     int quad = (c >> 27) & 1, gour = (c >> 28) & 1, tex = (c >> 26) & 1;
@@ -223,6 +288,11 @@ static void exec_poly(void) {
             }
         }
     }
+    for (int i = 0; i < nv; i++)
+        if (v[i].z < GTE_VIEW_Z / 2) {                    /* a corner at or behind the camera */
+            if (ngte == nv && g_subpixel) near_poly(&p, v, nv, obj);
+            return;
+        }
     if (squeeze_2d() && !stored && ngte < nv) {
         float lo = v[0].x, hi = v[0].x;
         for (int i = 1; i < nv; i++) { lo = fminf(lo, v[i].x); hi = fmaxf(hi, v[i].x); }

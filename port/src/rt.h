@@ -79,6 +79,12 @@ extern int g_widescreen, g_subpixel;
 /* o: the model the corner belongs to (its matrices' chain), 0 if not known */
 int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint32_t *o);
 void gte_precise_frame(void);
+/* A corner gte_precise gives with a depth under GTE_VIEW_Z / 2 wasn't
+ * projected (it's nearer than GTE_NEAR_Z, or behind the camera): x and y
+ * are its view position, the depth its own plus GTE_VIEW_Z (gte.c, rtp). */
+#define GTE_NEAR_Z 16.0
+#define GTE_VIEW_Z (-100000.0)
+void gte_projection(double *h, double *ofx, double *ofy);
 extern uint16_t g_vram[512][1024];
 typedef struct {
     int x, y, w, h;          /* displayed VRAM area */
