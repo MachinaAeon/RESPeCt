@@ -8,6 +8,7 @@ enum {
     ACT_FORWARD, ACT_BACK, ACT_LEFT, ACT_RIGHT, ACT_SPRINT, ACT_QUICK_SEARCH, ACT_CROSS,
     ACT_TRIANGLE, ACT_SQUARE, ACT_CIRCLE, ACT_START, ACT_SELECT, ACT_R1, ACT_L2, ACT_R2,
     ACT_RELOAD,                /* not a pad button: the port reloads the gun */
+    ACT_STRAFE,                /* held, with the light gun: left and right strafe (#26) */
     ACT_COUNT
 };
 #define MAX_KEYS_PER_ACTION 4
@@ -18,7 +19,7 @@ enum { PADB_A, PADB_B, PADB_X, PADB_Y, PADB_LB, PADB_RB, PADB_LT, PADB_RT, PADB_
 extern const char *g_pad_button_names[PADB_COUNT];
 /* What a controller button can do (resurv.ini's names), and how the
  * settings panel says it. */
-#define PAD_ACTION_COUNT 17
+#define PAD_ACTION_COUNT 18
 extern const char *g_pad_actions[PAD_ACTION_COUNT];
 extern const char *g_pad_action_labels[PAD_ACTION_COUNT];
 extern const char *g_pad_button_labels[PADB_COUNT];
@@ -31,6 +32,7 @@ typedef struct {
     int light_gun;             /* the mouse as a GunCon */
     int light_gun_sight;       /* its cursor shown (a cross) */
     int light_gun_move;        /* keys and d-pad walk and turn while it aims (#26) */
+    int light_gun_right_walk;  /* its right button walks, as the trigger off screen */
     char keys[ACT_COUNT][MAX_KEYS_PER_ACTION][16];
     int nkeys[ACT_COUNT];
     int fullscreen;

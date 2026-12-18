@@ -326,14 +326,28 @@ int port_gun_move(void);                    /* port/src/sio.c: keys or d-pad, 0 
 #define GK_RIGHT 0x0020
 #define GK_DOWN  0x0040
 #define GK_LEFT  0x0080
+#define GK_STRAFE 0x0100                    /* (L2's bit) held: left and right strafe */
 #define GK_RUN   0x4000                     /* Cross: sprint */
+static s32 gun_strafe;                      /* the step's heading offset while strafing (n_player_Update); 0: none */
 
 /* The port's light gun with movement (#26): the keys or d-pad walk (sprint
  * runs) and turn while the gun aims and fires, which the GunCon alone
  * can't do. 1 if they moved or turned. */
 static s32 gun_keys(u32 *f) {
     u32 k = (u32)port_gun_move();
+    gun_strafe = 0;
     if (!(k & (GK_UP | GK_DOWN | GK_LEFT | GK_RIGHT))) return 0;
+    if ((k & GK_STRAFE) && (k & (GK_LEFT | GK_RIGHT))) {   /* as the first-person mode's A and D (fps_step_turn) */
+        s32 side = k & GK_RIGHT ? 0x200 : -0x200;
+        *f |= MOVE_WALK;
+        if (k & GK_DOWN) { *f |= MOVE_BACK; g_playerMoveSpeed = SPEED_BACK; gun_strafe = -side; }
+        else {
+            *f |= MOVE_FWD;
+            g_playerMoveSpeed = (k & GK_RUN) ? SPEED_RUN : SPEED_WALK;
+            gun_strafe = k & GK_UP ? side : side * 2;
+        }
+        return 1;
+    }
     if (k & GK_RIGHT) { *f |= MOVE_TURN_RIGHT; D_800B4E01 = 0xFF; }
     else if (k & GK_LEFT) { *f |= MOVE_TURN_LEFT; D_800B4E01 = 0; }
     if (k & GK_UP) { *f |= MOVE_WALK | MOVE_FWD; g_playerMoveSpeed = (k & GK_RUN) ? SPEED_RUN : SPEED_WALK; }
@@ -517,12 +531,13 @@ void n_player_Update(void) {
             if (D_800B6084) {
                 GCALL0(F_MOVE_ANIM_END);
             } else if (g_playerMoveFlags & (MOVE_FWD | MOVE_BACK)) {
-                if (fps) {                   /* strafe / diagonal: a turned copy of the heading */
+                s32 gst = port_gun_move() ? gun_strafe : 0;   /* the light gun's strafe (gun_keys) */
+                if (fps || gst) {            /* strafe / diagonal: a turned copy of the heading */
                     GameStack gs;
                     u32 rot = gstack_alloc(&gs, 8);
                     s16 *r = gp(rot);
                     r[0] = PLAYER_ROT[0];
-                    r[1] = (s16)(PLAYER_ROT[1] + fps_step_turn());
+                    r[1] = (s16)(PLAYER_ROT[1] + (fps ? fps_step_turn() : gst));
                     r[2] = PLAYER_ROT[2];
                     r[3] = 0;
                     move_step(rot);

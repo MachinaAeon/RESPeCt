@@ -97,7 +97,9 @@ shoots, right button walks forward (hold to run, twice quickly to step
 back), left and right turn and move through menus. PC light guns that move
 the mouse cursor should work the same way. Move while aiming lets the
 movement keys or d-pad walk, sprint and turn while you aim and shoot, which
-the original can't do.
+the original can't do; hold Left Alt (the Strafe key) and left and right
+strafe. Right button walks can be turned off, so the right button does what
+the Keys page binds it to.
 
 CREDITS
 -------

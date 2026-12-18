@@ -163,7 +163,10 @@ are the gun's A and B buttons (turn, menus), Start is A+B (status screen)
 and Select is A+B with the trigger (map). Light gun sight off hides the
 cursor, as on the console or with a light gun that moves the cursor itself.
 **Move while aiming** (`light_gun_move = 1`) lets the movement keys or d-pad
-walk, sprint and turn while you aim and shoot, which the original can't do.
+walk, sprint and turn while you aim and shoot, which the original can't do;
+hold **Left Alt** (the Strafe key) and left and right strafe. Turn off
+**Right button walks** (`light_gun_right_walk = 0`) and the right button does
+what the Keys page binds it to.
 
 The game's own memory card save (offered after dying) goes on a memory card file
 next to the exe.

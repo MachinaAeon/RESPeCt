@@ -39,6 +39,9 @@ static const char *default_ini =
     "; turn while you aim and shoot, which the original can't do. 0: as on\n"
     "; the console, you walk by pulling the trigger off screen.\n"
     "light_gun_move = 0\n"
+    "; 1 = with the light gun, the right mouse button walks forward (hold to\n"
+    "; run, twice quickly to step back). 0: it does what [keys] binds it to.\n"
+    "light_gun_right_walk = 1\n"
     "\n"
     "[keys]\n"
     "; Each action takes one or more keys separated by commas.\n"
@@ -55,6 +58,8 @@ static const char *default_ini =
     "; Reloads the gun you're holding (when it isn't full and you have ammo).\n"
     "reload = R\n"
     "quick_search = Mouse2\n"
+    "; Held with the light gun's Move while aiming: left and right strafe.\n"
+    "strafe = LAlt\n"
     "cross = Space\n"
     "triangle = E\n"
     "square = Q\n"
@@ -204,7 +209,7 @@ static const char *default_ini =
 
 static const char *action_names[ACT_COUNT] = {
     "forward", "back", "left", "right", "sprint", "quick_search", "cross", "triangle",
-    "square", "circle", "start", "select", "r1", "l2", "r2", "reload"};
+    "square", "circle", "start", "select", "r1", "l2", "r2", "reload", "strafe"};
 
 static void set_defaults(void) {
     memset(&g_cfg, 0, sizeof g_cfg);
@@ -242,6 +247,7 @@ static void set_defaults(void) {
     g_cfg.pad_look_speed_y = 280;
     g_cfg.pad_deadzone = 20;
     g_cfg.pad_vibration = 100;
+    g_cfg.light_gun_right_walk = 1;
     static const char *def[PADB_COUNT] = {"cross", "square", "reload", "fast_forward", "prev_weapon", "next_weapon",
                                           "quick_search", "fire", "select", "start", "sprint", "circle"};
     for (int i = 0; i < PADB_COUNT; i++) snprintf(g_cfg.pad_bind[i], sizeof g_cfg.pad_bind[i], "%s", def[i]);
@@ -257,11 +263,12 @@ const char *g_pad_button_labels[PADB_COUNT] = {"A", "B", "X", "Y", "LB", "RB", "
  * screen and the map. L2 and R2: no use found. */
 const char *g_pad_actions[PAD_ACTION_COUNT] = {"none", "fire", "cross", "square", "triangle", "circle", "start", "select",
                                                "r1", "l2", "r2", "quick_search", "sprint", "reload", "next_weapon",
-                                               "prev_weapon", "fast_forward"};
+                                               "prev_weapon", "fast_forward", "strafe"};
 const char *g_pad_action_labels[PAD_ACTION_COUNT] = {"Nothing", "Fire", "OK / examine (Cross)", "Cancel (Square)", "OK (Triangle)",
                                                      "Circle (unused by the game)", "Status screen (Start)", "Map (Select)",
                                                      "Target (R1)", "L2", "R2", "Quick search", "Sprint (on / off)", "Reload",
-                                                     "Next weapon", "Previous weapon", "Fast-forward (hold)"};
+                                                     "Next weapon", "Previous weapon", "Fast-forward (hold)",
+                                                     "Strafe (hold, light gun)"};
 
 /* Split off the next piece of *s up to sep (portable strtok_r). */
 static char *next_tok(char **s, char sep) {
@@ -326,6 +333,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "light_gun")) g_cfg.light_gun = i;
     else if (!strcmp(key, "light_gun_sight")) g_cfg.light_gun_sight = i;
     else if (!strcmp(key, "light_gun_move")) g_cfg.light_gun_move = i;
+    else if (!strcmp(key, "light_gun_right_walk")) g_cfg.light_gun_right_walk = i;
     else if (!strcmp(key, "fullscreen")) g_cfg.fullscreen = i;
     else if (!strcmp(key, "resolution_scale")) g_cfg.resolution_scale = i;
     else if (!strcmp(key, "graphics_card")) g_cfg.graphics_card = i;
@@ -421,6 +429,7 @@ void config_load(const char *path) {
     buf[got] = 0;
     fclose(f);
     int had_reload = strstr(buf, "reload") != NULL && strstr(buf, "\nreload") != NULL;
+    int had_strafe = strstr(buf, "\nstrafe") != NULL;
     /* Settings from before v0.3.1 have graphics_card = 0 written in only
      * because it was the default then: the card draws now, once. */
     const char *sv = strstr(buf, "\nsettings_version");
@@ -445,6 +454,10 @@ void config_load(const char *path) {
         g_cfg.nkeys[ACT_RELOAD] = 1;
         snprintf(g_cfg.keys[ACT_RELOAD][0], sizeof g_cfg.keys[0][0], "R");
     }
+    if (!had_strafe) {                       /* settings from before the strafe key */
+        g_cfg.nkeys[ACT_STRAFE] = 1;
+        snprintf(g_cfg.keys[ACT_STRAFE][0], sizeof g_cfg.keys[0][0], "LAlt");
+    }
     /* R1 used to default to 3, which now picks weapon 3. */
     if (g_cfg.nkeys[ACT_R1] == 1 && !strcmp(g_cfg.keys[ACT_R1][0], "3"))
         snprintf(g_cfg.keys[ACT_R1][0], sizeof g_cfg.keys[0][0], "V");
@@ -454,7 +467,7 @@ void config_load(const char *path) {
 /* PS1 pad bits for each action. */
 const uint16_t g_action_bits[ACT_COUNT] = {
     0x0010, 0x0040, 0x0080, 0x0020, 0x4000, 0x0400, 0x4000, 0x1000,
-    0x8000, 0x2000, 0x0008, 0x0001, 0x0800, 0x0100, 0x0200, 0};
+    0x8000, 0x2000, 0x0008, 0x0001, 0x0800, 0x0100, 0x0200, 0, 0};
 
 /* ------------------------------------------------------------ saving */
 
@@ -493,6 +506,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "light_gun")) snprintf(out, n, "%d", g_cfg.light_gun);
     else if (!strcmp(key, "light_gun_sight")) snprintf(out, n, "%d", g_cfg.light_gun_sight);
     else if (!strcmp(key, "light_gun_move")) snprintf(out, n, "%d", g_cfg.light_gun_move);
+    else if (!strcmp(key, "light_gun_right_walk")) snprintf(out, n, "%d", g_cfg.light_gun_right_walk);
     else if (!strcmp(key, "fullscreen")) snprintf(out, n, "%d", g_cfg.fullscreen);
     else if (!strcmp(key, "resolution_scale")) snprintf(out, n, "%d", g_cfg.resolution_scale);
     else if (!strcmp(key, "graphics_card")) snprintf(out, n, "%d", g_cfg.graphics_card);

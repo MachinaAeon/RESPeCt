@@ -7,155 +7,450 @@
     {
       "id": "game",
       "label": "Your disc image of Resident Evil Survivor, USA release (SLUS-01087): pick the .cue file with its .bin beside it, or a .chd. The European and Japanese releases and .iso files can't be used.",
-      "formats": [{ "type": "file", "extensions": ["cue", "bin", "chd"] }],
-      "check": { "ids": ["SLUS-01087"] },
-      "dumps": [{ "name": "USA", "size": 425730816, "crc32": "ff8550fa" }]
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "cue",
+            "bin",
+            "chd"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "SLUS-01087"
+        ]
+      },
+      "dumps": [
+        {
+          "name": "USA",
+          "size": 425730816,
+          "crc32": "ff8550fa"
+        }
+      ]
     }
   ],
   "prepare": {
-    "program": ["RESPeCt.exe", "RESPeCt"],
-    "args": ["--prepare", "--game={input:game}"],
+    "program": [
+      "RESPeCt.exe",
+      "RESPeCt"
+    ],
+    "args": [
+      "--prepare",
+      "--game={input:game}"
+    ],
     "label": "Installing the game's data from your disc (about 430 MB, one time only)",
-    "done": ["{install}/data/disc.bin"]
+    "done": [
+      "{install}/data/disc.bin"
+    ]
   },
   "start": {
-    "program": ["RESPeCt.exe", "RESPeCt"]
+    "program": [
+      "RESPeCt.exe",
+      "RESPeCt"
+    ]
   },
-  "saves": ["{install}/saves", "{install}/memcard1.mcd"],
+  "saves": [
+    "{install}/saves",
+    "{install}/memcard1.mcd"
+  ],
   "folders": {
-    "saves": [{ "path": "{install}/saves" }],
-    "logs": [{ "path": "{install}" }],
-    "mods": [{ "path": "{install}/mods" }],
-    "screenshots": [{ "path": "{install}/screenshots" }]
+    "saves": [
+      {
+        "path": "{install}/saves"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{install}"
+      }
+    ],
+    "mods": [
+      {
+        "path": "{install}/mods"
+      }
+    ],
+    "screenshots": [
+      {
+        "path": "{install}/screenshots"
+      }
+    ]
   },
   "actions": [
-    { "id": "mods", "label": "Mods", "help": "One folder per mod, and the language mods built from your discs.", "open": "mods" },
-    { "id": "screenshots", "label": "Screenshots", "help": "Taken with F12.", "open": "screenshots" },
-    { "id": "saves", "label": "Quick saves", "help": "F5 saves, F9 loads.", "open": "saves" }
+    {
+      "id": "mods",
+      "label": "Mods",
+      "help": "One folder per mod, and the language mods built from your discs.",
+      "open": "mods"
+    },
+    {
+      "id": "screenshots",
+      "label": "Screenshots",
+      "help": "Taken with F12.",
+      "open": "screenshots"
+    },
+    {
+      "id": "saves",
+      "label": "Quick saves",
+      "help": "F5 saves, F9 loads.",
+      "open": "saves"
+    }
   ],
   "config": [
     {
       "id": "main",
       "format": "ini",
-      "file": [{ "path": "{install}/resurv.ini" }]
+      "file": [
+        {
+          "path": "{install}/resurv.ini"
+        }
+      ]
     }
   ],
-  "groups": [{ "id": "Advanced", "advanced": true }],
+  "groups": [
+    {
+      "id": "Advanced",
+      "advanced": true
+    }
+  ],
   "settings": [
     {
-      "id": "graphics_card", "label": "Graphics Card", "group": "Display",
+      "id": "graphics_card",
+      "label": "Graphics Card",
+      "group": "Display",
       "help": "Draws the game on your graphics card: fast, up to 8x. Off: your processor draws it, up to 4x.",
       "choices": [
-        { "label": "On", "set": { "video/graphics_card": "1" } },
-        { "label": "Off", "set": { "video/graphics_card": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "video/graphics_card": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "video/graphics_card": "0"
+          }
+        }
       ],
-      "defaults": { "video/graphics_card": "1" }
+      "defaults": {
+        "video/graphics_card": "1"
+      }
     },
     {
-      "id": "resolution", "label": "Resolution", "group": "Display",
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Display",
       "help": "What the game draws at. 1x is the PlayStation's own 320x240; above 4x needs the graphics card.",
       "choices": [
-        { "label": "1x (original)", "set": { "video/resolution_scale": "1" } },
-        { "label": "2x", "set": { "video/resolution_scale": "2" } },
-        { "label": "3x", "set": { "video/resolution_scale": "3" } },
-        { "label": "4x", "set": { "video/resolution_scale": "4" } },
-        { "label": "6x", "set": { "video/resolution_scale": "6" } },
-        { "label": "8x", "set": { "video/resolution_scale": "8" } }
+        {
+          "label": "1x (original)",
+          "set": {
+            "video/resolution_scale": "1"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "video/resolution_scale": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "video/resolution_scale": "3"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "video/resolution_scale": "4"
+          }
+        },
+        {
+          "label": "6x",
+          "set": {
+            "video/resolution_scale": "6"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "video/resolution_scale": "8"
+          }
+        }
       ],
-      "defaults": { "video/resolution_scale": "4" }
+      "defaults": {
+        "video/resolution_scale": "4"
+      }
     },
     {
-      "id": "widescreen", "label": "Widescreen", "group": "Display",
+      "id": "widescreen",
+      "label": "Widescreen",
+      "group": "Display",
       "help": "Shows more at the sides on a wide screen. Off: 4:3, as on the PlayStation.",
       "choices": [
-        { "label": "Off", "set": { "video/widescreen": "0" } },
-        { "label": "On", "set": { "video/widescreen": "1" } }
+        {
+          "label": "Off",
+          "set": {
+            "video/widescreen": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/widescreen": "1"
+          }
+        }
       ],
-      "defaults": { "video/widescreen": "0" }
+      "defaults": {
+        "video/widescreen": "0"
+      }
     },
     {
-      "id": "fullscreen", "label": "Fullscreen", "group": "Display",
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "group": "Display",
       "help": "F11 or Alt+Enter switches in the game too.",
       "choices": [
-        { "label": "On", "set": { "video/fullscreen": "1" } },
-        { "label": "Off", "set": { "video/fullscreen": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "video/fullscreen": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "video/fullscreen": "0"
+          }
+        }
       ],
-      "defaults": { "video/fullscreen": "1" }
+      "defaults": {
+        "video/fullscreen": "1"
+      }
     },
     {
-      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Display",
       "help": "Waits for the screen, so the picture doesn't tear.",
       "choices": [
-        { "label": "On", "set": { "video/vsync": "1" } },
-        { "label": "Off", "set": { "video/vsync": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "video/vsync": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "video/vsync": "0"
+          }
+        }
       ],
-      "defaults": { "video/vsync": "1" }
+      "defaults": {
+        "video/vsync": "1"
+      }
     },
     {
-      "id": "brightness", "label": "Brightness", "group": "Display",
+      "id": "brightness",
+      "label": "Brightness",
+      "group": "Display",
       "help": "100 is as on the PlayStation. Higher lifts dark areas.",
-      "slider": { "key": "video/brightness", "min": 50, "max": 200, "step": 5, "format": "%g" },
-      "defaults": { "video/brightness": "100" }
+      "slider": {
+        "key": "video/brightness",
+        "min": 50,
+        "max": 200,
+        "step": 5,
+        "format": "%g"
+      },
+      "defaults": {
+        "video/brightness": "100"
+      }
     },
     {
-      "id": "hd_textures", "label": "HD Textures", "group": "Graphics",
+      "id": "hd_textures",
+      "label": "HD Textures",
+      "group": "Graphics",
       "help": "With an HD texture pack in the game's folder (Leigiboy's, on ModDB). F2 switches in the game.",
       "choices": [
-        { "label": "On", "set": { "video/hd_textures": "1" } },
-        { "label": "Off", "set": { "video/hd_textures": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "video/hd_textures": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "video/hd_textures": "0"
+          }
+        }
       ],
-      "defaults": { "video/hd_textures": "1" }
+      "defaults": {
+        "video/hd_textures": "1"
+      }
     },
     {
-      "id": "smooth_camera", "label": "Smooth Camera", "group": "Graphics",
+      "id": "smooth_camera",
+      "label": "Smooth Camera",
+      "group": "Graphics",
       "help": "Draws turning and walking at your screen's refresh rate; enemies still move at 30. Experimental, needs the graphics card.",
       "choices": [
-        { "label": "Off", "set": { "video/smooth_camera": "0" } },
-        { "label": "On", "set": { "video/smooth_camera": "1" } }
+        {
+          "label": "Off",
+          "set": {
+            "video/smooth_camera": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/smooth_camera": "1"
+          }
+        }
       ],
-      "defaults": { "video/smooth_camera": "0" }
+      "defaults": {
+        "video/smooth_camera": "0"
+      }
     },
     {
-      "id": "smooth_textures", "label": "Smooth Textures", "group": "Graphics",
+      "id": "smooth_textures",
+      "label": "Smooth Textures",
+      "group": "Graphics",
       "help": "Filters textures so they look smooth instead of pixelated.",
       "choices": [
-        { "label": "On", "set": { "video/smooth_textures": "1" } },
-        { "label": "Off", "set": { "video/smooth_textures": "0" } }
+        {
+          "label": "On",
+          "set": {
+            "video/smooth_textures": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "video/smooth_textures": "0"
+          }
+        }
       ],
-      "defaults": { "video/smooth_textures": "1" }
+      "defaults": {
+        "video/smooth_textures": "1"
+      }
     },
     {
-      "id": "light_gun", "label": "Light Gun", "group": "Controls",
+      "id": "light_gun",
+      "label": "Light Gun",
+      "group": "Controls",
       "help": "Plays as the European release did with a G-Con 45, with the mouse (or a PC light gun) as the gun.",
       "choices": [
-        { "label": "Off", "set": { "mouse/light_gun": "0" } },
-        { "label": "On", "set": { "mouse/light_gun": "1" } }
+        {
+          "label": "Off",
+          "set": {
+            "mouse/light_gun": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mouse/light_gun": "1"
+          }
+        }
       ],
-      "defaults": { "mouse/light_gun": "0" }
+      "defaults": {
+        "mouse/light_gun": "0"
+      }
     },
     {
-      "id": "light_gun_move", "label": "Move While Aiming", "group": "Controls",
-      "help": "With the light gun, the movement keys or d-pad walk and turn while you aim and shoot. Off: as on the console.",
-      "when": { "mouse/light_gun": "1" },
+      "id": "light_gun_move",
+      "label": "Move While Aiming",
+      "group": "Controls",
+      "help": "With the light gun, the movement keys or d-pad walk and turn while you aim and shoot; hold Left Alt to strafe. Off: as on the console.",
+      "when": {
+        "mouse/light_gun": "1"
+      },
       "choices": [
-        { "label": "Off", "set": { "mouse/light_gun_move": "0" } },
-        { "label": "On", "set": { "mouse/light_gun_move": "1" } }
+        {
+          "label": "Off",
+          "set": {
+            "mouse/light_gun_move": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "mouse/light_gun_move": "1"
+          }
+        }
       ],
-      "defaults": { "mouse/light_gun_move": "0" }
+      "defaults": {
+        "mouse/light_gun_move": "0"
+      }
     },
     {
-      "id": "skip_intro", "label": "Skip the Intro", "group": "Advanced",
+      "id": "light_gun_right_walk",
+      "label": "Right Button Walks",
+      "group": "Controls",
+      "help": "With the light gun, the right mouse button walks forward. Off: it does what the game's Keys page binds it to.",
+      "when": {
+        "mouse/light_gun": "1"
+      },
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "mouse/light_gun_right_walk": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "mouse/light_gun_right_walk": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse/light_gun_right_walk": "1"
+      }
+    },
+    {
+      "id": "skip_intro",
+      "label": "Skip the Intro",
+      "group": "Advanced",
       "help": "Starts at the title screen, without the logos and the opening movie.",
       "choices": [
-        { "label": "Off", "set": { "game/skip_intro": "0" } },
-        { "label": "On", "set": { "game/skip_intro": "1" } }
+        {
+          "label": "Off",
+          "set": {
+            "game/skip_intro": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "game/skip_intro": "1"
+          }
+        }
       ],
-      "defaults": { "game/skip_intro": "0" }
+      "defaults": {
+        "game/skip_intro": "0"
+      }
     }
   ],
   "system": {
-    "windows": { "version": "10", "graphics": { "d3d11": "11_0" } },
-    "linux": { "glibc": "2.38", "graphics": { "opengl": "4.3" } }
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "d3d11": "11_0"
+      }
+    },
+    "linux": {
+      "glibc": "2.38",
+      "graphics": {
+        "opengl": "4.3"
+      }
+    }
   },
   "exit_codes": {
     "2": "The game isn't installed yet: set it up again with your disc image.",

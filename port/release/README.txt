@@ -161,7 +161,9 @@ right button walks forward (hold to run, twice quickly to step back), A and
 B turn and move through menus. PC light guns that move the mouse cursor
 should work the same way. Light gun sight shows or hides the sight. Move
 while aiming lets the movement keys or d-pad walk, sprint and turn while
-you aim and shoot, which the original can't do.
+you aim and shoot, which the original can't do; hold Left Alt (the Strafe
+key) and left and right strafe. Right button walks can be turned off, so
+the right button does what the Keys page binds it to.
 The game's own memory card save (offered after you die) goes on a memory
 card file next to the exe.
 

@@ -464,6 +464,7 @@ static void pad_stick(int sx, int sy, double *ox, double *oy, int curve) {
     *oy = y / m * k;
 }
 
+static int strafe_pad, strafe_key;          /* the strafe button held (#26: the light gun's left and right strafe) */
 static uint16_t pad_input(int playing, int *fire, double *look_dx, double *look_dy) {
     *fire = 0;
     *look_dx = *look_dy = 0;
@@ -508,6 +509,7 @@ static uint16_t pad_input(int playing, int *fire, double *look_dx, double *look_
         else if (!strcmp(a, "reload")) { if (press && playing) g_reload_request = 1; }
         else if (!strcmp(a, "next_weapon")) { if (press && playing) g_weapon_request = 10; }
         else if (!strcmp(a, "prev_weapon")) { if (press && playing) g_weapon_request = 11; }
+        else if (!strcmp(a, "strafe")) strafe_pad = 1;
     }
     {
         static int moved;
@@ -598,9 +600,10 @@ static void gun_input(uint16_t b) {
     /* Move while aiming (#26): in play the directions (and sprint) walk and
      * turn (player.c) instead of being the trigger off screen, A and B. */
     int moving = on && g_cfg.light_gun_move && game_player_in_control();
-    g_input.gun_move = moving ? (uint16_t)(b & (PS_UP | PS_DOWN | PS_LEFT | PS_RIGHT | PS_CROSS)) : 0;
+    g_input.gun_move = moving ? (uint16_t)((b & (PS_UP | PS_DOWN | PS_LEFT | PS_RIGHT | PS_CROSS)) |
+                                           (strafe_key || strafe_pad ? 0x0100 : 0)) : 0;   /* (L2's bit: strafe) */
     if (moving) b &= (uint16_t)~(PS_UP | PS_LEFT | PS_RIGHT);
-    int walk = on && (key_down(VK_RBUTTON) || (b & (PS_UP | PS_SELECT)));
+    int walk = on && ((g_cfg.light_gun_right_walk && key_down(VK_RBUTTON)) || (b & (PS_UP | PS_SELECT)));
     g_input.gun_trigger = (on && key_down(VK_LBUTTON)) || walk;
     g_input.gun_x = walk ? -1 : x;
     g_input.gun_y = walk ? -1 : y;
@@ -627,6 +630,12 @@ static void read_input(void) {
         for (int k = 0; k < MAX_KEYS_PER_ACTION; k++)
             if (bind_vk[ACT_RELOAD][k] && key_down(bind_vk[ACT_RELOAD][k])) reload_down = 1;
     if (reload_down && !reload_was_down && playing && !suppress_keys) g_reload_request = 1;
+    strafe_key = strafe_pad = 0;
+    if (foc && !suppress_keys)
+        for (int k = 0; k < MAX_KEYS_PER_ACTION; k++) {
+            int vk = bind_vk[ACT_STRAFE][k];
+            if (vk && (!is_mouse_vk(vk) || captured) && key_down(vk)) strafe_key = 1;
+        }
     reload_was_down = reload_down;
     for (int d = 1; d <= 9; d++) {
         int down = foc && key_down('0' + d) && !digit_bound(d);
@@ -895,7 +904,7 @@ static void menu_toggle(void);
 static const char *action_labels[ACT_COUNT] = {
     "Move forward", "Move back", "Strafe left", "Strafe right", "Sprint", "Quick search",
     "OK / examine (Cross)", "OK (Triangle)", "Cancel (Square)", "Circle (unused by the game)", "Status screen (Start)",
-    "Map (Select)", "Target (R1)", "L2", "R2", "Reload"};
+    "Map (Select)", "Target (R1)", "L2", "R2", "Reload", "Strafe (hold, light gun)"};
 
 static const char *cur_section = "";
 static void sect(const char *name) { cur_section = name; }
@@ -976,7 +985,9 @@ static void menu_build(void) {
     add_item(0, IT_BOOL, "Light gun sight", &g_cfg.light_gun_sight, 0, 1, 1,
              "The cursor shown as a cross while the light gun aims. Off: no sight, as on the console.");
     add_item(0, IT_BOOL, "Move while aiming", &g_cfg.light_gun_move, 0, 1, 1,
-             "With the light gun, the movement keys or d-pad walk, sprint and turn while you aim and shoot. Off: as on the console, you walk by shooting off screen.");
+             "With the light gun, the movement keys or d-pad walk, sprint and turn while you aim and shoot; hold the Strafe key (Left Alt) and left and right strafe. Off: as on the console, you walk by shooting off screen.");
+    add_item(0, IT_BOOL, "Right button walks", &g_cfg.light_gun_right_walk, 0, 1, 1,
+             "With the light gun, the right mouse button walks forward (hold to run, twice quickly to step back). Off: it does what the Keys page binds it to.");
     sect("Controller");
     add_item(1, IT_BOOL, "Controller", &g_cfg.pad_enabled, 0, 1, 1,
              "Game controllers (Xbox, PlayStation and others SDL knows). Buttons can be changed in resurv.ini, [controller].");
