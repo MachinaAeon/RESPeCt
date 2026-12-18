@@ -41,7 +41,9 @@ RESPeCt is on [RecompLauncher](https://recomplauncher.com/game/respect), with
 Easy Setup: install it there, pick your disc image (the `.cue` with its
 `.bin`, or a `.chd`), and the launcher checks it and installs the game's data
 for you. Its main settings are on the game's page, and your quick saves are
-backed up after every session.
+backed up after every session. RESPeCt also supports RecompLauncher's own
+achievements (Recomp Achievements), which show up there once a list for the
+game is live; RetroAchievements keep working as before.
 
 ### On Linux
 

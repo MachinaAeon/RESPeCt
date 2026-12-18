@@ -19,6 +19,7 @@
 #include "rc_client.h"
 #include "rc_hash.h"
 #include "ra_popup.h"
+#include "rl_achievements.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,6 +83,31 @@ static uint32_t read_memory(uint32_t address, uint8_t *buffer, uint32_t num_byte
         else return i;
     }
     return num_bytes;
+}
+
+/* ------------------------------------------------------------ Recomp Achievements
+ * RecompLauncher's own achievements (third_party/rl_achievements): its list's
+ * rules read the same memory as RetroAchievements' (read_memory, with the
+ * GPU queue's byte), once a frame. Started outside RecompLauncher, every
+ * call does nothing. Its unlocks go to the launcher, never to RA. */
+static uint32_t rla_read(uint32_t address, uint8_t *buffer, uint32_t num_bytes, void *ud) {
+    (void)ud;
+    return read_memory(address, buffer, num_bytes, NULL);
+}
+
+static void rla_frame(void) {
+    static int started, casual;
+    if (!started) {
+        started = 1;
+        rl_ach_set_info("respect", RESPECT_VERSION);
+        if (rl_ach_init("psx", rla_read, NULL)) rt_log("achievements: connected to RecompLauncher");
+    }
+    extern int g_cheat_god, g_cheat_infinite_ammo, g_cheat_no_reload;   /* decomp/cheats.c */
+    if (!casual && (g_cheat_god || g_cheat_infinite_ammo || g_cheat_no_reload)) {
+        casual = 1;
+        rl_ach_casual("cheats");
+    }
+    rl_ach_frame();
 }
 
 /* ------------------------------------------------------------ the web */
@@ -591,6 +617,7 @@ static void watch_states(void) {
 }
 
 void ra_frame(int paused) {
+    rla_frame();
     if (!started) {
         /* RT_RA_POPUP_TEST=title|text|points|badge.png: a pop-up, for trying them out */
         const char *pt = getenv("RT_RA_POPUP_TEST");
@@ -624,6 +651,7 @@ uint32_t ra_progress(uint8_t **out) {
 }
 
 void ra_restore(const uint8_t *p, uint32_t n) {
+    rl_ach_save_loaded();                          /* (Recomp Achievements: a save's unlocks aren't Ranked) */
     if (!client || !game_loaded) return;
     if (p && n) rc_client_deserialize_progress(client, p);
     else rc_client_deserialize_progress(client, NULL);   /* (a save from before: start them over) */

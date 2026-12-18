@@ -478,5 +478,6 @@
     "7": "That disc image isn't an exact copy of the USA disc (a Redump dump is needed), or it's incomplete.",
     "8": "The game's data couldn't be written: is the drive full? It needs about 430 MB.",
     "9": "The HD texture pack couldn't be unpacked (the game is installed and plays without it). Pick the pack's own .rar, .zip or .7z; on Windows 10 a .rar needs unpacking into the game's folder with 7-Zip instead. Its log line says more."
-  }
+  },
+  "retroachievements": true
 }

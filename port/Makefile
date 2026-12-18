@@ -2,13 +2,18 @@
 CC ?= clang
 GEN_CFLAGS = -O1 -w -Iinclude -fno-strict-aliasing
 HOOK_CFLAGS = -fpatchable-function-entry=16 -fno-inline-functions
-SRC_CFLAGS = -O2 -g -Wall -Wextra -Wno-unused-parameter -Iinclude -Isrc -Isrc/mods -Isrc/mods/tables -Ithird_party -Ithird_party/libchdr/include -fno-strict-aliasing -Ithird_party/rcheevos/include -DRC_STATIC -DRESPECT_VERSION='"$(RESPECT_VERSION)"'
+SRC_CFLAGS = -O2 -g -Wall -Wextra -Wno-unused-parameter -Iinclude -Isrc -Isrc/mods -Isrc/mods/tables -Ithird_party -Ithird_party/libchdr/include -fno-strict-aliasing -Ithird_party/rcheevos/include -I$(RLA)/include -DRC_STATIC -DRESPECT_VERSION='"$(RESPECT_VERSION)"'
 RESPECT_VERSION := $(shell git describe --tags --always 2>/dev/null || echo dev)
 # rcheevos (RetroAchievements; MIT): its runtime, client, server requests and disc hashing
 RC = third_party/rcheevos
 RC_SRCS = $(wildcard $(RC)/src/api/*.c $(RC)/src/client/*.c $(RC)/src/runtime/*.c $(RC)/src/util/*.c) \
           $(RC)/src/hash/rc_hash.c $(RC)/src/hash/rc_hash_disc.c $(RC)/src/hash/rc_cdreader.c
 RC_CFLAGS = -O2 -w -I$(RC)/include -DRC_STATIC -DRC_CLIENT_SUPPORTS_HASH -DRC_HASH_NO_ROM -DRC_HASH_NO_ZIP -DRC_HASH_NO_ENCRYPTED
+# Recomp Achievements (RecompLauncher's achievements; its own license, used under the GPL as a part
+# of RESPeCt), without its RetroAchievements part (ra.c is ours), on the rcheevos above
+RLA = third_party/rl_achievements
+RLA_SRCS = $(RLA)/src/rl_achievements.c $(RLA)/src/rl_ra.c $(RLA)/cjson/cJSON.c
+RLA_CFLAGS = -O2 -w -I$(RLA)/include -I$(RLA)/src -I$(RLA)/cjson -I$(RC)/include -I$(RC)/src -DRC_STATIC -DRC_DISABLE_LUA
 # libchdr (CHD disc images; BSD) with its zlib (miniz, also used for .zip), LZMA, zstd and FLAC
 CHDR = third_party/libchdr
 CHDR_CFLAGS = -O2 -w -I$(CHDR)/include -I$(CHDR) -Ithird_party -I$(CHDR)/deps/lzma-26.02/include -I$(CHDR)/deps/zstd-1.5.7 -I$(CHDR)/deps/miniz-3.1.2 -DMINIZ_ARCHIVE_APIS -DMINIZ_STDIO
@@ -41,7 +46,7 @@ $(BUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
-$(BUILD)/resurv_headless: $(GEN_O) $(SRC_O) $(DECOMP_O) $(BUILD)/src/main_headless.o $(BUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(BUILD)/rc/%.o)
+$(BUILD)/resurv_headless: $(GEN_O) $(SRC_O) $(DECOMP_O) $(BUILD)/src/main_headless.o $(BUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(BUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(BUILD)/rla/%.o)
 	$(CC) -o $@ $^ -lz -lm -lpthread
 
 clean:
@@ -74,7 +79,7 @@ $(WBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	@mkdir -p $(dir $@)
 	$(WIN_CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
-$(WBUILD)/ResidentEvilSurvivor.exe: $(WGEN_O) $(WSRC_O) $(WDECOMP_O) $(WBUILD)/src/main_win32.o $(WBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(WBUILD)/rc/%.o)
+$(WBUILD)/ResidentEvilSurvivor.exe: $(WGEN_O) $(WSRC_O) $(WDECOMP_O) $(WBUILD)/src/main_win32.o $(WBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(WBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(WBUILD)/rla/%.o)
 	$(WIN_CC) -fuse-ld=lld -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -lmsimg32 -l:libwinpthread.a
 .PHONY: win
 
@@ -105,7 +110,7 @@ $(DBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
-$(DBUILD)/resurv_headless: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_headless.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o)
+$(DBUILD)/resurv_headless: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_headless.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(DBUILD)/rla/%.o)
 	$(CC) -o $@ $^ -lz -lm -lpthread
 
 # Linux release with a window (SDL2 + SDL2_ttf): make linux -> build/dist/RESPeCt
@@ -125,7 +130,7 @@ $(DBUILD)/src/render_gl.o: src/render_gl.c src/render_gl.glsl src/render_gpu.h s
 	@mkdir -p $(dir $@)
 	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
 
-$(DBUILD)/RESPeCt: $(filter-out $(DBUILD)/src/render_gpu.o,$(DSRC_O)) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/src/render_gl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o)
+$(DBUILD)/RESPeCt: $(filter-out $(DBUILD)/src/render_gpu.o,$(DSRC_O)) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/src/render_gl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(DBUILD)/rla/%.o)
 	$(CC) -o $@ $^ $(SDL_LIBS) -lcurl -lz -lm -lpthread
 .PHONY: linux release-linux
 
@@ -159,7 +164,7 @@ $(WDBUILD)/respect_res.o: res/respect.rc res/respect.ico res/portugues.bin res/e
 	@mkdir -p $(dir $@)
 	$(WINDRES) --target=x86_64-w64-mingw32 -I res -i res/respect.rc -o $@
 
-$(WDBUILD)/RESPeCt.exe: $(WDSRC_O) $(WDDECOMP_O) $(WDMETA_O) $(WDBUILD)/src/main_win32.o $(WDBUILD)/chdr.o $(WDBUILD)/respect_res.o $(RC_SRCS:$(RC)/src/%.c=$(WDBUILD)/rc/%.o)
+$(WDBUILD)/RESPeCt.exe: $(WDSRC_O) $(WDDECOMP_O) $(WDMETA_O) $(WDBUILD)/src/main_win32.o $(WDBUILD)/chdr.o $(WDBUILD)/respect_res.o $(RC_SRCS:$(RC)/src/%.c=$(WDBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(WDBUILD)/rla/%.o)
 	$(WIN_CC) -fuse-ld=lld -s -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -lmsimg32 -l:libwinpthread.a
 .PHONY: dist windist
 
@@ -185,6 +190,20 @@ release-linux: $(DBUILD)/RESPeCt release/README-linux.txt release/THIRD_PARTY_LI
 	cd build/release-linux && tar czf RESPeCt-$(RESPECT_VERSION)-linux-x86_64.tar.gz RESPeCt
 	@if [ -e ../disc/image/survivor.bin ]; then python3 ../tools/audit_exe.py build/release-linux/RESPeCt/RESPeCt | tail -1; fi
 .PHONY: release
+
+# Recomp Achievements objects, per build
+$(BUILD)/rla/%.o: $(RLA)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(RLA_CFLAGS) -c $< -o $@
+$(WBUILD)/rla/%.o: $(RLA)/%.c
+	@mkdir -p $(dir $@)
+	$(WIN_CC) $(RLA_CFLAGS) -c $< -o $@
+$(DBUILD)/rla/%.o: $(RLA)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(RLA_CFLAGS) -c $< -o $@
+$(WDBUILD)/rla/%.o: $(RLA)/%.c
+	@mkdir -p $(dir $@)
+	$(WIN_CC) $(RLA_CFLAGS) -c $< -o $@
 
 # rcheevos objects, per build
 $(BUILD)/rc/%.o: $(RC)/src/%.c
