@@ -100,7 +100,16 @@ static void rla_frame(void) {
     if (!started) {
         started = 1;
         rl_ach_set_info("respect", RESPECT_VERSION);
+        const char *session = getenv("RL_SESSION");
+        rt_log("achievements: RESPeCt %s, %s", RESPECT_VERSION,
+               session && *session ? "started by RecompLauncher (achievements on)" : "not started by RecompLauncher");
         if (rl_ach_init("psx", rla_read, NULL)) rt_log("achievements: connected to RecompLauncher");
+    }
+    {   /* the connection coming and going, for resurv.log */
+        static int was = -1;
+        int now = rl_ach_connected();
+        if (now != was && was >= 0) rt_log("achievements: %s RecompLauncher", now ? "connected to" : "lost the connection to");
+        was = now;
     }
     extern int g_cheat_god, g_cheat_infinite_ammo, g_cheat_no_reload;   /* decomp/cheats.c */
     if (!casual && (g_cheat_god || g_cheat_infinite_ammo || g_cheat_no_reload)) {
