@@ -432,6 +432,72 @@
       }
     },
     {
+      "id": "skip_doors",
+      "label": "Skip Door Transitions",
+      "help": "Room changes go by on their own, at full speed.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "game/skip_doors": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "game/skip_doors": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "game/skip_doors": "0"
+      }
+    },
+    {
+      "id": "skip_cutscenes",
+      "label": "Skip Cutscenes",
+      "help": "Cuts the cutscenes the game lets you skip at once, as pressing Start does; the others run at full speed.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "game/skip_cutscenes": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "game/skip_cutscenes": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "game/skip_cutscenes": "0"
+      }
+    },
+    {
+      "id": "quick_turn",
+      "label": "Quick Turn",
+      "help": "Sprint while stepping back turns you around, as in Resident Evil 3.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "game/quick_turn": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "game/quick_turn": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "game/quick_turn": "1"
+      }
+    },
+    {
       "id": "skip_intro",
       "label": "Skip the Intro",
       "group": "Advanced",

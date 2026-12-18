@@ -471,10 +471,30 @@ static s32 fps_step_turn(void) {
 }
 
 static s32 qs_pressed;                      /* quick search started by the key */
+static s32 qt_left;                         /* quick turn: frames of it left */
+static s32 qt_held;                         /* back and run were both held last frame */
 
 void decomp_state(StateIO *io) {
     ss_module(io, "decomp");
     SS(io, qs_pressed);
+    SS(io, qt_left);
+    SS(io, qt_held);
+}
+
+/* Quick turn (port; the quick_turn setting): run pressed while stepping
+ * back, or both pressed together, turns you around, as in Resident Evil 3:
+ * half a turn in QT_FRAMES frames, standing still meanwhile. */
+#define QT_FRAMES 8
+int port_quick_turn(void);                  /* port/src/sio.c */
+static void quick_turn_check(void) {
+    /* run: the pad's run button; with the mouse and keys (fps_section)
+     * sprint, the pad's Cross, which the game's buttons don't carry */
+    s32 run;
+    if (fps_active()) { const u8 *p = gp(g_padBuf1Addr); run = p[0] == 0 && !(p[3] & PAD_CROSS); }
+    else run = (g_buttons & BTN_RUN) != 0;
+    s32 both = run && ((g_buttons & BTN_DOWN) || (g_playerMoveFlags & MOVE_BACK));   /* (the analog stick sets only the flag) */
+    if (both && !qt_held && !qt_left && port_quick_turn() && D_80062DEC && !(g_playerMoveFlags & MOVE_AIM)) qt_left = QT_FRAMES;
+    qt_held = both;
 }
 
 void port_weapon_frame(void);                /* cheats.c */
@@ -487,6 +507,13 @@ void n_player_Update(void) {
     }
     if (!g_playerFrozen) {
         n_player_Control();
+        quick_turn_check();
+        if (qt_left) {                       /* turning round: no walking or turning of your own */
+            g_playerMoveFlags &= ~(MOVE_FWD | MOVE_BACK | MOVE_TURN_LEFT | MOVE_TURN_RIGHT | MOVE_WALK);
+            g_playerYawVel = 0;
+            D_800B4DFE = 0;
+            g_playerTurnRamp = 0;
+        }
         s32 fps = fps_active() && D_80062DEC;
         s32 pitch = D_800A865C;
         if (fps) {
@@ -510,6 +537,10 @@ void n_player_Update(void) {
                 D_800B4DF0 += yv;
                 if (*(s16 *)gp(D_800B4DEC + 0x31E) <= 0) GCALL0(F_PITCH_LEVEL);
             }
+        }
+        if (qt_left) {
+            qt_left--;
+            PLAYER_YAW = (s16)(PLAYER_YAW + 0x800 / QT_FRAMES);
         }
         PLAYER_YAW &= 0xFFF;
 

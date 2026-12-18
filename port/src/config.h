@@ -50,6 +50,9 @@ typedef struct {
     int depth_buffer;              /* depth-test 3D at high resolution */           /* bicubic, deblocked movies at the internal resolution */
     int skip_intro;
     int fast_forward_hint;     /* "Hold Space to fast-forward" in cutscenes */
+    int skip_doors;            /* room changes run flat out by themselves */
+    int skip_cutscenes;        /* the game's own skip, by itself; the rest flat out */
+    int quick_turn;            /* run + back turns you around (as in RE3) */
     int god_mode, infinite_ammo, no_reload;
     int auto_resolution;       /* lower the resolution when falling behind */
     int perspective;           /* perspective-correct textures */

@@ -4,6 +4,7 @@
  * cards don't answer here (saves go through the BIOS card functions). */
 #include "rt.h"
 #include "savestate.h"
+#include "config.h"
 
 InputState g_input;
 
@@ -62,7 +63,9 @@ void port_rumble_tick(void) {
 #define GUN_SHOT   0x80062E2Cu
 
 int port_light_gun(void) { return g_input.gun; }
-int port_gun_move(void) { return g_input.gun ? g_input.gun_move : 0; }   /* player.c: guncon_section */
+int port_gun_move(void) { return g_input.gun ? g_input.gun_move : 0; }
+int port_skip_cutscenes(void) { return g_cfg.skip_cutscenes; }          /* script_runner.c */
+int port_quick_turn(void) { return g_cfg.quick_turn && !g_input.gun; }  /* player.c (not with the light gun) */   /* player.c: guncon_section */
 
 static int gun_x_seen(uint32_t raw) { return (int)(((uint64_t)(raw * 320u) * 0x057619F1u) >> 35); }
 

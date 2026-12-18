@@ -778,7 +778,7 @@ static void draw_overlays(void) {
     SDL_GetRendererOutputSize(ren, &cw, &ch);
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
-    if (g_cfg.fast_forward_hint && !menu_open && cutscene_frames > 90 && !ff_held()) {
+    if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
         char hint[64];
         if (pad_ok && *ff_button_label()) snprintf(hint, sizeof hint, "Hold %s to fast-forward", ff_button_label());
         else snprintf(hint, sizeof hint, "Hold Space to fast-forward");
@@ -1061,6 +1061,10 @@ static void menu_build(void) {
     sect("Startup");
     add_item(7, IT_BOOL, "Skip intro", &g_cfg.skip_intro, 0, 1, 1, "Fast-forward the logos and warnings at startup.");
     add_item(7, IT_BOOL, "Fast-forward hint", &g_cfg.fast_forward_hint, 0, 1, 1, "Show \"Hold Space to fast-forward\" (Y on a controller) during cutscenes.");
+    add_item(7, IT_BOOL, "Skip door transitions", &g_cfg.skip_doors, 0, 1, 1, "Room changes go by on their own, at full speed.");
+    add_item(7, IT_BOOL, "Skip cutscenes", &g_cfg.skip_cutscenes, 0, 1, 1,
+             "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others run at full speed.");
+    add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint while stepping back (or both together) turns you around, as in Resident Evil 3.");
     sect("Cheats");
     add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
     add_item(7, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
@@ -2205,9 +2209,15 @@ void plat_frame(void) {
     {
         int16_t step = (int16_t)MEM_R16(0x800B3D2C);
         if (step >= 1 && step <= 14 && ff_held()) fast = 1;
+        /* Skip door transitions (the setting): the same by itself, but in
+         * the last step (14, the fade in) only briefly: a room's opening
+         * cutscene plays during it, and that's the other setting's. */
+        static int in14;
+        in14 = step == 14 ? in14 + 1 : 0;
+        if (g_cfg.skip_doors && step >= 1 && (step <= 13 || in14 <= 30)) fast = 1;
     }
     cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
-    if (cutscene_frames && ff_held()) fast = 1;
+    if (cutscene_frames && (ff_held() || g_cfg.skip_cutscenes)) fast = 1;   /* (the ones the game can't skip, with the setting) */
     uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
     /* timing, every 10 s in the log: the game (and its drawing) between
      * frames, making the picture, showing it */

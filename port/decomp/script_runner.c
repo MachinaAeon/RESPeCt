@@ -170,6 +170,7 @@ void n_script_RunThreads(void) {
         if (pressed(0x800)) skip = 1;
         if (GCALL2(F_FLAG_TEST, FLAGS_GAME, 0xB9) && (pressed(0x20) || pressed(0x40))) skip = 1;
     }
+    { int port_skip_cutscenes(void); if (port_skip_cutscenes()) skip = 1; }   /* port: skip cutscenes (the setting) */
     for (int i = 0; i < THREAD_COUNT; i++) {
         u32 t = thread_addr(i);
         if (!(GV(u16, t + 8) & 1) || !skip || !GV(u32, t + 0x54)) continue;

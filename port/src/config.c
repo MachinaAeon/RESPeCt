@@ -186,6 +186,14 @@ static const char *default_ini =
     "skip_intro = 0\n"
     "; Show \"Hold Space to fast-forward\" during cutscenes.\n"
     "fast_forward_hint = 0\n"
+    "; 1 = door transitions (room changes) go by on their own, at full speed.\n"
+    "skip_doors = 0\n"
+    "; 1 = cutscenes are skipped: the ones the game lets you skip are cut at\n"
+    "; once, as pressing Start does; the rest run at full speed.\n"
+    "skip_cutscenes = 0\n"
+    "; 1 = sprint while stepping back (or both at once) turns you around, as\n"
+    "; in Resident Evil 3.\n"
+    "quick_turn = 1\n"
     "\n"
     "[mods]\n"
     "; Experimental: model/animation room arena in the extra RAM. Restart required.\n"
@@ -237,6 +245,9 @@ static void set_defaults(void) {
     g_cfg.hd_texture_memory = 1536;
     g_cfg.skip_intro = 0;
     g_cfg.fast_forward_hint = 0;
+    g_cfg.skip_doors = 0;
+    g_cfg.skip_cutscenes = 0;
+    g_cfg.quick_turn = 1;
     g_cfg.volume = 100;
     g_cfg.music_volume = 100;
     g_cfg.sfx_volume = 100;
@@ -352,6 +363,9 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "achievements")) g_cfg.achievements = i == 1;
     else if (!strcmp(key, "skip_intro")) g_cfg.skip_intro = i;
     else if (!strcmp(key, "fast_forward_hint")) g_cfg.fast_forward_hint = i;
+    else if (!strcmp(key, "skip_doors")) g_cfg.skip_doors = i;
+    else if (!strcmp(key, "skip_cutscenes")) g_cfg.skip_cutscenes = i;
+    else if (!strcmp(key, "quick_turn")) g_cfg.quick_turn = i;
     else if (!strcmp(key, "god_mode")) g_cfg.god_mode = i;
     else if (!strcmp(key, "infinite_ammo")) g_cfg.infinite_ammo = i;
     else if (!strcmp(key, "no_reload")) g_cfg.no_reload = i;
@@ -523,6 +537,9 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "hd_texture_memory")) snprintf(out, n, "%d", g_cfg.hd_texture_memory);
     else if (!strcmp(key, "skip_intro")) snprintf(out, n, "%d", g_cfg.skip_intro);
     else if (!strcmp(key, "fast_forward_hint")) snprintf(out, n, "%d", g_cfg.fast_forward_hint);
+    else if (!strcmp(key, "skip_doors")) snprintf(out, n, "%d", g_cfg.skip_doors);
+    else if (!strcmp(key, "skip_cutscenes")) snprintf(out, n, "%d", g_cfg.skip_cutscenes);
+    else if (!strcmp(key, "quick_turn")) snprintf(out, n, "%d", g_cfg.quick_turn);
     else if (!strcmp(key, "dynamic_mod_buffers")) snprintf(out, n, "%d", g_cfg.dynamic_mod_buffers);
     else if (!strcmp(key, "mod_plugins")) snprintf(out, n, "%d", g_cfg.mod_plugins);
     else if (!strcmp(key, "god_mode")) snprintf(out, n, "%d", g_cfg.god_mode);
