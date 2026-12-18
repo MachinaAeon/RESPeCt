@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Check a release build carries nothing from the game: every 32-byte run
 of the exe (at each 4-byte step) is looked up among the 32-byte runs of the
-disc's files (each 4-byte step), skipping runs that are nearly constant.
+disc's files (each 4-byte step), skipping runs that are nearly constant
+or plain counting sequences (0, 1, 2, 3...: index tables any program has,
+like libchdr's, never game content). A release must report 0 matches.
 
 Usage: audit_exe.py EXE [disc image]"""
 import os
@@ -12,8 +14,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W = 32
 
 
+def counting(b):
+    """A run that is one steady step of 8-, 16- or 32-bit numbers."""
+    for size, fmt in ((1, "B"), (2, "H"), (4, "I")):
+        v = struct.unpack("<%d%s" % (len(b) // size, fmt), b)
+        step = v[1] - v[0]
+        if step and all(v[i + 1] - v[i] == step for i in range(len(v) - 1)):
+            return True
+    return False
+
+
 def interesting(b):
-    return len(set(b)) >= 8
+    return len(set(b)) >= 8 and not counting(b)
 
 
 def main():
