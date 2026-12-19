@@ -773,11 +773,34 @@ static void text_at(const char *s, int px, SDL_Rect box, int centre, SDL_Color c
     }
 }
 
+/* The frame rate for the corner (Display > Show frame rate): frames in
+ * the last half second, and the longest of them. */
+static double fps_now, fps_worst_ms;
+static void fps_frame(uint64_t t, uint64_t freq) {
+    static uint64_t from, last, worst;
+    static int n;
+    if (last && t - last > worst) worst = t - last;
+    last = t;
+    if (!from) { from = t; return; }
+    n++;
+    if (t - from >= freq / 2) {
+        fps_now = (double)n * (double)freq / (double)(t - from);
+        fps_worst_ms = (double)worst * 1000.0 / (double)freq;
+        from = t; n = 0; worst = 0;
+    }
+}
+
 static void draw_overlays(void) {
     int cw, ch;
     SDL_GetRendererOutputSize(ren, &cw, &ch);
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
+    if (g_cfg.show_fps && fps_now > 0) {
+        char s[48];
+        snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);
+        int fh = ch / 36 < 12 ? 12 : ch / 36;
+        text_at(s, fh, (SDL_Rect){dx + dw - fh * 9, dy + fh / 2, fh * 9, fh * 2}, 0, (SDL_Color){235, 235, 235, 255}, 0);
+    }
     if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
         char hint[64];
         if (pad_ok && *ff_button_label()) snprintf(hint, sizeof hint, "Hold %s to fast-forward", ff_button_label());
@@ -1019,6 +1042,8 @@ static void menu_build(void) {
              "How wide you see, across a 4:3 screen (widescreen adds more). Original is about 61 degrees.");
     add_item(2, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
              "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
+    add_item(2, IT_BOOL, "Show frame rate", &g_cfg.show_fps, 0, 1, 1,
+             "The frame rate in the corner of the picture, with the slowest frame of the last half second. 60 is full speed.");
     sect("3D");
     add_item(3, IT_BOOL, "Perspective-correct textures", &g_cfg.perspective, 0, 1, 1,
              "Textures stay straight on big walls and floors instead of bending and swimming as you move (the PlayStation can't do this). At 2x and higher, close floors and walls also stay whole instead of jumping as the game splits them.");
@@ -2219,6 +2244,7 @@ void plat_frame(void) {
     cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
     if (cutscene_frames && (ff_held() || g_cfg.skip_cutscenes)) fast = 1;   /* (the ones the game can't skip, with the setting) */
     uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
+    fps_frame(t0, freq);
     /* timing, every 10 s in the log: the game (and its drawing) between
      * frames, making the picture, showing it */
     static uint64_t last_end, sum_game, sum_grab, sum_show, sum_wait, worst_game, frame_wait;

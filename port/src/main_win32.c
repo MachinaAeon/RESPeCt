@@ -713,12 +713,45 @@ static void draw_popup(HDC dc) {
     DeleteObject(f1); DeleteObject(f2); DeleteObject(f3);
 }
 
+/* The frame rate for the corner (Display > Show frame rate): frames in
+ * the last half second, and the longest of them. */
+static double fps_now, fps_worst_ms;
+static void fps_frame(LONGLONG t, LONGLONG freq) {
+    static LONGLONG from, last, worst;
+    static int n;
+    if (last && t - last > worst) worst = t - last;
+    last = t;
+    if (!from) { from = t; return; }
+    n++;
+    if (t - from >= freq / 2) {
+        fps_now = (double)n * (double)freq / (double)(t - from);
+        fps_worst_ms = (double)worst * 1000.0 / (double)freq;
+        from = t; n = 0; worst = 0;
+    }
+}
+
 static void draw_overlays(HDC dc) {
     RECT r;
     GetClientRect(hwnd, &r);
     int ch = r.bottom;
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
+    if (g_cfg.show_fps && fps_now > 0) {
+        char s[48];
+        snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);
+        int fh = ch / 36 < 12 ? 12 : ch / 36;
+        HFONT f = CreateFontA(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+        HGDIOBJ of = SelectObject(dc, f);
+        SetBkMode(dc, TRANSPARENT);
+        RECT fr = {dx, dy + fh / 2, dx + dw - fh, dy + fh * 3};
+        RECT fs = {fr.left + 2, fr.top + 2, fr.right + 2, fr.bottom + 2};
+        SetTextColor(dc, RGB(0, 0, 0));
+        DrawTextA(dc, s, -1, &fs, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+        SetTextColor(dc, RGB(235, 235, 235));
+        DrawTextA(dc, s, -1, &fr, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, of);
+        DeleteObject(f);
+    }
     {   /* the fast-forward hint */
         const char *hint = NULL;
         if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
@@ -1457,6 +1490,8 @@ static void menu_build(void) {
              "How wide you see, across a 4:3 screen (widescreen adds more). Original is about 61 degrees.");
     add_item(2, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
              "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
+    add_item(2, IT_BOOL, "Show frame rate", &g_cfg.show_fps, 0, 1, 1,
+             "The frame rate in the corner of the picture, with the slowest frame of the last half second. 60 is full speed.");
     sect("3D");
     add_item(3, IT_BOOL, "Perspective-correct textures", &g_cfg.perspective, 0, 1, 1,
              "Textures stay straight on big walls and floors instead of bending and swimming as you move (the PlayStation can't do this). At 2x and higher, close floors and walls also stay whole instead of jumping as the game splits them.");
@@ -2494,6 +2529,7 @@ void plat_frame(void) {
     }
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
+    fps_frame(t0.QuadPart, qpf.QuadPart);
     {   /* how long the game took since the last frame (for the log) */
         if (last_end.QuadPart) {
             double ms = (double)(t0.QuadPart - last_end.QuadPart) * 1000.0 / (double)qpf.QuadPart;

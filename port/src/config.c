@@ -88,6 +88,8 @@ static const char *default_ini =
     "field_of_view = 0\n"
     "; Brightness in % (50-200; 100 = as on the PlayStation). Higher lifts dark areas.\n"
     "brightness = 100\n"
+    "; 1 = show the frame rate in the corner of the picture (60 is full speed).\n"
+    "show_fps = 0\n"
     "; Perspective-correct textures: no bending or swimming across big polygons. At\n"
     "; 2x and higher, close floors and walls also stay whole as you approach instead\n"
     "; of being split into smaller pieces (which made them jump).\n"
@@ -223,6 +225,7 @@ static void set_defaults(void) {
     memset(&g_cfg, 0, sizeof g_cfg);
     g_cfg.sens_x = g_cfg.sens_y = 1.0f;
     g_cfg.brightness = 100;
+    g_cfg.show_fps = 0;
     g_cfg.perspective = 1;
     g_cfg.smooth_textures = 1;
     g_cfg.true_color = 1;
@@ -375,6 +378,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "true_color")) g_cfg.true_color = i;
     else if (!strcmp(key, "auto_resolution")) g_cfg.auto_resolution = i;
     else if (!strcmp(key, "brightness")) g_cfg.brightness = i < 50 ? 50 : i > 200 ? 200 : i;
+    else if (!strcmp(key, "show_fps")) g_cfg.show_fps = i == 1;
     else if (!strcmp(key, "volume")) g_cfg.volume = i;
     else if (!strcmp(key, "music_volume")) g_cfg.music_volume = i;
     else if (!strcmp(key, "sfx_volume")) g_cfg.sfx_volume = i;
@@ -547,6 +551,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "no_reload")) snprintf(out, n, "%d", g_cfg.no_reload);
     else if (!strcmp(key, "field_of_view")) snprintf(out, n, "%d", g_cfg.field_of_view);
     else if (!strcmp(key, "brightness")) snprintf(out, n, "%d", g_cfg.brightness);
+    else if (!strcmp(key, "show_fps")) snprintf(out, n, "%d", g_cfg.show_fps);
     else if (!strcmp(key, "perspective")) snprintf(out, n, "%d", g_cfg.perspective);
     else if (!strcmp(key, "smooth_textures")) snprintf(out, n, "%d", g_cfg.smooth_textures);
     else if (!strcmp(key, "true_color")) snprintf(out, n, "%d", g_cfg.true_color);

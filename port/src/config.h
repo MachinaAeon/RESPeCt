@@ -59,6 +59,7 @@ typedef struct {
     int smooth_textures;       /* bilinear filtering of the game's 3D textures at 2x and higher */
     int true_color;            /* 24-bit colour at 2x and higher */
     int brightness;            /* %, 100 = the PlayStation's */
+    int show_fps;              /* the frame rate in the picture's corner */
     int field_of_view;         /* degrees across 4:3; 0 = the game's own (61) */
     int volume;                /* master, 0-100 % */
     int music_volume, sfx_volume;  /* 0-100 % */
