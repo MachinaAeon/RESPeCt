@@ -44,7 +44,10 @@ void menu_mouse_mark_low(int kind) {
  * cards' wheel, the options (0x80082478: 1 their wheel, else a page). */
 void menu_mouse_title(void) {
     s32 scr = GV(s32, 0x800805D4);
-    if (scr == 0xA) { if (GV(u32, 0x80080ED4) & 8) menu_mouse_mark(MM_WHEEL); }
+    if (scr == 0xA) {                                /* PRESS START: a click is start; then the wheel */
+        u32 f = GV(u32, 0x80080ED4);
+        menu_mouse_mark(f & 8 ? MM_WHEEL : f & 4 ? MM_BUSY : MM_START);
+    }
     else if (scr == 0xC) menu_mouse_mark(MM_WHEEL);
     else if (scr == 0x10) {
         /* the options: 0x80082478 the page, 0x8008247C its step (2 the
@@ -79,24 +82,28 @@ void menu_mouse_option(void) {
 /* ---- places given by the screen ---- */
 typedef struct { short x, y, w, h; short idx; uint16_t bits; char hold; } Dyn;
 static Dyn dyn[12];
-static int dyn_n, dyn_cur, dyn_wrap;
+static int dyn_n, dyn_cur, dyn_wrap, dyn_drag, dragging;
+static int map_pan_x, map_pan_y, map_zoom;
+uint32_t gte_read_ctrl(int r);
 static uint16_t dyn_inc, dyn_dec, dyn_wheel_up, dyn_wheel_down;
 
 static void dyn_begin(int cur, uint16_t inc, uint16_t dec, int wrap) {
     menu_mouse_mark(MM_DYN);
-    dyn_n = 0; dyn_cur = cur; dyn_inc = inc; dyn_dec = dec; dyn_wrap = wrap;
+    dyn_n = 0; dyn_cur = cur; dyn_inc = inc; dyn_dec = dec; dyn_wrap = wrap; dyn_drag = 0;
     dyn_wheel_up = dyn_wheel_down = 0;
 }
 static void dyn_add(int idx, int x, int y, int w, int h, uint16_t bits, int hold) {
     if (dyn_n < 12) dyn[dyn_n++] = (Dyn){(short)x, (short)y, (short)w, (short)h, (short)idx, bits, (char)hold};
 }
 /* A value's box: its left part lowers, its right part raises (held:
- * the game's own repeat), the middle is OK; the wheel changes it too. */
-static void dyn_value(int x, int y, int w, int h, uint16_t up, uint16_t down) {
+ * the game's own repeat), the middle is OK; the wheel changes it too.
+ * (The game itself raises a volume with left: the pointer puts that
+ * right, the right arrow raises.) */
+static void dyn_value(int x, int y, int w, int h, uint16_t up, uint16_t down) {   /* up: raises, on the right */
     dyn_begin(-1, 0, 0, 0);
-    dyn_add(-1, x, y, w / 3, h, B_LEFT, 1);
+    dyn_add(-1, x, y, w / 3, h, down, 1);
     dyn_add(-1, x + w / 3, y, w - 2 * (w / 3), h, B_CROSS, 0);
-    dyn_add(-1, x + w - w / 3, y, w / 3, h, B_RIGHT, 1);
+    dyn_add(-1, x + w - w / 3, y, w / 3, h, up, 1);
     dyn_wheel_up = up; dyn_wheel_down = down;
 }
 
@@ -125,20 +132,41 @@ void menu_mouse_files(int mode) {
 /* The map: the wheel goes through the floors; EXIT and ZOOM to click. */
 void menu_mouse_map_floors(void) {
     dyn_begin(-1, 0, 0, 0);
-    dyn_wheel_up = B_UP; dyn_wheel_down = B_DOWN;
+    dyn_drag = 1;
+}
+
+/* The map looked around: dragged with the left button, the wheel zooms.
+ * From status_MapModel with the model's place (x, y, z in the view): moved
+ * for this frame's drawing only. Back to the game's own view each time the
+ * map opens. */
+static uint32_t map_frame;
+void menu_mouse_map_view(s32 *t) {
+    if (g_frame - map_frame > 30) map_pan_x = map_pan_y = map_zoom = 0;
+    map_frame = g_frame;
+    if (!map_pan_x && !map_pan_y && !map_zoom) return;
+    double z = t[2];
+    for (int i = 0; i < (map_zoom > 0 ? map_zoom : -map_zoom); i++) z = map_zoom > 0 ? z * 0.8 : z / 0.8;
+    if (z < 220) z = 220;
+    if (z > 2600) z = 2600;
+    s32 h = (s32)(gte_read_ctrl(26) & 0xFFFF);
+    if (h < 1) h = 1;
+    t[2] = (s32)z;
+    t[0] += (s32)(map_pan_x * z / h);
+    t[1] += (s32)(map_pan_y * z / h);
 }
 void menu_mouse_map_choice(int choice) {
     (void)choice;
     dyn_begin(-1, 0, 0, 0);
     dyn_add(-1, 6, 114, 56, 28, B_SQUARE, 0);        /* EXIT: any button but OK closes the map */
     dyn_add(-1, 248, 114, 56, 28, B_CROSS, 0);       /* ZOOM (the choice it starts on) */
+    dyn_drag = 1;
 }
 
 void menu_mouse_option_page(int page, int mode, int cur) {
     static const short adj[4][4] = {{118, 145, 84, 30}, {54, 105, 84, 30}, {118, 62, 84, 33}, {182, 105, 84, 30}};
     if (mode == 0) { menu_mouse_mark(MM_BUSY); return; }
     if (page == OP_SOUND) {                          /* four rows; the value's box beside its row */
-        if (mode == 2) { dyn_value(135, 48 + 32 * cur + 4, 128, 24, B_LEFT, B_RIGHT); return; }   /* (left raises a volume) */
+        if (mode == 2) { dyn_value(135, 48 + 32 * cur + 4, 128, 24, B_LEFT, B_RIGHT); return; }
         dyn_begin(cur, B_DOWN, B_UP, 0);
         for (int i = 0; i < 4; i++) dyn_add(i, 49, 48 + 32 * i, 77, 32, 0, 0);
     } else if (page == OP_ADJUST) {                  /* EXIT, LEFT&RIGHT, UP&DOWN, DEFAULT: left goes on, wrapping */
@@ -236,6 +264,7 @@ int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits) {
     int kind = mm_kind;
     int l_edge = left && !was_left, r_edge = right && !was_right;
     int moved = x != last_x || y != last_y;
+    int move_x = last_x < 0 ? 0 : x - last_x, move_y = last_x < 0 ? 0 : y - last_y;
     was_left = left; was_right = right; last_x = x; last_y = y;
     *bits = 0;
     if (mm_age < 99) mm_age++;
@@ -276,11 +305,32 @@ int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits) {
         if (l_edge) tap(B_CROSS);
         return 1;
     }
+    if (kind == MM_START) {
+        if (l_edge) tap(0x8);
+        return 1;
+    }
     if (kind == MM_DYN) {
         int at = -1;
         for (int i = 0; i < dyn_n; i++)
             if (x >= dyn[i].x && x < dyn[i].x + dyn[i].w && y >= dyn[i].y && y < dyn[i].y + dyn[i].h) { at = i; break; }
         steps = 0;
+        if (dyn_drag) {                              /* the map: drag it about, the wheel zooms */
+            if (!left) dragging = 0;
+            if (l_edge && at < 0) { dragging = 1; return 1; }
+            if (dragging) {
+                map_pan_x += move_x; map_pan_y += move_y;
+                if (map_pan_x > 220) map_pan_x = 220;
+                if (map_pan_x < -220) map_pan_x = -220;
+                if (map_pan_y > 180) map_pan_y = 180;
+                if (map_pan_y < -180) map_pan_y = -180;
+                return 1;
+            }
+            if (wheel) {
+                map_zoom += wheel > 0 ? 1 : -1;
+                if (map_zoom > 5) map_zoom = 5;
+                if (map_zoom < -4) map_zoom = -4;
+            }
+        } else dragging = 0;
         if (wheel && !left && dyn_wheel_up) { tap(wheel > 0 ? dyn_wheel_up : dyn_wheel_down); return 1; }
         if (at < 0) return 1;
         if (dyn[at].idx < 0) {                       /* a part that works a button */

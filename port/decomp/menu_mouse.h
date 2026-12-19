@@ -13,6 +13,7 @@ enum {
     MM_WHEEL,   /* the title's wheel (NEW GAME / LOAD GAME / OPTION, the cards): its arrows and its word */
     MM_OPTWHEEL,/* the options' wheel: its arrows, the item in front, the ones beside it */
     MM_PAD,     /* a screen worked by buttons to click: arrows, OK, Back */
+    MM_START,   /* PRESS START: a click is start */
     MM_DYN      /* places given this frame: entries to point at, parts that work a button */
 };
 
@@ -35,6 +36,7 @@ void menu_mouse_option_page(int page, int mode, int cur);
 void menu_mouse_files(int mode);
 void menu_mouse_map_floors(void);
 void menu_mouse_map_choice(int choice);
+void menu_mouse_map_view(int32_t *t);
 /* From option_Frame: the in-game options. */
 void menu_mouse_option(void);
 /* From title_Frame: the title's screens. */

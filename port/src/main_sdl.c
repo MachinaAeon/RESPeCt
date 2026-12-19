@@ -2376,6 +2376,7 @@ void plat_frame(void) {
         was = both;
     }
     int fast = g_cfg.skip_intro && g_frame < 1560 && !any_key_pressed;
+    int blind = 0;                               /* skipped by a setting: not drawn or shown at all, so a slow machine is through it as soon as it can be */
     {
         int16_t step = (int16_t)MEM_R16(0x800B3D2C);
         if (step >= 1 && step <= 14 && ff_held()) fast = 1;
@@ -2384,10 +2385,13 @@ void plat_frame(void) {
          * cutscene plays during it, and that's the other setting's. */
         static int in14;
         in14 = step == 14 ? in14 + 1 : 0;
-        if (g_cfg.skip_doors && step >= 1 && (step <= 13 || in14 <= 30)) fast = 1;
+        if (g_cfg.skip_doors && step >= 1 && (step <= 13 || in14 <= 30)) fast = blind = 1;
     }
     cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
     if (cutscene_frames && (ff_held() || g_cfg.skip_cutscenes)) fast = 1;   /* (the ones the game can't skip, with the setting) */
+    if (cutscene_frames && g_cfg.skip_cutscenes) blind = 1;
+    if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
+    { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
     uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
     fps_frame(t0, freq);
     /* timing, every 10 s in the log: the game (and its drawing) between
@@ -2400,7 +2404,8 @@ void plat_frame(void) {
         if (g > worst_game) worst_game = g;
     }
     static uint64_t last_paint;
-    if (!fast || t0 - last_paint >= freq / 60) {
+    if (blind) frame_wait = 0;
+    else if (!fast || t0 - last_paint >= freq / 60) {
         last_paint = t0;
         grab_frame();
         uint64_t t1 = SDL_GetPerformanceCounter();

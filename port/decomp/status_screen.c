@@ -1862,7 +1862,14 @@ void n_status_MapModel(void) {
     const u32 buf = GV(u8, 0x80062D1C);
     const u32 ot = 0x800AB530u + (buf << 13);
     GCALL2(0x8002AA68u, 0x800CFEE4u, 0x800CFEC4u);
-    GCALL2(0x8002A608u, 0x800CFEC4u, 0x800CFEECu);
+    {   /* the port's pointer: the map dragged and zoomed, for the drawing only (menu_mouse.c) */
+        const s32 kx = GV(s32, 0x800CFEEC), ky = GV(s32, 0x800CFEF0), kz = GV(s32, 0x800CFEF4);
+        s32 t[3] = {kx, ky, kz};
+        menu_mouse_map_view(t);
+        GV(s32, 0x800CFEEC) = t[0]; GV(s32, 0x800CFEF0) = t[1]; GV(s32, 0x800CFEF4) = t[2];
+        GCALL2(0x8002A608u, 0x800CFEC4u, 0x800CFEECu);
+        GV(s32, 0x800CFEEC) = kx; GV(s32, 0x800CFEF0) = ky; GV(s32, 0x800CFEF4) = kz;
+    }
     GCALL1(0x8002A778u, 0x800CFEC4u);
     GCALL1(0x8002A7A8u, 0x800CFEC4u);
     GS(u32, sp + 0x10) = 0;

@@ -196,6 +196,17 @@ static void prim_2d(const RPrim *p, int umin, int vmin, int umax, int vmax, floa
  * with the drawing offset; z as gte_precise gave it). */
 typedef struct { double x, y, z, r, g, b, u, v; } NearVtx;
 
+/* Frames nobody sees (the front end: a room change or cutscene skipped by
+ * its setting): nothing is drawn into a screen-sized drawing area. Fills,
+ * copies and pictures loaded still happen, so what the game keeps in the
+ * frame buffer beside the screens stays right. */
+int g_gpu_skip;
+static void emit_prim(RPrim *p) {
+    if (g_gpu_skip && g.da_x2 - g.da_x1 >= 255) return;
+    render_prim(p);
+}
+#define render_prim emit_prim
+
 static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx, double ofy) {
     NearVtx in[3], out[5];
     int n = 0;

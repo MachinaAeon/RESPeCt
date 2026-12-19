@@ -2655,6 +2655,7 @@ void plat_frame(void) {
         was = both;
     }
     int fast = g_cfg.skip_intro && g_frame < 1560 && !any_key_pressed;
+    int blind = 0;                               /* skipped by a setting: not drawn or shown at all, so a slow machine is through it as soon as it can be */
     /* Space held during a door / room change: run it at full speed. The
      * room-change sequence (func_8009016C) keeps its step in 0x800B3D2C
      * (1-14) while it runs. */
@@ -2666,11 +2667,14 @@ void plat_frame(void) {
          * cutscene plays during it, and that's the other setting's. */
         static int in14;
         in14 = step == 14 ? in14 + 1 : 0;
-        if (g_cfg.skip_doors && step >= 1 && (step <= 13 || in14 <= 30)) fast = 1;
+        if (g_cfg.skip_doors && step >= 1 && (step <= 13 || in14 <= 30)) fast = blind = 1;
     }
     /* Space held during a cutscene or a movie: fast-forward it. */
     cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
     if (cutscene_frames && (ff_held() || g_cfg.skip_cutscenes)) fast = 1;   /* (the ones the game can't skip, with the setting) */
+    if (cutscene_frames && g_cfg.skip_cutscenes) blind = 1;
+    if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
+    { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
     if (first_start) {
         /* First start, and the graphics card can't draw for us (no double
          * precision in its shaders, say): the processor draws every pixel,
@@ -2701,7 +2705,7 @@ void plat_frame(void) {
     /* fast-forwarding: still shown 60 times a second (wall clock), however
      * many game frames that is */
     static LARGE_INTEGER last_paint;
-    if (!fast || t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 60) {
+    if (!blind && (!fast || t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 60)) {
         last_paint = t0;
         grab_frame();
         if (!gpu_show(0)) {
