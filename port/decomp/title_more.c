@@ -5,6 +5,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "title.h"
+#include "menu_mouse.h"
 #include "libgs.h"
 
 #define T_LOAD_DONE    GV(u32, 0x80080ED0)
@@ -869,6 +870,7 @@ out:
  * on another to step 8, each with its sound. 0x800823F0 is cleared
  * unless both directions are held. */
 void n_save_SlotList(void) {
+    menu_mouse_savelist((int)GV(u32, 0x800823CCu), (int)GV(u32, 0x800823D0u));
     FRAME(0x28);
     MEM_W32(sp + 0x10, R[16]);
     MEM_W32(sp + 0x20, R[31]);

@@ -40,6 +40,7 @@ void menu_mouse_map_view(int32_t *t);
 /* The load and save screens: a yes / no question (0 yes, 1 no), a list of slots. */
 void menu_mouse_yesno(int cur);
 void menu_mouse_slots(void);
+void menu_mouse_savelist(int sel, int top);
 /* From option_Frame: the in-game options. */
 void menu_mouse_option(void);
 /* From title_Frame: the title's screens. */

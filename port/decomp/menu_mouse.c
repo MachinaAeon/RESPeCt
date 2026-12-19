@@ -167,8 +167,15 @@ void menu_mouse_map_choice(int choice) {
  * are in: the wheel moves the cursor, a click chooses. */
 void menu_mouse_yesno(int cur) {
     dyn_begin(cur, B_RIGHT, B_LEFT, 0);
-    dyn_add(0, 110, 150, 68, 50, 0, 0);
-    dyn_add(1, 178, 150, 62, 50, 0, 0);
+    dyn_add(0, 110, 150, 68, 84, 0, 0);
+    dyn_add(1, 178, 150, 62, 84, 0, 0);
+}
+/* The list of saves (15 and EXIT, five rows shown from `top`, going
+ * round): point at a row, click; the wheel goes through them. */
+void menu_mouse_savelist(int sel, int top) {
+    dyn_begin(sel, B_DOWN, B_UP, 16);
+    for (int r = 0; r < 5; r++) dyn_add((top + r) & 15, 8, 45 + 30 * r, 304, 30, 0, 0);
+    dyn_wheel_up = B_UP; dyn_wheel_down = B_DOWN;
 }
 void menu_mouse_slots(void) {
     dyn_begin(-1, 0, 0, 0);
