@@ -21,6 +21,7 @@
  * screen's thread is switched away, but keep the original's frames ($ra
  * and the s registers where its prologue stores them) all the same. */
 #include "status.h"
+#include "menu_mouse.h"
 #include "modfs_pc_text.h"
 u32 modfs_screen_text(u32 original, int tag);   /* modfs: text/SCREENS.txt's version of a menu string */
 
@@ -117,6 +118,7 @@ static void close_viewer(u32 ra) {
 /* 800C5598: panel callback: the file viewer (see above). Cancel (mouse),
  * or a keyboard with nothing read directly, closes it. */
 void n_files_Screen(void) {
+    menu_mouse_mark(MM_OLD);
     FRAME(0x38);
     SAVE_SREG(0, 0x28);
     SAVE_RA(0x30);

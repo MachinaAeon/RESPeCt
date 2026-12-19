@@ -584,6 +584,8 @@ static void mods_folder(const char *dir) {
 
 static int key_down(int vk);
 static void draw_overlays(HDC dc);
+static double ptr_x = 160, ptr_y = 120;      /* the menu pointer, in the game's 320x240 picture */
+static int ptr_show, menu_wheel;
 static void menu_draw(HDC dc);
 
 /* The picture shown by the graphics card (rgpu_present), the text and, while
@@ -770,6 +772,15 @@ static void draw_overlays(HDC dc) {
             DeleteObject(f);
         }
     }
+    if (ptr_show && !menu_open) {                /* the menu pointer: an arrow */
+        int px = dx + (int)(ptr_x * dw / 320.0), py = dy + (int)(ptr_y * dh / 240.0);
+        int n = dh / 22 < 14 ? 14 : dh / 22;
+        POINT a[4] = {{px, py}, {px, py + n}, {px + n * 3 / 10, py + n * 7 / 10}, {px + n * 7 / 10, py + n * 7 / 10}};
+        HGDIOBJ ob = SelectObject(dc, GetStockObject(WHITE_BRUSH)), op = SelectObject(dc, GetStockObject(BLACK_PEN));
+        Polygon(dc, a, 4);
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+    }
     if (g_cfg.show_fps && fps_now > 0) {
         char s[48];
         snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);
@@ -951,6 +962,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         /* wheel up: previous weapon, down: next (as in most shooters) */
         if (captured && game_player_in_control())
             g_weapon_request = (short)HIWORD(wp) > 0 ? 11 : 10;
+        else if (captured) menu_wheel += (short)HIWORD(wp) > 0 ? 1 : -1;    /* a list in the menus */
         return 0;
     case WM_INPUT: {
         RAWINPUT ri;
@@ -1335,19 +1347,39 @@ static void read_input(void) {
     if (g_input.gun) gun_input(b);
     g_input.mouse_present = 1;
     if (menu) {
+        ptr_show = 0;
         if (captured) {
-            b |= menu_taps((int)dx, (int)dy);
-            /* (Capcom's debug menu: its A and B, the pad's Circle and Cross) */
-            extern int debug_menu_up(void);                     /* decomp/cheats.c */
-            if (key_down(VK_LBUTTON)) b |= debug_menu_up() ? PS_CIRCLE : PS_CROSS;
-            if (key_down(VK_RBUTTON)) b |= debug_menu_up() ? PS_CROSS : PS_SQUARE;
+            /* a screen with a layout (decomp/menu_mouse.c): a pointer, the
+             * game's cursor follows it; elsewhere movement taps the d-pad */
+            extern int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits);
+            int ax, ay, aw, ah;
+            uint16_t mb = 0;
+            picture_area(&ax, &ay, &aw, &ah);
+            if (aw > 0 && ah > 0) { ptr_x += dx * 320.0 / aw; ptr_y += dy * 240.0 / ah; }
+            if (ptr_x < 0) ptr_x = 0;
+            if (ptr_x > 319) ptr_x = 319;
+            if (ptr_y < 0) ptr_y = 0;
+            if (ptr_y > 239) ptr_y = 239;
+            if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
+                b |= mb;
+                ptr_show = 1;
+                menu_acc_x = menu_acc_y = 0;
+            } else {
+                b |= menu_taps((int)dx, (int)dy);
+                /* (Capcom's debug menu: its A and B, the pad's Circle and Cross) */
+                extern int debug_menu_up(void);                 /* decomp/cheats.c */
+                if (key_down(VK_LBUTTON)) b |= debug_menu_up() ? PS_CIRCLE : PS_CROSS;
+                if (key_down(VK_RBUTTON)) b |= debug_menu_up() ? PS_CROSS : PS_SQUARE;
+            }
         }
+        menu_wheel = 0;
         g_input.mouse_left = g_input.mouse_right = 0;
         g_input.mouse_dx = g_input.mouse_dy = 0;
         g_input.look_dx = g_input.look_dy = 0;
         frac_x = frac_y = 0;
     } else {
         menu_acc_x = menu_acc_y = 0;
+        ptr_show = menu_wheel = 0;
         g_input.mouse_left = (captured && !suppress_keys && !g_cfg.light_gun && key_down(VK_LBUTTON)) || pad_fire;
         g_input.mouse_right = 0;
         int mx = scaled(&frac_x, dx * 2.0 * g_cfg.sens_x) + scaled(&pad_fx, pad_dx);

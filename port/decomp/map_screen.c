@@ -10,6 +10,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "status.h"
+#include "menu_mouse.h"
 
 void n_map_SlideIn(void);
 void n_map_SlideFloor(void);
@@ -393,6 +394,7 @@ static void light_arrows(s32 hi, s32 lo) {
  * a keyboard, or OK with an arrow showing, closes the map (800CD4C0) and
  * back to the command menu (800C50A8). */
 void n_map_Input(void) {
+    menu_mouse_mark(MM_OLD);
     FRAME(0x20);
     SAVE_RA(0x18);
     SAVE_SREG(1, 0x14);

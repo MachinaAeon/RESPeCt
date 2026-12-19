@@ -34,6 +34,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "status.h"
+#include "menu_mouse.h"
 #include "modfs_pc_text.h"
 
 void n_status_SetView(void);
@@ -125,6 +126,7 @@ void n_status_Init(void) {
  * state handler, the HUD panels. (Can wait in the handler: $ra and s0
  * saved as the original does.) */
 void n_status_Frame(void) {
+    menu_mouse_mark(MM_IDLE);
     FRAME(0x18);
     GS(u32, sp + 0x10) = R[16];
     GS(u32, sp + 0x14) = R[31];
@@ -524,6 +526,7 @@ static void menu_move(u32 ra, s32 to) {
  * every 10 frames while held), OK runs the command's action, cancel the
  * menu's cancel action. */
 void n_status_MenuInput(void) {
+    menu_mouse_mark(MM_MENU);
     FRAME(0x28);
     u32 count = GV(u16, MENU + 2);
     GV(u16, pnl_s(MENU_PANEL(MENU_CURSOR)) + 0xE) = (u16)(GV(u16, g_curPanel + 0xE) + 1);
@@ -1053,6 +1056,7 @@ static void scroll_setup(void) {
  * on the end closes; up/down scroll the list (8 frames); cancel closes
  * (in the item box, puts the list back first). */
 void n_status_ItemsInput(void) {
+    menu_mouse_mark(MM_LIST);
     FRAME(0x28);
     ST_SOUND_ON = 0;
     s16 cancel = ST_CANCEL;
@@ -1179,6 +1183,7 @@ void n_status_MarkerRow(void) {
  * their counts clipped to the list, the scroll bar; then the names are
  * rewritten, the old icon freed, the new one placed. */
 void n_status_ScrollUp(void) {
+    menu_mouse_mark(MM_BUSY);
     FRAME(0x28);
     u32 p = g_curPanel;
     u16 left = (u16)(GV(u16, p + 0x1A) - 1);
@@ -1256,6 +1261,7 @@ void n_status_ScrollUp(void) {
 /* 800CAA2C: panel callback: the list scrolling down, a frame: as
  * 800CA6E0 the other way (prompt panel 4). */
 void n_status_ScrollDown(void) {
+    menu_mouse_mark(MM_BUSY);
     FRAME(0x28);
     SAVE_SREG(0, 0x10);
     SAVE_RA(0x20);
@@ -1900,6 +1906,7 @@ static void st_map_close(void) {
  * pressed opens the floor's page if there is one; any other button
  * closes the map. */
 void n_status_MapInput(void) {
+    menu_mouse_mark(MM_OLD);
     FRAME(0x18);
     if (GV(s16, 0x800CF5CC) != 0) {
         GCALL4(0x800805F4u, 0, 3, 0x7F, 0x7F);
