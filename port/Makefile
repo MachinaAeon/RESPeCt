@@ -36,7 +36,7 @@ $(BUILD)/gen/%.o: gen/%.c include/recomp.h
 
 $(BUILD)/src/%.o: src/%.c src/rt.h src/render.h src/texpack.h src/config.h src/disc_ids.h $(MOD_DEPS) include/recomp.h
 	@mkdir -p $(dir $@)
-	$(CC) $(SRC_CFLAGS) -c $< -o $@
+	$(CC) $(SRC_CFLAGS) -I$(CHDR)/deps/miniz-3.1.2 -c $< -o $@
 
 $(BUILD)/decomp/%.o: decomp/%.c $(wildcard decomp/*.h) $(MOD_DEPS) include/recomp.h
 	@mkdir -p $(dir $@)
