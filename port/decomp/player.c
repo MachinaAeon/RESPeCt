@@ -437,7 +437,13 @@ static void move_step(u32 rot) {
     s32 *st = gp(step), *ad = gp(adjust);
 
     GCALL0(F_MOVE_PRE);
-    GCALL3(F_ROT_STEP, rot, step, g_playerMoveSpeed);
+    {   /* the port's modifier (settings, Game & cheats): the player's speed,
+         * percent. Only the step: the speed itself stays as it is for the
+         * enemies that listen for running. */
+        extern int g_mod_player_speed;
+        GCALL3(F_ROT_STEP, rot, step, g_mod_player_speed == 100 ? g_playerMoveSpeed
+                                                                 : g_playerMoveSpeed * g_mod_player_speed / 100);
+    }
 
     const s16 *tbl = gp(D_800B4DE4);
     s32 i = D_800B4DE8;

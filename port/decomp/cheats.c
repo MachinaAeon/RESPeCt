@@ -30,6 +30,19 @@
 #define WEAPON_GRENADE 8
 
 int g_cheat_god, g_cheat_infinite_ammo, g_cheat_no_reload;
+/* The settings panel's modifiers, percent (100: the game as it is), and
+ * Capcom's debug menu in place of a new game's opening. Each is read at
+ * one place in the game's code: enemy health in weapon_Damage (combat.c:
+ * a shot's damage is divided by it), enemy damage in player_QueueHit
+ * (gameflow.c), ammunition found in item_pickup.c, the player's speed in
+ * the walking step (player.c), the debug menu where a mode's overlay is
+ * loaded (kernel_main.c). */
+int g_mod_enemy_health = 100, g_mod_enemy_damage = 100, g_mod_ammo = 100, g_mod_player_speed = 100;
+int g_port_debug_menu;
+int mods_changed(void) {
+    return g_mod_enemy_health != 100 || g_mod_enemy_damage != 100 || g_mod_ammo != 100 || g_mod_player_speed != 100
+        || g_port_debug_menu;
+}
 volatile int g_reload_request;                    /* set by the platform layer (R) */
 /* 1-9: the nth weapon in the inventory; WEAPON_NEXT / WEAPON_PREV (wheel) */
 volatile int g_weapon_request;

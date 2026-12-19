@@ -537,6 +537,13 @@ void n_player_AddHit(void) {
     PLR_HIT_FLAGS[i] = (u16)flags;
     PLR_HIT_DAMAGE[i] = (s16)GCALL2(F_ENEMY_ATTACK, enemy, attack);
     if (g_difficulty == 1) PLR_HIT_DAMAGE[i] = (s16)(PLR_HIT_DAMAGE[i] / 2);
+    {   /* the port's modifier (settings, Game & cheats): enemy damage, percent */
+        extern int g_mod_enemy_damage;
+        if (g_mod_enemy_damage != 100 && PLR_HIT_DAMAGE[i] > 0) {
+            s32 d = PLR_HIT_DAMAGE[i] * g_mod_enemy_damage / 100;
+            PLR_HIT_DAMAGE[i] = (s16)(d < 1 ? 1 : d > 0x7FFF ? 0x7FFF : d);
+        }
+    }
     V0 = 1;
 }
 

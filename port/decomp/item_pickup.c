@@ -170,10 +170,24 @@ static int model_pose(u32 k) {
 
 /* Add to a count as the game does: double amount (u32 * 2) on difficulty 1,
  * else the u16 amount; then kept within 0-255. */
-static u16 item_amount(s16 id) {
+static u16 item_amount_game(s16 id) {
     if (g_difficulty == 1) return (u16)(GV(u32, ITEM_TABLE + (u32)(s32)id * 8) * 2);
     return GV(u16, ITEM_TABLE + (u32)(s32)id * 8);
 }
+/* The port's modifier (settings, Game & cheats): ammunition found, percent.
+ * Ammunition: what a weapon's table entry names as its rounds, and the
+ * three kinds of grenade rounds (items 13-15). */
+static u16 mod_ammo_amount(s16 id, u16 amount) {
+    extern int g_mod_ammo;
+    if (g_mod_ammo == 100 || id < 0 || amount == 0 || (s16)amount < 0) return amount;
+    int ammo = id >= 0xD && id <= 0xF;
+    for (s32 w = 0; !ammo && w < 0x24; w++)
+        if ((GV(u8, ITEM_TABLE + (u32)w * 8 + 6) & 0x10) && GV(u8, ITEM_TABLE + (u32)w * 8) == id) ammo = 1;
+    if (!ammo) return amount;
+    u32 v = (u32)amount * (u32)g_mod_ammo / 100;
+    return (u16)(v < 1 ? 1 : v > 255 ? 255 : v);
+}
+static u16 item_amount(s16 id) { return mod_ammo_amount(id, item_amount_game(id)); }
 static u16 clamp255(u32 a) {
     s16 v = GV(s16, a);
     if (v < 0) return 0;
@@ -393,6 +407,7 @@ void n_pickup_Step(void) {
         GV(u16, rec) = id;
         if (g_difficulty == 1) GV(u16, rec + 2) = (u16)(GV(s16, ITEM_TABLE + (u32)(s32)(s16)id * 8) * 2);
         else GV(u16, rec + 2) = GV(u16, ITEM_TABLE + (u32)(s32)(s16)id * 8);
+        GV(u16, rec + 2) = mod_ammo_amount((s16)id, GV(u16, rec + 2));
         GV(u32, rec + 4) = 0;
         GV(u16, list + 0x40) = (u16)(GV(u16, list + 0x40) + 1);
         V0 = 1;

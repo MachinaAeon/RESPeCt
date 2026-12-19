@@ -97,7 +97,18 @@ void n_enemy_HitFactor(void) {
 }
 
 /* 8008E0E8 (enemy, hit): damage of a hit. */
+static void weapon_damage(void);
 void n_weapon_Damage(void) {
+    extern int g_mod_enemy_health;
+    weapon_damage();
+    /* the port's modifier (settings, Game & cheats): enemy health, percent:
+     * every shot does that much less (or more) */
+    if (g_mod_enemy_health != 100 && (s16)V0 > 0) {
+        s32 d = (s16)V0 * 100 / g_mod_enemy_health;
+        V0 = (u32)(d < 1 ? 1 : d > 0x7FFF ? 0x7FFF : d);
+    }
+}
+static void weapon_damage(void) {
     u32 e = A0, hit = A1;
     n_weapon_ShotKind();
     s32 kind = (s32)V0;

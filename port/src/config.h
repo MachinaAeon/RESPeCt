@@ -54,6 +54,8 @@ typedef struct {
     int skip_cutscenes;        /* the game's own skip, by itself; the rest flat out */
     int quick_turn;            /* run + back turns you around (as in RE3) */
     int god_mode, infinite_ammo, no_reload;
+    int enemy_health, enemy_damage, ammo_found, player_speed;   /* percent, 100 = the game's own */
+    int debug_menu;            /* Capcom's debug menu at New Game */
     int auto_resolution;       /* lower the resolution when falling behind */
     int perspective;           /* perspective-correct textures */
     int smooth_textures;       /* bilinear filtering of the game's 3D textures at 2x and higher */

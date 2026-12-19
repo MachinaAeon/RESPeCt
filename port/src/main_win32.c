@@ -1578,6 +1578,18 @@ static void menu_build(void) {
              "The magazine is refilled from your spare ammo as you fire, so you never reload. Ammo is still used up.");
     add_item(7, IT_ACTION, "Give all weapons", (void *)3, 0, 0, 0,
              "Adds every weapon to your inventory, loaded, with plenty of ammo for each.");
+    sect("Modifiers");
+    add_item(7, IT_INT, "Enemy health (%)", &g_cfg.enemy_health, 25, 400, 25,
+             "How much damage enemies and bosses take before they go down. 100 is the game as Capcom made it.");
+    add_item(7, IT_INT, "Enemy damage (%)", &g_cfg.enemy_damage, 25, 400, 25,
+             "How hard enemies hit you. 100 is the game as Capcom made it.");
+    add_item(7, IT_INT, "Ammo found (%)", &g_cfg.ammo_found, 25, 400, 25,
+             "How many rounds a box of ammunition holds when you pick it up. 100 is the game as Capcom made it.");
+    add_item(7, IT_INT, "Player speed (%)", &g_cfg.player_speed, 50, 200, 10,
+             "How fast you walk and run. 100 is the game as Capcom made it.");
+    add_item(7, IT_BOOL, "Debug menu", &g_cfg.debug_menu, 0, 1, 1,
+             "New Game opens the debug menu Capcom left on the disc: Circle or Cross picks a stage; hold R1 and use the "
+             "d-pad for any stage and room; Start plays the movies. Modifiers and this menu put achievements in casual mode.");
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
@@ -1622,6 +1634,14 @@ static void apply_settings(void) {
     g_cheat_god = g_cfg.god_mode;
     g_cheat_infinite_ammo = g_cfg.infinite_ammo;
     g_cheat_no_reload = g_cfg.no_reload;
+    {   /* the modifiers and the debug menu (decomp/cheats.c) */
+        extern int g_mod_enemy_health, g_mod_enemy_damage, g_mod_ammo, g_mod_player_speed, g_port_debug_menu;
+        g_mod_enemy_health = g_cfg.enemy_health;
+        g_mod_enemy_damage = g_cfg.enemy_damage;
+        g_mod_ammo = g_cfg.ammo_found;
+        g_mod_player_speed = g_cfg.player_speed;
+        g_port_debug_menu = g_cfg.debug_menu;
+    }
     g_opt_widescreen = g_cfg.widescreen;
     g_subpixel = g_cfg.subpixel;
     if (!!g_cfg.fullscreen != !!fullscreen) toggle_fullscreen();
@@ -2776,6 +2796,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         g_cheat_god = g_cfg.god_mode;
         g_cheat_infinite_ammo = g_cfg.infinite_ammo;
         g_cheat_no_reload = g_cfg.no_reload;
+    {   /* the modifiers and the debug menu (decomp/cheats.c) */
+        extern int g_mod_enemy_health, g_mod_enemy_damage, g_mod_ammo, g_mod_player_speed, g_port_debug_menu;
+        g_mod_enemy_health = g_cfg.enemy_health;
+        g_mod_enemy_damage = g_cfg.enemy_damage;
+        g_mod_ammo = g_cfg.ammo_found;
+        g_mod_player_speed = g_cfg.player_speed;
+        g_port_debug_menu = g_cfg.debug_menu;
+    }
         g_opt_fov = g_cfg.field_of_view;
     { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
         apply_audio();

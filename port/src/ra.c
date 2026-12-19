@@ -112,7 +112,8 @@ static void rla_frame(void) {
         was = now;
     }
     extern int g_cheat_god, g_cheat_infinite_ammo, g_cheat_no_reload;   /* decomp/cheats.c */
-    if (!casual && (g_cheat_god || g_cheat_infinite_ammo || g_cheat_no_reload)) {
+    extern int mods_changed(void);                                       /* the modifiers and the debug menu */
+    if (!casual && (g_cheat_god || g_cheat_infinite_ammo || g_cheat_no_reload || mods_changed())) {
         casual = 1;
         rl_ach_casual("cheats");
     }
