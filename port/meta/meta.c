@@ -3720,6 +3720,7 @@ void n_til_8007ED38(void);
 void n_tim_Load(void);
 void n_title_ArrowUpdate(void);
 void n_title_BigText(void);
+void n_title_CardEvent(void);
 void n_title_CodeText(void);
 void n_title_ConfirmFlash(void);
 void n_title_Draw(void);
@@ -3732,6 +3733,7 @@ void n_title_Entry3(void);
 void n_title_FadeIn(void);
 void n_title_FadeOut(void);
 void n_title_FadeOut4(void);
+void n_title_FadeToLoad(void);
 void n_title_FadeToStart(void);
 void n_title_Frame(void);
 void n_title_FrameEnd(void);
@@ -3743,11 +3745,17 @@ void n_title_KeepMessage(void);
 void n_title_LoadFadeIn(void);
 void n_title_LoadImages(void);
 void n_title_LoadItemUpdate(void);
+void n_title_LoadLeave(void);
 void n_title_LoadMenu(void);
 void n_title_LoadPics(void);
+void n_title_LoadPictures(void);
+void n_title_LoadStart(void);
 void n_title_LoadStep(void);
+void n_title_LoadTim(void);
+void n_title_LoadYesNo(void);
 void n_title_Logos(void);
 void n_title_Main(void);
+void n_title_Main1(void);
 void n_title_MainMenu(void);
 void n_title_MenuBuild(void);
 void n_title_MouseArrowUpdate(void);
@@ -3755,8 +3763,12 @@ void n_title_Movie(void);
 void n_title_Picture(void);
 void n_title_PointerUpdate(void);
 void n_title_Pressed(void);
+void n_title_ReadEntry(void);
+void n_title_ReadSave(void);
 void n_title_RunSprites(void);
 void n_title_SaveFade(void);
+void n_title_SaveMessage(void);
+void n_title_ScanSaves(void);
 void n_title_Set1Update(void);
 void n_title_Setup(void);
 void n_title_ShadowUpdate(void);
@@ -3771,6 +3783,7 @@ void n_title_UploadTim(void);
 void n_title_Wait1(void);
 void n_title_Wait2(void);
 void n_title_WheelItemUpdate(void);
+void n_title_YesNo(void);
 void n_tl_8006C9FC(void);
 void n_tl_8006E97C(void);
 void n_tl_8006EB40(void);
@@ -7701,13 +7714,13 @@ static const RtFunc tab_title[] = {
     {0x8006C88Cu, n_title_Setup, 0, &in_title[3]},
     {0x8006C9D8u, n_title_Draw, 0, &in_title[4]},
     {0x8006CBF8u, n_title_Entry0, 0, &in_title[5]},
-    {0x8006CC18u, 0, 0, &in_title[6]},
+    {0x8006CC18u, n_title_Main1, 0, &in_title[6]},
     {0x8006CC38u, n_title_Entry2, 0, &in_title[7]},
     {0x8006CC58u, n_title_Entry3, 0, &in_title[8]},
     {0x8006CC78u, n_title_Sound, 0, &in_title[9]},
-    {0x8006CD74u, 0, 0, &in_title[10]},
+    {0x8006CD74u, n_title_ReadEntry, 0, &in_title[10]},
     {0x8006CE20u, n_title_LoadPics, 0, &in_title[11]},
-    {0x8006CEB0u, 0, 0, &in_title[12]},
+    {0x8006CEB0u, n_title_LoadTim, 0, &in_title[12]},
     {0x8006CF00u, n_til_8006CF00, 0, &in_title[13]},
     {0x8006CF24u, n_title_Frame, 0, &in_title[14]},
     {0x8006D094u, n_title_RunSprites, 0, &in_title[15]},
@@ -7762,23 +7775,23 @@ static const RtFunc tab_title[] = {
     {0x800718A4u, n_save_Open, 0, &in_title[64]},
     {0x800719C0u, n_save_FirstCheck, 0, &in_title[65]},
     {0x80071AC4u, n_save_Question, 0, &in_title[66]},
-    {0x80071C44u, 0, 0, &in_title[67]},
+    {0x80071C44u, n_title_YesNo, 0, &in_title[67]},
     {0x80071E90u, 0, 0, &in_title[68]},
     {0x80072430u, n_save_ReadCard, 0, &in_title[69]},
     {0x800727ACu, n_save_SlotList, 0, &in_title[70]},
     {0x80072CF8u, n_load_BuildText, 0, &in_title[71]},
-    {0x800734A0u, 0, 0, &in_title[72]},
+    {0x800734A0u, n_title_LoadYesNo, 0, &in_title[72]},
     {0x800736E4u, n_til_800736E4, 0, &in_title[73]},
     {0x800737C8u, n_til_800737C8, 0, &in_title[74]},
-    {0x800738A0u, 0, 0, &in_title[75]},
-    {0x8007398Cu, 0, 0, &in_title[76]},
+    {0x800738A0u, n_title_FadeToLoad, 0, &in_title[75]},
+    {0x8007398Cu, n_title_ReadSave, 0, &in_title[76]},
     {0x80073CD8u, n_save_Step, 0, &in_title[77]},
     {0x80073DACu, n_save_CheckStart, 0, &in_title[78]},
     {0x80073DF0u, n_til_80073DF0, 0, &in_title[79]},
     {0x80073E38u, n_save_CardsIn, 0, &in_title[80]},
     {0x80073E98u, n_save_PointerUpdate, 0, &in_title[81]},
     {0x80073F08u, n_til_80073F08, 0, &in_title[82]},
-    {0x80073FD8u, 0, 0, &in_title[83]},
+    {0x80073FD8u, n_title_LoadStart, 0, &in_title[83]},
     {0x800740DCu, n_load_Frame, 0, &in_title[84]},
     {0x800742A4u, n_load_Open, 0, &in_title[85]},
     {0x800743E8u, n_load_Backdrop, 0, &in_title[86]},
@@ -7804,14 +7817,14 @@ static const RtFunc tab_title[] = {
     {0x80079A44u, 0, 0, &in_title[106]},
     {0x8007A53Cu, n_til_8007A53C, 0, &in_title[107]},
     {0x8007A654u, n_til_8007A654, 0, &in_title[108]},
-    {0x8007A718u, 0, 0, &in_title[109]},
+    {0x8007A718u, n_title_LoadPictures, 0, &in_title[109]},
     {0x8007A7D0u, n_title_FreeAtBlack, 0, &in_title[110]},
     {0x8007A7F8u, n_load_PointerUpdate, 0, &in_title[111]},
     {0x8007A868u, n_til_8007A868, 0, &in_title[112]},
     {0x8007A8C4u, n_load_SlotFrame, 0, &in_title[113]},
     {0x8007A958u, n_title_SlotHighlight, 0, &in_title[114]},
     {0x8007A9ACu, n_til_8007A9AC, 0, &in_title[115]},
-    {0x8007AA00u, 0, 0, &in_title[116]},
+    {0x8007AA00u, n_title_LoadLeave, 0, &in_title[116]},
     {0x8007AACCu, n_til_8007AACC, 0, &in_title[117]},
     {0x8007AB20u, n_til_8007AB20, 0, &in_title[118]},
     {0x8007ABC8u, n_til_8007ABC8, 0, &in_title[119]},
@@ -7824,7 +7837,7 @@ static const RtFunc tab_title[] = {
     {0x8007B9F8u, n_save_FindCard, 0, &in_title[126]},
     {0x8007BADCu, 0, 0, &in_title[127]},
     {0x8007BF1Cu, n_save_CheckCard, 0, &in_title[128]},
-    {0x8007C430u, 0, 0, &in_title[129]},
+    {0x8007C430u, n_title_SaveMessage, 0, &in_title[129]},
     {0x8007C544u, 0, 0, &in_title[130]},
     {0x8007C7B0u, 0, 0, &in_title[131]},
     {0x8007C9BCu, n_save_SlotSelect, 0, &in_title[132]},
@@ -7838,11 +7851,11 @@ static const RtFunc tab_title[] = {
     {0x8007E538u, n_save_Reset, 0, &in_title[140]},
     {0x8007E570u, n_save_CardIn, 0, &in_title[141]},
     {0x8007E594u, n_card_Present, 0, &in_title[142]},
-    {0x8007E62Cu, 0, 0, &in_title[143]},
+    {0x8007E62Cu, n_title_CardEvent, 0, &in_title[143]},
     {0x8007E8A4u, n_save_ReadDir, 0, &in_title[144]},
     {0x8007E928u, n_save_CountOurs, 0, &in_title[145]},
     {0x8007E9B0u, n_save_FreeBlocks, 0, &in_title[146]},
-    {0x8007E9F8u, 0, 0, &in_title[147]},
+    {0x8007E9F8u, n_title_ScanSaves, 0, &in_title[147]},
     {0x8007EB10u, n_til_8007EB10, 0, &in_title[148]},
     {0x8007EB54u, n_save_NoUpdate, 0, &in_title[149]},
     {0x8007EB5Cu, n_save_CheckCards, 0, &in_title[150]},
