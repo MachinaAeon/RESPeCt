@@ -715,11 +715,18 @@ static void draw_popup(HDC dc) {
 
 /* The frame rate for the corner (Display > Show frame rate): frames in
  * the last half second, and the longest of them. */
+#define FPS_RING 120
 static double fps_now, fps_worst_ms;
+static float fps_ring[FPS_RING];                 /* the last frames' times, ms */
+static int fps_ring_at;
 static void fps_frame(LONGLONG t, LONGLONG freq) {
     static LONGLONG from, last, worst;
     static int n;
     if (last && t - last > worst) worst = t - last;
+    if (last) {
+        fps_ring[fps_ring_at] = (float)((double)(t - last) * 1000.0 / (double)freq);
+        fps_ring_at = (fps_ring_at + 1) % FPS_RING;
+    }
     last = t;
     if (!from) { from = t; return; }
     n++;
@@ -751,6 +758,28 @@ static void draw_overlays(HDC dc) {
         DrawTextA(dc, s, -1, &fr, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
         SelectObject(dc, of);
         DeleteObject(f);
+        if (g_cfg.frame_graph) {
+            /* the graph: a bar a frame, 50 ms the full height, a line at
+             * full speed (16.7 ms) */
+            int gw = fh * 10, gh = fh * 3, gx = dx + dw - fh * 11, gy = dy + fh * 2;
+            RECT bg = {gx, gy, gx + gw, gy + gh};
+            FillRect(dc, &bg, (HBRUSH)GetStockObject(BLACK_BRUSH));
+            HBRUSH ok = CreateSolidBrush(RGB(110, 210, 120)), slow = CreateSolidBrush(RGB(235, 200, 80)),
+                   bad = CreateSolidBrush(RGB(235, 90, 70)), line = CreateSolidBrush(RGB(235, 235, 235));
+            for (int i = 0; i < FPS_RING; i++) {
+                float ms = fps_ring[(fps_ring_at + i) % FPS_RING];
+                int h = (int)(ms * (float)gh / 50.0f);
+                if (h > gh) h = gh;
+                if (h < 1) continue;
+                int x0 = gx + i * gw / FPS_RING, x1 = gx + (i + 1) * gw / FPS_RING;
+                RECT bar = {x0, gy + gh - h, x1 > x0 ? x1 : x0 + 1, gy + gh};
+                FillRect(dc, &bar, ms > 25.0f ? bad : ms > 18.5f ? slow : ok);
+            }
+            int ly = gy + gh - (int)(16.7f * (float)gh / 50.0f);
+            RECT lr = {gx, ly, gx + gw, ly + 1};
+            FillRect(dc, &lr, line);
+            DeleteObject(ok); DeleteObject(slow); DeleteObject(bad); DeleteObject(line);
+        }
     }
     {   /* the fast-forward hint */
         const char *hint = NULL;
@@ -1492,6 +1521,8 @@ static void menu_build(void) {
              "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
     add_item(2, IT_BOOL, "Show frame rate", &g_cfg.show_fps, 0, 1, 1,
              "The frame rate in the corner of the picture, with the slowest frame of the last half second. 60 is full speed.");
+    add_item(2, IT_BOOL, "Frame-time graph", &g_cfg.frame_graph, 0, 1, 1,
+             "With the frame rate: how long each of the last two seconds' frames took. The line is full speed; bars above it are slow frames.");
     sect("3D");
     add_item(3, IT_BOOL, "Perspective-correct textures", &g_cfg.perspective, 0, 1, 1,
              "Textures stay straight on big walls and floors instead of bending and swimming as you move (the PlayStation can't do this). At 2x and higher, close floors and walls also stay whole instead of jumping as the game splits them.");

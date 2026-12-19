@@ -60,6 +60,7 @@ typedef struct {
     int true_color;            /* 24-bit colour at 2x and higher */
     int brightness;            /* %, 100 = the PlayStation's */
     int show_fps;              /* the frame rate in the picture's corner */
+    int frame_graph;           /* with it, the last frames' times as a graph */
     int field_of_view;         /* degrees across 4:3; 0 = the game's own (61) */
     int volume;                /* master, 0-100 % */
     int music_volume, sfx_volume;  /* 0-100 % */

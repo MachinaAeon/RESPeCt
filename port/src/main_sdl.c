@@ -775,11 +775,18 @@ static void text_at(const char *s, int px, SDL_Rect box, int centre, SDL_Color c
 
 /* The frame rate for the corner (Display > Show frame rate): frames in
  * the last half second, and the longest of them. */
+#define FPS_RING 120
 static double fps_now, fps_worst_ms;
+static float fps_ring[FPS_RING];                 /* the last frames' times, ms */
+static int fps_ring_at;
 static void fps_frame(uint64_t t, uint64_t freq) {
     static uint64_t from, last, worst;
     static int n;
     if (last && t - last > worst) worst = t - last;
+    if (last) {
+        fps_ring[fps_ring_at] = (float)((double)(t - last) * 1000.0 / (double)freq);
+        fps_ring_at = (fps_ring_at + 1) % FPS_RING;
+    }
     last = t;
     if (!from) { from = t; return; }
     n++;
@@ -799,7 +806,30 @@ static void draw_overlays(void) {
         char s[48];
         snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);
         int fh = ch / 36 < 12 ? 12 : ch / 36;
-        text_at(s, fh, (SDL_Rect){dx + dw - fh * 9, dy + fh / 2, fh * 9, fh * 2}, 0, (SDL_Color){235, 235, 235, 255}, 0);
+        text_at(s, fh, (SDL_Rect){dx + dw - fh * 11, dy + fh / 2, fh * 11, fh * 2}, 0, (SDL_Color){235, 235, 235, 255}, 0);
+        if (g_cfg.frame_graph) {
+            /* the graph: a bar a frame, 50 ms the full height, a line at
+             * full speed (16.7 ms) */
+            int gw = fh * 10, gh = fh * 3, gx = dx + dw - fh * 11, gy = dy + fh * 2;
+            SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(ren, 0, 0, 0, 140);
+            SDL_RenderFillRect(ren, &(SDL_Rect){gx, gy, gw, gh});
+            for (int i = 0; i < FPS_RING; i++) {
+                float ms = fps_ring[(fps_ring_at + i) % FPS_RING];
+                int h = (int)(ms * (float)gh / 50.0f);
+                if (h > gh) h = gh;
+                if (h < 1) continue;
+                int x0 = gx + i * gw / FPS_RING, x1 = gx + (i + 1) * gw / FPS_RING;
+                if (ms > 25.0f) SDL_SetRenderDrawColor(ren, 235, 90, 70, 255);
+                else if (ms > 18.5f) SDL_SetRenderDrawColor(ren, 235, 200, 80, 255);
+                else SDL_SetRenderDrawColor(ren, 110, 210, 120, 255);
+                SDL_RenderFillRect(ren, &(SDL_Rect){x0, gy + gh - h, x1 - x0 > 0 ? x1 - x0 : 1, h});
+            }
+            SDL_SetRenderDrawColor(ren, 235, 235, 235, 200);
+            int ly = gy + gh - (int)(16.7f * (float)gh / 50.0f);
+            SDL_RenderDrawLine(ren, gx, ly, gx + gw - 1, ly);
+            SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+        }
     }
     if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
         char hint[64];
@@ -1044,6 +1074,8 @@ static void menu_build(void) {
              "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
     add_item(2, IT_BOOL, "Show frame rate", &g_cfg.show_fps, 0, 1, 1,
              "The frame rate in the corner of the picture, with the slowest frame of the last half second. 60 is full speed.");
+    add_item(2, IT_BOOL, "Frame-time graph", &g_cfg.frame_graph, 0, 1, 1,
+             "With the frame rate: how long each of the last two seconds' frames took. The line is full speed; bars above it are slow frames.");
     sect("3D");
     add_item(3, IT_BOOL, "Perspective-correct textures", &g_cfg.perspective, 0, 1, 1,
              "Textures stay straight on big walls and floors instead of bending and swimming as you move (the PlayStation can't do this). At 2x and higher, close floors and walls also stay whole instead of jumping as the game splits them.");
