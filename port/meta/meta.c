@@ -603,7 +603,14 @@ void n_cwm_80103EE4_A(void);
 void n_death_LoadImage(void);
 void n_death_Setup(void);
 void n_death_Update(void);
+void n_debug_Frame(void);
+void n_debug_Init(void);
+void n_debug_InitSprites(void);
 void n_debug_LoadDoorAnims(void);
+void n_debug_LoadTim(void);
+void n_debug_Main(void);
+void n_debug_Menu(void);
+void n_debug_ReadFile(void);
 void n_debug_RoomSelect(void);
 void n_debug_RoomSelectBreak(void);
 void n_debug_RoomWarp(void);
@@ -8212,13 +8219,13 @@ static const InFunc in_debug[] = {
     {0x8006D97Cu, 6, 2, 19, 2, 0, 0},
 };
 static const RtFunc tab_debug[] = {
-    {0x8006C150u, 0, 0, &in_debug[0]},
-    {0x8006C304u, 0, 0, &in_debug[1]},
-    {0x8006C404u, 0, 0, &in_debug[2]},
-    {0x8006CC20u, 0, 0, &in_debug[3]},
-    {0x8006CE48u, 0, 0, &in_debug[4]},
-    {0x8006CF18u, 0, 0, &in_debug[5]},
-    {0x8006D97Cu, 0, 0, &in_debug[6]},
+    {0x8006C150u, n_debug_ReadFile, 0, &in_debug[0]},
+    {0x8006C304u, n_debug_LoadTim, 0, &in_debug[1]},
+    {0x8006C404u, n_debug_InitSprites, 0, &in_debug[2]},
+    {0x8006CC20u, n_debug_Init, 0, &in_debug[3]},
+    {0x8006CE48u, n_debug_Frame, 0, &in_debug[4]},
+    {0x8006CF18u, n_debug_Menu, 0, &in_debug[5]},
+    {0x8006D97Cu, n_debug_Main, 0, &in_debug[6]},
 };
 static const uint32_t patch_debug[] = {0};
 
