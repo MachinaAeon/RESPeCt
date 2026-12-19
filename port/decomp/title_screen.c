@@ -435,6 +435,7 @@ void n_title_Entry3(void) { title_entry(0x8006CC68u, 3); }
  * (below 19) through the jump table at 0x8006C144. */
 void n_title_Frame(void) {
     { extern void sg_hook_title_frame(void); sg_hook_title_frame(); }   /* hooks.txt */
+    { extern void debug_menu_title_frame(void); debug_menu_title_frame(); }   /* the port's Debug menu button (cheats.c) */
     FRAME(0x18);
     GS(u32, sp + 0x10) = R[31];
     const u32 scr = (u32)T_SCREEN;

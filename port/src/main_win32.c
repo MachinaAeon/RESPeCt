@@ -1587,9 +1587,9 @@ static void menu_build(void) {
              "How many rounds a box of ammunition holds when you pick it up. 100 is the game as Capcom made it.");
     add_item(7, IT_INT, "Player speed (%)", &g_cfg.player_speed, 50, 200, 10,
              "How fast you walk and run. 100 is the game as Capcom made it.");
-    add_item(7, IT_BOOL, "Debug menu", &g_cfg.debug_menu, 0, 1, 1,
-             "New Game opens the debug menu Capcom left on the disc: Circle or Cross picks a stage; hold R1 and use the "
-             "d-pad for any stage and room; Start plays the movies. Modifiers and this menu put achievements in casual mode.");
+    add_item(7, IT_ACTION, "Debug menu", (void *)9, 0, 0, 0,
+             "From the title screen: opens the debug menu Capcom left on the disc. Circle or Cross picks a stage; hold R1 "
+             "and use the d-pad for any stage and room; Start plays the movies. It and the modifiers put achievements in casual mode.");
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
@@ -1635,12 +1635,11 @@ static void apply_settings(void) {
     g_cheat_infinite_ammo = g_cfg.infinite_ammo;
     g_cheat_no_reload = g_cfg.no_reload;
     {   /* the modifiers and the debug menu (decomp/cheats.c) */
-        extern int g_mod_enemy_health, g_mod_enemy_damage, g_mod_ammo, g_mod_player_speed, g_port_debug_menu;
+        extern int g_mod_enemy_health, g_mod_enemy_damage, g_mod_ammo, g_mod_player_speed;
         g_mod_enemy_health = g_cfg.enemy_health;
         g_mod_enemy_damage = g_cfg.enemy_damage;
         g_mod_ammo = g_cfg.ammo_found;
         g_mod_player_speed = g_cfg.player_speed;
-        g_port_debug_menu = g_cfg.debug_menu;
     }
     g_opt_widescreen = g_cfg.widescreen;
     g_subpixel = g_cfg.subpixel;
@@ -1758,6 +1757,11 @@ static void change(int i, int dir) {
             build_language_mod(pal_french_build, "French", "France, SLES-02744", "francais");
         } else if ((intptr_t)it->val == 8) {
             build_language_mod(pal_portuguese_build, "Portuguese", "USA, SLUS-01087", "portugues");
+        }
+        else if ((intptr_t)it->val == 9) {
+            extern int debug_menu_request(void);                /* decomp/cheats.c */
+            if (debug_menu_request()) show_toast("Opening the debug menu");
+            else show_toast("The debug menu opens from the title screen");
         }
         else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
         else show_toast("Weapons can be given while you're playing");
@@ -2163,7 +2167,7 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
-    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: return "Open";
+    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open";
     case 5: return "Write"; default: return "Build";
     }
 }
@@ -2797,12 +2801,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         g_cheat_infinite_ammo = g_cfg.infinite_ammo;
         g_cheat_no_reload = g_cfg.no_reload;
     {   /* the modifiers and the debug menu (decomp/cheats.c) */
-        extern int g_mod_enemy_health, g_mod_enemy_damage, g_mod_ammo, g_mod_player_speed, g_port_debug_menu;
+        extern int g_mod_enemy_health, g_mod_enemy_damage, g_mod_ammo, g_mod_player_speed;
         g_mod_enemy_health = g_cfg.enemy_health;
         g_mod_enemy_damage = g_cfg.enemy_damage;
         g_mod_ammo = g_cfg.ammo_found;
         g_mod_player_speed = g_cfg.player_speed;
-        g_port_debug_menu = g_cfg.debug_menu;
     }
         g_opt_fov = g_cfg.field_of_view;
     { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }

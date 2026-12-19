@@ -226,9 +226,6 @@ static const char *default_ini =
     "ammo_found = 100\n"
     "; How fast you walk and run.\n"
     "player_speed = 100\n"
-    "; 1 = New Game opens the debug menu Capcom left on the disc (a stage and\n"
-    "; room select) in place of the opening.\n"
-    "debug_menu = 0\n"
     "\n"
     "[file]\n"
     "; Which RESPeCt wrote this file (settings from older ones are updated).\n"
@@ -244,7 +241,6 @@ static void set_defaults(void) {
     g_cfg.brightness = 100;
     g_cfg.show_fps = 0;
     g_cfg.enemy_health = g_cfg.enemy_damage = g_cfg.ammo_found = g_cfg.player_speed = 100;
-    g_cfg.debug_menu = 0;
     g_cfg.frame_graph = 0;
     g_cfg.perspective = 1;
     g_cfg.smooth_textures = 1;
@@ -396,7 +392,6 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "enemy_damage")) g_cfg.enemy_damage = i < 25 ? 25 : i > 400 ? 400 : i;
     else if (!strcmp(key, "ammo_found")) g_cfg.ammo_found = i < 25 ? 25 : i > 400 ? 400 : i;
     else if (!strcmp(key, "player_speed")) g_cfg.player_speed = i < 50 ? 50 : i > 200 ? 200 : i;
-    else if (!strcmp(key, "debug_menu")) g_cfg.debug_menu = i == 1;
     else if (!strcmp(key, "field_of_view")) g_cfg.field_of_view = i;
     else if (!strcmp(key, "perspective")) g_cfg.perspective = i;
     else if (!strcmp(key, "smooth_textures")) g_cfg.smooth_textures = i;
@@ -579,7 +574,6 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "enemy_damage")) snprintf(out, n, "%d", g_cfg.enemy_damage);
     else if (!strcmp(key, "ammo_found")) snprintf(out, n, "%d", g_cfg.ammo_found);
     else if (!strcmp(key, "player_speed")) snprintf(out, n, "%d", g_cfg.player_speed);
-    else if (!strcmp(key, "debug_menu")) snprintf(out, n, "%d", g_cfg.debug_menu);
     else if (!strcmp(key, "field_of_view")) snprintf(out, n, "%d", g_cfg.field_of_view);
     else if (!strcmp(key, "brightness")) snprintf(out, n, "%d", g_cfg.brightness);
     else if (!strcmp(key, "show_fps")) snprintf(out, n, "%d", g_cfg.show_fps);

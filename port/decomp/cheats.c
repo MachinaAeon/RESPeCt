@@ -31,17 +31,60 @@
 
 int g_cheat_god, g_cheat_infinite_ammo, g_cheat_no_reload;
 /* The settings panel's modifiers, percent (100: the game as it is), and
- * Capcom's debug menu in place of a new game's opening. Each is read at
+ * Capcom's debug menu (below). Each is read at
  * one place in the game's code: enemy health in weapon_Damage (combat.c:
  * a shot's damage is divided by it), enemy damage in player_QueueHit
  * (gameflow.c), ammunition found in item_pickup.c, the player's speed in
  * the walking step (player.c), the debug menu where a mode's overlay is
  * loaded (kernel_main.c). */
 int g_mod_enemy_health = 100, g_mod_enemy_damage = 100, g_mod_ammo = 100, g_mod_player_speed = 100;
-int g_port_debug_menu;
+int mods_changed(void);
+
+/* Capcom's debug menu (settings, Game & cheats, Debug menu > Open), from
+ * the title screen: the title leaves as for a new game, and the opening
+ * it would load (mode 5) gives way to the debug menu, once.
+ * Taken while the title's loop is still going, on the screens below.
+ * debug_menu_request: 1 if the title screen is up to take it (the
+ * platform layer's button); debug_menu_title_frame: from title_Frame,
+ * every frame of the title; debug_menu_mode: from kernel_ModeLoad. */
+static int debug_asked, debug_go, debug_used;
+static uint32_t title_seen;
+extern uint32_t g_frame;
+/* PRESS START (the title's screen 10) or the main menu and its options
+ * (screen 16). */
+static int title_screen_up(void) {
+    s32 scr = GV(s32, 0x800805D4);
+    return scr == 10 || scr == 16;
+}
+int debug_menu_request(void) {
+    if (g_frame - title_seen > 10 || !title_screen_up() || GV(u32, 0x800805BC) != 0) return 0;
+    if (GV(u32, 0x80059618u + 8) != 0x8006D97Cu) return 0;      /* not this disc's DEBUG.BIN */
+    debug_asked = 1;
+    return 1;
+}
+void debug_menu_title_frame(void) {
+    title_seen = g_frame;
+    if (!debug_asked) return;
+    debug_asked = 0;
+    if (!title_screen_up() || GV(u32, 0x800805BC) != 0) return;
+    /* as the title leaves for a new game (title_menu.c): the game type, the
+     * screen's offsets kept, the loop ended */
+    GV(u8, 0x80062DF4) = 0;
+    GV(u16, 0x80062E18) = GV(u16, 0x80080610);
+    GV(u16, 0x80062E1A) = GV(u16, 0x80080612);
+    GV(u32, 0x800805BC) = 1;
+    debug_go = 1;
+}
+u32 debug_menu_mode(u32 mode) {
+    if (!debug_go) return mode;
+    debug_go = 0;
+    if (mode != 5) return mode;
+    debug_used = 1;
+    return 0;
+}
 int mods_changed(void) {
     return g_mod_enemy_health != 100 || g_mod_enemy_damage != 100 || g_mod_ammo != 100 || g_mod_player_speed != 100
-        || g_port_debug_menu;
+        || debug_used;
 }
 volatile int g_reload_request;                    /* set by the platform layer (R) */
 /* 1-9: the nth weapon in the inventory; WEAPON_NEXT / WEAPON_PREV (wheel) */

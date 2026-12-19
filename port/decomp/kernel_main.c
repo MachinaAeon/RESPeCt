@@ -61,12 +61,12 @@ void n_kernel_ModeThread8(void) { mode_thread(0x80010F00u, 8); }
  * (0x80010040's address), then the thread ends with its entry point. */
 void n_kernel_ModeLoad(void) {
     {
-        /* The port's setting (Game & cheats, Debug menu): a new game's
-         * opening (mode 5, which only the title screen asks for) gives
-         * way to Capcom's debug menu (mode 0, DEBUG.BIN: this disc's own,
-         * known by its entry point), which then starts the game. */
-        extern int g_port_debug_menu;
-        if (A0 == 5 && g_port_debug_menu && GV(u32, 0x80059618u + 8) == 0x8006D97Cu) A0 = 0;
+        /* The port's button (Game & cheats, Debug menu): the opening the
+         * title screen asks for (mode 5) gives way, that once, to Capcom's
+         * debug menu (mode 0, DEBUG.BIN), which then starts the game
+         * (cheats.c). */
+        extern u32 debug_menu_mode(u32 mode);
+        A0 = debug_menu_mode(A0);
     }
     { extern void sg_hook_mode_switch(void); sg_hook_mode_switch(); }   /* hooks.txt */
     FRAME(0x18);
