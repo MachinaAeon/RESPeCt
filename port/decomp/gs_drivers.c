@@ -631,6 +631,19 @@ void n_gs_DivQuadFT4b(void) { div_quad(&k_ft4b, A0, A1, A2); }
 static const QuadKind k_g4 = { 0xC, 0x30, 9, 0x08000000u, 0, 0x80046698u, 0x800466ACu,
                                0, 0, 8, 1, 0x800467CCu, 0x800466BCu };
 void n_gs_DivQuadG4(void) { div_quad(&k_g4, A0, A1, A2); }
+/* 80056FB8, 80057D8C, 80053140: DivQuadFT4f's, DivQuadGT4f's and
+ * DivQuadG4's copies in the fogged drivers' files. */
+void n_gs_DivMidpointF_800575DC(void);
+void n_gs_DivMidpoint_8005841C(void);
+static const QuadKind k_ft4f2 = { 8, 0x20, 10, 0x09000000u, 0, 0x800575B8u, 0x800575CCu,
+                                  n_gs_DivMidpointF_800575DC, 0, 0, 0, 0, 0 };
+static const QuadKind k_gt4f2 = { 0xC, 0x30, 13, 0x0C000000u, 1, 0x800583F8u, 0x8005840Cu,
+                                  n_gs_DivMidpoint_8005841C, 0, 0, 0, 0, 0 };
+static const QuadKind k_g4b = { 0xC, 0x30, 9, 0x08000000u, 0, 0x80053790u, 0x800537A4u,
+                                0, 0, 8, 1, 0x800538C4u, 0x800537B4u };
+void n_gs_DivQuadFT4f_80056FB8(void) { div_quad(&k_ft4f2, A0, A1, A2); }
+void n_gs_DivQuadGT4f_80057D8C(void) { div_quad(&k_gt4f2, A0, A1, A2); }
+void n_gs_DivQuadG4_80053140(void) { div_quad(&k_g4b, A0, A1, A2); }
 
 /* 8002C4B8 GsSortFastSprite(sp, ot, pri): a GsSPRITE (attribute +0, x
  * +4, y +6, w +8, h +0xA, tpage +0xC, u +0xE, v +0xF, clut x +0x10, y
@@ -1223,7 +1236,7 @@ static void copy8(u32 d, u32 s) { for (u32 i = 0; i < 8; i++) MEM_W8(d + i, MEM_
 /* 800414B4 (tri, work, depth): the flat-textured version of 80042FB0
  * (8-byte vertices, children at tri + 0x18, POLY_FT3 packets of 0x20
  * bytes from the template alone; the parts 80041B04 / 800419D0). */
-void n_gs_DivTriFT3R(void) {
+static void gs_divtrift3r_at(u32 dl) {
     FRAME(0x48);
     u32 sv[8];
     for (int i = 0; i < 8; i++) { sv[i] = R[16 + i]; MEM_W32(sp + 0x20 + (u32)i * 4, sv[i]); }
@@ -1251,7 +1264,7 @@ void n_gs_DivTriFT3R(void) {
     gte_swc2(tp + 0x18, 14);
     gte_command(0x158002Du);
     MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
-    if (gcall(0x80041880u, tp, w, R[6], R[7]) != 0) goto out;
+    if (gcall((0x80041880u + dl), tp, w, R[6], R[7]) != 0) goto out;
     int emit = 0;
     if (MEM_R32(w) == R[22]) {
         V0 = MEM_R32(w + 0x24) & 0x7F85E000u;
@@ -1280,25 +1293,28 @@ void n_gs_DivTriFT3R(void) {
     R[19] = R[23] + 8;
     R[16] = R[20] + 8;
     copy8(R[23], R[20]);
-    gcall(0x80041B04u, R[19], R[20], R[16], R[7]);
+    gcall((0x80041B04u + dl), R[19], R[20], R[16], R[7]);
     R[18] = R[23] + 0x10;
     R[17] = R[20] + 0x10;
-    gcall(0x80041B04u, R[18], R[20], R[17], R[7]);
-    gcall(0x800414B4u, R[30], R[21], R[22], R[7]);
-    gcall(0x800419D0u, R[20], R[16], R[19], R[21]);
-    gcall(0x80041B04u, R[23], R[16], R[17], R[7]);
-    gcall(0x800414B4u, R[30], R[21], R[22], R[7]);
+    gcall((0x80041B04u + dl), R[18], R[20], R[17], R[7]);
+    gcall((0x800414B4u + dl), R[30], R[21], R[22], R[7]);
+    gcall((0x800419D0u + dl), R[20], R[16], R[19], R[21]);
+    gcall((0x80041B04u + dl), R[23], R[16], R[17], R[7]);
+    gcall((0x800414B4u + dl), R[30], R[21], R[22], R[7]);
     copy8(R[23] + 0x10, R[20] + 8);
-    gcall(0x800414B4u, R[30], R[21], R[22], R[7]);
-    gcall(0x800419D0u, R[16], R[17], R[23], R[21]);
+    gcall((0x800414B4u + dl), R[30], R[21], R[22], R[7]);
+    gcall((0x800419D0u + dl), R[16], R[17], R[23], R[21]);
     copy8(R[23] + 8, R[20] + 0x10);
-    gcall(0x80041B04u, R[18], R[20], R[17], R[7]);
-    gcall(0x800414B4u, R[30], R[21], R[22], R[7]);
-    gcall(0x800419D0u, R[17], R[20], R[18], R[21]);
+    gcall((0x80041B04u + dl), R[18], R[20], R[17], R[7]);
+    gcall((0x800414B4u + dl), R[30], R[21], R[22], R[7]);
+    gcall((0x800419D0u + dl), R[17], R[20], R[18], R[21]);
 out:
     for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
     R[30] = sfp;
 }
+void n_gs_DivTriFT3R(void) { gs_divtrift3r_at(0); }
+/* 8004E708: the same code again in another driver file. */
+void n_gs_DivTriFT3R_8004E708(void) { gs_divtrift3r_at(0x8004E708u - 0x800414B4u); }
 
 static void copy12(u32 d, u32 s) { for (u32 i = 0; i < 12; i++) MEM_W8(d + i, MEM_R8(s + i)); }
 
@@ -1683,7 +1699,7 @@ void n_gs_DriverG4Lit(void) {
  * from the template): all four children recursed, none emitted between
  * (midpoints by 80048B54, off screen by 80048A04). The original's
  * s-registers. */
-void n_gs_DivTriF3R(void) {
+static void gs_divtrif3r_at(u32 dl) {
     FRAME(0x48);
     u32 sv[8];
     for (int i = 0; i < 8; i++) { sv[i] = R[16 + i]; MEM_W32(sp + 0x20 + (u32)i * 4, sv[i]); }
@@ -1709,7 +1725,7 @@ void n_gs_DivTriF3R(void) {
     gte_swc2(tp + 0x18, 14);
     gte_command(0x158002Du);
     MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
-    if (gcall(0x80048A04u, tp, w, R[6], R[7]) != 0) goto out;
+    if (gcall((0x80048A04u + dl), tp, w, R[6], R[7]) != 0) goto out;
     int emit = 0;
     if (MEM_R32(w) == R[22]) {
         V0 = MEM_R32(w + 0x24) & 0x7F85E000u;
@@ -1737,21 +1753,24 @@ void n_gs_DivTriF3R(void) {
     }
     R[17] = R[20] + 8;
     copy8(R[23], R[20]);
-    gcall(0x80048B54u, R[23] + 8, R[20], R[17], R[7]);
+    gcall((0x80048B54u + dl), R[23] + 8, R[20], R[17], R[7]);
     R[18] = R[23] + 0x10;
     R[16] = R[20] + 0x10;
-    gcall(0x80048B54u, R[18], R[20], R[16], R[7]);
-    gcall(0x8004867Cu, R[21], R[19], R[22], R[7]);
-    gcall(0x80048B54u, R[23], R[17], R[16], R[7]);
-    gcall(0x8004867Cu, R[21], R[19], R[22], R[7]);
+    gcall((0x80048B54u + dl), R[18], R[20], R[16], R[7]);
+    gcall((0x8004867Cu + dl), R[21], R[19], R[22], R[7]);
+    gcall((0x80048B54u + dl), R[23], R[17], R[16], R[7]);
+    gcall((0x8004867Cu + dl), R[21], R[19], R[22], R[7]);
     copy8(R[23] + 0x10, R[20] + 8);
-    gcall(0x8004867Cu, R[21], R[19], R[22], R[7]);
+    gcall((0x8004867Cu + dl), R[21], R[19], R[22], R[7]);
     copy8(R[23] + 8, R[20] + 0x10);
-    gcall(0x80048B54u, R[18], R[20], R[16], R[7]);
-    gcall(0x8004867Cu, R[21], R[19], R[22], R[7]);
+    gcall((0x80048B54u + dl), R[18], R[20], R[16], R[7]);
+    gcall((0x8004867Cu + dl), R[21], R[19], R[22], R[7]);
 out:
     for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
 }
+void n_gs_DivTriF3R(void) { gs_divtrif3r_at(0); }
+/* 8005595C: the same code again in another driver file. */
+void n_gs_DivTriF3R_8005595C(void) { gs_divtrif3r_at(0x8005595Cu - 0x8004867Cu); }
 
 /* 8004A1D8 (unit): the Gouraud-textured version of 80049664 (0x24-byte
  * records, all three vertex words fetched ahead into the stack, POLY_GT4
@@ -1900,7 +1919,7 @@ void n_gs_DriverGT3Div(void) {
  * with colours, children at tri + 0x24, POLY_GT3 packets): all four
  * children recursed, none emitted between (midpoints 8004957C, off
  * screen 8004942C). The original's s-registers. */
-void n_gs_DivTriGT3S(void) {
+static void gs_divtrigt3s_at(u32 dl) {
     FRAME(0x48);
     u32 sv[8];
     for (int i = 0; i < 8; i++) { sv[i] = R[16 + i]; MEM_W32(sp + 0x20 + (u32)i * 4, sv[i]); }
@@ -1926,7 +1945,7 @@ void n_gs_DivTriGT3S(void) {
     gte_swc2(tp + 0x20, 14);
     gte_command(0x158002Du);
     MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
-    if (gcall(0x8004942Cu, tp, w, R[6], R[7]) != 0) goto out;
+    if (gcall((0x8004942Cu + dl), tp, w, R[6], R[7]) != 0) goto out;
     int emit = 0;
     if (MEM_R32(w) == R[22]) {
         V0 = MEM_R32(w + 0x24) & 0x7F85E000u;
@@ -1957,21 +1976,24 @@ void n_gs_DivTriGT3S(void) {
     }
     R[17] = R[20] + 0xC;
     copy12(R[23], R[20]);
-    gcall(0x8004957Cu, R[23] + 0xC, R[20], R[17], R[7]);
+    gcall((0x8004957Cu + dl), R[23] + 0xC, R[20], R[17], R[7]);
     R[18] = R[23] + 0x18;
     R[16] = R[20] + 0x18;
-    gcall(0x8004957Cu, R[18], R[20], R[16], R[7]);
-    gcall(0x80049050u, R[21], R[19], R[22], R[7]);
-    gcall(0x8004957Cu, R[23], R[17], R[16], R[7]);
-    gcall(0x80049050u, R[21], R[19], R[22], R[7]);
+    gcall((0x8004957Cu + dl), R[18], R[20], R[16], R[7]);
+    gcall((0x80049050u + dl), R[21], R[19], R[22], R[7]);
+    gcall((0x8004957Cu + dl), R[23], R[17], R[16], R[7]);
+    gcall((0x80049050u + dl), R[21], R[19], R[22], R[7]);
     copy12(R[23] + 0x18, R[20] + 0xC);
-    gcall(0x80049050u, R[21], R[19], R[22], R[7]);
+    gcall((0x80049050u + dl), R[21], R[19], R[22], R[7]);
     copy12(R[23] + 0xC, R[20] + 0x18);
-    gcall(0x8004957Cu, R[18], R[20], R[16], R[7]);
-    gcall(0x80049050u, R[21], R[19], R[22], R[7]);
+    gcall((0x8004957Cu + dl), R[18], R[20], R[16], R[7]);
+    gcall((0x80049050u + dl), R[21], R[19], R[22], R[7]);
 out:
     for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
 }
+void n_gs_DivTriGT3S(void) { gs_divtrigt3s_at(0); }
+/* 800564FC: the same code again in another driver file. */
+void n_gs_DivTriGT3S_800564FC(void) { gs_divtrigt3s_at(0x800564FCu - 0x80049050u); }
 
 /* 80048240 (unit): 80048BE8 for flat-shaded textured triangles
  * (0x14-byte records, POLY_FT3 packets of 0x20 bytes, the copied
@@ -4399,7 +4421,7 @@ void n_gs_DriverG4LitDQ(void) {
  * recursed into one level deeper, or straight to the deepest when it
  * fits in 1023 x 511). */
 
-void n_gs_DivQuadF4R(void) {
+static void gs_divquadf4r_at(u32 dl) {
     FRAME(0x40);
     u32 sv[8];
     for (int i = 0; i < 8; i++) { sv[i] = R[16 + i]; MEM_W32(sp + 0x18 + (u32)i * 4, sv[i]); }
@@ -4431,7 +4453,7 @@ void n_gs_DivQuadF4R(void) {
     gte_command(0x168002Eu);
     MEM_W32(w + 0x28, MEM_R32(w + 0x28) | MEM_R32(w + 0x24));
     MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
-    if (gcall_ra(0x80043CC8u, 0x80044010u, tp, R[5], R[6], R[7]) != 0) goto out;
+    if (gcall_ra((0x80043CC8u + dl), (0x80044010u + dl), tp, R[5], R[6], R[7]) != 0) goto out;
     int emit = 0;
     if (MEM_R32(w) == R[30]) {
         V0 = MEM_R32(w + 0x28) & 0x7F85E000u;
@@ -4459,32 +4481,32 @@ void n_gs_DivQuadF4R(void) {
     }
     {
         const u32 c = MEM_R32(sp + 0x10);
-#define MID(ra, d, a, b) gcall_ra((ra), 0x800442CCu, (d), (a), (b), R[7])
-#define SETUP(ra, a, b, d) gcall_ra((ra), 0x800441D0u, (a), (b), (d), w)
-#define RECURSE(ra) gcall_ra((ra), 0x80043BCCu, R[23], w, R[30], R[7])
+#define MID(ra, d, a, b) gcall_ra((ra), (0x800442CCu + dl), (d), (a), (b), R[7])
+#define SETUP(ra, a, b, d) gcall_ra((ra), (0x800441D0u + dl), (a), (b), (d), w)
+#define RECURSE(ra) gcall_ra((ra), (0x80043BCCu + dl), R[23], w, R[30], R[7])
         R[17] = q + 8;
         R[20] = c + 8;
         copy8(c, q);
-        MID(0x80043E80u, R[20], q, R[17]);
+        MID((0x80043E80u + dl), R[20], q, R[17]);
         R[18] = q + 0x10;
         R[19] = c + 0x10;
-        MID(0x80043E9Cu, R[19], q, R[18]);
+        MID((0x80043E9Cu + dl), R[19], q, R[18]);
         R[16] = q + 0x18;
-        MID(0x80043EB4u, c + 0x18, q, R[16]);
-        SETUP(0x80043EC8u, q, R[17], R[20]);
-        RECURSE(0x80043ED8u);
+        MID((0x80043EB4u + dl), c + 0x18, q, R[16]);
+        SETUP((0x80043EC8u + dl), q, R[17], R[20]);
+        RECURSE((0x80043ED8u + dl));
         copy8(MEM_R32(sp + 0x10), q + 8);
-        MID(0x80043F0Cu, R[19], R[17], R[16]);
-        SETUP(0x80043F20u, R[17], R[16], R[19]);
-        RECURSE(0x80043F30u);
+        MID((0x80043F0Cu + dl), R[19], R[17], R[16]);
+        SETUP((0x80043F20u + dl), R[17], R[16], R[19]);
+        RECURSE((0x80043F30u + dl));
         copy8(MEM_R32(sp + 0x10), q + 0x18);
-        MID(0x80043F64u, R[20], R[16], R[18]);
-        SETUP(0x80043F78u, R[16], R[18], R[20]);
-        RECURSE(0x80043F88u);
+        MID((0x80043F64u + dl), R[20], R[16], R[18]);
+        SETUP((0x80043F78u + dl), R[16], R[18], R[20]);
+        RECURSE((0x80043F88u + dl));
         copy8(MEM_R32(sp + 0x10), q + 0x10);
-        MID(0x80043FBCu, R[19], q, R[18]);
-        SETUP(0x80043FD0u, R[18], q, R[19]);
-        RECURSE(0x80043FE0u);
+        MID((0x80043FBCu + dl), R[19], q, R[18]);
+        SETUP((0x80043FD0u + dl), R[18], q, R[19]);
+        RECURSE((0x80043FE0u + dl));
 #undef MID
 #undef SETUP
 #undef RECURSE
@@ -4493,6 +4515,13 @@ out:
     for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
     R[30] = sfp;
 }
+void n_gs_DivQuadF4R(void) { gs_divquadf4r_at(0); }
+/* 8003F500: the same code again in another driver file. */
+void n_gs_DivQuadF4R_8003F500(void) { gs_divquadf4r_at(0x8003F500u - 0x80043BCCu); }
+/* 8004C7B4: the same code again in another driver file. */
+void n_gs_DivQuadF4R_8004C7B4(void) { gs_divquadf4r_at(0x8004C7B4u - 0x80043BCCu); }
+/* 80050B28: the same code again in another driver file. */
+void n_gs_DivQuadF4R_80050B28(void) { gs_divquadf4r_at(0x80050B28u - 0x80043BCCu); }
 
 /* 8002B338 (grid, packets, ot, ot shift; on the stack: depth cue off,
  * back-face cull, clip rect, work): a grid of vertices (rows of grid+0x14
@@ -4670,3 +4699,1211 @@ void n_gs_SortGridFT4(void) {
 #undef LINK
     V0 = i;
 }
+
+/* ------------------------------------------------------------------
+ * The drivers no model in the game uses: the fogged versions of the
+ * subdividing drivers (model_PolyDriver picks them when the room has
+ * fog, 0x800B3CC2) and three types no model has (flat and Gouraud
+ * triangles, lit flat quads). Fog is DPCS: the colour (GTE RGB) faded
+ * to the far colour by IR0, which RTPS / RTPT leave from the depth.
+ * The originals' frames and return addresses.
+ * ------------------------------------------------------------------ */
+#define GTE_DPCS 0x0780010u
+#define DRV_SAVE(base) \
+    u32 sv[8]; \
+    for (int i_ = 0; i_ < 8; i_++) { sv[i_] = R[16 + i_]; MEM_W32(sp + (base) + (u32)i_ * 4, sv[i_]); } \
+    const u32 sfp = R[30]; \
+    MEM_W32(sp + (base) + 0x20, sfp); \
+    MEM_W32(sp + (base) + 0x24, R[31])
+#define DRV_DONE() do { for (int i_ = 0; i_ < 8; i_++) R[16 + i_] = sv[i_]; R[30] = sfp; } while (0)
+
+/* A driver's start: the polygon count (into the frame at nslot), the
+ * header passed, and the work area at unit + 0x20: +0 the deepest
+ * subdivision (0x80062F50, or the header's top byte), the screen's half
+ * size (at hx: triangles 0x30, quads 0x34), the size limits and the
+ * near distance (0x80060D40, 0x80060D42, 0x80060D3C), the packets
+ * (+0x14), the ordering table (+0x10) and its shift (+0xC), the
+ * template's length and code bytes. The first polygon's record. */
+static u32 drv_setup(u32 c, u32 nslot, u32 hx, u32 words, u32 code, int hdr_depth) {
+    const u32 w = c + 0x20;
+    const u32 blk = MEM_R32(c);
+    MEM_W32(nslot, MEM_R16(blk + 2));
+    MEM_W32(c, blk + 4);
+    const u32 first = MEM_R32(blk + 4);
+    MEM_W32(w, hdr_depth ? first >> 24 : GV(u32, 0x80062F50u));
+    MEM_W16(w + hx, (u16)((s32)GV(u32, 0x80065B18u) / 2));
+    MEM_W16(w + hx + 2, (u16)((s32)GV(u32, 0x80065B1Cu) / 2));
+    MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
+    MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
+    MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
+    MEM_W32(w + 0x14, MEM_R32(c + 0x10));
+    MEM_W32(w + 0x10, MEM_R32(MEM_R32(c + 4) + 4));
+    MEM_W8(w + hx + 0xB, (u8)words);
+    MEM_W8(w + hx + 0xF, (u8)code);
+    MEM_W32(w + 0xC, MEM_R32(c + 8));
+    return MEM_R32(c + 0x14) + ((first & 0x00FFFFFFu) << 2);
+}
+static inline u32 drv_slot(u32 w) {
+    return MEM_R32(w + 0x10) + ((u32)((s32)MEM_R32(w + 0x18) >> (MEM_R32(w + 0xC) & 31)) << 2);
+}
+/* Link the packet into the ordering-table slot kept at w + so. */
+static inline void drv_link(u32 w, u32 so, u32 pk, u32 code) {
+    MEM_W32(pk, (MEM_R32(MEM_R32(w + so)) & 0x00FFFFFFu) | code);
+    MEM_W32(MEM_R32(w + so), pk & 0x00FFFFFFu);
+}
+/* The screen box at w + mn (min x, min y, max x, max y) under the size
+ * limits. */
+static inline int drv_small(u32 w, u32 mn) {
+    return (s32)(s16)MEM_R16(w + mn + 4) - (s16)MEM_R16(w + mn) < (s16)MEM_R16(w + 0x20)
+        && (s32)(s16)MEM_R16(w + mn + 6) - (s16)MEM_R16(w + mn + 2) < (s16)MEM_R16(w + 0x22);
+}
+static inline void span2(u32 mn, u32 mx, u32 a, u32 b) {
+    if ((s16)MEM_R16(b) < (s16)MEM_R16(a)) { MEM_W16(mx, MEM_R16(a)); MEM_W16(mn, MEM_R16(b)); }
+    else { MEM_W16(mn, MEM_R16(a)); MEM_W16(mx, MEM_R16(b)); }
+}
+static inline void span1(u32 mn, u32 mx, u32 p) {
+    const s32 v = (s16)MEM_R16(p);
+    if ((s16)MEM_R16(mx) < v) MEM_W16(mx, MEM_R16(p));
+    else if (v < (s16)MEM_R16(mn)) MEM_W16(mn, MEM_R16(p));
+}
+/* Off one side of the screen (half size lim)? */
+static inline int span_out(u32 mn, u32 mx, u32 lim) {
+    const s32 l = (s16)MEM_R16(lim);
+    return (s16)MEM_R16(mx) < -l || l < (s16)MEM_R16(mn);
+}
+#define VX(i) (verts + ((u32)(i) << 3))
+
+/* 80040038 / 8004D2C0 (tri, work, depth): the flat version of 80042FB0
+ * (8-byte vertices, children at tri + 0x18, POLY_F3 packets of 0x14
+ * bytes from the template at work + 0x38). */
+static void div_tri_f3(u32 self, u32 f_off, u32 f_mid, u32 f_pkt) {
+    FRAME(0x48);
+    DRV_SAVE(0x20);
+    R[21] = A0; R[20] = A1; R[23] = A2;
+    R[22] = R[21] + 0x18; R[30] = R[22];
+    const u32 t = R[21], w = R[20], c = R[22];
+    gte_vec(0, t);
+    gte_vec(1, t + 8);
+    gte_vec(2, t + 0x10);
+    gte_command(GTE_RTPT);
+    R[16] = w + 0x38;
+    const u32 tp = R[16];
+    MEM_W32(w + 0x24, gte_read_ctrl(31));
+    gte_swc2(tp + 8, 12);
+    gte_swc2(tp + 0xC, 13);
+    gte_swc2(tp + 0x10, 14);
+    gte_command(GTE_AVSZ3);
+    MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
+    if (gcall_ra(self + 0xB8, f_off, tp, w, R[6], R[7]) != 0) goto out;
+    int emit = 0;
+    if (MEM_R32(w) == R[23]) {
+        V0 = MEM_R32(w + 0x24) & 0x7F85E000u;
+        if (V0 != 0) goto out;
+        emit = 1;
+    } else if ((s32)MEM_R32(w + 0x24) < 0) {
+        R[23]++;
+    } else {
+        const s32 dx = (s16)MEM_R16(w + 0x2C) - (s16)MEM_R16(w + 0x28);
+        const s32 dy = (s16)MEM_R16(w + 0x2E) - (s16)MEM_R16(w + 0x2A);
+        if (dx < (s16)MEM_R16(w + 0x20) && dy < (s16)MEM_R16(w + 0x22)) emit = 1;
+        else if (!(dx < 1023)) R[23]++;
+        else if (!(dy < 511)) R[23]++;
+        else R[23] = MEM_R32(w);
+    }
+    if (emit) {
+        for (u32 i = 0; i < 0x14; i += 4) MEM_W32(MEM_R32(w + 0x14) + i, MEM_R32(tp + i));
+        const u32 tag = drv_slot(w);
+        MEM_W32(w + 0x34, tag);
+        MEM_W32(MEM_R32(w + 0x14), (MEM_R32(tag) & 0x00FFFFFFu) | 0x04000000u);
+        MEM_W32(MEM_R32(w + 0x34), MEM_R32(w + 0x14) & 0x00FFFFFFu);
+        V0 = MEM_R32(w + 0x14) + 0x14;
+        MEM_W32(w + 0x14, V0);
+        goto out;
+    }
+    R[18] = c + 8;
+    R[16] = t + 8;
+    copy8(c, t);
+    gcall_ra(self + 0x25C, f_mid, c + 8, t, t + 8, R[7]);
+    R[19] = c + 0x10;
+    R[17] = t + 0x10;
+    gcall_ra(self + 0x274, f_mid, c + 0x10, t, t + 0x10, R[7]);
+    gcall_ra(self + 0x288, f_pkt, t, t + 8, c + 8, w);
+    gcall_ra(self + 0x298, self, c, w, R[23], R[7]);
+    gcall_ra(self + 0x2A8, f_mid, c, t + 8, t + 0x10, R[7]);
+    gcall_ra(self + 0x2B8, self, c, w, R[23], R[7]);
+    copy8(c + 0x10, t + 8);
+    gcall_ra(self + 0x2EC, f_pkt, t + 8, t + 0x10, c, w);
+    gcall_ra(self + 0x2FC, self, c, w, R[23], R[7]);
+    copy8(c + 8, t + 0x10);
+    gcall_ra(self + 0x32C, f_mid, c + 0x10, t, t + 0x10, R[7]);
+    gcall_ra(self + 0x340, f_pkt, t + 0x10, t, c + 0x10, w);
+    gcall_ra(self + 0x350, self, c, w, R[23], R[7]);
+out:
+    DRV_DONE();
+}
+void n_gs_DivTriF3G(void) { div_tri_f3(0x80040038u, 0x800403B8u, 0x80040604u, 0x80040508u); }
+void n_gs_DivTriF3G_8004D2C0(void) { div_tri_f3(0x8004D2C0u, 0x8004D640u, 0x8004D88Cu, 0x8004D790u); }
+
+/* 80031340 (tri, work, depth): the Gouraud version (0xC-byte vertices
+ * with their colours, children at tri + 0x24, POLY_G3 packets of 0x1C
+ * bytes: positions from the template at work + 0x38, colours from the
+ * vertices). One that is too big is always split one level deeper. */
+void n_gs_DivTriG3(void) {
+    FRAME(0x48);
+    DRV_SAVE(0x20);
+    R[21] = A0; R[20] = A1; R[30] = A2;
+    R[23] = R[21] + 0x24; R[22] = R[23];
+    const u32 t = R[21], w = R[20], c = R[22];
+    gte_vec(0, t);
+    gte_vec(1, t + 0xC);
+    gte_vec(2, t + 0x18);
+    gte_command(GTE_RTPT);
+    R[16] = w + 0x38;
+    const u32 tp = R[16];
+    MEM_W32(w + 0x24, gte_read_ctrl(31));
+    gte_swc2(tp + 8, 12);
+    gte_swc2(tp + 0x10, 13);
+    gte_swc2(tp + 0x18, 14);
+    gte_command(GTE_AVSZ3);
+    MEM_W32(w + 0x18, (u32)((s32)gte_read_data(19) >> 2));
+    if (gcall_ra(0x800313F8u, 0x800317C0u, tp, w, R[6], R[7]) != 0) goto out;
+    int emit = 0;
+    if (MEM_R32(w) == R[30]) {
+        V0 = MEM_R32(w + 0x24) & 0x7F85E000u;
+        if (V0 != 0) goto out;
+        emit = 1;
+    } else if ((s32)MEM_R32(w + 0x24) >= 0
+               && (s32)(s16)MEM_R16(w + 0x2C) - (s16)MEM_R16(w + 0x28) < (s16)MEM_R16(w + 0x20)
+               && (s32)(s16)MEM_R16(w + 0x2E) - (s16)MEM_R16(w + 0x2A) < (s16)MEM_R16(w + 0x22)) {
+        emit = 1;
+    } else {
+        R[30]++;
+    }
+    if (emit) {
+        MEM_W32(MEM_R32(w + 0x14), MEM_R32(tp));
+        MEM_W32(MEM_R32(w + 0x14) + 4, MEM_R32(t + 8));
+        MEM_W32(MEM_R32(w + 0x14) + 8, MEM_R32(tp + 8));
+        MEM_W32(MEM_R32(w + 0x14) + 0xC, MEM_R32(t + 0x14));
+        MEM_W32(MEM_R32(w + 0x14) + 0x10, MEM_R32(tp + 0x10));
+        MEM_W32(MEM_R32(w + 0x14) + 0x14, MEM_R32(t + 0x20));
+        MEM_W32(MEM_R32(w + 0x14) + 0x18, MEM_R32(tp + 0x18));
+        const u32 tag = drv_slot(w);
+        MEM_W32(w + 0x34, tag);
+        MEM_W32(MEM_R32(w + 0x14), (MEM_R32(tag) & 0x00FFFFFFu) | 0x06000000u);
+        MEM_W32(MEM_R32(w + 0x34), MEM_R32(w + 0x14) & 0x00FFFFFFu);
+        V0 = MEM_R32(w + 0x14) + 0x1C;
+        MEM_W32(w + 0x14, V0);
+        goto out;
+    }
+    copy12(c, t);
+    R[18] = c + 0xC;
+    R[16] = t + 0xC;
+    gcall_ra(0x80031588u, 0x8003190Cu, c + 0xC, t, t + 0xC, R[7]);
+    R[19] = c + 0x18;
+    R[17] = t + 0x18;
+    gcall_ra(0x800315A0u, 0x8003190Cu, c + 0x18, t, t + 0x18, R[7]);
+    gcall_ra(0x800315B4u, 0x800316CCu, t, t + 0xC, c + 0xC, w);
+    gcall_ra(0x800315C4u, 0x80031340u, c, w, R[30], R[7]);
+    gcall_ra(0x800315D4u, 0x8003190Cu, c, t + 0xC, t + 0x18, R[7]);
+    gcall_ra(0x800315E4u, 0x80031340u, c, w, R[30], R[7]);
+    copy12(c + 0x18, t + 0xC);
+    gcall_ra(0x80031628u, 0x800316CCu, t + 0xC, t + 0x18, c, w);
+    gcall_ra(0x80031638u, 0x80031340u, c, w, R[30], R[7]);
+    copy12(c + 0xC, t + 0x18);
+    gcall_ra(0x80031678u, 0x8003190Cu, c + 0x18, t, t + 0x18, R[7]);
+    gcall_ra(0x8003168Cu, 0x800316CCu, t + 0x18, t, c + 0x18, w);
+    gcall_ra(0x8003169Cu, 0x80031340u, c, w, R[30], R[7]);
+out:
+    DRV_DONE();
+}
+
+/* 80030FD8 (unit): the subdividing Gouraud triangle driver (type
+ * 0x4004C; 0x14-byte records: three colours, three vertex numbers):
+ * RTPT, back faces (NCLIP) and ones behind the eye dropped; one far
+ * enough that projected cleanly goes straight in as a POLY_G3 (0x1C
+ * bytes, by AVSZ3), the others to 80031340 (the triangle copied to
+ * unit + 0x74 with its colours), as deep as the header's top byte says. */
+void n_gs_DriverG3Div(void) {
+    FRAME(0x48);
+    DRV_SAVE(0x20);
+    const u32 c = A0, w = c + 0x20, q = c + 0x74, zw = c + 0x38;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x10, 0x30, 6, 0x30, 1);
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x10) != 0) {
+        u32 e = rec + 0x10;
+        for (s32 i = 0;;) {
+            gte_vec(0, VX(MEM_R16(e - 4)));
+            gte_vec(1, VX(MEM_R16(e - 2)));
+            gte_vec(2, VX(MEM_R16(e)));
+            gte_command(GTE_RTPT);
+            MEM_W32(pk + 4, MEM_R32(rec));
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            MEM_W32(pk + 0xC, MEM_R32(e - 0xC));
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0 && !(MEM_R32(w + 0x24) & 0x00040000u)) {
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0x10, 13);
+                gte_swc2(pk + 0x18, 14);
+                gte_command(GTE_AVSZ3);
+                gte_swc2(zw, 7);
+                MEM_W32(pk + 0x14, MEM_R32(e - 8));
+                MEM_W32(w + 0x34, drv_slot(w));
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x24) >= 0) {
+                    drv_link(w, 0x34, pk, 0x06000000u);
+                    pk += 0x1C;
+                } else {
+                    copy8(q, VX(MEM_R16(e - 4)));
+                    copy8(q + 0xC, VX(MEM_R16(e - 2)));
+                    copy8(q + 0x18, VX(MEM_R16(e)));
+                    MEM_W32(q + 8, MEM_R32(pk + 4));
+                    MEM_W32(q + 0x14, MEM_R32(pk + 0xC));
+                    MEM_W32(q + 0x20, MEM_R32(pk + 0x14));
+                    MEM_W32(w + 0x14, pk);
+                    MEM_W32(sp + 0x18, zw);
+                    R[20] = c; R[16] = w; R[22] = (u32)i; R[23] = q; R[18] = q; R[19] = verts; R[21] = rec; R[17] = e; R[30] = 0x00FFFFFFu;
+                    gcall_ra(0x800312DCu, 0x80031340u, q, w, 0, zw);
+                    pk = MEM_R32(w + 0x14);
+                }
+            }
+            i++;
+            e += 0x14;
+            rec += 0x14;
+            if (!(i < (s32)MEM_R32(sp + 0x10))) break;
+            LOOP_POLL(0x800312F8u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 8003FC64 (unit): the subdividing flat triangle driver (type 0x40048;
+ * 0xC-byte records: the colour, three vertex numbers, the next record's
+ * fetched ahead into the frame): RTPT, back faces dropped, POLY_F3
+ * packets of 0x14 bytes by AVSZ3; one too near, or off screen (800403B8)
+ * or too big, is copied to unit + 0x6C and handed to 80040038. */
+void n_gs_DriverF3Div(void) {
+    FRAME(0x60);
+    DRV_SAVE(0x38);
+    const u32 c = A0, w = c + 0x20;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x28, 0x30, 4, 0x20, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    MEM_W32(sp + 0x10, MEM_R16(rec + 4));
+    MEM_W32(sp + 0x14, MEM_R16(rec + 6));
+    u32 i2 = MEM_R16(rec + 8);
+    MEM_W32(sp + 0x24, c + 0x6C);
+    MEM_W32(sp + 0x20, c + 0x6C);
+    if (MEM_R32(sp + 0x28) != 0) {
+        MEM_W32(sp + 0x2C, c + 0x38);
+        MEM_W32(sp + 0x30, 0x00FFFFFFu);
+        u32 e = rec + 0x14;
+        for (s32 i = 0;;) {
+            const u32 i0 = MEM_R32(sp + 0x10), i1 = MEM_R32(sp + 0x14);
+            gte_vec(0, VX(i0));
+            gte_vec(1, VX(i1));
+            gte_vec(2, VX(i2));
+            gte_command(GTE_RTPT);
+            MEM_W32(sp + 0x18, i1);
+            MEM_W32(sp + 0x10, MEM_R16(e - 4));
+            MEM_W32(sp + 0x1C, i2);
+            MEM_W32(sp + 0x14, MEM_R16(e - 2));
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            i2 = MEM_R16(e);
+            const u32 zw = MEM_R32(sp + 0x2C);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0xC, 13);
+                gte_swc2(pk + 0x10, 14);
+                gte_command(GTE_AVSZ3);
+                MEM_W32(pk + 4, MEM_R32(rec));
+                gte_swc2(zw, 7);
+                MEM_W32(w + 0x34, drv_slot(w));
+                int direct = 0;
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x24) >= 0)
+                    direct = 1;
+                else if (((R[21] = c, R[16] = w, R[20] = verts, R[17] = pk, R[19] = rec, R[22] = (u32)i, R[18] = e, R[30] = i2, R[23] = i0), gcall_ra(0x8003FEE0u, 0x800403B8u, pk, w, R[6], R[7])) == 0) {
+                    if ((s32)MEM_R32(w + 0x24) >= 0 && drv_small(w, 0x28)) {
+                        LOOP_POLL(0x8003FF28u);
+                        direct = 1;
+                    } else {
+                        MEM_W32(w + 0x3C, MEM_R32(rec));
+                        copy8(MEM_R32(sp + 0x20), VX(i0));
+                        copy8(MEM_R32(sp + 0x20) + 8, VX(MEM_R32(sp + 0x18)));
+                        copy8(MEM_R32(sp + 0x20) + 0x10, VX(MEM_R32(sp + 0x1C)));
+                        MEM_W32(w + 0x14, pk);
+                        R[21] = c; R[16] = w; R[20] = verts; R[17] = pk; R[19] = rec; R[22] = (u32)i; R[18] = e; R[30] = i2; R[23] = i0;
+                        gcall_ra(0x8003FFD8u, 0x80040038u, MEM_R32(sp + 0x24), w, 0, R[7]);
+                        pk = MEM_R32(w + 0x14);
+                    }
+                }
+                if (direct) {
+                    const u32 m = MEM_R32(sp + 0x30);
+                    const u32 sl = MEM_R32(w + 0x34);
+                    MEM_W32(pk, (MEM_R32(sl) & m) | 0x04000000u);
+                    MEM_W32(MEM_R32(w + 0x34), pk & m);
+                    pk += 0x14;
+                }
+            }
+            i++;
+            e += 0xC;
+            rec += 0xC;
+            if (!(i < (s32)MEM_R32(sp + 0x28))) break;
+            LOOP_POLL(0x8003FFF0u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 8004CF18 (unit): 8003FC64 with fog (the colour through DPCS; nothing
+ * fetched ahead; off screen 8004D640, subdivision 8004D2C0 with the
+ * faded colour). */
+void n_gs_DriverF3DivFog(void) {
+    FRAME(0x48);
+    DRV_SAVE(0x20);
+    const u32 c = A0, w = c + 0x20, q = c + 0x6C;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x10, 0x30, 4, 0x20, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x10) != 0) {
+        MEM_W32(sp + 0x14, c + 0x38);
+        MEM_W32(sp + 0x18, 0x00FFFFFFu);
+        u32 e = rec + 8;
+        for (s32 i = 0;;) {
+            gte_vec(0, VX(MEM_R16(e - 4)));
+            gte_vec(1, VX(MEM_R16(e - 2)));
+            gte_vec(2, VX(MEM_R16(e)));
+            gte_command(GTE_RTPT);
+            gte_write_data(6, MEM_R32(rec));
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            const u32 zw = MEM_R32(sp + 0x14);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0xC, 13);
+                gte_swc2(pk + 0x10, 14);
+                gte_command(GTE_DPCS);
+                gte_command(GTE_AVSZ3);
+                gte_swc2(pk + 4, 22);
+                gte_swc2(zw, 7);
+                MEM_W32(w + 0x34, drv_slot(w));
+                int direct = 0;
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x24) >= 0)
+                    direct = 1;
+                else if (((R[20] = c, R[16] = w, R[30] = q, R[23] = q, R[19] = verts, R[17] = pk, R[21] = rec, R[18] = e, R[22] = (u32)i), gcall_ra(0x8004D16Cu, 0x8004D640u, pk, w, R[6], R[7])) == 0) {
+                    if ((s32)MEM_R32(w + 0x24) >= 0 && drv_small(w, 0x28)) {
+                        LOOP_POLL(0x8004D1B4u);
+                        direct = 1;
+                    } else {
+                        MEM_W32(w + 0x3C, MEM_R32(pk + 4));
+                        copy8(q, VX(MEM_R16(e - 4)));
+                        copy8(q + 8, VX(MEM_R16(e - 2)));
+                        copy8(q + 0x10, VX(MEM_R16(e)));
+                        MEM_W32(w + 0x14, pk);
+                        R[20] = c; R[16] = w; R[30] = q; R[23] = q; R[19] = verts; R[17] = pk; R[21] = rec; R[18] = e; R[22] = (u32)i;
+                        gcall_ra(0x8004D260u, 0x8004D2C0u, q, w, 0, R[7]);
+                        pk = MEM_R32(w + 0x14);
+                    }
+                }
+                if (direct) {
+                    const u32 m = MEM_R32(sp + 0x18);
+                    const u32 sl = MEM_R32(w + 0x34);
+                    MEM_W32(pk, (MEM_R32(sl) & m) | 0x04000000u);
+                    MEM_W32(MEM_R32(w + 0x34), pk & m);
+                    pk += 0x14;
+                }
+            }
+            i++;
+            e += 0xC;
+            rec += 0xC;
+            if (!(i < (s32)MEM_R32(sp + 0x10))) break;
+            LOOP_POLL(0x8004D278u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 8005555C (unit): 80048240 (flat textured triangles, 0x14-byte
+ * records) with fog: the colour through DPCS, nothing fetched ahead;
+ * off screen 80055CE4, subdivision 8005595C. */
+void n_gs_DriverFT3DivFog(void) {
+    FRAME(0x48);
+    DRV_SAVE(0x20);
+    const u32 c = A0, w = c + 0x20, q = c + 0x78;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x10, 0x30, 7, 0x24, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x10) != 0) {
+        MEM_W32(sp + 0x14, c + 0x38);
+        MEM_W32(sp + 0x18, 0x00FFFFFFu);
+        u32 e = rec + 0xA;
+        for (s32 i = 0;;) {
+            gte_vec(0, VX(MEM_R16(e + 4)));
+            gte_vec(1, VX(MEM_R16(e + 6)));
+            gte_vec(2, VX(MEM_R16(e + 8)));
+            gte_command(GTE_RTPT);
+            MEM_W32(pk + 0xC, MEM_R32(e - 6));
+            MEM_W32(pk + 0x1C, MEM_R32(e + 2));
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            const u32 zw = MEM_R32(sp + 0x14);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0x10, 13);
+                gte_swc2(pk + 0x18, 14);
+                gte_command(GTE_AVSZ3);
+                gte_write_data(6, MEM_R32(rec));
+                gte_command(GTE_DPCS);
+                gte_swc2(pk + 4, 22);
+                gte_swc2(zw, 7);
+                MEM_W32(pk + 0x14, MEM_R32(e - 2));
+                MEM_W32(w + 0x34, drv_slot(w));
+                int direct = 0;
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x24) >= 0)
+                    direct = 1;
+                else if (((R[21] = c, R[16] = w, R[23] = (u32)i, R[30] = q, R[20] = verts, R[19] = q, R[18] = pk, R[22] = rec, R[17] = e), gcall_ra(0x800557CCu, 0x80055CE4u, pk, w, R[6], R[7])) == 0) {
+                    if ((s32)MEM_R32(w + 0x24) >= 0 && drv_small(w, 0x28)) {
+                        LOOP_POLL(0x80055814u);
+                        direct = 1;
+                    } else {
+                        MEM_W32(w + 0x3C, MEM_R32(pk + 4));
+                        copy8(q, VX(MEM_R16(e + 4)));
+                        copy8(q + 8, VX(MEM_R16(e + 6)));
+                        copy8(q + 0x10, VX(MEM_R16(e + 8)));
+                        MEM_W16(q + 6, MEM_R16(e - 6));
+                        MEM_W16(q + 0xE, MEM_R16(e - 2));
+                        MEM_W16(q + 0x16, MEM_R16(e + 2));
+                        MEM_W16(w + 0x46, MEM_R16(e - 4));
+                        MEM_W32(w + 0x14, pk);
+                        MEM_W16(w + 0x4E, MEM_R16(e));
+                        R[21] = c; R[16] = w; R[23] = (u32)i; R[30] = q; R[20] = verts; R[19] = q; R[18] = pk; R[22] = rec; R[17] = e;
+                        gcall_ra(0x800558FCu, 0x8005595Cu, q, w, 0, R[7]);
+                        pk = MEM_R32(w + 0x14);
+                    }
+                }
+                if (direct) {
+                    const u32 m = MEM_R32(sp + 0x18);
+                    const u32 sl = MEM_R32(w + 0x34);
+                    MEM_W32(pk, (MEM_R32(sl) & m) | 0x07000000u);
+                    MEM_W32(MEM_R32(w + 0x34), pk & m);
+                    pk += 0x20;
+                }
+            }
+            i++;
+            e += 0x14;
+            rec += 0x14;
+            if (!(i < (s32)MEM_R32(sp + 0x10))) break;
+            LOOP_POLL(0x80055914u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 80056B10 (unit): 80049664 (flat textured quads, 0x18-byte records)
+ * with fog; off screen 8005741C, subdivision 80056FB8. */
+void n_gs_DriverFT4DivFog(void) {
+    FRAME(0x48);
+    DRV_SAVE(0x20);
+    const u32 c = A0, w = c + 0x20, q = c + 0x84;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x10, 0x34, 9, 0x2C, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x10) != 0) {
+        MEM_W32(sp + 0x14, c + 0x38);
+        MEM_W32(sp + 0x18, 0x00FFFFFFu);
+        u32 e = rec + 0xA;
+        for (s32 i = 0;;) {
+            gte_vec(0, VX(MEM_R16(e + 4)));
+            gte_vec(1, VX(MEM_R16(e + 8)));
+            gte_vec(2, VX(MEM_R16(e + 0xA)));
+            gte_command(GTE_RTPT);
+            MEM_W32(pk + 0xC, MEM_R32(e - 6));
+            MEM_W32(pk + 0x1C, MEM_R32(e + 2));
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            MEM_W32(pk + 0x24, MEM_R32(e + 6));
+            const u32 zw = MEM_R32(sp + 0x14);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                MEM_W32(pk + 0x14, MEM_R32(e - 2));
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0x10, 13);
+                gte_swc2(pk + 0x18, 14);
+                gte_vec(0, VX(MEM_R16(e + 0xC)));
+                gte_command(GTE_RTPS);
+                MEM_W32(w + 0x28, gte_read_ctrl(31));
+                gte_swc2(pk + 0x20, 14);
+                gte_command(GTE_AVSZ4);
+                gte_write_data(6, MEM_R32(rec));
+                gte_command(GTE_DPCS);
+                gte_swc2(pk + 4, 22);
+                gte_swc2(zw, 7);
+                MEM_W32(w + 0x38, drv_slot(w));
+                int direct = 0;
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x28) >= 0
+                    && !(MEM_R32(w + 0x24) & 0x80000000u))
+                    direct = 1;
+                else if (((R[21] = c, R[16] = w, R[23] = (u32)i, R[30] = q, R[20] = verts, R[19] = q, R[18] = pk, R[22] = rec, R[17] = e), gcall_ra(0x80056DDCu, 0x8005741Cu, pk, w, R[6], R[7])) == 0) {
+                    if ((s32)MEM_R32(w + 0x28) >= 0 && (s32)MEM_R32(w + 0x24) >= 0 && drv_small(w, 0x2C)) {
+                        LOOP_POLL(0x80056E34u);
+                        direct = 1;
+                    } else {
+                        MEM_W32(w + 0x40, MEM_R32(pk + 4));
+                        copy8(q, VX(MEM_R16(e + 4)));
+                        copy8(q + 8, VX(MEM_R16(e + 8)));
+                        copy8(q + 0x10, VX(MEM_R16(e + 0xA)));
+                        copy8(q + 0x18, VX(MEM_R16(e + 0xC)));
+                        MEM_W16(q + 6, MEM_R16(e - 6));
+                        MEM_W16(q + 0xE, MEM_R16(e - 2));
+                        MEM_W16(q + 0x16, MEM_R16(e + 2));
+                        MEM_W16(q + 0x1E, MEM_R16(e + 6));
+                        MEM_W16(w + 0x4A, MEM_R16(e - 4));
+                        MEM_W32(w + 0x14, pk);
+                        MEM_W16(w + 0x52, MEM_R16(e));
+                        R[21] = c; R[16] = w; R[23] = (u32)i; R[30] = q; R[20] = verts; R[19] = q; R[18] = pk; R[22] = rec; R[17] = e;
+                        gcall_ra(0x80056F58u, 0x80056FB8u, q, w, 0, R[7]);
+                        pk = MEM_R32(w + 0x14);
+                    }
+                }
+                if (direct) {
+                    const u32 m = MEM_R32(sp + 0x18);
+                    const u32 sl = MEM_R32(w + 0x38);
+                    MEM_W32(pk, (MEM_R32(sl) & m) | 0x09000000u);
+                    MEM_W32(MEM_R32(w + 0x38), pk & m);
+                    pk += 0x28;
+                }
+            }
+            i++;
+            e += 0x18;
+            rec += 0x18;
+            if (!(i < (s32)MEM_R32(sp + 0x10))) break;
+            LOOP_POLL(0x80056F70u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 800506F8 (unit): 80043758 (flat quads, 0xC-byte records: the colour
+ * and four vertex numbers) with fog; off screen 80050F6C, subdivision
+ * 80050B28 (with the record's own colour). */
+void n_gs_DriverF4DivFog(void) {
+    FRAME(0x48);
+    DRV_SAVE(0x20);
+    const u32 c = A0, w = c + 0x20, q = c + 0x74;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x10, 0x34, 5, 0x28, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x10) != 0) {
+        MEM_W32(sp + 0x14, c + 0x38);
+        MEM_W32(sp + 0x18, 0x00FFFFFFu);
+        u32 e = rec + 0xA;
+        for (s32 i = 0;;) {
+            gte_vec(0, VX(MEM_R16(e - 6)));
+            gte_vec(1, VX(MEM_R16(e - 4)));
+            gte_vec(2, VX(MEM_R16(e - 2)));
+            gte_command(GTE_RTPT);
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            const u32 zw = MEM_R32(sp + 0x14);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0xC, 13);
+                gte_swc2(pk + 0x10, 14);
+                gte_vec(0, VX(MEM_R16(e)));
+                gte_command(GTE_RTPS);
+                MEM_W32(w + 0x28, gte_read_ctrl(31));
+                gte_swc2(pk + 0x14, 14);
+                gte_command(GTE_AVSZ4);
+                gte_write_data(6, MEM_R32(rec));
+                gte_command(GTE_DPCS);
+                gte_swc2(pk + 4, 22);
+                gte_swc2(zw, 7);
+                MEM_W32(w + 0x38, drv_slot(w));
+                int direct = 0;
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x28) >= 0
+                    && !(MEM_R32(w + 0x24) & 0x80000000u))
+                    direct = 1;
+                else if (((R[20] = c, R[16] = w, R[23] = (u32)i, R[30] = q, R[19] = verts, R[22] = q, R[18] = pk, R[21] = rec, R[17] = e), gcall_ra(0x80050994u, 0x80050F6Cu, pk, w, R[6], R[7])) == 0) {
+                    /* as the original has it: the first three's flags must
+                     * not be zero */
+                    if ((s32)MEM_R32(w + 0x28) >= 0 && MEM_R32(w + 0x24) != 0 && drv_small(w, 0x2C)) {
+                        LOOP_POLL(0x800509ECu);
+                        direct = 1;
+                    } else {
+                        MEM_W32(w + 0x40, MEM_R32(rec));
+                        copy8(q, VX(MEM_R16(e - 6)));
+                        copy8(q + 8, VX(MEM_R16(e - 4)));
+                        copy8(q + 0x10, VX(MEM_R16(e - 2)));
+                        copy8(q + 0x18, VX(MEM_R16(e)));
+                        MEM_W32(w + 0x14, pk);
+                        R[20] = c; R[16] = w; R[23] = (u32)i; R[30] = q; R[19] = verts; R[22] = q; R[18] = pk; R[21] = rec; R[17] = e;
+                        gcall_ra(0x80050AC8u, 0x80050B28u, q, w, 0, R[7]);
+                        pk = MEM_R32(w + 0x14);
+                    }
+                }
+                if (direct) {
+                    const u32 m = MEM_R32(sp + 0x18);
+                    const u32 sl = MEM_R32(w + 0x38);
+                    MEM_W32(pk, (MEM_R32(sl) & m) | 0x05000000u);
+                    MEM_W32(MEM_R32(w + 0x38), pk & m);
+                    pk += 0x18;
+                }
+            }
+            i++;
+            e += 0xC;
+            rec += 0xC;
+            if (!(i < (s32)MEM_R32(sp + 0x10))) break;
+            LOOP_POLL(0x80050AE0u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 8003F084 (unit): the subdividing lit flat quad driver (types 0x80010
+ * and 0x480010; 0x10-byte records: the colour, normal | vertex 0,
+ * vertices 1 | 2, vertex 3; the next record's three words fetched ahead
+ * into the frame): RTPT, back faces dropped (NCLIP, not kept), the
+ * fourth vertex, AVSZ4, the colour lit by the normal (NCCS, normals at
+ * unit + 0x1C); a POLY_F4 of 0x18 bytes straight in, or (too near, off
+ * screen 8003F944, too big) the lit colour kept at work + 0x40 and the
+ * quad copied to unit + 0x74 for 8003F500. */
+void n_gs_DriverF4LitDiv(void) {
+    FRAME(0x58);
+    DRV_SAVE(0x30);
+    const u32 c = A0, w = c + 0x20;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x1C, 0x34, 5, 0x28, 0);
+    MEM_W32(sp + 0x14, MEM_R32(c + 0x1C));
+    u32 pk = MEM_R32(w + 0x14);
+    MEM_W32(sp + 0x20, MEM_R32(rec + 4));
+    u32 wb = MEM_R32(rec + 8);
+    const u32 q = c + 0x74;
+    MEM_W32(sp + 0x18, q);
+    MEM_W32(sp + 0x24, MEM_R32(rec + 0xC));
+    if (MEM_R32(sp + 0x1C) != 0) {
+        MEM_W32(sp + 0x28, 0x00FFFFFFu);
+        u32 e = rec + 0xC;
+        for (s32 i = 0;;) {
+            const u32 wa = MEM_R32(sp + 0x20);
+            gte_vec(0, verts + ((u32)((s32)wa >> 16) << 3));
+            gte_vec(1, VX(wb & 0xFFFFu));
+            gte_vec(2, verts + ((u32)((s32)wb >> 16) << 3));
+            gte_command(GTE_RTPT);
+            const u32 wc = MEM_R32(sp + 0x24);
+            MEM_W32(sp + 0x20, MEM_R32(e + 8));
+            wb = MEM_R32(e + 0xC);
+            MEM_W32(sp + 0x24, MEM_R32(e + 0x10));
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            if ((s32)gte_read_data(24) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0xC, 13);
+                gte_swc2(pk + 0x10, 14);
+                gte_vec(0, VX(wc & 0xFFFFu));
+                gte_command(GTE_RTPS);
+                MEM_W32(w + 0x28, gte_read_ctrl(31));
+                gte_swc2(pk + 0x14, 14);
+                gte_command(GTE_AVSZ4);
+                gte_vec(0, MEM_R32(sp + 0x14) + ((wa & 0xFFFFu) << 3));
+                gte_swc2(w + 0x18, 7);
+                gte_write_data(6, MEM_R32(rec));
+                gte_command(GTE_NCCS);
+                MEM_W32(w + 0x38, drv_slot(w));
+                gte_swc2(pk + 4, 22);
+                int direct = 0;
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x28) >= 0
+                    && !(MEM_R32(w + 0x24) & 0x80000000u))
+                    direct = 1;
+                else if (((R[21] = c, R[16] = w, R[19] = verts, R[23] = (u32)i, R[18] = pk, R[20] = rec, R[30] = wb, R[22] = q, R[17] = e), gcall_ra(0x8003F374u, 0x8003F944u, pk, w, R[6], R[7])) == 0) {
+                    if ((s32)MEM_R32(w + 0x28) >= 0 && (s32)MEM_R32(w + 0x24) >= 0 && drv_small(w, 0x2C)) {
+                        LOOP_POLL(0x8003F3CCu);
+                        direct = 1;
+                    } else {
+                        gte_swc2(w + 0x40, 22);
+                        copy8(q, VX(MEM_R16(e - 6)));
+                        copy8(q + 8, VX(MEM_R16(e - 4)));
+                        copy8(q + 0x10, VX(MEM_R16(e - 2)));
+                        copy8(q + 0x18, VX(MEM_R16(e)));
+                        MEM_W32(w + 0x14, pk);
+                        R[21] = c; R[16] = w; R[19] = verts; R[23] = (u32)i; R[18] = pk; R[20] = rec; R[30] = wb; R[22] = q; R[17] = e;
+                        gcall_ra(0x8003F4A0u, 0x8003F500u, MEM_R32(sp + 0x18), w, 0, R[7]);
+                        pk = MEM_R32(w + 0x14);
+                    }
+                }
+                if (direct) {
+                    const u32 m = MEM_R32(sp + 0x28);
+                    const u32 sl = MEM_R32(w + 0x38);
+                    MEM_W32(pk, (MEM_R32(sl) & m) | 0x05000000u);
+                    MEM_W32(MEM_R32(w + 0x38), pk & m);
+                    pk += 0x18;
+                }
+            }
+            i++;
+            e += 0x10;
+            rec += 0x10;
+            if (!(i < (s32)MEM_R32(sp + 0x1C))) break;
+            LOOP_POLL(0x8003F4B8u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 8004C344 (unit): 8003F084 with fog: the lit colour (NCCS) goes back
+ * into the GTE and is faded (DPCS) after the fourth vertex; nothing
+ * fetched ahead; off screen 8004CBF8, subdivision 8004C7B4. */
+void n_gs_DriverF4LitDivFog(void) {
+    FRAME(0x50);
+    DRV_SAVE(0x28);
+    const u32 c = A0, w = c + 0x20, q = c + 0x74;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x18, 0x34, 5, 0x28, 0);
+    MEM_W32(sp + 0x14, MEM_R32(c + 0x1C));
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x18) != 0) {
+        MEM_W32(sp + 0x1C, c + 0x38);
+        MEM_W32(sp + 0x20, 0x00FFFFFFu);
+        u32 e = rec + 0xC;
+        for (s32 i = 0;;) {
+            gte_write_data(6, MEM_R32(rec));
+            gte_vec(0, VX(MEM_R16(e - 6)));
+            gte_vec(1, VX(MEM_R16(e - 4)));
+            gte_vec(2, VX(MEM_R16(e - 2)));
+            gte_command(GTE_RTPT);
+            MEM_W32(w + 0x24, gte_read_ctrl(31));
+            gte_command(GTE_NCLIP);
+            const u32 zw = MEM_R32(sp + 0x1C);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_vec(0, MEM_R32(sp + 0x14) + ((u32)MEM_R16(e - 8) << 3));
+                gte_command(GTE_NCCS);
+                gte_write_data(6, gte_read_data(22));
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0xC, 13);
+                gte_swc2(pk + 0x10, 14);
+                gte_vec(0, VX(MEM_R16(e)));
+                gte_command(GTE_RTPS);
+                MEM_W32(w + 0x28, gte_read_ctrl(31));
+                gte_swc2(pk + 0x14, 14);
+                gte_command(GTE_AVSZ4);
+                gte_swc2(zw, 7);
+                MEM_W32(w + 0x38, drv_slot(w));
+                gte_command(GTE_DPCS);
+                gte_swc2(pk + 4, 22);
+                int direct = 0;
+                if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && (s32)MEM_R32(w + 0x28) >= 0
+                    && !(MEM_R32(w + 0x24) & 0x80000000u))
+                    direct = 1;
+                else if (((R[20] = c, R[16] = w, R[23] = (u32)i, R[30] = q, R[19] = verts, R[21] = q, R[22] = rec, R[18] = pk, R[17] = e), gcall_ra(0x8004C628u, 0x8004CBF8u, pk, w, R[6], R[7])) == 0) {
+                    if ((s32)MEM_R32(w + 0x28) >= 0 && (s32)MEM_R32(w + 0x24) >= 0 && drv_small(w, 0x2C)) {
+                        LOOP_POLL(0x8004C680u);
+                        direct = 1;
+                    } else {
+                        gte_swc2(w + 0x40, 22);
+                        copy8(q, VX(MEM_R16(e - 6)));
+                        copy8(q + 8, VX(MEM_R16(e - 4)));
+                        copy8(q + 0x10, VX(MEM_R16(e - 2)));
+                        copy8(q + 0x18, VX(MEM_R16(e)));
+                        MEM_W32(w + 0x14, pk);
+                        R[20] = c; R[16] = w; R[23] = (u32)i; R[30] = q; R[19] = verts; R[21] = q; R[22] = rec; R[18] = pk; R[17] = e;
+                        gcall_ra(0x8004C754u, 0x8004C7B4u, q, w, 0, R[7]);
+                        pk = MEM_R32(w + 0x14);
+                    }
+                }
+                if (direct) {
+                    const u32 m = MEM_R32(sp + 0x20);
+                    const u32 sl = MEM_R32(w + 0x38);
+                    MEM_W32(pk, (MEM_R32(sl) & m) | 0x05000000u);
+                    MEM_W32(MEM_R32(w + 0x38), pk & m);
+                    pk += 0x18;
+                }
+            }
+            i++;
+            e += 0x10;
+            rec += 0x10;
+            if (!(i < (s32)MEM_R32(sp + 0x18))) break;
+            LOOP_POLL(0x8004C76Cu);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 80055EC8 (unit): 80048BE8 (Gouraud textured triangles, 0x1C-byte
+ * records: three colours, three UV words, three vertex numbers) with
+ * fog. The vertices go through RTPS one at a time, the next one loaded
+ * while the last is worked on (the first of the next record at the end
+ * of this one), each one's IR0 kept for fading its colour (DPCS). Back
+ * faces and triangles wholly behind dropped; far ones that projected
+ * cleanly go straight in (POLY_GT3, 0x28 bytes, by AVSZ3); the others
+ * get the screen test done here, then go in if small enough or to
+ * 800564FC (copied to unit + 0x80 with the faded colours).
+ * As the original has it: the straight-in test looks at the first two
+ * vertices' flags and, for the third, at a word saved from $t2 before
+ * the loop, which nothing has set. */
+void n_gs_DriverGT3DivFog(void) {
+    FRAME(0x60);
+    DRV_SAVE(0x38);
+    const u32 c = A0, w = c + 0x20, q = c + 0x80, zw = c + 0x38;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x1C, 0x30, 9, 0x34, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    gte_vec(0, VX(MEM_R16(rec + 0x16)));
+    if (MEM_R32(sp + 0x1C) != 0) {
+        u32 f2 = R[10];
+        MEM_W32(sp + 0x20, f2 & 0x80000000u);
+        u32 e = rec + 0x32;
+        for (s32 i = 0;;) {
+            gte_command(GTE_RTPS);
+            gte_vec(0, VX(MEM_R16(e - 0x1A)));
+            const u32 p0 = gte_read_data(8), f0 = gte_read_ctrl(31);
+            gte_command(GTE_RTPS);
+            gte_vec(0, VX(MEM_R16(e - 0x18)));
+            const u32 p1 = gte_read_data(8), f1 = gte_read_ctrl(31);
+            gte_command(GTE_RTPS);
+            gte_vec(0, VX(MEM_R16(e)));
+            const u32 p2 = gte_read_data(8);
+            f2 = gte_read_ctrl(31);
+            gte_command(GTE_NCLIP);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_swc2(pk + 0x14, 13);
+                gte_swc2(pk + 0x20, 14);
+                gte_write_data(8, p0);
+                gte_write_data(6, MEM_R32(rec));
+                gte_command(GTE_DPCS);
+                MEM_W32(pk + 0x24, MEM_R32(e - 0x1E));
+                gte_swc2(pk + 4, 22);
+                gte_write_data(8, p1);
+                gte_write_data(6, MEM_R32(rec + 4));
+                gte_command(GTE_DPCS);
+                MEM_W32(pk + 0xC, MEM_R32(e - 0x26));
+                gte_swc2(pk + 0x10, 22);
+                gte_write_data(8, p2);
+                gte_write_data(6, MEM_R32(rec + 8));
+                gte_command(GTE_DPCS);
+                MEM_W32(pk + 0x18, MEM_R32(e - 0x22));
+                gte_swc2(pk + 0x1C, 22);
+                if (!(f0 & f1 & f2 & 0x00040000u)) {
+                    gte_command(GTE_AVSZ3);
+                    gte_swc2(zw, 7);
+                    MEM_W32(w + 0x34, drv_slot(w));
+                    int direct = 0;
+                    if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && !(f0 & 0x80000000u)
+                        && !(f1 & 0x80000000u) && MEM_R32(sp + 0x20) == 0) {
+                        direct = 1;
+                    } else {
+                        span2(w + 0x28, w + 0x2C, pk + 8, pk + 0x14);
+                        span1(w + 0x28, w + 0x2C, pk + 0x20);
+                        if (!span_out(w + 0x28, w + 0x2C, w + 0x30)) {
+                            span2(w + 0x2A, w + 0x2E, pk + 0xA, pk + 0x16);
+                            span1(w + 0x2A, w + 0x2E, pk + 0x22);
+                            if (!span_out(w + 0x2A, w + 0x2E, w + 0x32)) {
+                                if ((s32)f0 >= 0 && (s32)f1 >= 0 && (s32)f2 >= 0 && drv_small(w, 0x28)) {
+                                    LOOP_POLL(0x80056364u);
+                                    direct = 1;
+                                } else {
+                                    copy8(q, VX(MEM_R16(e - 0x1C)));
+                                    copy8(q + 0xC, VX(MEM_R16(e - 0x1A)));
+                                    copy8(q + 0x18, VX(MEM_R16(e - 0x18)));
+                                    MEM_W32(q + 8, MEM_R32(pk + 4));
+                                    MEM_W32(q + 0x14, MEM_R32(pk + 0x10));
+                                    MEM_W32(q + 0x20, MEM_R32(pk + 0x1C));
+                                    MEM_W16(q + 6, MEM_R16(e - 0x26));
+                                    MEM_W16(q + 0x12, MEM_R16(e - 0x22));
+                                    MEM_W16(q + 0x1E, MEM_R16(e - 0x1E));
+                                    MEM_W16(w + 0x46, MEM_R16(e - 0x24));
+                                    MEM_W32(w + 0x14, pk);
+                                    MEM_W16(w + 0x52, MEM_R16(e - 0x20));
+                                    MEM_W32(sp + 0x28, q);
+                                    MEM_W32(sp + 0x2C, zw);
+                                    MEM_W32(sp + 0x30, f2);
+                                    MEM_W32(sp + 0x34, 0x80000000u);
+                                    R[21] = c; R[16] = w; R[19] = verts; R[20] = rec; R[18] = q; R[22] = (u32)i; R[17] = e; R[23] = f0; R[30] = f1;
+                                    gcall_ra(0x80056474u, 0x800564FCu, q, w, 0, q);
+                                    gte_vec(0, VX(MEM_R16(e)));
+                                    pk = MEM_R32(w + 0x14);
+                                }
+                            }
+                        }
+                    }
+                    if (direct) {
+                        drv_link(w, 0x34, pk, 0x09000000u);
+                        pk += 0x28;
+                    }
+                }
+            }
+            i++;
+            e += 0x1C;
+            rec += 0x1C;
+            if (!(i < (s32)MEM_R32(sp + 0x1C))) break;
+            LOOP_POLL(0x800564B4u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 80057670 (unit): 8004A1D8 (Gouraud textured quads, 0x24-byte records:
+ * four colours, two UV words, then UV | vertex 0, UV | vertex 1,
+ * vertices 2 | 3) with fog, the vertices through RTPS one at a time as
+ * in 80055EC8, the fourth after the back-face test. POLY_GT4 packets of
+ * 0x34 bytes by AVSZ4; the screen test done here; subdivision 80057D8C
+ * (copied to unit + 0x90). As the original has it: the straight-in test
+ * takes the third vertex's flags from a word saved from $t3 before the
+ * loop, which nothing has set. */
+void n_gs_DriverGT4DivFog(void) {
+    FRAME(0x68);
+    DRV_SAVE(0x40);
+    const u32 c = A0, w = c + 0x20, q = c + 0x90, zw = c + 0x38;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x1C, 0x34, 0xC, 0x3C, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x1C) != 0) {
+        u32 f2 = R[11];
+        MEM_W32(sp + 0x20, f2 & 0x80000000u);
+        u32 e = rec + 0x16;
+        for (s32 i = 0;;) {
+            const u32 wa = MEM_R32(e + 2);
+            gte_vec(0, verts + ((u32)((s32)wa >> 16) << 3));
+            gte_command(GTE_RTPS);
+            const u32 wb = MEM_R32(e + 6);
+            gte_vec(0, verts + ((u32)((s32)wb >> 16) << 3));
+            const u32 f0 = gte_read_ctrl(31), p0 = gte_read_data(8);
+            gte_command(GTE_RTPS);
+            const u32 wc = MEM_R32(e + 0xA);
+            gte_vec(0, VX(wc & 0xFFFFu));
+            const u32 f1 = gte_read_ctrl(31), p1 = gte_read_data(8);
+            gte_command(GTE_RTPS);
+            MEM_W32(pk + 0x18, MEM_R32(e - 2));
+            f2 = gte_read_ctrl(31);
+            const u32 p2 = gte_read_data(8);
+            gte_command(GTE_NCLIP);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_write_data(8, p0);
+                gte_write_data(6, MEM_R32(rec));
+                gte_command(GTE_DPCS);
+                gte_swc2(pk + 4, 22);
+                gte_write_data(8, p1);
+                gte_write_data(6, MEM_R32(rec + 4));
+                gte_command(GTE_DPCS);
+                gte_swc2(pk + 0x10, 22);
+                gte_write_data(8, p2);
+                gte_write_data(6, MEM_R32(rec + 8));
+                gte_command(GTE_DPCS);
+                MEM_W32(pk + 0xC, MEM_R32(e - 6));
+                gte_swc2(pk + 0x1C, 22);
+                gte_vec(0, verts + ((u32)((s32)wc >> 16) << 3));
+                gte_command(GTE_RTPS);
+                gte_write_data(6, MEM_R32(rec + 0xC));
+                const u32 f3 = gte_read_ctrl(31);
+                gte_command(GTE_DPCS);
+                MEM_W32(pk + 0x24, wa);
+                MEM_W32(pk + 0x30, wb);
+                gte_swc2(pk + 0x28, 22);
+                if (!(f0 & f1 & f2 & f3 & 0x00040000u)) {
+                    gte_command(GTE_AVSZ4);
+                    gte_swc2(pk + 0x14, 12);
+                    gte_swc2(pk + 0x20, 13);
+                    gte_swc2(pk + 0x2C, 14);
+                    gte_swc2(zw, 7);
+                    MEM_W32(w + 0x38, drv_slot(w));
+                    int direct = 0;
+                    if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && !(f0 & 0x80000000u)
+                        && !(f3 & 0x80000000u) && !(f1 & 0x80000000u) && MEM_R32(sp + 0x20) == 0) {
+                        direct = 1;
+                    } else {
+                        span2(w + 0x2C, w + 0x30, pk + 8, pk + 0x14);
+                        span1(w + 0x2C, w + 0x30, pk + 0x20);
+                        span1(w + 0x2C, w + 0x30, pk + 0x2C);
+                        if (!span_out(w + 0x2C, w + 0x30, w + 0x34)) {
+                            span2(w + 0x2E, w + 0x32, pk + 0xA, pk + 0x16);
+                            span1(w + 0x2E, w + 0x32, pk + 0x22);
+                            span1(w + 0x2E, w + 0x32, pk + 0x2E);
+                            if (!span_out(w + 0x2E, w + 0x32, w + 0x36)) {
+                                if ((s32)(f0 | f1 | f2 | f3) >= 0 && drv_small(w, 0x2C)) {
+                                    LOOP_POLL(0x80057BBCu);
+                                    direct = 1;
+                                } else {
+                                    copy8(q, VX(MEM_R16(e + 4)));
+                                    copy8(q + 0xC, VX(MEM_R16(e + 8)));
+                                    copy8(q + 0x18, VX(MEM_R16(e + 0xA)));
+                                    copy8(q + 0x24, VX(MEM_R16(e + 0xC)));
+                                    MEM_W32(q + 8, MEM_R32(pk + 4));
+                                    MEM_W32(q + 0x14, MEM_R32(pk + 0x10));
+                                    MEM_W32(q + 0x20, MEM_R32(pk + 0x1C));
+                                    MEM_W32(q + 0x2C, MEM_R32(pk + 0x28));
+                                    MEM_W16(q + 6, MEM_R16(e - 6));
+                                    MEM_W16(q + 0x12, MEM_R16(e - 2));
+                                    MEM_W16(q + 0x1E, MEM_R16(e + 2));
+                                    MEM_W16(q + 0x2A, MEM_R16(e + 6));
+                                    MEM_W16(w + 0x4A, MEM_R16(e - 4));
+                                    MEM_W32(w + 0x14, pk);
+                                    MEM_W16(w + 0x56, MEM_R16(e));
+                                    MEM_W32(sp + 0x28, 0x80000000u);
+                                    MEM_W32(sp + 0x2C, q);
+                                    MEM_W32(sp + 0x30, f3);
+                                    MEM_W32(sp + 0x34, f2);
+                                    MEM_W32(sp + 0x38, zw);
+                                    R[21] = c; R[16] = w; R[19] = verts; R[22] = (u32)i; R[20] = rec; R[18] = q; R[17] = e; R[23] = f0; R[30] = f1;
+                                    gcall_ra(0x80057D18u, 0x80057D8Cu, q, w, 0, 0x80000000u);
+                                    pk = MEM_R32(w + 0x14);
+                                }
+                            }
+                        }
+                    }
+                    if (direct) {
+                        drv_link(w, 0x38, pk, 0x0C000000u);
+                        pk += 0x34;
+                    }
+                }
+            }
+            i++;
+            e += 0x24;
+            rec += 0x24;
+            if (!(i < (s32)MEM_R32(sp + 0x1C))) break;
+            LOOP_POLL(0x80057D44u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+
+/* 80052A88 (unit): 80045B98 (Gouraud quads, 0x18-byte records: four
+ * colours, vertices 0 | 1, vertices 2 | 3) with fog, as 80057670:
+ * POLY_G4 packets of 0x24 bytes; subdivision 80053140 (copied to unit +
+ * 0x80). The same unset word in the straight-in test. */
+void n_gs_DriverG4DivFog(void) {
+    FRAME(0x68);
+    DRV_SAVE(0x40);
+    const u32 c = A0, w = c + 0x20, q = c + 0x80, zw = c + 0x38;
+    const u32 verts = MEM_R32(c + 0x18);
+    u32 rec = drv_setup(c, sp + 0x10, 0x34, 8, 0x38, 0);
+    u32 pk = MEM_R32(w + 0x14);
+    if (MEM_R32(sp + 0x10) != 0) {
+        u32 f2 = R[11];
+        MEM_W32(sp + 0x20, f2 & 0x80000000u);
+        u32 e = rec + 0x16;
+        for (s32 i = 0;;) {
+            const u32 wa = MEM_R32(e - 6);
+            gte_vec(0, VX(wa & 0xFFFFu));
+            gte_command(GTE_RTPS);
+            gte_vec(0, VX(wa >> 16));
+            const u32 f0 = gte_read_ctrl(31), p0 = gte_read_data(8);
+            gte_command(GTE_RTPS);
+            const u32 wb = MEM_R32(e - 2);
+            gte_vec(0, VX(wb & 0xFFFFu));
+            const u32 f1 = gte_read_ctrl(31), p1 = gte_read_data(8);
+            gte_command(GTE_RTPS);
+            gte_vec(0, VX(wb >> 16));
+            f2 = gte_read_ctrl(31);
+            const u32 p2 = gte_read_data(8);
+            gte_command(GTE_NCLIP);
+            gte_swc2(zw, 24);
+            if ((s32)MEM_R32(w + 0x18) > 0) {
+                gte_swc2(pk + 8, 12);
+                gte_command(GTE_RTPS);
+                const u32 f3 = gte_read_ctrl(31);
+                if (!(f0 & f1 & f2 & f3 & 0x00040000u)) {
+                    gte_write_data(6, MEM_R32(rec + 0xC));
+                    gte_command(GTE_DPCS);
+                    gte_swc2(pk + 0x10, 12);
+                    gte_swc2(pk + 0x1C, 22);
+                    gte_write_data(8, p0);
+                    gte_write_data(6, MEM_R32(rec));
+                    gte_command(GTE_DPCS);
+                    gte_swc2(pk + 0x18, 13);
+                    gte_swc2(pk + 4, 22);
+                    gte_write_data(8, p1);
+                    gte_write_data(6, MEM_R32(rec + 4));
+                    gte_command(GTE_DPCS);
+                    gte_swc2(pk + 0x20, 14);
+                    gte_swc2(pk + 0xC, 22);
+                    gte_write_data(8, p2);
+                    gte_write_data(6, MEM_R32(rec + 8));
+                    gte_command(GTE_DPCS);
+                    gte_swc2(pk + 0x14, 22);
+                    gte_command(GTE_AVSZ4);
+                    gte_swc2(zw, 7);
+                    MEM_W32(w + 0x38, drv_slot(w));
+                    int direct = 0;
+                    if (!((s32)MEM_R32(w + 0x18) < (s32)MEM_R32(w + 0x1C)) && !(f0 & 0x80000000u)
+                        && !(f3 & 0x80000000u) && !(f1 & 0x80000000u) && MEM_R32(sp + 0x20) == 0) {
+                        direct = 1;
+                    } else {
+                        span2(w + 0x2C, w + 0x30, pk + 8, pk + 0x10);
+                        span1(w + 0x2C, w + 0x30, pk + 0x18);
+                        span1(w + 0x2C, w + 0x30, pk + 0x20);
+                        if (!span_out(w + 0x2C, w + 0x30, w + 0x34)) {
+                            span2(w + 0x2E, w + 0x32, pk + 0xA, pk + 0x12);
+                            span1(w + 0x2E, w + 0x32, pk + 0x1A);
+                            span1(w + 0x2E, w + 0x32, pk + 0x22);
+                            if (!span_out(w + 0x2E, w + 0x32, w + 0x36)) {
+                                if ((s32)f0 >= 0 && (s32)f1 >= 0 && (s32)f2 >= 0 && (s32)f3 >= 0
+                                    && drv_small(w, 0x2C)) {
+                                    LOOP_POLL(0x80052FB8u);
+                                    direct = 1;
+                                } else {
+                                    copy8(q, VX(MEM_R16(e - 6)));
+                                    copy8(q + 0xC, VX(MEM_R16(e - 4)));
+                                    copy8(q + 0x18, VX(MEM_R16(e - 2)));
+                                    copy8(q + 0x24, VX(MEM_R16(e)));
+                                    MEM_W32(q + 8, MEM_R32(pk + 4));
+                                    MEM_W32(q + 0x14, MEM_R32(pk + 0xC));
+                                    MEM_W32(q + 0x20, MEM_R32(pk + 0x14));
+                                    MEM_W32(q + 0x2C, MEM_R32(pk + 0x1C));
+                                    MEM_W32(w + 0x14, pk);
+                                    MEM_W32(sp + 0x28, 0x80000000u);
+                                    MEM_W32(sp + 0x2C, q);
+                                    MEM_W32(sp + 0x30, f3);
+                                    MEM_W32(sp + 0x34, f2);
+                                    MEM_W32(sp + 0x38, zw);
+                                    R[21] = c; R[16] = w; R[19] = verts; R[22] = (u32)i; R[20] = rec; R[18] = q; R[17] = e; R[23] = f0; R[30] = f1;
+                                    gcall_ra(0x800530CCu, 0x80053140u, q, w, 0, 0x80000000u);
+                                    pk = MEM_R32(w + 0x14);
+                                }
+                            }
+                        }
+                    }
+                    if (direct) {
+                        drv_link(w, 0x38, pk, 0x08000000u);
+                        pk += 0x24;
+                    }
+                }
+            }
+            i++;
+            e += 0x18;
+            rec += 0x18;
+            if (!(i < (s32)MEM_R32(sp + 0x10))) break;
+            LOOP_POLL(0x800530F8u);
+        }
+    }
+    g_packetArea = pk;
+    V0 = MEM_R32(c) + 4;
+    DRV_DONE();
+}
+#undef VX

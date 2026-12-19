@@ -1369,41 +1369,64 @@ void n_gs_DivOffscreen_8004ABBC(void);
 void n_gs_DivOffscreen_80055168(void);
 void n_gs_DivOffscreen_8005825C(void);
 void n_gs_DivQuadF4R(void);
+void n_gs_DivQuadF4R_8003F500(void);
+void n_gs_DivQuadF4R_8004C7B4(void);
+void n_gs_DivQuadF4R_80050B28(void);
 void n_gs_DivQuadFT4(void);
 void n_gs_DivQuadFT4b(void);
 void n_gs_DivQuadFT4f(void);
+void n_gs_DivQuadFT4f_80056FB8(void);
 void n_gs_DivQuadG4(void);
+void n_gs_DivQuadG4_80053140(void);
 void n_gs_DivQuadGT4(void);
 void n_gs_DivQuadGT4c(void);
 void n_gs_DivQuadGT4f(void);
+void n_gs_DivQuadGT4f_80057D8C(void);
+void n_gs_DivTriF3G(void);
+void n_gs_DivTriF3G_8004D2C0(void);
 void n_gs_DivTriF3R(void);
+void n_gs_DivTriF3R_8005595C(void);
 void n_gs_DivTriFT3(void);
 void n_gs_DivTriFT3R(void);
+void n_gs_DivTriFT3R_8004E708(void);
 void n_gs_DivTriFT3b(void);
+void n_gs_DivTriG3(void);
 void n_gs_DivTriGT3(void);
 void n_gs_DivTriGT3R(void);
 void n_gs_DivTriGT3R2(void);
 void n_gs_DivTriGT3S(void);
+void n_gs_DivTriGT3S_800564FC(void);
 void n_gs_DivTriGT3b(void);
 void n_gs_DrawOt(void);
 void n_gs_DriverF3(void);
+void n_gs_DriverF3Div(void);
+void n_gs_DriverF3DivFog(void);
 void n_gs_DriverF3Lit(void);
 void n_gs_DriverF4Div(void);
+void n_gs_DriverF4DivFog(void);
 void n_gs_DriverF4Lit(void);
+void n_gs_DriverF4LitDiv(void);
+void n_gs_DriverF4LitDivFog(void);
 void n_gs_DriverFT3Div(void);
+void n_gs_DriverFT3DivFog(void);
 void n_gs_DriverFT3Lit(void);
 void n_gs_DriverFT4Div(void);
+void n_gs_DriverFT4DivFog(void);
 void n_gs_DriverFT4Lit(void);
 void n_gs_DriverFT4Lit1(void);
+void n_gs_DriverG3Div(void);
 void n_gs_DriverG3Lit(void);
 void n_gs_DriverG3LitDQ(void);
 void n_gs_DriverG4Div(void);
+void n_gs_DriverG4DivFog(void);
 void n_gs_DriverG4Lit(void);
 void n_gs_DriverG4LitDQ(void);
 void n_gs_DriverG4LitQ(void);
 void n_gs_DriverGT3Div(void);
+void n_gs_DriverGT3DivFog(void);
 void n_gs_DriverGT3Lit(void);
 void n_gs_DriverGT4Div(void);
+void n_gs_DriverGT4DivFog(void);
 void n_gs_DriverGT4Lit(void);
 void n_gs_DriverSharedG3Lit(void);
 void n_gs_Fit16(void);
@@ -1537,6 +1560,7 @@ void n_gte_ratan2(void);
 void n_gte_rcos(void);
 void n_gte_rsin(void);
 void n_gte_sin_1(void);
+void n_gun_Interrupt(void);
 void n_heap_Alloc(void);
 void n_heap_SetTop(void);
 void n_heap_Top(void);
@@ -2295,11 +2319,14 @@ void n_libcd_CdIntToPos(void);
 void n_libcd_CdIntr(void);
 void n_libcd_CdMix(void);
 void n_libcd_CdPosToInt(void);
+void n_libcd_CdRead(void);
+void n_libcd_CdReadSync(void);
 void n_libcd_CdReady(void);
 void n_libcd_CdReset(void);
 void n_libcd_CdSync(void);
 void n_libcd_Command(void);
 void n_libcd_ControlF(void);
+void n_libcd_DiskType(void);
 void n_libcd_DmaRead(void);
 void n_libcd_DmaReadCall(void);
 void n_libcd_DmaSector(void);
@@ -2307,6 +2334,9 @@ void n_libcd_DmaStart(void);
 void n_libcd_HwInit(void);
 void n_libcd_HwInitCall(void);
 void n_libcd_IntrCallback(void);
+void n_libcd_ReadBreak(void);
+void n_libcd_ReadReady(void);
+void n_libcd_ReadStart(void);
 void n_libcd_Ready(void);
 void n_libcd_Reset(void);
 void n_libcd_SetCb35C(void);
@@ -3044,6 +3074,7 @@ void n_player_ApplyHits(void);
 void n_player_Control(void);
 void n_player_FacingAngle(void);
 void n_player_HitsWouldKill(void);
+void n_player_MoveStep(void);
 void n_player_PushFromEnemies(void);
 void n_player_SavePrevPos(void);
 void n_player_StepSound(void);
@@ -5287,7 +5318,7 @@ static const RtFunc tab_kernel[] = {
     {0x8001101Cu, n_kc_8001101C, 0, &in_kernel[12]},
     {0x8001107Cu, n_kernel_MainLoop, 0, &in_kernel[13]},
     {0x800110D8u, n_kl_800110D8, 0, &in_kernel[14]},
-    {0x800110E0u, 0, 0, &in_kernel[15]},
+    {0x800110E0u, n_player_MoveStep, 0, &in_kernel[15]},
     {0x80011298u, n_kl_80011298, 0, &in_kernel[16]},
     {0x8001131Cu, n_kl_8001131C, 0, &in_kernel[17]},
     {0x8001133Cu, n_kc_8001133C, 0, &in_kernel[18]},
@@ -5688,18 +5719,18 @@ static const RtFunc tab_kernel[] = {
     {0x800280CCu, n_kl_800280CC, 0, &in_kernel[413]},
     {0x800280D8u, n_libcd_IntrCallback, 0, &in_kernel[414]},
     {0x800281B8u, n_kc_800281B8, 0, &in_kernel[415]},
-    {0x800281ECu, 0, 0, &in_kernel[416]},
+    {0x800281ECu, n_libcd_ReadReady, 0, &in_kernel[416]},
     {0x80028460u, n_kc_80028460, 0, &in_kernel[417]},
-    {0x80028530u, 0, 0, &in_kernel[418]},
-    {0x80028718u, 0, 0, &in_kernel[419]},
-    {0x800288B8u, 0, 0, &in_kernel[420]},
-    {0x80028A54u, 0, 0, &in_kernel[421]},
+    {0x80028530u, n_libcd_ReadStart, 0, &in_kernel[418]},
+    {0x80028718u, n_libcd_ReadBreak, 0, &in_kernel[419]},
+    {0x800288B8u, n_libcd_CdRead, 0, &in_kernel[420]},
+    {0x80028A54u, n_libcd_CdReadSync, 0, &in_kernel[421]},
     {0x80028B58u, n_libcd_SetCb35C, 0, &in_kernel[422]},
     {0x80028B6Cu, n_kl_80028B6C, 0, &in_kernel[423]},
     {0x80028B88u, n_libcd_StStart, 0, &in_kernel[424]},
     {0x80028C0Cu, n_libcd_StCallback, 0, &in_kernel[425]},
     {0x80028C38u, n_libcd_CdDiskReady, 0, &in_kernel[426]},
-    {0x80028D74u, 0, 0, &in_kernel[427]},
+    {0x80028D74u, n_libcd_DiskType, 0, &in_kernel[427]},
     {0x80028EE8u, n_libcd_StReset, 0, &in_kernel[428]},
     {0x80028F48u, n_libcd_StUnhook, 0, &in_kernel[429]},
     {0x80028FC8u, n_libcd_StFrameDone, 0, &in_kernel[430]},
@@ -5847,8 +5878,8 @@ static const RtFunc tab_kernel[] = {
     {0x80030DF0u, n_gte_ScaleDown6, 0, &in_kernel[572]},
     {0x80030EE8u, n_gte_MaxAbs6, 0, &in_kernel[573]},
     {0x80030FB0u, n_gs_BitWidth_80030FB0, 0, &in_kernel[574]},
-    {0x80030FD8u, 0, 0, &in_kernel[575]},
-    {0x80031340u, 0, 0, &in_kernel[576]},
+    {0x80030FD8u, n_gs_DriverG3Div, 0, &in_kernel[575]},
+    {0x80031340u, n_gs_DivTriG3, 0, &in_kernel[576]},
     {0x800316CCu, n_kl_800316CC, 0, &in_kernel[577]},
     {0x800317C0u, n_kl_800317C0, 0, &in_kernel[578]},
     {0x8003190Cu, n_kl_8003190C, 0, &in_kernel[579]},
@@ -6155,7 +6186,7 @@ static const RtFunc tab_kernel[] = {
     {0x8003DCDCu, n_kl_8003DCDC, 0, &in_kernel[880]},
     {0x8003DCE8u, n_kl_8003DCE8, 0, &in_kernel[881]},
     {0x8003DCF4u, n_kl_8003DCF4, 0, &in_kernel[882]},
-    {0x8003DCFCu, 0, 0, &in_kernel[883]},
+    {0x8003DCFCu, n_gun_Interrupt, 0, &in_kernel[883]},
     {0x8003DF84u, n_libpad_SetGp234, 0, &in_kernel[884]},
     {0x8003DF90u, n_gs_DriverF3Lit, 0, &in_kernel[885]},
     {0x8003E14Cu, n_gs_DriverFT3Lit, 0, &in_kernel[886]},
@@ -6165,13 +6196,13 @@ static const RtFunc tab_kernel[] = {
     {0x8003E950u, n_gs_DriverFT4Lit, 0, &in_kernel[890]},
     {0x8003EB78u, n_gs_DriverG4Lit, 0, &in_kernel[891]},
     {0x8003EDE8u, n_gs_DriverGT4Lit, 0, &in_kernel[892]},
-    {0x8003F084u, 0, 0, &in_kernel[893]},
-    {0x8003F500u, 0, 0, &in_kernel[894]},
+    {0x8003F084u, n_gs_DriverF4LitDiv, 0, &in_kernel[893]},
+    {0x8003F500u, n_gs_DivQuadF4R_8003F500, 0, &in_kernel[894]},
     {0x8003F944u, n_kl_8003F944, 0, &in_kernel[895]},
     {0x8003FB04u, n_kl_8003FB04, 0, &in_kernel[896]},
     {0x8003FC00u, n_kl_8003FC00, 0, &in_kernel[897]},
-    {0x8003FC64u, 0, 0, &in_kernel[898]},
-    {0x80040038u, 0, 0, &in_kernel[899]},
+    {0x8003FC64u, n_gs_DriverF3Div, 0, &in_kernel[898]},
+    {0x80040038u, n_gs_DivTriF3G, 0, &in_kernel[899]},
     {0x800403B8u, n_kl_800403B8, 0, &in_kernel[900]},
     {0x80040508u, n_kl_80040508, 0, &in_kernel[901]},
     {0x80040604u, n_kl_80040604, 0, &in_kernel[902]},
@@ -6245,18 +6276,18 @@ static const RtFunc tab_kernel[] = {
     {0x8004BA2Cu, n_gs_DriverFT4Lit1, 0, &in_kernel[970]},
     {0x8004BC78u, n_gs_DriverG4LitDQ, 0, &in_kernel[971]},
     {0x8004BFF0u, n_gs_FogGT4Lit, 0, &in_kernel[972]},
-    {0x8004C344u, 0, 0, &in_kernel[973]},
-    {0x8004C7B4u, 0, 0, &in_kernel[974]},
+    {0x8004C344u, n_gs_DriverF4LitDivFog, 0, &in_kernel[973]},
+    {0x8004C7B4u, n_gs_DivQuadF4R_8004C7B4, 0, &in_kernel[974]},
     {0x8004CBF8u, n_kl_8004CBF8, 0, &in_kernel[975]},
     {0x8004CDB8u, n_kl_8004CDB8, 0, &in_kernel[976]},
     {0x8004CEB4u, n_kl_8004CEB4, 0, &in_kernel[977]},
-    {0x8004CF18u, 0, 0, &in_kernel[978]},
-    {0x8004D2C0u, 0, 0, &in_kernel[979]},
+    {0x8004CF18u, n_gs_DriverF3DivFog, 0, &in_kernel[978]},
+    {0x8004D2C0u, n_gs_DivTriF3G_8004D2C0, 0, &in_kernel[979]},
     {0x8004D640u, n_kl_8004D640, 0, &in_kernel[980]},
     {0x8004D790u, n_kl_8004D790, 0, &in_kernel[981]},
     {0x8004D88Cu, n_kl_8004D88C, 0, &in_kernel[982]},
     {0x8004D8F0u, n_gs_WaterFT3Fog, 0, &in_kernel[983]},
-    {0x8004E708u, 0, 0, &in_kernel[984]},
+    {0x8004E708u, n_gs_DivTriFT3R_8004E708, 0, &in_kernel[984]},
     {0x8004EAD4u, n_gs_TriOffscreen8_8004EAD4, 0, &in_kernel[985]},
     {0x8004EC24u, n_gs_TriFT3Packet_8004EC24, 0, &in_kernel[986]},
     {0x8004ED58u, n_gs_DivMidpointF_8004ED58, 0, &in_kernel[987]},
@@ -6265,8 +6296,8 @@ static const RtFunc tab_kernel[] = {
     {0x80050374u, n_gs_TriOffscreen_80050374, 0, &in_kernel[990]},
     {0x800504C4u, n_gs_TriGT3Packet_800504C4, 0, &in_kernel[991]},
     {0x80050610u, n_gs_DivMidpoint_80050610, 0, &in_kernel[992]},
-    {0x800506F8u, 0, 0, &in_kernel[993]},
-    {0x80050B28u, 0, 0, &in_kernel[994]},
+    {0x800506F8u, n_gs_DriverF4DivFog, 0, &in_kernel[993]},
+    {0x80050B28u, n_gs_DivQuadF4R_80050B28, 0, &in_kernel[994]},
     {0x80050F6Cu, n_kl_80050F6C, 0, &in_kernel[995]},
     {0x8005112Cu, n_kl_8005112C, 0, &in_kernel[996]},
     {0x80051228u, n_kl_80051228, 0, &in_kernel[997]},
@@ -6275,8 +6306,8 @@ static const RtFunc tab_kernel[] = {
     {0x80052700u, n_gs_DivOffscreenF_80052700, 0, &in_kernel[1000]},
     {0x800528C0u, n_gs_DivTriFT3b, 0, &in_kernel[1001]},
     {0x800529F4u, n_gs_DivMidpointF5, 0, &in_kernel[1002]},
-    {0x80052A88u, 0, 0, &in_kernel[1003]},
-    {0x80053140u, 0, 0, &in_kernel[1004]},
+    {0x80052A88u, n_gs_DriverG4DivFog, 0, &in_kernel[1003]},
+    {0x80053140u, n_gs_DivQuadG4_80053140, 0, &in_kernel[1004]},
     {0x800535F4u, n_gs_DivOffscreenF_800535F4, 0, &in_kernel[1005]},
     {0x800537B4u, n_kl_800537B4, 0, &in_kernel[1006]},
     {0x800538C4u, n_kl_800538C4, 0, &in_kernel[1007]},
@@ -6285,20 +6316,20 @@ static const RtFunc tab_kernel[] = {
     {0x80055168u, n_gs_DivOffscreen_80055168, 0, &in_kernel[1010]},
     {0x80055328u, n_gs_DivTriGT3b, 0, &in_kernel[1011]},
     {0x80055474u, n_gs_DivMidpoint4, 0, &in_kernel[1012]},
-    {0x8005555Cu, 0, 0, &in_kernel[1013]},
-    {0x8005595Cu, 0, 0, &in_kernel[1014]},
+    {0x8005555Cu, n_gs_DriverFT3DivFog, 0, &in_kernel[1013]},
+    {0x8005595Cu, n_gs_DivTriF3R_8005595C, 0, &in_kernel[1014]},
     {0x80055CE4u, n_gs_TriOffscreen8_80055CE4, 0, &in_kernel[1015]},
     {0x80055E34u, n_gs_DivMidpointF_80055E34, 0, &in_kernel[1016]},
-    {0x80055EC8u, 0, 0, &in_kernel[1017]},
-    {0x800564FCu, 0, 0, &in_kernel[1018]},
+    {0x80055EC8u, n_gs_DriverGT3DivFog, 0, &in_kernel[1017]},
+    {0x800564FCu, n_gs_DivTriGT3S_800564FC, 0, &in_kernel[1018]},
     {0x800568D8u, n_gs_TriOffscreen_800568D8, 0, &in_kernel[1019]},
     {0x80056A28u, n_gs_DivMidpoint_80056A28, 0, &in_kernel[1020]},
-    {0x80056B10u, 0, 0, &in_kernel[1021]},
-    {0x80056FB8u, 0, 0, &in_kernel[1022]},
+    {0x80056B10u, n_gs_DriverFT4DivFog, 0, &in_kernel[1021]},
+    {0x80056FB8u, n_gs_DivQuadFT4f_80056FB8, 0, &in_kernel[1022]},
     {0x8005741Cu, n_gs_DivOffscreenF_8005741C, 0, &in_kernel[1023]},
     {0x800575DCu, n_gs_DivMidpointF_800575DC, 0, &in_kernel[1024]},
-    {0x80057670u, 0, 0, &in_kernel[1025]},
-    {0x80057D8Cu, 0, 0, &in_kernel[1026]},
+    {0x80057670u, n_gs_DriverGT4DivFog, 0, &in_kernel[1025]},
+    {0x80057D8Cu, n_gs_DivQuadGT4f_80057D8C, 0, &in_kernel[1026]},
     {0x8005825Cu, n_gs_DivOffscreen_8005825C, 0, &in_kernel[1027]},
     {0x8005841Cu, n_gs_DivMidpoint_8005841C, 0, &in_kernel[1028]},
 };

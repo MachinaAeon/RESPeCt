@@ -2921,6 +2921,37 @@ kernel    8002FD9C  gs_CopyRunsBlock
 kernel    80041C98  gte_NormalCore
 kernel    80041C24  gte_VectorNormalSD
 kernel    80041D58  gte_MatrixNormalD
+kernel    80030FD8  gs_DriverG3Div
+kernel    80031340  gs_DivTriG3
+kernel    8003F084  gs_DriverF4LitDiv
+kernel    8003F500  gs_DivQuadF4R_8003F500
+kernel    8003FC64  gs_DriverF3Div
+kernel    80040038  gs_DivTriF3G
+kernel    8004C344  gs_DriverF4LitDivFog
+kernel    8004C7B4  gs_DivQuadF4R_8004C7B4
+kernel    8004CF18  gs_DriverF3DivFog
+kernel    8004D2C0  gs_DivTriF3G_8004D2C0
+kernel    8004E708  gs_DivTriFT3R_8004E708
+kernel    800506F8  gs_DriverF4DivFog
+kernel    80050B28  gs_DivQuadF4R_80050B28
+kernel    80052A88  gs_DriverG4DivFog
+kernel    80053140  gs_DivQuadG4_80053140
+kernel    8005555C  gs_DriverFT3DivFog
+kernel    8005595C  gs_DivTriF3R_8005595C
+kernel    80055EC8  gs_DriverGT3DivFog
+kernel    800564FC  gs_DivTriGT3S_800564FC
+kernel    80056B10  gs_DriverFT4DivFog
+kernel    80056FB8  gs_DivQuadFT4f_80056FB8
+kernel    80057670  gs_DriverGT4DivFog
+kernel    80057D8C  gs_DivQuadGT4f_80057D8C
+kernel    800281EC  libcd_ReadReady
+kernel    80028530  libcd_ReadStart
+kernel    80028718  libcd_ReadBreak
+kernel    800288B8  libcd_CdRead
+kernel    80028A54  libcd_CdReadSync
+kernel    80028D74  libcd_DiskType
+kernel    8003DCFC  gun_Interrupt
+kernel    800110E0  player_MoveStep
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks
