@@ -134,8 +134,9 @@ with your progress. Unlocks are kept in quick saves.
 
 CONTROLS
 --------
-Mouse: aim and shoot (left button). In menus the mouse moves the cursor
-(left = OK, right = cancel). Keys can be changed in the settings.
+Mouse: aim and shoot (left button). In menus the mouse is a pointer: click
+an entry to choose it, right click to go back; the wheel scrolls lists,
+turns the menu wheels and zooms the map, which the left button drags. Keys can be changed in the settings.
   Esc         settings (or F1): display, graphics, sound, keys, controller,
               saves, cheats, mods. The mouse is free while they're open.
   F2          HD textures on/off (with a texture pack)
