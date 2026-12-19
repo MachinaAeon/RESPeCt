@@ -488,3 +488,8 @@ void n_credits_Entry(void) {
     gcall_ra(0x8006CCE0u, 0x8006C11Cu, A0, A1, A2, A3);
     gcall_ra(0x8006CCE8u, 0x8006CD4Cu, A0, A1, A2, A3);
 }
+
+/* 8006CFA4 / 8006CFAC: two empty functions at the end of the module
+ * (nothing calls them) */
+void n_credits_Empty1(void) { }
+void n_credits_Empty2(void) { }

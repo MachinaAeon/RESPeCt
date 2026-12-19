@@ -313,3 +313,33 @@ void n_stage32_OpLiftRise(void) {
     }
     R[16] = in_s0;
 }
+
+/* 800F3358: script op (its argument the s16 at +2): 1 clears and 2 sets
+ * +0x29 of every enemy (0x800AB510, 0x800AF530 of them); steps past the
+ * op (4 bytes). Nothing calls it. */
+void n_s32_800F3358(void) {
+    const u32 arg = (u32)(s32)(s16)MEM_R16(MEM_R32(A0) + 2);
+    u32 e = MEM_R32(0x800AB510u);
+    if (arg == 1 || arg == 2) {
+        if ((s32)MEM_R32(0x800AF530u) > 0) {
+            for (u32 i = 0;;) {
+                i++;
+                MEM_W8(e + 0x29, arg == 2);
+                const u32 more = (s32)i < (s32)MEM_R32(0x800AF530u);
+                e += 0x8C4;
+                if (!more) break;
+                LOOP_POLL(arg == 1 ? 0x800F33ACu : 0x800F33E4u);
+            }
+        }
+    }
+    MEM_W32(A0, MEM_R32(A0) + 4);
+    V0 = 0;
+}
+
+/* 800F36FC: script op: mode 0x17 (0x800A0CBC); steps past the op. Nothing
+ * calls it. */
+void n_s32_800F36FC(void) {
+    MEM_W32(0x800A0CBCu, 0x17);
+    MEM_W32(A0, MEM_R32(A0) + 4);
+    V0 = 0;
+}

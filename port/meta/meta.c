@@ -517,6 +517,8 @@ void n_cpl_800CE6F8(void);
 void n_cpl_800CE920(void);
 void n_credits_DrawLines(void);
 void n_credits_DrawText(void);
+void n_credits_Empty1(void);
+void n_credits_Empty2(void);
 void n_credits_End(void);
 void n_credits_Entry(void);
 void n_credits_Fade(void);
@@ -3103,6 +3105,8 @@ void n_s30_800F3444(void);
 void n_s30_800F3B18(void);
 void n_s31_800F3530(void);
 void n_s31_800F43CC(void);
+void n_s32_800F3358(void);
+void n_s32_800F36FC(void);
 void n_save_Ask(void);
 void n_save_BuildText(void);
 void n_save_CardIn(void);
@@ -8024,8 +8028,8 @@ static const RtFunc tab_staff[] = {
     {0x8006CEB8u, n_credits_InitFade, 0, &in_staff[14]},
     {0x8006CF78u, n_credits_FadeStart, 0, &in_staff[15]},
     {0x8006CF94u, n_credits_FadeFlags, 0, &in_staff[16]},
-    {0x8006CFA4u, 0, 0, &in_staff[17]},
-    {0x8006CFACu, 0, 0, &in_staff[18]},
+    {0x8006CFA4u, n_credits_Empty1, 0, &in_staff[17]},
+    {0x8006CFACu, n_credits_Empty2, 0, &in_staff[18]},
 };
 static const uint32_t patch_staff[] = {0};
 
@@ -13570,7 +13574,7 @@ static const RtFunc tab_ovl32[] = {
     {0x800F2F04u, n_stage32_MusicCheck, 0, &in_ovl32[3]},
     {0x800F2F80u, n_stage32_RoomFrame, 0, &in_ovl32[4]},
     {0x800F324Cu, n_stage32_OpLiftRise, 0, &in_ovl32[5]},
-    {0x800F3358u, 0, 0, &in_ovl32[6]},
+    {0x800F3358u, n_s32_800F3358, 0, &in_ovl32[6]},
     {0x800F3404u, n_stage32_OpBlank, 0, &in_ovl32[7]},
     {0x800F3464u, n_stage32_OpModel, 0, &in_ovl32[8]},
     {0x800F34ACu, 0, 0, &in_ovl32[9]},
@@ -13580,7 +13584,7 @@ static const RtFunc tab_ovl32[] = {
     {0x800F367Cu, 0, 0, &in_ovl32[13]},
     {0x800F36A0u, 0, 0, &in_ovl32[14]},
     {0x800F36B4u, 0, 0, &in_ovl32[15]},
-    {0x800F36FCu, 0, 0, &in_ovl32[16]},
+    {0x800F36FCu, n_s32_800F36FC, 0, &in_ovl32[16]},
     {0x800F371Cu, n_stage32_OpClearObjs, 0, &in_ovl32[17]},
 };
 static const uint32_t patch_ovl32[] = {0};
