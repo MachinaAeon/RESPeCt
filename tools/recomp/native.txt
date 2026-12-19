@@ -2069,6 +2069,18 @@ option    800C43B4  option_Carousel
 option    800C53D4  option_AdjustScreen
 option    800C61C8  option_KeyConfig
 option    800C7D80  option_SoundScreen
+option    800CBD60  option_HelpLine
+option    800CC264  option_DrawHelp
+option    800CAF9C  option_DrawGlyph
+option    800CC1D8  option_VibArrow
+option    800CC130  option_VibValue
+option    800CA358  option_VibWord
+option    800CA240  option_VibFrame
+option    800C7CB4  option_GunMark
+option    800C75F8  option_AdjustGun
+option    800C976C  option_Vibration
+option    800C6060  option_Leave
+option    800CB7A4  option_Thread
 
 # demo-reached (no-play batch)
 ovl15     800F2C70  stage15_InitHooks

@@ -2944,6 +2944,7 @@ void n_op_WhiteIn(void);
 void n_op_WhiteOut(void);
 void n_opening_SetupText(void);
 void n_opening_ShowLine(void);
+void n_option_AdjustGun(void);
 void n_option_AdjustScreen(void);
 void n_option_AllocSprite(void);
 void n_option_ArrowPair(void);
@@ -2954,18 +2955,23 @@ void n_option_DimUnlessCurrent(void);
 void n_option_DimUnlessCurrentB(void);
 void n_option_Draw(void);
 void n_option_DrawBigText(void);
+void n_option_DrawGlyph(void);
+void n_option_DrawHelp(void);
 void n_option_DrawSprites(void);
 void n_option_DrawText(void);
 void n_option_DrawTextEx(void);
 void n_option_EdgeSprite(void);
 void n_option_EndMouseDrag(void);
 void n_option_Frame(void);
+void n_option_GunMark(void);
+void n_option_HelpLine(void);
 void n_option_HideOnClose(void);
 void n_option_InitCursors(void);
 void n_option_InitSprite(void);
 void n_option_ItemLabel(void);
 void n_option_KeyConfig(void);
 void n_option_KeyGlyph(void);
+void n_option_Leave(void);
 void n_option_ListEntry(void);
 void n_option_LoadText(void);
 void n_option_MouseShown(void);
@@ -2979,10 +2985,16 @@ void n_option_RunSprites(void);
 void n_option_ScrollArrow(void);
 void n_option_SlideOnEdit(void);
 void n_option_SoundScreen(void);
+void n_option_Thread(void);
 void n_option_ValueBox(void);
 void n_option_ValueButton(void);
 void n_option_ValueSlider(void);
 void n_option_ValueText(void);
+void n_option_VibArrow(void);
+void n_option_VibFrame(void);
+void n_option_VibValue(void);
+void n_option_VibWord(void);
+void n_option_Vibration(void);
 void n_option_Wheel(void);
 void n_overlay_Draw(void);
 void n_overlay_Init(void);
@@ -8142,13 +8154,13 @@ static const RtFunc tab_option[] = {
     {0x800C5054u, n_option_ResetScreen, 0, &in_option[7]},
     {0x800C53D4u, n_option_AdjustScreen, 0, &in_option[8]},
     {0x800C5FC8u, n_option_ItemLabel, 0, &in_option[9]},
-    {0x800C6060u, 0, 0, &in_option[10]},
+    {0x800C6060u, n_option_Leave, 0, &in_option[10]},
     {0x800C61C8u, n_option_KeyConfig, 0, &in_option[11]},
     {0x800C7160u, n_option_ScrollArrow, 0, &in_option[12]},
     {0x800C72B8u, n_option_ListEntry, 0, &in_option[13]},
     {0x800C7448u, n_option_KeyGlyph, 0, &in_option[14]},
-    {0x800C75F8u, 0, 0, &in_option[15]},
-    {0x800C7CB4u, 0, 0, &in_option[16]},
+    {0x800C75F8u, n_option_AdjustGun, 0, &in_option[15]},
+    {0x800C7CB4u, n_option_GunMark, 0, &in_option[16]},
     {0x800C7D80u, n_option_SoundScreen, 0, &in_option[17]},
     {0x800C8FC4u, n_option_ValueText, 0, &in_option[18]},
     {0x800C919Cu, n_option_ValueBox, 0, &in_option[19]},
@@ -8156,22 +8168,22 @@ static const RtFunc tab_option[] = {
     {0x800C9364u, n_option_RowMarker, 0, &in_option[21]},
     {0x800C9420u, n_option_RowNumber, 0, &in_option[22]},
     {0x800C95FCu, n_option_ValueButton, 0, &in_option[23]},
-    {0x800C976Cu, 0, 0, &in_option[24]},
-    {0x800CA240u, 0, 0, &in_option[25]},
-    {0x800CA358u, 0, 0, &in_option[26]},
+    {0x800C976Cu, n_option_Vibration, 0, &in_option[24]},
+    {0x800CA240u, n_option_VibFrame, 0, &in_option[25]},
+    {0x800CA358u, n_option_VibWord, 0, &in_option[26]},
     {0x800CA41Cu, n_option_DrawBigText, 0, &in_option[27]},
     {0x800CA860u, n_option_DrawText, 0, &in_option[28]},
     {0x800CAAD8u, n_option_DrawTextEx, 0, &in_option[29]},
-    {0x800CAF9Cu, 0, 0, &in_option[30]},
+    {0x800CAF9Cu, n_option_DrawGlyph, 0, &in_option[30]},
     {0x800CB248u, n_option_AllocSprite, 0, &in_option[31]},
     {0x800CB2ACu, n_option_DrawSprites, 0, &in_option[32]},
-    {0x800CB7A4u, 0, 0, &in_option[33]},
+    {0x800CB7A4u, n_option_Thread, 0, &in_option[33]},
     {0x800CB924u, n_option_Pressed, 0, &in_option[34]},
     {0x800CBA8Cu, n_option_Draw, 0, &in_option[35]},
     {0x800CBC28u, n_option_RunSprites, 0, &in_option[36]},
     {0x800CBCB0u, n_option_InitSprite, 0, &in_option[37]},
     {0x800CBD48u, n_option_ClearMarks, 0, &in_option[38]},
-    {0x800CBD60u, 0, 0, &in_option[39]},
+    {0x800CBD60u, n_option_HelpLine, 0, &in_option[39]},
     {0x800CBDE4u, n_option_EndMouseDrag, 0, &in_option[40]},
     {0x800CBE40u, n_option_LoadText, 0, &in_option[41]},
     {0x800CBEA8u, n_option_HideOnClose, 0, &in_option[42]},
@@ -8181,9 +8193,9 @@ static const RtFunc tab_option[] = {
     {0x800CC03Cu, n_option_DimUnlessCurrent, 0, &in_option[46]},
     {0x800CC090u, n_option_NumberText, 0, &in_option[47]},
     {0x800CC0DCu, n_option_DimUnlessCurrentB, 0, &in_option[48]},
-    {0x800CC130u, 0, 0, &in_option[49]},
-    {0x800CC1D8u, 0, 0, &in_option[50]},
-    {0x800CC264u, 0, 0, &in_option[51]},
+    {0x800CC130u, n_option_VibValue, 0, &in_option[49]},
+    {0x800CC1D8u, n_option_VibArrow, 0, &in_option[50]},
+    {0x800CC264u, n_option_DrawHelp, 0, &in_option[51]},
 };
 static const uint32_t patch_option[] = {0};
 
