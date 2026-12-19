@@ -126,7 +126,7 @@ void n_status_Init(void) {
  * state handler, the HUD panels. (Can wait in the handler: $ra and s0
  * saved as the original does.) */
 void n_status_Frame(void) {
-    menu_mouse_mark(MM_IDLE);
+    menu_mouse_mark_low(MM_IDLE);
     FRAME(0x18);
     GS(u32, sp + 0x10) = R[16];
     GS(u32, sp + 0x14) = R[31];
@@ -1906,7 +1906,7 @@ static void st_map_close(void) {
  * pressed opens the floor's page if there is one; any other button
  * closes the map. */
 void n_status_MapInput(void) {
-    menu_mouse_mark(MM_OLD);
+    menu_mouse_mark(MM_PAD);
     FRAME(0x18);
     if (GV(s16, 0x800CF5CC) != 0) {
         GCALL4(0x800805F4u, 0, 3, 0x7F, 0x7F);

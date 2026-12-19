@@ -772,7 +772,39 @@ static void draw_overlays(HDC dc) {
             DeleteObject(f);
         }
     }
-    if (ptr_show && !menu_open) {                /* the menu pointer: an arrow */
+    if (ptr_show && !menu_open) {                /* the menu pointer: what can be clicked, then an arrow */
+        extern int menu_mouse_zone(int i, int *x, int *y, int *w, int *h, int *label, int *hot);
+        int zx, zy, zw, zh, lab, hot;
+        HBRUSH dark = CreateSolidBrush(RGB(16, 20, 16)), dim = CreateSolidBrush(RGB(130, 140, 130));
+        HBRUSH lit = CreateSolidBrush(RGB(110, 255, 110)), green = CreateSolidBrush(RGB(90, 255, 90));
+        for (int i = 0; menu_mouse_zone(i, &zx, &zy, &zw, &zh, &lab, &hot); i++) {
+            RECT zr = {dx + zx * dw / 320, dy + zy * dh / 240, dx + (zx + zw) * dw / 320, dy + (zy + zh) * dh / 240};
+            if (!lab && !hot) continue;              /* the game's own arrows and words: only a frame under the pointer */
+            if (lab) FillRect(dc, &zr, dark);
+            FrameRect(dc, &zr, hot ? lit : dim);
+            if (hot) { RECT in = {zr.left + 1, zr.top + 1, zr.right - 1, zr.bottom - 1}; FrameRect(dc, &in, lit); }
+            int cx = (zr.left + zr.right) / 2, cy = (zr.top + zr.bottom) / 2, t = (zr.bottom - zr.top) * 3 / 10;
+            POINT a[3];
+            if (lab == 'L') { a[0] = (POINT){cx - t, cy}; a[1] = (POINT){cx + t, cy - t}; a[2] = (POINT){cx + t, cy + t}; }
+            else if (lab == 'R') { a[0] = (POINT){cx + t, cy}; a[1] = (POINT){cx - t, cy - t}; a[2] = (POINT){cx - t, cy + t}; }
+            else if (lab == 'U') { a[0] = (POINT){cx, cy - t}; a[1] = (POINT){cx - t, cy + t}; a[2] = (POINT){cx + t, cy + t}; }
+            else if (lab == 'D') { a[0] = (POINT){cx, cy + t}; a[1] = (POINT){cx - t, cy - t}; a[2] = (POINT){cx + t, cy - t}; }
+            if (lab == 'L' || lab == 'R' || lab == 'U' || lab == 'D') {
+                HGDIOBJ ob = SelectObject(dc, green), op = SelectObject(dc, GetStockObject(NULL_PEN));
+                Polygon(dc, a, 3);
+                SelectObject(dc, ob);
+                SelectObject(dc, op);
+            } else if (lab == 'O' || lab == 'B') {
+                HFONT zf = CreateFontA(-(zr.bottom - zr.top) * 6 / 10, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+                HGDIOBJ of = SelectObject(dc, zf);
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, hot ? RGB(170, 255, 170) : RGB(120, 255, 120));
+                DrawTextA(dc, lab == 'O' ? "OK" : "Back", -1, &zr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                SelectObject(dc, of);
+                DeleteObject(zf);
+            }
+        }
+        DeleteObject(dark); DeleteObject(dim); DeleteObject(lit); DeleteObject(green);
         int px = dx + (int)(ptr_x * dw / 320.0), py = dy + (int)(ptr_y * dh / 240.0);
         int n = dh / 22 < 14 ? 14 : dh / 22;
         POINT a[4] = {{px, py}, {px, py + n}, {px + n * 3 / 10, py + n * 7 / 10}, {px + n * 7 / 10, py + n * 7 / 10}};
@@ -1388,6 +1420,15 @@ static void read_input(void) {
         g_input.mouse_dy += my;
         g_input.look_dx += mx;
         g_input.look_dy += my;
+    }
+    {   /* the in-game options: the key that opens them closes them too (decomp/menu_mouse.c) */
+        extern void option_close_request(void);
+        extern uint16_t option_close_pad(void);
+        static int sel_was;
+        int sel = (b & PS_SELECT) != 0;
+        if (sel && !sel_was) option_close_request();
+        sel_was = sel;
+        b |= option_close_pad();
     }
     g_input.buttons = b;
     /* Don't build up a backlog of motion the game hasn't read. */

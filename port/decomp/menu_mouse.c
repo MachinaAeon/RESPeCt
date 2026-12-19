@@ -15,10 +15,11 @@
  */
 #include "status.h"
 #include "menu_mouse.h"
+#include "rt.h"
 
 enum { B_UP = 0x10, B_RIGHT = 0x20, B_DOWN = 0x40, B_LEFT = 0x80, B_CROSS = 0x4000, B_SQUARE = 0x8000 };
 
-static int mm_kind, mm_age = 99;
+static int mm_kind, mm_age = 99, mm_low;
 static uint16_t tap_bits;
 static int tap_t;                 /* a tap: held while above 2, then let go */
 static int wait_t, wait_val;      /* after a direction: until the cursor has moved */
@@ -28,9 +29,64 @@ static int hover;                 /* the pointer has moved: the cursor follows i
 static int last_x = -1, last_y = -1, was_left, was_right;
 
 void menu_mouse_mark(int kind) {
-    if (kind == MM_IDLE && mm_kind > MM_IDLE && mm_age < 4) return;
     mm_kind = kind;
     mm_age = 0;
+    mm_low = 0;
+}
+void menu_mouse_mark_low(int kind) {
+    if (!mm_low && mm_kind != MM_NONE && mm_age < 4) return;
+    mm_kind = kind;
+    mm_age = 0;
+    mm_low = 1;
+}
+
+/* The title (title_Frame): the wheel once start has been pressed, the
+ * cards' wheel, the options (0x80082478: 1 their wheel, else a page). */
+void menu_mouse_title(void) {
+    s32 scr = GV(s32, 0x800805D4);
+    if (scr == 0xA) { if (GV(u32, 0x80080ED4) & 8) menu_mouse_mark(MM_WHEEL); }
+    else if (scr == 0xC) menu_mouse_mark(MM_WHEEL);
+    else if (scr == 0x10) menu_mouse_mark(GV(u32, 0x80082478) == 1 ? MM_OPTWHEEL : MM_PAD);
+}
+
+/* ---- places to click ---- */
+typedef struct { short x, y, w, h; uint16_t bits; char label, hold; } Zone;
+static const Zone z_wheel[] = {
+    {90, 117, 24, 22, B_LEFT, 0, 1}, {211, 117, 24, 22, B_RIGHT, 0, 1}, {116, 117, 93, 22, B_CROSS, 0, 0}, {0}};
+static const Zone z_optwheel[] = {
+    {90, 156, 24, 22, B_LEFT, 0, 1}, {203, 156, 24, 22, B_RIGHT, 0, 1}, {104, 104, 116, 44, B_CROSS, 0, 0},
+    {0, 84, 102, 60, B_LEFT, 0, 1}, {222, 84, 98, 60, B_RIGHT, 0, 1}, {0}};
+static const Zone z_pad[] = {                /* a row along the top, clear of the screens' own pictures */
+    {185, 3, 18, 14, B_LEFT, 'L', 1}, {204, 3, 18, 14, B_UP, 'U', 1}, {223, 3, 18, 14, B_DOWN, 'D', 1},
+    {242, 3, 18, 14, B_RIGHT, 'R', 1}, {261, 3, 24, 14, B_CROSS, 'O', 0}, {286, 3, 31, 14, B_SQUARE, 'B', 0}, {0}};
+static const Zone *zones;
+static int zone_hot = -1;
+
+static const Zone *kind_zones(int kind) {
+    return kind == MM_WHEEL ? z_wheel : kind == MM_OPTWHEEL ? z_optwheel : kind == MM_PAD ? z_pad : 0;
+}
+
+int menu_mouse_zone(int i, int *x, int *y, int *w, int *h, int *label, int *hot) {
+    if (!zones || i < 0) return 0;
+    for (int k = 0; k <= i; k++) if (!zones[k].w) return 0;
+    *x = zones[i].x; *y = zones[i].y; *w = zones[i].w; *h = zones[i].h;
+    *label = zones[i].label;
+    *hot = i == zone_hot;
+    return 1;
+}
+
+/* ---- the in-game options closed by their own key ---- */
+static uint32_t opt_frame;
+static int close_t;
+static int option_up(void) { return opt_frame && g_frame - opt_frame < 8; }
+void option_frame_mark(void) { opt_frame = g_frame ? g_frame : 1; }
+void option_close_request(void) { if (option_up()) close_t = 300; }
+int option_close_take(void) { int t = close_t; close_t = 0; return t != 0; }
+uint16_t option_close_pad(void) {
+    if (!close_t) return 0;
+    if (!option_up()) { close_t = 0; return 0; }
+    close_t--;
+    return close_t % 20 >= 17 ? B_SQUARE : 0;      /* back out of a page, until the wheel is up */
 }
 
 static void tap(uint16_t bits) { tap_bits = bits; tap_t = 4; }
@@ -80,14 +136,14 @@ int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits) {
     if (mm_age > 6) kind = mm_kind = MM_NONE;
     if (kind == MM_NONE || kind == MM_OLD) {
         tap_t = wait_t = steps = hover = cool = 0;
+        zones = 0;
         return 0;
     }
+    zones = kind_zones(kind);
+    zone_hot = -1;
     if (moved) hover = 1;
-    if (wheel && (kind == MM_LIST || kind == MM_BUSY)) {
-        steps -= wheel;
-        if (steps > 6) steps = 6;
-        if (steps < -6) steps = -6;
-    }
+    /* the wheel: a place a notch; nothing is kept for after it stops */
+    if (wheel && kind == MM_LIST && !tap_t && !cool) steps = wheel > 0 ? -1 : 1;
     if (cool) cool--;
     if (tap_t) {
         if (tap_t > 2) *bits = tap_bits;
@@ -96,6 +152,20 @@ int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits) {
     }
     if (kind == MM_BUSY || cool) return 1;
     if (r_edge) { steps = 0; tap(B_SQUARE); return 1; }
+    if (zones) {
+        for (int i = 0; zones[i].w; i++)
+            if (x >= zones[i].x && x < zones[i].x + zones[i].w && y >= zones[i].y && y < zones[i].y + zones[i].h) { zone_hot = i; break; }
+        if (zone_hot >= 0) {
+            const Zone *z = &zones[zone_hot];
+            if (z->hold) { if (left) *bits = z->bits; }      /* held: the game's own repeat */
+            else if (l_edge) tap(z->bits);
+        }
+        if (wheel && !left) {
+            if (kind == MM_PAD) tap(wheel > 0 ? B_UP : B_DOWN);
+            else tap(wheel > 0 ? B_LEFT : B_RIGHT);
+        }
+        return 1;
+    }
     if (kind == MM_IDLE) {
         if (l_edge) tap(B_CROSS);
         return 1;

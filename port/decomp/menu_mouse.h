@@ -9,7 +9,10 @@ enum {
     MM_BUSY,    /* a known screen, moving: the buttons wait */
     MM_MENU,    /* the status screen's command menu */
     MM_LIST,    /* the status screen's item list */
-    MM_OLD      /* a screen without a layout yet */
+    MM_OLD,     /* a screen left to the old way (movement as d-pad taps) */
+    MM_WHEEL,   /* the title's wheel (NEW GAME / LOAD GAME / OPTION, the cards): its arrows and its word */
+    MM_OPTWHEEL,/* the options' wheel: its arrows, the item in front, the ones beside it */
+    MM_PAD      /* a screen worked by buttons to click: arrows, OK, Back */
 };
 
 /* From a screen's input function, each frame it runs. */
@@ -19,5 +22,24 @@ void menu_mouse_mark(int kind);
  * the buttons held, the wheel's notches (+ up). Returns 0 when the screen
  * has no layout, else 1 with the pad buttons to hold in *bits. */
 int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits);
+
+/* The same, but a mark of this frame by the screen's own input function wins. */
+void menu_mouse_mark_low(int kind);
+/* From title_Frame: the title's screens. */
+void menu_mouse_title(void);
+
+/* The places to click on this screen, for the front end to draw: place i
+ * (0 when there is none) with its box in the 320x240 picture, its label
+ * ('L' 'R' 'U' 'D' arrows, 'O' OK, 'B' back; 0: the game draws it) and
+ * whether the pointer is on it. */
+int menu_mouse_zone(int i, int *x, int *y, int *w, int *h, int *label, int *hot);
+
+/* The in-game options closed by the key that opens them: the request (from
+ * the front end, when the key goes down), the pad buttons that back out of
+ * a page (each frame), and the wheel taking it (option.c). */
+void option_close_request(void);
+uint16_t option_close_pad(void);
+int option_close_take(void);
+void option_frame_mark(void);
 
 #endif

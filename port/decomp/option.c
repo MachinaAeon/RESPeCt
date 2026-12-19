@@ -26,6 +26,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq, scenario options_game). */
 #include "poll.h"
+#include "menu_mouse.h"
 u32 modfs_screen_text(u32 original, int tag);   /* modfs: text/SCREENS.txt's version of a menu string */
 
 void n_option_ClearMarks(void);
@@ -814,6 +815,8 @@ void n_option_Open(void) {
  * one (unless only the pad's analog mode changed); then run the screen's
  * handler (0x800CCABC by 0x800CCBCC) and count the frame. */
 void n_option_Frame(void) {
+    option_frame_mark();
+    menu_mouse_mark_low(MM_PAD);
     FRAME(0x18);
     if (GV(u32, 0x800CCBCCu) != 0) {
         gcall(0x80090C90u, R[4], R[5], R[6], R[7]);
@@ -1352,6 +1355,7 @@ static u32 text_len(u32 t, u32 poll) {
 void n_option_Carousel(void) {
     FRAME(0x48);
     u32 st = SCREEN;
+    if (st != 2) menu_mouse_mark(MM_BUSY);
     if (st == 0) {
         u32 c = REPEAT + 1;
         REPEAT = c;
@@ -1502,6 +1506,11 @@ void n_option_Carousel(void) {
         s32 step, max;
         if (mode == 0x400000 || mode == 0x200000) { step = 0x2AA; max = 0xFFC; }
         else { step = 0x333; max = 0xFFF; }
+        menu_mouse_mark(MM_OPTWHEEL);
+        if (option_close_take()) {                 /* the port: the key that opens the menu closes it */
+            ROW = 0;
+            goto confirm;
+        }
         if ((pressed(PAD1, 0x7FF) << 16) != 0 && (pressed(PAD2, 0x7FF) << 16) == 0) {
             ROW = 0;
             goto confirm;

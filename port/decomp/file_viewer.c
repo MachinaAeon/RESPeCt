@@ -118,7 +118,7 @@ static void close_viewer(u32 ra) {
 /* 800C5598: panel callback: the file viewer (see above). Cancel (mouse),
  * or a keyboard with nothing read directly, closes it. */
 void n_files_Screen(void) {
-    menu_mouse_mark(MM_OLD);
+    menu_mouse_mark(MM_PAD);
     FRAME(0x38);
     SAVE_SREG(0, 0x28);
     SAVE_RA(0x30);

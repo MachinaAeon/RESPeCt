@@ -701,6 +701,15 @@ static void read_input(void) {
         g_input.look_dx += mx;
         g_input.look_dy += my;
     }
+    {   /* the in-game options: the key that opens them closes them too (decomp/menu_mouse.c) */
+        extern void option_close_request(void);
+        extern uint16_t option_close_pad(void);
+        static int sel_was;
+        int sel = (b & PS_SELECT) != 0;
+        if (sel && !sel_was) option_close_request();
+        sel_was = sel;
+        b |= option_close_pad();
+    }
     g_input.buttons = b;
     if (g_input.mouse_dx > 512) g_input.mouse_dx = 512;
     if (g_input.mouse_dx < -512) g_input.mouse_dx = -512;
@@ -842,7 +851,33 @@ static void draw_overlays(void) {
             text_at(l2, fh, (SDL_Rect){dx, dy + dh - fh * 3, dw, fh * 2}, 1, (SDL_Color){200, 200, 200, 255}, 0);
         }
     }
-    if (ptr_show && !menu_open) {                /* the menu pointer: an arrow */
+    if (ptr_show && !menu_open) {                /* the menu pointer: what can be clicked, then an arrow */
+        extern int menu_mouse_zone(int i, int *x, int *y, int *w, int *h, int *label, int *hot);
+        int zx, zy, zw, zh, lab, hot;
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        for (int i = 0; menu_mouse_zone(i, &zx, &zy, &zw, &zh, &lab, &hot); i++) {
+            SDL_Rect r = {dx + zx * dw / 320, dy + zy * dh / 240, zw * dw / 320, zh * dh / 240};
+            if (!lab && !hot) continue;              /* the game's own arrows and words: only a frame under the pointer */
+            if (lab) {
+                SDL_SetRenderDrawColor(ren, 16, 20, 16, 215);
+                SDL_RenderFillRect(ren, &r);
+            }
+            SDL_SetRenderDrawColor(ren, hot ? 110 : 130, hot ? 255 : 140, hot ? 110 : 130, hot ? 255 : 200);
+            SDL_RenderDrawRect(ren, &r);
+            if (hot) SDL_RenderDrawRect(ren, &(SDL_Rect){r.x + 1, r.y + 1, r.w - 2, r.h - 2});
+            int cx = r.x + r.w / 2, cy = r.y + r.h / 2, t = r.h * 3 / 10;
+            SDL_SetRenderDrawColor(ren, hot ? 140 : 90, 255, hot ? 140 : 90, 255);
+            for (int j = 0; j <= 2 * t; j++) {       /* an arrow: a triangle, line by line */
+                int half = j / 2;
+                if (lab == 'L') SDL_RenderDrawLine(ren, cx - t + j, cy - half, cx - t + j, cy + half);
+                else if (lab == 'R') SDL_RenderDrawLine(ren, cx + t - j, cy - half, cx + t - j, cy + half);
+                else if (lab == 'U') SDL_RenderDrawLine(ren, cx - half, cy - t + j, cx + half, cy - t + j);
+                else if (lab == 'D') SDL_RenderDrawLine(ren, cx - half, cy + t - j, cx + half, cy + t - j);
+            }
+            if (lab == 'O' || lab == 'B')
+                text_at(lab == 'O' ? "OK" : "Back", r.h * 6 / 10, r, 1, (SDL_Color){hot ? 170 : 120, 255, hot ? 170 : 120, 255}, 0);
+        }
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
         int px = dx + (int)(ptr_x * dw / 320.0), py = dy + (int)(ptr_y * dh / 240.0);
         int n = dh / 22 < 14 ? 14 : dh / 22;
         for (int pass = 0; pass < 2; pass++) {   /* black under, white on top */
