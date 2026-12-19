@@ -2905,6 +2905,22 @@ kernel    80034C2C  kc_80034C2C
 kernel    80039408  kc_80039408
 kernel    80015ED4  kc_80015ED4
 kernel    80022218  kc_80022218
+kernel    80027988  libcd_HwInit
+kernel    800264E0  libcd_HwInitCall
+kernel    80027FE0  libcd_DmaRead
+kernel    800269E0  libcd_DmaReadCall
+kernel    80026A24  libcd_Call27D78
+kernel    800153CC  cd_GetLocL
+kernel    80015428  cd_GetLocP
+kernel    80012F8C  kernel_ModeLoadFor
+kernel    80010E30  kernel_ModeThread3
+kernel    80010FF4  kernel_CallbackThread
+kernel    8002599C  libetc_InitIntr
+kernel    80025A04  libetc_IntrEntry
+kernel    8002FD9C  gs_CopyRunsBlock
+kernel    80041C98  gte_NormalCore
+kernel    80041C24  gte_VectorNormalSD
+kernel    80041D58  gte_MatrixNormalD
 
 # stage16.c
 ovl16     800F2C54  stage16_InitHooks

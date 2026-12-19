@@ -154,6 +154,8 @@ void n_card_Present(void);
 void n_card_State(void);
 void n_cd_CancelRead(void);
 void n_cd_CheckDisc(void);
+void n_cd_GetLocL(void);
+void n_cd_GetLocP(void);
 void n_cd_Init(void);
 void n_cd_QueueFilter(void);
 void n_cd_QueueFull(void);
@@ -1335,6 +1337,7 @@ void n_gs_CallObj28(void);
 void n_gs_CenterOffset(void);
 void n_gs_ClearOt(void);
 void n_gs_CopyRuns(void);
+void n_gs_CopyRunsBlock(void);
 void n_gs_DefDispBuff(void);
 void n_gs_DefDispBuff2(void);
 void n_gs_DivF3(void);
@@ -1488,9 +1491,11 @@ void n_gte_CompMatrix(void);
 void n_gte_CompMatrixLV(void);
 void n_gte_CordicAngle(void);
 void n_gte_InitGeom(void);
+void n_gte_MatrixNormalD(void);
 void n_gte_MaxAbs6(void);
 void n_gte_MulMatrixA(void);
 void n_gte_MulMatrixB(void);
+void n_gte_NormalCore(void);
 void n_gte_OuterProduct0(void);
 void n_gte_PopMatrix(void);
 void n_gte_PushMatrix(void);
@@ -1526,6 +1531,7 @@ void n_gte_SquareRoot0(void);
 void n_gte_TransMatrix(void);
 void n_gte_TransposeMatrix(void);
 void n_gte_VectorNormalD(void);
+void n_gte_VectorNormalSD(void);
 void n_gte_Wrap2D818(void);
 void n_gte_ratan2(void);
 void n_gte_rcos(void);
@@ -2099,13 +2105,16 @@ void n_kc_8003D618(void);
 void n_kc_8003D638(void);
 void n_kc_8003DBB8(void);
 void n_kc_8003DCB8(void);
+void n_kernel_CallbackThread(void);
 void n_kernel_Entry(void);
 void n_kernel_IdleThread(void);
 void n_kernel_LoadFile(void);
 void n_kernel_MainLoop(void);
 void n_kernel_ModeLoad(void);
+void n_kernel_ModeLoadFor(void);
 void n_kernel_ModeSwitch(void);
 void n_kernel_ModeThread2(void);
+void n_kernel_ModeThread3(void);
 void n_kernel_ModeThread4(void);
 void n_kernel_ModeThread6(void);
 void n_kernel_ModeThread7(void);
@@ -2276,6 +2285,7 @@ void n_libcard_Init(void);
 void n_libcard_Patch(void);
 void n_libcard_PatchPad(void);
 void n_libcard_Stop(void);
+void n_libcd_Call27D78(void);
 void n_libcd_CdControl(void);
 void n_libcd_CdControlB(void);
 void n_libcd_CdDiskReady(void);
@@ -2290,8 +2300,12 @@ void n_libcd_CdReset(void);
 void n_libcd_CdSync(void);
 void n_libcd_Command(void);
 void n_libcd_ControlF(void);
+void n_libcd_DmaRead(void);
+void n_libcd_DmaReadCall(void);
 void n_libcd_DmaSector(void);
 void n_libcd_DmaStart(void);
+void n_libcd_HwInit(void);
+void n_libcd_HwInitCall(void);
 void n_libcd_IntrCallback(void);
 void n_libcd_Ready(void);
 void n_libcd_Reset(void);
@@ -2326,7 +2340,9 @@ void n_libetc_DmaInit(void);
 void n_libetc_DmaIntr(void);
 void n_libetc_Entry14(void);
 void n_libetc_GetVideoMode(void);
+void n_libetc_InitIntr(void);
 void n_libetc_InterruptCallback(void);
+void n_libetc_IntrEntry(void);
 void n_libetc_IntrHandler(void);
 void n_libetc_ResetCallback(void);
 void n_libetc_SetCounterCallback(void);
@@ -5261,13 +5277,13 @@ static const RtFunc tab_kernel[] = {
     {0x80010BC4u, n_kernel_Start, 0, &in_kernel[2]},
     {0x80010DD8u, n_kernel_IdleThread, 0, &in_kernel[3]},
     {0x80010E00u, n_kernel_ModeThread2, 0, &in_kernel[4]},
-    {0x80010E30u, 0, 0, &in_kernel[5]},
+    {0x80010E30u, n_kernel_ModeThread3, 0, &in_kernel[5]},
     {0x80010E60u, n_kernel_ModeThread4, 0, &in_kernel[6]},
     {0x80010E90u, n_kernel_ModeThread6, 0, &in_kernel[7]},
     {0x80010EC0u, n_kernel_ModeThread7, 0, &in_kernel[8]},
     {0x80010EF0u, n_kernel_ModeThread8, 0, &in_kernel[9]},
     {0x80010F20u, n_kernel_VSyncCallback, 0, &in_kernel[10]},
-    {0x80010FF4u, 0, 0, &in_kernel[11]},
+    {0x80010FF4u, n_kernel_CallbackThread, 0, &in_kernel[11]},
     {0x8001101Cu, n_kc_8001101C, 0, &in_kernel[12]},
     {0x8001107Cu, n_kernel_MainLoop, 0, &in_kernel[13]},
     {0x800110D8u, n_kl_800110D8, 0, &in_kernel[14]},
@@ -5310,7 +5326,7 @@ static const RtFunc tab_kernel[] = {
     {0x80012DD0u, n_sound_PairsOn, 0, &in_kernel[51]},
     {0x80012DDCu, n_thread_InitSlots, 0, &in_kernel[52]},
     {0x80012E8Cu, n_thread_Run, 0, &in_kernel[53]},
-    {0x80012F8Cu, 0, 0, &in_kernel[54]},
+    {0x80012F8Cu, n_kernel_ModeLoadFor, 0, &in_kernel[54]},
     {0x80012FF4u, n_kernel_ModeLoad, 0, &in_kernel[55]},
     {0x8001304Cu, n_thread_Set, 0, &in_kernel[56]},
     {0x8001306Cu, n_thread_ModeSwitch, 0, &in_kernel[57]},
@@ -5369,8 +5385,8 @@ static const RtFunc tab_kernel[] = {
     {0x80014FF4u, n_cd_QueueSpeed, 0, &in_kernel[110]},
     {0x80015144u, n_kc_80015144, 0, &in_kernel[111]},
     {0x80015288u, n_kc_80015288, 0, &in_kernel[112]},
-    {0x800153CCu, 0, 0, &in_kernel[113]},
-    {0x80015428u, 0, 0, &in_kernel[114]},
+    {0x800153CCu, n_cd_GetLocL, 0, &in_kernel[113]},
+    {0x80015428u, n_cd_GetLocP, 0, &in_kernel[114]},
     {0x80015484u, n_cd_SetVolume, 0, &in_kernel[115]},
     {0x800154B8u, n_kc_800154B8, 0, &in_kernel[116]},
     {0x8001558Cu, n_kc_8001558C, 0, &in_kernel[117]},
@@ -5613,8 +5629,8 @@ static const RtFunc tab_kernel[] = {
     {0x8002595Cu, n_libetc_CheckCallback, 0, &in_kernel[354]},
     {0x8002596Cu, n_kl_8002596C, 0, &in_kernel[355]},
     {0x80025984u, n_libetc_SetIntrMask, 0, &in_kernel[356]},
-    {0x8002599Cu, 0, 0, &in_kernel[357]},
-    {0x80025A04u, 0, 0, &in_kernel[358]},
+    {0x8002599Cu, n_libetc_InitIntr, 0, &in_kernel[357]},
+    {0x80025A04u, n_libetc_IntrEntry, 0, &in_kernel[358]},
     {0x80025A74u, n_libetc_IntrHandler, 0, &in_kernel[359]},
     {0x80025C44u, n_libetc_InterruptCallback, 0, &in_kernel[360]},
     {0x80025D8Cu, n_kc_80025D8C, 0, &in_kernel[361]},
@@ -5641,7 +5657,7 @@ static const RtFunc tab_kernel[] = {
     {0x80026458u, n_kl_80026458, 0, &in_kernel[382]},
     {0x80026468u, n_kl_80026468, 0, &in_kernel[383]},
     {0x80026474u, n_libcd_CdReset, 0, &in_kernel[384]},
-    {0x800264E0u, 0, 0, &in_kernel[385]},
+    {0x800264E0u, n_libcd_HwInitCall, 0, &in_kernel[385]},
     {0x80026500u, n_libcd_SetCb3FC, 0, &in_kernel[386]},
     {0x80026514u, n_kl_80026514, 0, &in_kernel[387]},
     {0x80026548u, n_kl_80026548, 0, &in_kernel[388]},
@@ -5654,21 +5670,21 @@ static const RtFunc tab_kernel[] = {
     {0x80026854u, n_libcd_CdControlB, 0, &in_kernel[395]},
     {0x800269A0u, n_libcd_Wrap269A0, 0, &in_kernel[396]},
     {0x800269C0u, n_libcd_CdGetSector, 0, &in_kernel[397]},
-    {0x800269E0u, 0, 0, &in_kernel[398]},
+    {0x800269E0u, n_libcd_DmaReadCall, 0, &in_kernel[398]},
     {0x80026A00u, n_libcd_SetDmaCallback, 0, &in_kernel[399]},
-    {0x80026A24u, 0, 0, &in_kernel[400]},
+    {0x80026A24u, n_libcd_Call27D78, 0, &in_kernel[400]},
     {0x80026A48u, n_libcd_CdIntr, 0, &in_kernel[401]},
     {0x80026FACu, n_libcd_Sync, 0, &in_kernel[402]},
     {0x8002722Cu, n_libcd_Ready, 0, &in_kernel[403]},
     {0x800274F4u, n_libcd_Command, 0, &in_kernel[404]},
     {0x80027900u, n_libcd_CdMix, 0, &in_kernel[405]},
-    {0x80027988u, 0, 0, &in_kernel[406]},
+    {0x80027988u, n_libcd_HwInit, 0, &in_kernel[406]},
     {0x80027A5Cu, n_libcd_SpuCdOn, 0, &in_kernel[407]},
     {0x80027B4Cu, n_kc_80027B4C, 0, &in_kernel[408]},
     {0x80027B98u, n_libcd_Reset, 0, &in_kernel[409]},
     {0x80027D78u, n_kc_80027D78, 0, &in_kernel[410]},
     {0x80027EE0u, n_libcd_DmaSector, 0, &in_kernel[411]},
-    {0x80027FE0u, 0, 0, &in_kernel[412]},
+    {0x80027FE0u, n_libcd_DmaRead, 0, &in_kernel[412]},
     {0x800280CCu, n_kl_800280CC, 0, &in_kernel[413]},
     {0x800280D8u, n_libcd_IntrCallback, 0, &in_kernel[414]},
     {0x800281B8u, n_kc_800281B8, 0, &in_kernel[415]},
@@ -5815,7 +5831,7 @@ static const RtFunc tab_kernel[] = {
     {0x8002FC18u, n_gs_HmdLoadImages, 0, &in_kernel[556]},
     {0x8002FCA8u, n_gs_HmdLoadImagesClut, 0, &in_kernel[557]},
     {0x8002FD58u, n_gs_InterpBlock, 0, &in_kernel[558]},
-    {0x8002FD9Cu, 0, 0, &in_kernel[559]},
+    {0x8002FD9Cu, n_gs_CopyRunsBlock, 0, &in_kernel[559]},
     {0x8002FDE8u, n_gs_ScreenBlock, 0, &in_kernel[560]},
     {0x8002FE28u, n_kc_8002FE28, 0, &in_kernel[561]},
     {0x80030110u, n_kc_80030110, 0, &in_kernel[562]},
@@ -6165,10 +6181,10 @@ static const RtFunc tab_kernel[] = {
     {0x800419D0u, n_gs_TriFT3Packet, 0, &in_kernel[906]},
     {0x80041B04u, n_gs_DivMidpointF2, 0, &in_kernel[907]},
     {0x80041B98u, n_kl_80041B98, 0, &in_kernel[908]},
-    {0x80041C24u, 0, 0, &in_kernel[909]},
+    {0x80041C24u, n_gte_VectorNormalSD, 0, &in_kernel[909]},
     {0x80041C38u, n_gte_VectorNormalD, 0, &in_kernel[910]},
-    {0x80041C98u, 0, 0, &in_kernel[911]},
-    {0x80041D58u, 0, 0, &in_kernel[912]},
+    {0x80041C98u, n_gte_NormalCore, 0, &in_kernel[911]},
+    {0x80041D58u, n_gte_MatrixNormalD, 0, &in_kernel[912]},
     {0x80041E48u, n_kl_80041E48, 0, &in_kernel[913]},
     {0x80041E70u, n_kl_80041E70, 0, &in_kernel[914]},
     {0x80041E98u, n_kl_80041E98, 0, &in_kernel[915]},
