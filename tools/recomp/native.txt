@@ -3055,6 +3055,14 @@ test      80079728  tl_80079728
 test      80077738  tl_80077738
 test      80084114  tl_80084114
 test      8009A4C0  tl_8009A4C0
+test      80073274  debug_RoomSelect
+test      80073578  debug_RoomSelectBreak
+test      800845D4  debug_RoomWarp
+test      8009087C  debug_LoadDoorAnims
+test      80092B18  tl_80092B18
+test      80091F98  tl_80091F98
+test      80091938  tl_80091938
+test      8007EBDC  tl_8007EBDC
 
 # hypnos.c
 ovl48     800F805C  hypnos_CrossedWall

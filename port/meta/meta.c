@@ -601,6 +601,10 @@ void n_cwm_80103EE4_A(void);
 void n_death_LoadImage(void);
 void n_death_Setup(void);
 void n_death_Update(void);
+void n_debug_LoadDoorAnims(void);
+void n_debug_RoomSelect(void);
+void n_debug_RoomSelectBreak(void);
+void n_debug_RoomWarp(void);
 void n_demo_Start(void);
 void n_dim_Draw(void);
 void n_dim_Frame(void);
@@ -3795,6 +3799,7 @@ void n_tl_8007C50C(void);
 void n_tl_8007CF84(void);
 void n_tl_8007CFDC(void);
 void n_tl_8007D6A4(void);
+void n_tl_8007EBDC(void);
 void n_tl_8007EF44(void);
 void n_tl_8007FCCC(void);
 void n_tl_80080F74(void);
@@ -3841,10 +3846,13 @@ void n_tl_8008DC8C(void);
 void n_tl_80090C2C(void);
 void n_tl_80090C5C(void);
 void n_tl_80091368(void);
+void n_tl_80091938(void);
 void n_tl_80091D08(void);
 void n_tl_80091D8C(void);
+void n_tl_80091F98(void);
 void n_tl_80092654(void);
 void n_tl_80092AF0(void);
+void n_tl_80092B18(void);
 void n_tl_80092C90(void);
 void n_tl_800942E4(void);
 void n_tl_80099554(void);
@@ -6929,8 +6937,8 @@ static const RtFunc tab_test[] = {
     {0x80072F74u, n_test_DisplayReset, 0, &in_test[56]},
     {0x800731BCu, n_pad_Rumble, 0, &in_test[57]},
     {0x80073228u, n_tl_80073228, 0, &in_test[58]},
-    {0x80073274u, 0, 0, &in_test[59]},
-    {0x80073578u, 0, 0, &in_test[60]},
+    {0x80073274u, n_debug_RoomSelect, 0, &in_test[59]},
+    {0x80073578u, n_debug_RoomSelectBreak, 0, &in_test[60]},
     {0x800735A4u, n_heap_Top, 0, &in_test[61]},
     {0x800735B4u, n_heap_Alloc, 0, &in_test[62]},
     {0x800735E8u, n_heap_SetTop, 0, &in_test[63]},
@@ -7049,7 +7057,7 @@ static const RtFunc tab_test[] = {
     {0x8007E724u, n_anim_InterpolateCoord, 0, &in_test[176]},
     {0x8007EB48u, n_model_MimeSetBuffer, 0, &in_test[177]},
     {0x8007EB5Cu, n_model_MimeBuffer, 0, &in_test[178]},
-    {0x8007EBDCu, 0, 0, &in_test[179]},
+    {0x8007EBDCu, n_tl_8007EBDC, 0, &in_test[179]},
     {0x8007EF44u, n_tl_8007EF44, 0, &in_test[180]},
     {0x8007EF50u, n_pad_CheckRemoved, 0, &in_test[181]},
     {0x8007F028u, n_hint_Setup, 0, &in_test[182]},
@@ -7129,7 +7137,7 @@ static const RtFunc tab_test[] = {
     {0x800844FCu, n_tl_800844FC, 0, &in_test[256]},
     {0x80084544u, n_tl_80084544, 0, &in_test[257]},
     {0x80084598u, n_tl_80084598, 0, &in_test[258]},
-    {0x800845D4u, 0, 0, &in_test[259]},
+    {0x800845D4u, n_debug_RoomWarp, 0, &in_test[259]},
     {0x8008480Cu, n_flow_Frame, 0, &in_test[260]},
     {0x800848BCu, n_tl_800848BC, 0, &in_test[261]},
     {0x800849D0u, n_player_FacingAngle, 0, &in_test[262]},
@@ -7325,7 +7333,7 @@ static const RtFunc tab_test[] = {
     {0x8009016Cu, n_room_ChangeStep, 0, &in_test[452]},
     {0x80090474u, n_room_MusicChanges, 0, &in_test[453]},
     {0x800905D0u, n_room_Load, 0, &in_test[454]},
-    {0x8009087Cu, 0, 0, &in_test[455]},
+    {0x8009087Cu, n_debug_LoadDoorAnims, 0, &in_test[455]},
     {0x800908DCu, n_room_PlacePlayer, 0, &in_test[456]},
     {0x80090AB8u, n_fade_SetupTiles, 0, &in_test[457]},
     {0x80090B90u, n_fade_StartIn, 0, &in_test[458]},
@@ -7339,11 +7347,11 @@ static const RtFunc tab_test[] = {
     {0x80091368u, n_tl_80091368, 0, &in_test[466]},
     {0x800914DCu, n_scenery_InArea, 0, &in_test[467]},
     {0x80091554u, n_scenery_SetArea, 0, &in_test[468]},
-    {0x80091938u, 0, 0, &in_test[469]},
+    {0x80091938u, n_tl_80091938, 0, &in_test[469]},
     {0x80091D08u, n_tl_80091D08, 0, &in_test[470]},
     {0x80091D8Cu, n_tl_80091D8C, 0, &in_test[471]},
     {0x80091E10u, n_scenery_Stream, 0, &in_test[472]},
-    {0x80091F98u, 0, 0, &in_test[473]},
+    {0x80091F98u, n_tl_80091F98, 0, &in_test[473]},
     {0x80092164u, n_room_ObjectFile, 0, &in_test[474]},
     {0x80092248u, n_room_LoadObjects, 0, &in_test[475]},
     {0x8009233Cu, n_room_SpawnObjects, 0, &in_test[476]},
@@ -7359,7 +7367,7 @@ static const RtFunc tab_test[] = {
     {0x800929ACu, n_room_StreamStart, 0, &in_test[486]},
     {0x80092AD0u, n_room_StreamWait, 0, &in_test[487]},
     {0x80092AF0u, n_tl_80092AF0, 0, &in_test[488]},
-    {0x80092B18u, 0, 0, &in_test[489]},
+    {0x80092B18u, n_tl_80092B18, 0, &in_test[489]},
     {0x80092C90u, n_tl_80092C90, 0, &in_test[490]},
     {0x80092CB0u, n_room_StreamStep, 0, &in_test[491]},
     {0x80092CF0u, n_room_LoadModelFile, 0, &in_test[492]},

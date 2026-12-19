@@ -6,6 +6,11 @@
 #include "libgs.h"
 #include "poll.h"
 
+/* what a lui of an address's high half leaves */
+#ifndef LUI_OF
+#define LUI_OF(a) ((u32)((((a) + 0x8000u) >> 16) << 16))
+#endif
+
 /* 80076550: back up a room script (the script position 0x800AF530 and
  * the step 0x800B4D7C both back 3), branch (roomscript_Branch), then
  * reset the script state from the room's script (0x800BBB88 +4): its
@@ -897,4 +902,380 @@ void n_tl_8009A4C0(void) {
 #undef TM_RAND
     R[16] = sv[0]; R[17] = sv[1]; R[18] = sv[2]; R[19] = sv[3];
     R[20] = sv[4]; R[21] = sv[5]; R[22] = sv[6]; R[23] = sv[7];
+}
+
+/* 80092B18: a loader step (in the table at 0x800A5BE8): load the next
+ * enemy program's file. Its size is the gap between its entry and the
+ * next in the file table (0x80011BB0, by the index 0x80080F9C gives, in
+ * 2048-byte sectors). It goes at the heap's top (0x800735A4) when that
+ * leaves it below the enemies (0x800AB510): the heap then grows by the
+ * loaded size (0x800B3E58, to a multiple of 4); else at the high buffer
+ * (0x800B3D54) when that fits below 0x80150000 less 0x800BBCD8, and the
+ * buffer's pointer moves on; else nothing is loaded (0x800B3D50 and the
+ * step's state 0x800A0CC0 are cleared). The address goes to 0x800B3D50
+ * and the state to 5. */
+void n_tl_80092B18(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18];
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x18, s2);
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x10, s0);
+    const u32 table = gcall_ss(0x80092B30u, 0x80011BB0u, A0, A1, A2, A3);
+    R[17] = table;
+    const u32 i1 = gcall_ss(0x80092B38u, 0x80080F9Cu, R[4], R[5], R[6], R[7]);
+    R[16] = i1;
+    const u32 i2 = gcall_ss(0x80092B40u, 0x80080F9Cu, R[4], R[5], R[6], R[7]);
+    const u32 size = (MEM_R32((i1 << 2) + table + 4) - MEM_R32((i2 << 2) + table)) << 11;
+    R[16] = size;
+    const u32 top = gcall_ss(0x80092B68u, 0x800735A4u, R[4], R[5], R[6], R[7]);
+    const u32 over = MEM_R32(0x800AB510u) - top < size;
+    R[18] = LUI_OF(0x800B3D54u);
+    if (!over) {
+        R[17] = LUI_OF(0x800B3D50u);
+        V0 = gcall_ss(0x80092B8Cu, 0x800735A4u, R[4], R[5], R[6], R[7]);
+        MEM_W32(0x800B3D50u, V0);
+        const u32 t = gcall_ss(0x80092B94u, 0x80011BB0u, R[4], R[5], R[6], R[7]);
+        R[16] = t;
+        const u32 i = gcall_ss(0x80092B9Cu, 0x80080F9Cu, R[4], R[5], R[6], R[7]);
+        gcall_ss(0x80092BB4u, 0x80076B14u, 0x80058510u, t, i, MEM_R32(0x800B3D50u));
+        V0 = LUI_OF(0x800B3E58u);
+        s32 n = (s32)MEM_R32(0x800B3E58u);
+        if (n < 0) n += 3;
+        gcall_ss(0x80092BD4u, 0x800735B4u, (u32)(n >> 2), R[5], R[6], R[7]);
+        V0 = 5;
+        MEM_W32(0x800A0CC0u, 5);
+    } else {
+        const u32 buf = MEM_R32(0x800B3D54u);
+        V0 = 0x80150000u - buf - MEM_R32(0x800BBCD8u) < size;
+        if (V0) {
+            MEM_W32(0x800B3D50u, 0);
+            V0 = LUI_OF(0x800A0CC0u);
+            MEM_W32(0x800A0CC0u, 0);
+        } else {
+            V0 = LUI_OF(0x800B3D50u);
+            R[17] = LUI_OF(0x800B3D50u);
+            MEM_W32(0x800B3D50u, buf);
+            const u32 t = gcall_ss(0x80092C14u, 0x80011BB0u, buf, R[5], R[6], R[7]);
+            R[16] = t;
+            const u32 i = gcall_ss(0x80092C1Cu, 0x80080F9Cu, R[4], R[5], R[6], R[7]);
+            gcall_ss(0x80092C34u, 0x80076B14u, 0x80058510u, t, i, MEM_R32(0x800B3D50u));
+            s32 n = (s32)MEM_R32(0x800B3E58u);
+            if (n < 0) n += 3;
+            MEM_W32(0x800A0CC0u, 5);
+            V0 = (u32)(n >> 2) << 2;
+            MEM_W32(0x800B3D54u, MEM_R32(0x800B3D54u) + V0);
+        }
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}
+
+/* 80091F98 (file, group, kind): make the room objects of a model file:
+ * for each of its models but the last (count at +0, offsets from +8), a
+ * free object slot (0x8009256C), noted in the group's list (6 bytes a
+ * group at 0x800BCFC8, +3 on), gets the blank object (792 bytes from
+ * 0x800B3FB8) at 0x800A89C0 + slot * 792, its model (0x8006E304), scale
+ * 0x1000 with its matrix (0x8006F69C), its type (+0x2A) from the bytes
+ * at the file's +4 offset (2 apart), kind (+0x314), and its parts (count
+ * +0x28) switched on */
+void n_tl_80091F98(void) {
+    FRAME(0x38);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20], s5 = R[21], s6 = R[22], s7 = R[23], fp0 = R[30];
+    const u32 file = A0;
+    MEM_W32(sp + 0x28, s6); R[22] = file;
+    MEM_W32(sp + 0x20, s4); R[20] = file;
+    MEM_W32(sp + 0x14, s1); R[17] = 0;
+    MEM_W32(sp + 0x30, fp0);
+    MEM_W32(sp + 0x34, R[31]);
+    MEM_W32(sp + 0x2C, s7);
+    MEM_W32(sp + 0x24, s5);
+    MEM_W32(sp + 0x1C, s3);
+    MEM_W32(sp + 0x18, s2);
+    MEM_W32(sp + 0x10, s0);
+    const u32 types = MEM_R32(file + 4);
+    const u32 count = MEM_R32(file);
+    R[21] = count;
+    R[18] = file + types;
+    R[30] = A2;
+    V0 = count - 1;
+    if ((s32)V0 > 0) {
+        R[19] = (u32)(s32)(s16)A1;
+        R[23] = 1;
+        for (;;) {
+            const u32 i = R[17];
+            const u32 slot = gcall_ra(0x80091FFCu, 0x8009256Cu, R[4], R[5], R[6], R[7]);
+            MEM_W8(i + R[19] * 6 + 0x800BCFC8u + 3, slot);
+            const u32 rec = (u32)(s32)(s16)slot * 792 + 0x800A89C0u;
+            R[16] = rec;
+            u32 src = 0x800B3FB8u, dst = rec;
+            for (;;) {
+                const u32 a = MEM_R32(src), b = MEM_R32(src + 4), c = MEM_R32(src + 8), d = MEM_R32(src + 0xC);
+                R[7] = d;
+                MEM_W32(dst, a); MEM_W32(dst + 4, b); MEM_W32(dst + 8, c); MEM_W32(dst + 0xC, d);
+                src += 0x10; dst += 0x10;
+                if (src == 0x800B42C8u) break;
+                LOOP_POLL(0x8009207Cu);
+            }
+            {
+                const u32 a = MEM_R32(src), b = MEM_R32(src + 4);
+                MEM_W32(dst, a); MEM_W32(dst + 4, b);
+            }
+            V0 = (i << 2) + R[22];
+            gcall_ra(0x800920B0u, 0x8006E304u, 0, R[20] + MEM_R32(V0 + 8), rec, R[7]);
+            V0 = 0x1000;
+            MEM_W32(rec + 0x170, 0x1000);
+            MEM_W32(rec + 0x174, 0x1000);
+            MEM_W32(rec + 0x178, 0x1000);
+            gcall_ra(0x800920CCu, 0x8006F69Cu, rec + 0x180, rec + 0x170, R[6], R[7]);
+            const u32 type = MEM_R8(R[18]);
+            R[18] += 2;
+            const u32 parts = MEM_R8(rec + 0x28);
+            MEM_W32(rec + 0x314, (u32)(s32)(s16)R[30]);
+            MEM_W8(rec + 0x2A, type);
+            if (parts) {
+                for (u32 j = 0;;) {
+                    MEM_W8(rec + (u32)(s32)(s16)j, R[23]);
+                    j++;
+                    if (!((s32)(s16)j < (s32)MEM_R8(rec + 0x28))) break;
+                    LOOP_POLL(0x80092118u);
+                }
+            }
+            R[17] = i + 1;
+            V0 = (s32)R[17] < (s32)(R[21] - 1);
+            if (!V0) break;
+            LOOP_POLL(0x8009212Cu);
+        }
+    }
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4; R[21] = s5; R[22] = s6; R[23] = s7; R[30] = fp0;
+}
+
+#define RO_Q     0x800BBD18u   /* the group in use: +0 id, +2, +5.. its 3 objects; +0x950.. the one loading */
+#define RO_GRP   0x800BCFC8u   /* the loaded groups, 6 bytes each: id, +2, +3.. 3 object slots */
+#define RO_OBJ   0x800A89C0u   /* the room objects, 792 bytes each */
+
+/* 80091938 (n): switch the room's object group when the script position
+ * n (kept at 0x800A8614, the one before at 0x800B3D44) is in the window
+ * the room's header (0x800A89B0) gives. The group in use gives its
+ * objects up (+0x2B = 1); the other loaded group (0x800BCFB8) takes its
+ * place and its objects are shown (+0x2B bit 4); the slot it leaves
+ * gets the group that was loading: its objects when they are made
+ * (+0x953), else after waiting for the load (0x80091E10 until +0x954 is
+ * 2) they are made from the buffer at 0x80108000 (80091F98). The next
+ * group to load (+0x950) is set, and 0x80091D8C picks the other loaded
+ * group. 1 outside the window, else 0. */
+void n_tl_80091938(void) {
+    const u32 old = MEM_R32(0x800A8614u);
+    FRAME(0x30);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20], s5 = R[21];
+    const u32 n = A0;
+    MEM_W32(sp + 0x1C, s3); R[19] = n;
+    MEM_W32(0x800A8614u, n);
+    const u32 hdr = MEM_R32(0x800A89B0u);
+    MEM_W32(sp + 0x28, R[31]);
+    MEM_W32(sp + 0x24, s5);
+    MEM_W32(sp + 0x20, s4);
+    MEM_W32(sp + 0x18, s2);
+    MEM_W32(sp + 0x14, s1);
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(0x800B3D44u, old);
+    const u32 half = MEM_R8(hdr + 6) >> 1;
+    const u32 hi = MEM_R8(hdr + 4) + half, lo = MEM_R8(hdr + 5) - half;
+    R[21] = hi;
+    V0 = 1;
+    if ((s32)n < (s32)hi) goto out;
+    R[18] = 0;
+    if (!((s32)n < (s32)lo)) goto out;
+    for (u32 j = 0;;) {
+        const u32 q = (u32)(s32)(s16)j + RO_Q;
+        const u32 o = (u32)(s32)(s8)MEM_R8(q + 5);
+        if (o != 0xFFFFFFFFu) {
+            MEM_W8(o * 792 + RO_OBJ + 0x2B, 1);
+            MEM_W8(q + 5, 0xFF);
+        }
+        j++;
+        if (!((s16)j < 3)) break;
+        LOOP_POLL(0x80091A18u);
+    }
+    const u32 kept = (u32)(s32)(s8)MEM_R8(RO_Q + 2);
+    const u32 g = (u32)(s32)(s8)MEM_R8(0x800BCFB8u);
+    R[20] = kept; R[18] = g;
+    const u32 grp = g * 6 + RO_GRP;
+    MEM_W16(RO_Q, MEM_R16(grp));
+    const u32 b2 = MEM_R8(grp + 2);
+    MEM_W8(RO_Q + 4, 2);
+    MEM_W8(RO_Q + 3, 1);
+    MEM_W8(RO_Q + 2, b2);
+    for (u32 k = 0;;) {
+        const u32 kk = (u32)(s32)(s16)k;
+        const u32 o = (u32)(s32)(s8)MEM_R8(kk + g * 6 + RO_GRP + 3);
+        if (o != 0xFFFFFFFFu) {
+            MEM_W8(kk + RO_Q + 5, o);
+            const u32 p = o * 792 + RO_OBJ;
+            MEM_W8(p + 0x2B, MEM_R8(p + 0x2B) | 4);
+        }
+        k++;
+        if (!((s16)k < 3)) break;
+        LOOP_POLL(0x80091B08u);
+    }
+    const u32 gi = (u32)(s32)(s16)g;
+    MEM_W8(gi * 6 + RO_GRP + 3, 0xFF);
+    MEM_W8(gi * 6 + RO_GRP + 4, 0xFF);
+    MEM_W8(gi * 6 + RO_GRP + 5, 0xFF);
+    R[4] = RO_Q; R[5] = RO_GRP; R[6] = 0; R[7] = 0xFFFFFFFFu;
+    if ((s8)MEM_R8(RO_Q + 0x953) != 0) {
+        for (u32 k = 0;;) {
+            const u32 q = (u32)(s32)(s16)k + RO_Q;
+            const u32 o = (u32)(s32)(s8)MEM_R8(q + 0x955), ob = MEM_R8(q + 0x955);
+            if (o != 0xFFFFFFFFu) {
+                MEM_W8((u32)(s32)(s16)k + gi * 6 + RO_GRP + 3, ob);
+                const u32 p = (u32)(s32)(s8)MEM_R8(q + 0x955) * 792 + RO_OBJ;
+                MEM_W8(p + 0x2B, MEM_R8(p + 0x2B) & 0xFB);
+                MEM_W8(q + 0x955, 0xFF);
+            }
+            k++;
+            if (!((s16)k < 3)) break;
+            LOOP_POLL(0x80091BDCu);
+        }
+        R[6] = 3;
+    } else {
+        R[17] = RO_Q;
+        V0 = 2;
+        if ((s8)MEM_R8(RO_Q + 0x954) != 2) {
+            R[16] = 2;
+            for (;;) {
+                gcall_ss(0x80091C08u, 0x80091E10u, R[4], R[5], R[6], R[7]);
+                V0 = (u32)(s32)(s8)MEM_R8(RO_Q + 0x954);
+                if (V0 == 2) break;
+                LOOP_POLL(0x80091C10u);
+            }
+        }
+        const u32 sectors = MEM_R8(MEM_R32(0x800A89B0u) + 7);
+        V0 = (u32)(s32)(s8)MEM_R8(RO_Q + 0x952) << 11;
+        gcall_ss(0x80091C58u, 0x80091F98u, sectors * V0 + 0x80108000u, (u32)(s32)(s16)R[18], (u32)(s32)(s16)MEM_R16(RO_Q + 0x950), R[7]);
+    }
+    {
+        const u32 gp = (u32)(s32)(s16)R[18] * 6 + RO_GRP;
+        MEM_W16(gp, MEM_R16(RO_Q + 0x950));
+        MEM_W8(gp + 2, MEM_R8(RO_Q + 0x952));
+        MEM_W8(0x800BCFB9u, R[18]);
+        if (n == hi) {
+            V0 = 0xFFFFFFFFu;
+            MEM_W8(RO_Q + 0x954, 0);
+            MEM_W8(RO_Q + 0x953, 0);
+            MEM_W16(RO_Q + 0x950, 0xFFFF);
+            MEM_W8(RO_Q + 0x952, kept);
+        } else {
+            MEM_W8(RO_Q + 0x954, 0);
+            MEM_W8(RO_Q + 0x953, 0);
+            V0 = MEM_R16(gp);
+            MEM_W8(RO_Q + 0x952, kept);
+            V0 -= 1;
+            MEM_W16(RO_Q + 0x950, V0);
+        }
+        R[4] = RO_GRP; R[5] = RO_Q;
+        V0 = gcall_ss(0x80091CD8u, 0x80091D8Cu, R[4], R[5], R[6], R[7]);
+        MEM_W8(0x800BCFB8u, V0);
+        V0 = 0;
+    }
+out:
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4; R[21] = s5;
+}
+
+/* one row of 8007EBDC's strip of 18 sprites: spr the sprite, o the
+ * offset of its fields in the 0x48-byte record at rec */
+static void tm_strip_row(u32 rec, u32 o, u32 i, u32 shade) {
+    MEM_W16(rec + o + 2, 0xFFF9);
+    MEM_W16(rec + o + 4, 8);
+    MEM_W16(rec + o + 6, 0xE);
+    MEM_W16(rec + o + 8, 0x15);
+    MEM_W16(rec + o + 0xC, 0x170);
+    MEM_W16(rec + o + 0xE, 0x1E3);
+    MEM_W8(rec + o + 0x10, shade);
+    MEM_W8(rec + o + 0x11, shade);
+    MEM_W8(rec + o + 0x12, shade);
+    MEM_W16(rec + o, 0xFFFFFFB8u + i * 8);
+    const u32 u = MEM_R8(0x800A16D4u + i * 4);
+    MEM_W8(rec + o + 0xA, u);
+    MEM_W8(rec + o + 0xB, MEM_R8(0x800A16D4u + 2 + i * 4));
+}
+
+/* 8007EBDC: a screen in three steps (0x800BAAA0). 0 and 1 set up, for
+ * the two display buffers (0x80062D1C), a strip of 18 sprites (the
+ * records at 0x800BAAB0, 0x48 bytes each: 8 wide from x -72, y -7, 14 by
+ * 21, texture coordinates from the table at 0x800A16D4, at 0x170,0x1E3,
+ * grey; added with 0x8002C4B8 to the buffer's list 0x800AFC88) and a
+ * black 320x240 tile behind it (0x800BAA80; 0x8002BDA8). 2 shows it
+ * (0x80038148 makes the display environment) and waits, a frame at a
+ * time, until 0x80013B90 no longer returns 0x8000; 0x800BAAA2 is
+ * cleared then. */
+void n_tl_8007EBDC(void) {
+    FRAME(0x58);
+    const s32 step = (s16)MEM_R16(0x800BAAA0u);
+    u32 sv[9];
+    for (int i = 0; i < 8; i++) sv[i] = R[16 + i];
+    sv[8] = R[30];
+    MEM_W32(sp + 0x54, R[31]);
+    MEM_W32(sp + 0x50, R[30]);
+    for (int i = 7; i >= 0; i--) MEM_W32(sp + 0x30 + i * 4, R[16 + i]);
+    if (step == 0 || step == 1) {
+        const u32 o = step ? 0x24 : 0;
+        R[17] = 0;
+        for (u32 i = 0;;) {
+            const u32 rec = 0x800BAAB0u + i * 0x48;
+            tm_strip_row(rec, o + 4, i, 0x80);
+            const u32 buf = MEM_R8(0x80062D1Cu);
+            i++;
+            R[16] = 0x800BAAB0u + i * 0x48;
+            R[17] = i;
+            R[18] = 0xFFFFFFB8u + i * 8;
+            R[19] = 0x800A16D4u + i * 4;
+            R[20] = 2 + i * 4;
+            if (step) { R[21] = 0x800BAAB0u + 0x24 + i * 0x48; R[22] = 0x800AFC88u; R[23] = LUI_OF(0x80062D1Cu); R[30] = 0x80; }
+            else { R[21] = LUI_OF(0x80062D1Cu); R[22] = 0x80; R[23] = 0x800A16D4u; R[30] = 0x800AFC88u; }
+            V0 = buf;
+            V0 = gcall_ra(step ? 0x8007EE30u : 0x8007ECFCu, 0x8002C4B8u, rec + o, buf * 20 + 0x800AFC88u, 0, R[7]);
+            if (!((s32)i < 0x12)) break;
+            LOOP_POLL(step ? 0x8007EE34u : 0x8007ED00u);
+        }
+        const u32 t = 0x800BAA80u + (step ? 0x10 : 0);
+        u32 buf;
+        if (step) {
+            MEM_W8(t + 0xC, 0); MEM_W8(t + 0xD, 0); MEM_W8(t + 0xE, 0);
+            buf = MEM_R8(0x80062D1Cu);
+            R[7] = buf;
+            MEM_W16(t + 4, 0xFF60); MEM_W16(t + 6, 0xFF88); MEM_W16(t + 8, 0x140); MEM_W16(t + 0xA, 0xF0);
+            MEM_W32(t, 0x40000000u);
+            V0 = 0x800BAA80u;
+        } else {
+            MEM_W16(t + 4, 0xFF60); MEM_W16(t + 6, 0xFF88); MEM_W16(t + 8, 0x140); MEM_W16(t + 0xA, 0xF0);
+            MEM_W8(t + 0xC, 0); MEM_W8(t + 0xD, 0); MEM_W8(t + 0xE, 0);
+            MEM_W32(t, 0x40000000u);
+            buf = MEM_R8(0x80062D1Cu);
+            V0 = buf * 20;
+        }
+        gcall_ra(0x8007EE9Cu, 0x8002BDA8u, t, buf * 20 + 0x800AFC88u, 0, R[7]);
+        V0 = MEM_R16(0x800BAAA0u) + 1;
+        MEM_W16(0x800BAAA0u, V0);
+    } else if (step < 2) {
+        V0 = 1;
+    } else if (step != 2) {
+        V0 = 2;
+    } else {
+        V0 = 2;
+        gcall_ss(0x8007EEBCu, 0x800255F8u, 2, A1, A2, A3);
+        V0 = 0xF0;
+        MEM_W32(sp + 0x10, 0xF0);
+        gcall_ss(0x8007EED8u, 0x80038148u, sp + 0x18, 0, 0, 0x140);
+        R[16] = 1; R[18] = 0x8000; R[17] = LUI_OF(0x800BAAA2u);
+        for (;;) {
+            gcall_ss(0x8007EEECu, 0x800255F8u, 0, R[5], R[6], R[7]);
+            V0 = gcall_ss(0x8007EEF4u, 0x80013B90u, 0, R[5], R[6], R[7]);
+            if (V0 != 0x8000) { R[16] = 0; MEM_W16(0x800BAAA2u, 0); }
+            gcall_ss(0x8007EF0Cu, 0x80035BA4u, sp + 0x18, R[5], R[6], R[7]);
+            if (!R[16]) break;
+            LOOP_POLL(0x8007EF0Cu);
+        }
+    }
+    for (int i = 0; i < 8; i++) R[16 + i] = sv[i];
+    R[30] = sv[8];
 }
