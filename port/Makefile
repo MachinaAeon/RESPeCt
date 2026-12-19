@@ -123,7 +123,16 @@ $(DBUILD)/src/main_sdl.o: src/main_sdl.c src/rt.h src/render.h src/texpack.h src
 	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
 
 # the version (RESPECT_VERSION) in ra.c's User-Agent: made again with each commit
-$(DBUILD)/src/ra.o $(WDBUILD)/src/ra.o $(BUILD)/src/ra.o: $(wildcard ../.git/HEAD ../.git/index)
+# (the rules that depend on these are at the end of the file, after every
+# build folder is named)
+
+# ... and whatever shows the version is made again when the version itself
+# changes (make release RESPECT_VERSION=...): the stamp is rewritten only then
+VERSION_STAMP = build/version.stamp
+$(VERSION_STAMP): FORCE
+	@mkdir -p $(dir $@)
+	@echo '$(RESPECT_VERSION)' | cmp -s - $@ || echo '$(RESPECT_VERSION)' > $@
+FORCE:
 
 # the graphics card through OpenGL (render_gl.c) in place of Direct3D (render_gpu.c)
 $(DBUILD)/src/render_gl.o: src/render_gl.c src/render_gl.glsl src/render_gpu.h src/texpack.h src/rt.h
@@ -160,9 +169,16 @@ $(WDBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 	$(WIN_CC) $(CHDR_CFLAGS) -c third_party/chdr_all.c -o $@
 
 WINDRES ?= $(firstword $(wildcard /usr/lib/llvm-*/bin/llvm-windres) llvm-windres)
-$(WDBUILD)/respect_res.o: res/respect.rc res/respect.ico res/portugues.bin res/espanol.bin
+# The exe's properties (Details tab): the version as four numbers for the
+# resource, from RESPECT_VERSION's leading digits (v0.5.3.1 -> 0,5,3,1;
+# anything else, a test build's commit say, 0,0,0,0)
+VERSION_NUMS := $(shell echo '$(RESPECT_VERSION)' | sed -n 's/^v\{0,1\}\([0-9][0-9.]*\).*/\1/p' | awk -F. '{printf "%d,%d,%d,%d", $$1, $$2, $$3, $$4}')
+ifeq ($(VERSION_NUMS),)
+VERSION_NUMS := 0,0,0,0
+endif
+$(WDBUILD)/respect_res.o: res/respect.rc res/respect.manifest res/respect.ico res/portugues.bin res/espanol.bin $(VERSION_STAMP)
 	@mkdir -p $(dir $@)
-	$(WINDRES) --target=x86_64-w64-mingw32 -I res -i res/respect.rc -o $@
+	$(WINDRES) --target=x86_64-w64-mingw32 -I res -DRESPECT_VERSION_STR='\"$(RESPECT_VERSION)\"' -DRESPECT_VERSION_NUMS=$(VERSION_NUMS) -i res/respect.rc -o $@
 
 $(WDBUILD)/RESPeCt.exe: $(WDSRC_O) $(WDDECOMP_O) $(WDMETA_O) $(WDBUILD)/src/main_win32.o $(WDBUILD)/chdr.o $(WDBUILD)/respect_res.o $(RC_SRCS:$(RC)/src/%.c=$(WDBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(WDBUILD)/rla/%.o)
 	$(WIN_CC) -fuse-ld=lld -s -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -lmsimg32 -l:libwinpthread.a
@@ -218,3 +234,8 @@ $(DBUILD)/rc/%.o: $(RC)/src/%.c
 $(WDBUILD)/rc/%.o: $(RC)/src/%.c
 	@mkdir -p $(dir $@)
 	$(WIN_CC) $(RC_CFLAGS) -c $< -o $@
+
+# What shows the version is made again with each commit and when the
+# version changes
+VERSIONED_O = $(DBUILD)/src/ra.o $(WDBUILD)/src/ra.o $(BUILD)/src/ra.o $(WBUILD)/src/ra.o $(WDBUILD)/src/main_win32.o $(WBUILD)/src/main_win32.o $(DBUILD)/src/main_sdl.o
+$(VERSIONED_O): $(wildcard ../.git/HEAD ../.git/index) $(VERSION_STAMP)

@@ -1,3 +1,46 @@
+#include <winver.h>
+
 1 ICON "respect.ico"
 2 RCDATA "portugues.bin"
 3 RCDATA "espanol.bin"
+
+/* the application manifest: runs as the user who started it, and says
+ * which Windows versions it was made for */
+1 24 "respect.manifest"
+
+#ifndef RESPECT_VERSION_STR
+#define RESPECT_VERSION_STR "dev"
+#endif
+#ifndef RESPECT_VERSION_NUMS
+#define RESPECT_VERSION_NUMS 0,0,0,0
+#endif
+
+/* what Explorer shows under Properties > Details */
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     RESPECT_VERSION_NUMS
+PRODUCTVERSION  RESPECT_VERSION_NUMS
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Machina Aeon Productions LLC"
+            VALUE "FileDescription",  "RESPeCt: Resident Evil Survivor PC port"
+            VALUE "FileVersion",      RESPECT_VERSION_STR
+            VALUE "InternalName",     "RESPeCt"
+            VALUE "LegalCopyright",   "GPL-3.0. Free software; no game data included."
+            VALUE "OriginalFilename", "RESPeCt.exe"
+            VALUE "ProductName",      "RESPeCt"
+            VALUE "ProductVersion",   RESPECT_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 0x04B0
+    END
+END
