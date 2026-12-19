@@ -3301,6 +3301,102 @@ void n_spider_WanderPre(void);
 void n_spider_WanderPre_A(void);
 void n_spider_WanderStep(void);
 void n_spider_WanderStep_A(void);
+void n_spm_80100078(void);
+void n_spm_80100078_A(void);
+void n_spm_80100510(void);
+void n_spm_80100510_A(void);
+void n_spm_80100E20(void);
+void n_spm_80100E20_A(void);
+void n_spm_80100F38(void);
+void n_spm_80100F38_A(void);
+void n_spm_80101310(void);
+void n_spm_80101310_A(void);
+void n_spm_80101334(void);
+void n_spm_80101334_A(void);
+void n_spm_80101398(void);
+void n_spm_80101398_A(void);
+void n_spm_80101524(void);
+void n_spm_80101524_A(void);
+void n_spm_80101620(void);
+void n_spm_80101620_A(void);
+void n_spm_8010163C(void);
+void n_spm_8010163C_A(void);
+void n_spm_80101718(void);
+void n_spm_80101718_A(void);
+void n_spm_8010256C(void);
+void n_spm_8010256C_A(void);
+void n_spm_8010258C(void);
+void n_spm_8010258C_A(void);
+void n_spm_801026AC(void);
+void n_spm_801026AC_A(void);
+void n_spm_801026DC(void);
+void n_spm_801026DC_A(void);
+void n_spm_8010295C(void);
+void n_spm_8010295C_A(void);
+void n_spm_80102988(void);
+void n_spm_80102988_A(void);
+void n_spm_80102E84(void);
+void n_spm_80102E84_A(void);
+void n_spm_80102EA4(void);
+void n_spm_80102EA4_A(void);
+void n_spm_80102FB0(void);
+void n_spm_80102FB0_A(void);
+void n_spm_80102FE0(void);
+void n_spm_80102FE0_A(void);
+void n_spm_801032C4(void);
+void n_spm_801032C4_A(void);
+void n_spm_801032E4(void);
+void n_spm_801032E4_A(void);
+void n_spm_801033F0(void);
+void n_spm_801033F0_A(void);
+void n_spm_80103420(void);
+void n_spm_80103420_A(void);
+void n_spm_8010375C(void);
+void n_spm_8010375C_A(void);
+void n_spm_8010377C(void);
+void n_spm_8010377C_A(void);
+void n_spm_80103890(void);
+void n_spm_80103890_A(void);
+void n_spm_801038C0(void);
+void n_spm_801038C0_A(void);
+void n_spm_80103B48(void);
+void n_spm_80103B48_A(void);
+void n_spm_80103B68(void);
+void n_spm_80103B68_A(void);
+void n_spm_80103B8C(void);
+void n_spm_80103B8C_A(void);
+void n_spm_80103BBC(void);
+void n_spm_80103BBC_A(void);
+void n_spm_801040F4(void);
+void n_spm_801040F4_A(void);
+void n_spm_801040FC(void);
+void n_spm_801040FC_A(void);
+void n_spm_80104828(void);
+void n_spm_80104828_A(void);
+void n_spm_80104848(void);
+void n_spm_80104848_A(void);
+void n_spm_80104AC0(void);
+void n_spm_80104AC0_A(void);
+void n_spm_80104B3C(void);
+void n_spm_80104B3C_A(void);
+void n_spm_80104CC4(void);
+void n_spm_80104CC4_A(void);
+void n_spm_80104CCC(void);
+void n_spm_80104CCC_A(void);
+void n_spm_80104E58(void);
+void n_spm_80104E58_A(void);
+void n_spm_80104E60(void);
+void n_spm_80104E60_A(void);
+void n_spm_80105114(void);
+void n_spm_80105114_A(void);
+void n_spm_8010511C(void);
+void n_spm_8010511C_A(void);
+void n_spm_801052F8(void);
+void n_spm_801052F8_A(void);
+void n_spm_80105424(void);
+void n_spm_80105424_A(void);
+void n_spm_80105518(void);
+void n_spm_80105518_A(void);
 void n_sprite_AddShadow(void);
 void n_sprite_Alloc(void);
 void n_sprite_SetImage(void);
@@ -8902,30 +8998,30 @@ static const RtFunc tab_ovl39[] = {
     {0x800F8018u, 0, 0, &in_ovl39[0]},
     {0x800F801Cu, 0, 0, &in_ovl39[1]},
     {0x800F8030u, n_spider_LegsLeft_A, 0, &in_ovl39[2]},
-    {0x800F8078u, 0, 0, &in_ovl39[3]},
+    {0x800F8078u, n_spm_80100078_A, 0, &in_ovl39[3]},
     {0x800F820Cu, n_spider_EdgeCheck_A, 0, &in_ovl39[4]},
     {0x800F841Cu, n_spider_MoveCheck_A, 0, &in_ovl39[5]},
     {0x800F84ACu, n_spider_MoveStep_A, 0, &in_ovl39[6]},
-    {0x800F8510u, 0, 0, &in_ovl39[7]},
+    {0x800F8510u, n_spm_80100510_A, 0, &in_ovl39[7]},
     {0x800F853Cu, n_spider_Stopped_A, 0, &in_ovl39[8]},
     {0x800F8684u, n_spider_Attack_A, 0, &in_ovl39[9]},
     {0x800F8798u, n_spider_Sway_A, 0, &in_ovl39[10]},
     {0x800F8AE0u, n_spider_Rouse_A, 0, &in_ovl39[11]},
     {0x800F8C80u, n_spider_Wake_A, 0, &in_ovl39[12]},
     {0x800F8D08u, n_spider_Turn_A, 0, &in_ovl39[13]},
-    {0x800F8E20u, 0, 0, &in_ovl39[14]},
-    {0x800F8F38u, 0, 0, &in_ovl39[15]},
+    {0x800F8E20u, n_spm_80100E20_A, 0, &in_ovl39[14]},
+    {0x800F8F38u, n_spm_80100F38_A, 0, &in_ovl39[15]},
     {0x800F8FFCu, n_spider_CrossedWall_A, 0, &in_ovl39[16]},
     {0x800F91A4u, n_spider_CrossedEdge_A, 0, &in_ovl39[17]},
-    {0x800F9310u, 0, 0, &in_ovl39[18]},
-    {0x800F9334u, 0, 0, &in_ovl39[19]},
-    {0x800F9398u, 0, 0, &in_ovl39[20]},
+    {0x800F9310u, n_spm_80101310_A, 0, &in_ovl39[18]},
+    {0x800F9334u, n_spm_80101334_A, 0, &in_ovl39[19]},
+    {0x800F9398u, n_spm_80101398_A, 0, &in_ovl39[20]},
     {0x800F948Cu, n_spider_MoveBlocked_A, 0, &in_ovl39[21]},
-    {0x800F9524u, 0, 0, &in_ovl39[22]},
-    {0x800F9620u, 0, 0, &in_ovl39[23]},
-    {0x800F963Cu, 0, 0, &in_ovl39[24]},
+    {0x800F9524u, n_spm_80101524_A, 0, &in_ovl39[22]},
+    {0x800F9620u, n_spm_80101620_A, 0, &in_ovl39[23]},
+    {0x800F963Cu, n_spm_8010163C_A, 0, &in_ovl39[24]},
     {0x800F9658u, n_spider_TurnTo_A, 0, &in_ovl39[25]},
-    {0x800F9718u, 0, 0, &in_ovl39[26]},
+    {0x800F9718u, n_spm_80101718_A, 0, &in_ovl39[26]},
     {0x800F9918u, n_spider_TakeHits_A, 0, &in_ovl39[27]},
     {0x800F9B48u, n_spider_OnHit_A, 0, &in_ovl39[28]},
     {0x800F9C58u, n_spider_WallDist_A, 0, &in_ovl39[29]},
@@ -8940,59 +9036,59 @@ static const RtFunc tab_ovl39[] = {
     {0x800FA49Cu, 0, 0, &in_ovl39[38]},
     {0x800FA4CCu, 0, 0, &in_ovl39[39]},
     {0x800FA500u, 0, 0, &in_ovl39[40]},
-    {0x800FA56Cu, 0, 0, &in_ovl39[41]},
-    {0x800FA58Cu, 0, 0, &in_ovl39[42]},
-    {0x800FA6ACu, 0, 0, &in_ovl39[43]},
-    {0x800FA6DCu, 0, 0, &in_ovl39[44]},
-    {0x800FA95Cu, 0, 0, &in_ovl39[45]},
-    {0x800FA988u, 0, 0, &in_ovl39[46]},
-    {0x800FAE84u, 0, 0, &in_ovl39[47]},
-    {0x800FAEA4u, 0, 0, &in_ovl39[48]},
-    {0x800FAFB0u, 0, 0, &in_ovl39[49]},
-    {0x800FAFE0u, 0, 0, &in_ovl39[50]},
-    {0x800FB2C4u, 0, 0, &in_ovl39[51]},
-    {0x800FB2E4u, 0, 0, &in_ovl39[52]},
-    {0x800FB3F0u, 0, 0, &in_ovl39[53]},
-    {0x800FB420u, 0, 0, &in_ovl39[54]},
-    {0x800FB75Cu, 0, 0, &in_ovl39[55]},
-    {0x800FB77Cu, 0, 0, &in_ovl39[56]},
-    {0x800FB890u, 0, 0, &in_ovl39[57]},
-    {0x800FB8C0u, 0, 0, &in_ovl39[58]},
-    {0x800FBB48u, 0, 0, &in_ovl39[59]},
-    {0x800FBB68u, 0, 0, &in_ovl39[60]},
-    {0x800FBB8Cu, 0, 0, &in_ovl39[61]},
-    {0x800FBBBCu, 0, 0, &in_ovl39[62]},
+    {0x800FA56Cu, n_spm_8010256C_A, 0, &in_ovl39[41]},
+    {0x800FA58Cu, n_spm_8010258C_A, 0, &in_ovl39[42]},
+    {0x800FA6ACu, n_spm_801026AC_A, 0, &in_ovl39[43]},
+    {0x800FA6DCu, n_spm_801026DC_A, 0, &in_ovl39[44]},
+    {0x800FA95Cu, n_spm_8010295C_A, 0, &in_ovl39[45]},
+    {0x800FA988u, n_spm_80102988_A, 0, &in_ovl39[46]},
+    {0x800FAE84u, n_spm_80102E84_A, 0, &in_ovl39[47]},
+    {0x800FAEA4u, n_spm_80102EA4_A, 0, &in_ovl39[48]},
+    {0x800FAFB0u, n_spm_80102FB0_A, 0, &in_ovl39[49]},
+    {0x800FAFE0u, n_spm_80102FE0_A, 0, &in_ovl39[50]},
+    {0x800FB2C4u, n_spm_801032C4_A, 0, &in_ovl39[51]},
+    {0x800FB2E4u, n_spm_801032E4_A, 0, &in_ovl39[52]},
+    {0x800FB3F0u, n_spm_801033F0_A, 0, &in_ovl39[53]},
+    {0x800FB420u, n_spm_80103420_A, 0, &in_ovl39[54]},
+    {0x800FB75Cu, n_spm_8010375C_A, 0, &in_ovl39[55]},
+    {0x800FB77Cu, n_spm_8010377C_A, 0, &in_ovl39[56]},
+    {0x800FB890u, n_spm_80103890_A, 0, &in_ovl39[57]},
+    {0x800FB8C0u, n_spm_801038C0_A, 0, &in_ovl39[58]},
+    {0x800FBB48u, n_spm_80103B48_A, 0, &in_ovl39[59]},
+    {0x800FBB68u, n_spm_80103B68_A, 0, &in_ovl39[60]},
+    {0x800FBB8Cu, n_spm_80103B8C_A, 0, &in_ovl39[61]},
+    {0x800FBBBCu, n_spm_80103BBC_A, 0, &in_ovl39[62]},
     {0x800FBEE8u, n_spider_Act13Pre_A, 0, &in_ovl39[63]},
     {0x800FBEF0u, n_spider_TurnStep_A, 0, &in_ovl39[64]},
     {0x800FBF84u, n_spider_Act14Pre_A, 0, &in_ovl39[65]},
     {0x800FBF8Cu, n_spider_FlipStep_A, 0, &in_ovl39[66]},
-    {0x800FC0F4u, 0, 0, &in_ovl39[67]},
-    {0x800FC0FCu, 0, 0, &in_ovl39[68]},
+    {0x800FC0F4u, n_spm_801040F4_A, 0, &in_ovl39[67]},
+    {0x800FC0FCu, n_spm_801040FC_A, 0, &in_ovl39[68]},
     {0x800FC328u, n_spider_CrawlPre_A, 0, &in_ovl39[69]},
     {0x800FC3B4u, n_spider_CrawlStep_A, 0, &in_ovl39[70]},
     {0x800FC5DCu, n_spider_Act17Pre_A, 0, &in_ovl39[71]},
     {0x800FC5E4u, n_spider_Act17Step_A, 0, &in_ovl39[72]},
     {0x800FC63Cu, n_spider_LandPre_A, 0, &in_ovl39[73]},
     {0x800FC65Cu, n_spider_LandStep_A, 0, &in_ovl39[74]},
-    {0x800FC828u, 0, 0, &in_ovl39[75]},
-    {0x800FC848u, 0, 0, &in_ovl39[76]},
+    {0x800FC828u, n_spm_80104828_A, 0, &in_ovl39[75]},
+    {0x800FC848u, n_spm_80104848_A, 0, &in_ovl39[76]},
     {0x800FC9F0u, n_spider_StrikePre_A, 0, &in_ovl39[77]},
     {0x800FCA78u, n_spider_StrikeStep_A, 0, &in_ovl39[78]},
-    {0x800FCAC0u, 0, 0, &in_ovl39[79]},
-    {0x800FCB3Cu, 0, 0, &in_ovl39[80]},
-    {0x800FCCC4u, 0, 0, &in_ovl39[81]},
-    {0x800FCCCCu, 0, 0, &in_ovl39[82]},
+    {0x800FCAC0u, n_spm_80104AC0_A, 0, &in_ovl39[79]},
+    {0x800FCB3Cu, n_spm_80104B3C_A, 0, &in_ovl39[80]},
+    {0x800FCCC4u, n_spm_80104CC4_A, 0, &in_ovl39[81]},
+    {0x800FCCCCu, n_spm_80104CCC_A, 0, &in_ovl39[82]},
     {0x800FCCD4u, n_spider_DiePre_A, 0, &in_ovl39[83]},
     {0x800FCCDCu, n_spider_DieStep_A, 0, &in_ovl39[84]},
-    {0x800FCE58u, 0, 0, &in_ovl39[85]},
-    {0x800FCE60u, 0, 0, &in_ovl39[86]},
-    {0x800FD114u, 0, 0, &in_ovl39[87]},
-    {0x800FD11Cu, 0, 0, &in_ovl39[88]},
-    {0x800FD2F8u, 0, 0, &in_ovl39[89]},
+    {0x800FCE58u, n_spm_80104E58_A, 0, &in_ovl39[85]},
+    {0x800FCE60u, n_spm_80104E60_A, 0, &in_ovl39[86]},
+    {0x800FD114u, n_spm_80105114_A, 0, &in_ovl39[87]},
+    {0x800FD11Cu, n_spm_8010511C_A, 0, &in_ovl39[88]},
+    {0x800FD2F8u, n_spm_801052F8_A, 0, &in_ovl39[89]},
     {0x800FD300u, n_spider_StateActive_A, 0, &in_ovl39[90]},
-    {0x800FD424u, 0, 0, &in_ovl39[91]},
+    {0x800FD424u, n_spm_80105424_A, 0, &in_ovl39[91]},
     {0x800FD4B0u, n_spider_StateBoth_A, 0, &in_ovl39[92]},
-    {0x800FD518u, 0, 0, &in_ovl39[93]},
+    {0x800FD518u, n_spm_80105518_A, 0, &in_ovl39[93]},
     {0x800FD520u, n_spider_ShadowHeight_A, 0, &in_ovl39[94]},
     {0x800FD530u, n_spider_Init_A, 0, &in_ovl39[95]},
     {0x800FD69Cu, n_spider_Update_A, 0, &in_ovl39[96]},
@@ -11251,30 +11347,30 @@ static const RtFunc tab_ovl55[] = {
     {0x80100018u, 0, 0, &in_ovl55[0]},
     {0x8010001Cu, 0, 0, &in_ovl55[1]},
     {0x80100030u, n_spider_LegsLeft, 0, &in_ovl55[2]},
-    {0x80100078u, 0, 0, &in_ovl55[3]},
+    {0x80100078u, n_spm_80100078, 0, &in_ovl55[3]},
     {0x8010020Cu, n_spider_EdgeCheck, 0, &in_ovl55[4]},
     {0x8010041Cu, n_spider_MoveCheck, 0, &in_ovl55[5]},
     {0x801004ACu, n_spider_MoveStep, 0, &in_ovl55[6]},
-    {0x80100510u, 0, 0, &in_ovl55[7]},
+    {0x80100510u, n_spm_80100510, 0, &in_ovl55[7]},
     {0x8010053Cu, n_spider_Stopped, 0, &in_ovl55[8]},
     {0x80100684u, n_spider_Attack, 0, &in_ovl55[9]},
     {0x80100798u, n_spider_Sway, 0, &in_ovl55[10]},
     {0x80100AE0u, n_spider_Rouse, 0, &in_ovl55[11]},
     {0x80100C80u, n_spider_Wake, 0, &in_ovl55[12]},
     {0x80100D08u, n_spider_Turn, 0, &in_ovl55[13]},
-    {0x80100E20u, 0, 0, &in_ovl55[14]},
-    {0x80100F38u, 0, 0, &in_ovl55[15]},
+    {0x80100E20u, n_spm_80100E20, 0, &in_ovl55[14]},
+    {0x80100F38u, n_spm_80100F38, 0, &in_ovl55[15]},
     {0x80100FFCu, n_spider_CrossedWall, 0, &in_ovl55[16]},
     {0x801011A4u, n_spider_CrossedEdge, 0, &in_ovl55[17]},
-    {0x80101310u, 0, 0, &in_ovl55[18]},
-    {0x80101334u, 0, 0, &in_ovl55[19]},
-    {0x80101398u, 0, 0, &in_ovl55[20]},
+    {0x80101310u, n_spm_80101310, 0, &in_ovl55[18]},
+    {0x80101334u, n_spm_80101334, 0, &in_ovl55[19]},
+    {0x80101398u, n_spm_80101398, 0, &in_ovl55[20]},
     {0x8010148Cu, n_spider_MoveBlocked, 0, &in_ovl55[21]},
-    {0x80101524u, 0, 0, &in_ovl55[22]},
-    {0x80101620u, 0, 0, &in_ovl55[23]},
-    {0x8010163Cu, 0, 0, &in_ovl55[24]},
+    {0x80101524u, n_spm_80101524, 0, &in_ovl55[22]},
+    {0x80101620u, n_spm_80101620, 0, &in_ovl55[23]},
+    {0x8010163Cu, n_spm_8010163C, 0, &in_ovl55[24]},
     {0x80101658u, n_spider_TurnTo, 0, &in_ovl55[25]},
-    {0x80101718u, 0, 0, &in_ovl55[26]},
+    {0x80101718u, n_spm_80101718, 0, &in_ovl55[26]},
     {0x80101918u, n_spider_TakeHits, 0, &in_ovl55[27]},
     {0x80101B48u, n_spider_OnHit, 0, &in_ovl55[28]},
     {0x80101C58u, n_spider_WallDist, 0, &in_ovl55[29]},
@@ -11289,59 +11385,59 @@ static const RtFunc tab_ovl55[] = {
     {0x8010249Cu, 0, 0, &in_ovl55[38]},
     {0x801024CCu, 0, 0, &in_ovl55[39]},
     {0x80102500u, 0, 0, &in_ovl55[40]},
-    {0x8010256Cu, 0, 0, &in_ovl55[41]},
-    {0x8010258Cu, 0, 0, &in_ovl55[42]},
-    {0x801026ACu, 0, 0, &in_ovl55[43]},
-    {0x801026DCu, 0, 0, &in_ovl55[44]},
-    {0x8010295Cu, 0, 0, &in_ovl55[45]},
-    {0x80102988u, 0, 0, &in_ovl55[46]},
-    {0x80102E84u, 0, 0, &in_ovl55[47]},
-    {0x80102EA4u, 0, 0, &in_ovl55[48]},
-    {0x80102FB0u, 0, 0, &in_ovl55[49]},
-    {0x80102FE0u, 0, 0, &in_ovl55[50]},
-    {0x801032C4u, 0, 0, &in_ovl55[51]},
-    {0x801032E4u, 0, 0, &in_ovl55[52]},
-    {0x801033F0u, 0, 0, &in_ovl55[53]},
-    {0x80103420u, 0, 0, &in_ovl55[54]},
-    {0x8010375Cu, 0, 0, &in_ovl55[55]},
-    {0x8010377Cu, 0, 0, &in_ovl55[56]},
-    {0x80103890u, 0, 0, &in_ovl55[57]},
-    {0x801038C0u, 0, 0, &in_ovl55[58]},
-    {0x80103B48u, 0, 0, &in_ovl55[59]},
-    {0x80103B68u, 0, 0, &in_ovl55[60]},
-    {0x80103B8Cu, 0, 0, &in_ovl55[61]},
-    {0x80103BBCu, 0, 0, &in_ovl55[62]},
+    {0x8010256Cu, n_spm_8010256C, 0, &in_ovl55[41]},
+    {0x8010258Cu, n_spm_8010258C, 0, &in_ovl55[42]},
+    {0x801026ACu, n_spm_801026AC, 0, &in_ovl55[43]},
+    {0x801026DCu, n_spm_801026DC, 0, &in_ovl55[44]},
+    {0x8010295Cu, n_spm_8010295C, 0, &in_ovl55[45]},
+    {0x80102988u, n_spm_80102988, 0, &in_ovl55[46]},
+    {0x80102E84u, n_spm_80102E84, 0, &in_ovl55[47]},
+    {0x80102EA4u, n_spm_80102EA4, 0, &in_ovl55[48]},
+    {0x80102FB0u, n_spm_80102FB0, 0, &in_ovl55[49]},
+    {0x80102FE0u, n_spm_80102FE0, 0, &in_ovl55[50]},
+    {0x801032C4u, n_spm_801032C4, 0, &in_ovl55[51]},
+    {0x801032E4u, n_spm_801032E4, 0, &in_ovl55[52]},
+    {0x801033F0u, n_spm_801033F0, 0, &in_ovl55[53]},
+    {0x80103420u, n_spm_80103420, 0, &in_ovl55[54]},
+    {0x8010375Cu, n_spm_8010375C, 0, &in_ovl55[55]},
+    {0x8010377Cu, n_spm_8010377C, 0, &in_ovl55[56]},
+    {0x80103890u, n_spm_80103890, 0, &in_ovl55[57]},
+    {0x801038C0u, n_spm_801038C0, 0, &in_ovl55[58]},
+    {0x80103B48u, n_spm_80103B48, 0, &in_ovl55[59]},
+    {0x80103B68u, n_spm_80103B68, 0, &in_ovl55[60]},
+    {0x80103B8Cu, n_spm_80103B8C, 0, &in_ovl55[61]},
+    {0x80103BBCu, n_spm_80103BBC, 0, &in_ovl55[62]},
     {0x80103EE8u, n_spider_Act13Pre, 0, &in_ovl55[63]},
     {0x80103EF0u, n_spider_TurnStep, 0, &in_ovl55[64]},
     {0x80103F84u, n_spider_Act14Pre, 0, &in_ovl55[65]},
     {0x80103F8Cu, n_spider_FlipStep, 0, &in_ovl55[66]},
-    {0x801040F4u, 0, 0, &in_ovl55[67]},
-    {0x801040FCu, 0, 0, &in_ovl55[68]},
+    {0x801040F4u, n_spm_801040F4, 0, &in_ovl55[67]},
+    {0x801040FCu, n_spm_801040FC, 0, &in_ovl55[68]},
     {0x80104328u, n_spider_CrawlPre, 0, &in_ovl55[69]},
     {0x801043B4u, n_spider_CrawlStep, 0, &in_ovl55[70]},
     {0x801045DCu, n_spider_Act17Pre, 0, &in_ovl55[71]},
     {0x801045E4u, n_spider_Act17Step, 0, &in_ovl55[72]},
     {0x8010463Cu, n_spider_LandPre, 0, &in_ovl55[73]},
     {0x8010465Cu, n_spider_LandStep, 0, &in_ovl55[74]},
-    {0x80104828u, 0, 0, &in_ovl55[75]},
-    {0x80104848u, 0, 0, &in_ovl55[76]},
+    {0x80104828u, n_spm_80104828, 0, &in_ovl55[75]},
+    {0x80104848u, n_spm_80104848, 0, &in_ovl55[76]},
     {0x801049F0u, n_spider_StrikePre, 0, &in_ovl55[77]},
     {0x80104A78u, n_spider_StrikeStep, 0, &in_ovl55[78]},
-    {0x80104AC0u, 0, 0, &in_ovl55[79]},
-    {0x80104B3Cu, 0, 0, &in_ovl55[80]},
-    {0x80104CC4u, 0, 0, &in_ovl55[81]},
-    {0x80104CCCu, 0, 0, &in_ovl55[82]},
+    {0x80104AC0u, n_spm_80104AC0, 0, &in_ovl55[79]},
+    {0x80104B3Cu, n_spm_80104B3C, 0, &in_ovl55[80]},
+    {0x80104CC4u, n_spm_80104CC4, 0, &in_ovl55[81]},
+    {0x80104CCCu, n_spm_80104CCC, 0, &in_ovl55[82]},
     {0x80104CD4u, n_spider_DiePre, 0, &in_ovl55[83]},
     {0x80104CDCu, n_spider_DieStep, 0, &in_ovl55[84]},
-    {0x80104E58u, 0, 0, &in_ovl55[85]},
-    {0x80104E60u, 0, 0, &in_ovl55[86]},
-    {0x80105114u, 0, 0, &in_ovl55[87]},
-    {0x8010511Cu, 0, 0, &in_ovl55[88]},
-    {0x801052F8u, 0, 0, &in_ovl55[89]},
+    {0x80104E58u, n_spm_80104E58, 0, &in_ovl55[85]},
+    {0x80104E60u, n_spm_80104E60, 0, &in_ovl55[86]},
+    {0x80105114u, n_spm_80105114, 0, &in_ovl55[87]},
+    {0x8010511Cu, n_spm_8010511C, 0, &in_ovl55[88]},
+    {0x801052F8u, n_spm_801052F8, 0, &in_ovl55[89]},
     {0x80105300u, n_spider_StateActive, 0, &in_ovl55[90]},
-    {0x80105424u, 0, 0, &in_ovl55[91]},
+    {0x80105424u, n_spm_80105424, 0, &in_ovl55[91]},
     {0x801054B0u, n_spider_StateBoth, 0, &in_ovl55[92]},
-    {0x80105518u, 0, 0, &in_ovl55[93]},
+    {0x80105518u, n_spm_80105518, 0, &in_ovl55[93]},
     {0x80105520u, n_spider_ShadowHeight, 0, &in_ovl55[94]},
     {0x80105530u, n_spider_Init, 0, &in_ovl55[95]},
     {0x8010569Cu, n_spider_Update, 0, &in_ovl55[96]},
