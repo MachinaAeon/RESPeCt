@@ -3752,6 +3752,7 @@ void n_title_LoadMarker(void);
 void n_title_LoadMenu(void);
 void n_title_LoadPics(void);
 void n_title_LoadPictures(void);
+void n_title_LoadSlots(void);
 void n_title_LoadStart(void);
 void n_title_LoadStep(void);
 void n_title_LoadTim(void);
@@ -3766,6 +3767,10 @@ void n_title_Movie(void);
 void n_title_OptionArrow(void);
 void n_title_OptionNumber(void);
 void n_title_OptionValue(void);
+void n_title_OptionsKey(void);
+void n_title_OptionsMonitor(void);
+void n_title_OptionsSound(void);
+void n_title_OptionsVibration(void);
 void n_title_Picture(void);
 void n_title_PointerUpdate(void);
 void n_title_Pressed(void);
@@ -3777,6 +3782,7 @@ void n_title_SaveFade(void);
 void n_title_SaveFormat(void);
 void n_title_SaveMessage(void);
 void n_title_SaveOverwrite(void);
+void n_title_SaveSlots(void);
 void n_title_ScanSaves(void);
 void n_title_Set1Update(void);
 void n_title_Setup(void);
@@ -7785,7 +7791,7 @@ static const RtFunc tab_title[] = {
     {0x800719C0u, n_save_FirstCheck, 0, &in_title[65]},
     {0x80071AC4u, n_save_Question, 0, &in_title[66]},
     {0x80071C44u, n_title_YesNo, 0, &in_title[67]},
-    {0x80071E90u, 0, 0, &in_title[68]},
+    {0x80071E90u, n_title_LoadSlots, 0, &in_title[68]},
     {0x80072430u, n_save_ReadCard, 0, &in_title[69]},
     {0x800727ACu, n_save_SlotList, 0, &in_title[70]},
     {0x80072CF8u, n_load_BuildText, 0, &in_title[71]},
@@ -7807,23 +7813,23 @@ static const RtFunc tab_title[] = {
     {0x800745B4u, n_load_Wheel, 0, &in_title[87]},
     {0x80075040u, n_load_WheelItem, 0, &in_title[88]},
     {0x800751A4u, n_load_PartUpdate, 0, &in_title[89]},
-    {0x80075274u, 0, 0, &in_title[90]},
+    {0x80075274u, n_title_OptionsMonitor, 0, &in_title[90]},
     {0x80075508u, n_load_ScreenAdjust, 0, &in_title[91]},
     {0x80076120u, n_load_SlotText, 0, &in_title[92]},
-    {0x800761B8u, 0, 0, &in_title[93]},
+    {0x800761B8u, n_title_OptionsKey, 0, &in_title[93]},
     {0x8007738Cu, n_title_LoadArrow, 0, &in_title[94]},
     {0x800774E4u, n_title_LoadMarker, 0, &in_title[95]},
     {0x80077674u, n_title_LoadIcon, 0, &in_title[96]},
     {0x80077824u, n_load_MouseSetup, 0, &in_title[97]},
     {0x80077F3Cu, n_load_MouseArrow, 0, &in_title[98]},
-    {0x80078020u, 0, 0, &in_title[99]},
+    {0x80078020u, n_title_OptionsSound, 0, &in_title[99]},
     {0x800792A0u, n_title_OptionValue, 0, &in_title[100]},
     {0x80079478u, n_til_80079478, 0, &in_title[101]},
     {0x8007952Cu, n_til_8007952C, 0, &in_title[102]},
     {0x80079640u, n_til_80079640, 0, &in_title[103]},
     {0x800796FCu, n_title_OptionNumber, 0, &in_title[104]},
     {0x800798D8u, n_title_OptionArrow, 0, &in_title[105]},
-    {0x80079A44u, 0, 0, &in_title[106]},
+    {0x80079A44u, n_title_OptionsVibration, 0, &in_title[106]},
     {0x8007A53Cu, n_til_8007A53C, 0, &in_title[107]},
     {0x8007A654u, n_til_8007A654, 0, &in_title[108]},
     {0x8007A718u, n_title_LoadPictures, 0, &in_title[109]},
@@ -7844,7 +7850,7 @@ static const RtFunc tab_title[] = {
     {0x8007B46Cu, n_save_Frame, 0, &in_title[124]},
     {0x8007B5F8u, n_save_Ask, 0, &in_title[125]},
     {0x8007B9F8u, n_save_FindCard, 0, &in_title[126]},
-    {0x8007BADCu, 0, 0, &in_title[127]},
+    {0x8007BADCu, n_title_SaveSlots, 0, &in_title[127]},
     {0x8007BF1Cu, n_save_CheckCard, 0, &in_title[128]},
     {0x8007C430u, n_title_SaveMessage, 0, &in_title[129]},
     {0x8007C544u, n_title_SaveFormat, 0, &in_title[130]},

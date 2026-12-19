@@ -2424,6 +2424,12 @@ title     800798D8  title_OptionArrow
 title     8007B178  title_ReadSaveHeader
 title     8007C7B0  title_SaveOverwrite
 title     8007C544  title_SaveFormat
+title     800761B8  title_OptionsKey
+title     80078020  title_OptionsSound
+title     80075274  title_OptionsMonitor
+title     80071E90  title_LoadSlots
+title     8007BADC  title_SaveSlots
+title     80079A44  title_OptionsVibration
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End
