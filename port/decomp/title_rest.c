@@ -785,3 +785,202 @@ void n_title_OptionArrow(void) {
     MEM_W16(s + 0xE, V0);
     R[16] = s0;
 }
+
+/* 8007B178 (port, n, buf): read the header (0x80 bytes) of save file n
+ * on a card, like title_ReadSave: 0 when read with a good sum (the byte
+ * after its first 0x7F), 2 when it doesn't start with 0xE, 1 after 5
+ * failed tries */
+void n_title_ReadSaveHeader(void) {
+    FRAME(0x40);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18], s3 = R[19], s4 = R[20];
+    const u32 n = A1, buf = A2;
+    MEM_W32(sp + 0x28, s0); R[16] = n;
+    MEM_W32(sp + 0x34, s3); R[19] = buf;
+    MEM_W32(sp + 0x3C, R[31]);
+    MEM_W32(sp + 0x38, s4);
+    MEM_W32(sp + 0x30, s2);
+    MEM_W32(sp + 0x2C, s1);
+    gcall_ra(0x8007B1B8u, 0x80039848u, sp + 0x10, MEM_R32(0x80080520u + (A0 << 2)), A2, A3);
+    gcall_ra(0x8007B1C8u, 0x80039828u, sp + 0x10, 0x8006C230u, R[6], R[7]);
+    gcall_ra(0x8007B1D8u, 0x80039828u, sp + 0x10, 0x8006C240u, R[6], R[7]);
+    R[18] = 0; R[20] = 0xFFFFFFFFu;
+    MEM_W8(sp + 0x24, 0);
+    const u32 tens = (u32)((s32)(((long long)(s32)n * 0x66666667ll) >> 32) >> 2) - (u32)((s32)n >> 31);
+    MEM_W8(sp + 0x22, tens + 0x30);
+    MEM_W8(sp + 0x23, n - tens * 10 + 0x30);
+    for (;;) {
+        u32 i, fd = 0;
+        for (i = 0;;) {
+            R[16] = i;
+            fd = gcall_ra(0x8007B230u, 0x80039A38u, sp + 0x10, 1, R[6], R[7]);
+            R[17] = fd;
+            if (fd != 0xFFFFFFFFu) break;
+            i++;
+            R[16] = i;
+            if (!((s32)i < 5)) break;
+            LOOP_POLL(0x8007B244u);
+        }
+        if (i != 5) {
+            for (i = 0;;) {
+                R[16] = i;
+                if (gcall_ra(0x8007B268u, 0x80039A48u, fd, 0x200, 0, R[7]) != 0xFFFFFFFFu) break;
+                i++;
+                R[16] = i;
+                if (!((s32)i < 5)) break;
+                LOOP_POLL(0x8007B278u);
+            }
+            if (i != 5 && gcall_ra(0x8007B298u, 0x80039A58u, fd, buf, 0x80, R[7]) == 0x80) {
+                if (MEM_R8(buf) != 0xE) {
+                    gcall_ra(0x8007B2BCu, 0x80039A78u, fd, R[5], R[6], R[7]);
+                    V0 = 2;
+                    goto out;
+                }
+                u32 sum = 0;
+                for (u32 k = 0;;) {
+                    sum += MEM_R8(buf + k);
+                    k++;
+                    if (!((s32)k < 127)) break;
+                    LOOP_POLL(0x8007B2DCu);
+                }
+                if ((sum & 0xFF) == MEM_R8(buf + 0x7F)) {
+                    gcall_ra(0x8007B2FCu, 0x80039A78u, fd, R[5], R[6], R[7]);
+                    V0 = 0;
+                    goto out;
+                }
+            }
+            gcall_ra(0x8007B30Cu, 0x80039A78u, fd, R[5], R[6], R[7]);
+        }
+        R[18] += 1;
+        R[16] = 0;
+        if (!((s32)R[18] < 5)) break;
+        LOOP_POLL(0x8007B314u);
+    }
+    V0 = 1;
+out:
+    R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4;
+}
+
+#define SVP(ra, b) ((gcall_ra((ra), 0x8007D590u, TR_CUR, (b), R[6], R[7]) << 16) != 0)
+#define SVQ(ra, b) ((gcall_ra((ra), 0x8007D590u, TR_OLD, (b), R[6], R[7]) << 16) != 0)
+
+/* The save screen's yes/no prompts (step 0x80082538, cursor 0x80082558,
+ * 0x800825A0 the directions held): first the question at 0x20,0xA8 with
+ * the cursor on "no"; then cancel, or confirm on "no", goes to the
+ * screen's step `no` (0x80082534, sound 3), confirm on "yes" to `yes`
+ * (sound 2), and left/right moves the cursor (sound 1). b: where the
+ * copy's return addresses count from. */
+static void sv_prompt(u32 b, u32 text, u32 yes, u32 no) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17];
+    MEM_W32(sp + 0x14, s1); R[17] = TR_HI;
+    MEM_W32(sp + 0x18, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    if (MEM_R32(0x80082538u) == 0) {
+        gcall_ra(b + 0x34, TR_TEXT_SET, text, 0, 0x20, 0xA8);
+        R[16] = 1;
+        MEM_W32(0x80082558u, 1);
+        gcall_ra(b + 0x50, TR_TEXT_CURSOR, 1, 0, 0, R[7]);
+        V0 = MEM_R32(0x80082538u);
+        MEM_W32(0x800825A0u, 1);
+        V0 += 1;
+        MEM_W32(0x80082538u, V0);
+        goto out;
+    }
+    R[16] = TR_HI;
+    if (SVP(b + 0x78, 0x7FF) && !SVQ(b + 0x90, 0x7FF)) goto leave;
+    if (SVP(b + 0xA8, 0x20)) {
+        if (!SVQ(b + 0xC0, 0x20)) {
+            if (MEM_R32(0x80082558u) != 0) goto leave;
+            gcall_ra(b + 0xF0, TR_SOUND, 0, 2, 0x7F, 0x7F);
+            V0 = yes;
+            MEM_W32(0x80082534u, yes);
+            MEM_W32(0x80082538u, 0);
+            goto out;
+        }
+    }
+    R[16] = TR_HI;
+    if ((SVP(b + 0x13C, 0x800) && !SVQ(b + 0x154, 0x800)) || (SVP(b + 0x16C, 0x40) && !SVQ(b + 0x184, 0x40))) {
+        gcall_ra(b + 0x1A4, TR_SOUND, 0, 1, 0x7F, 0x7F);
+        const u32 at = MEM_R32(0x80082558u) ^ 1;
+        MEM_W32(0x80082558u, at);
+        gcall_ra(b + 0x1C0, TR_TEXT_CURSOR, at, 0, 0, R[7]);
+    }
+    R[16] = TR_HI;
+    if (!(SVP(b + 0x1D0, 0x800) && SVP(b + 0x1E8, 0x40))) MEM_W32(0x800825A0u, 0);
+    V0 = TR_HI;
+    goto out;
+leave:
+    gcall_ra(b + 0x114, TR_SOUND, 0, 3, 0x7F, 0x7F);
+    MEM_W32(0x80082534u, no);
+    V0 = TR_HI;
+    MEM_W32(0x80082538u, 0);
+out:
+    R[16] = s0; R[17] = s1;
+}
+
+/* 8007C7B0: "overwrite?" (text 0x80080120): yes to step 7, no to 5 */
+void n_title_SaveOverwrite(void) { sv_prompt(0x8007C7B0u, 0x80080120u, 7, 5); }
+
+/* 8007C544: "format the card?" (text 0x80080188 at 0x30,0xA8;
+ * 0x800823A4 = 0xE, bit 31 of 0x80082574 off). Step 1 waits 15 frames
+ * (0x8008253C) before the buttons count. Then cancel, or confirm on
+ * "no", goes to the screen's step 1 (sound 3); confirm on "yes" to step
+ * 0xD (sound 2); left/right moves the cursor. */
+void n_title_SaveFormat(void) {
+    FRAME(0x20);
+    const u32 s0 = R[16], s1 = R[17], s2 = R[18];
+    MEM_W32(sp + 0x14, s1); R[17] = TR_HI;
+    const u32 step = MEM_R32(0x80082538u);
+    MEM_W32(sp + 0x1C, R[31]);
+    MEM_W32(sp + 0x18, s2);
+    MEM_W32(sp + 0x10, s0);
+    if (step == 0) {
+        gcall_ra(0x8007C57Cu, TR_TEXT_SET, 0x80080188u, 0, 0x30, 0xA8);
+        MEM_W32(0x800823A4u, 0xE);
+        R[16] = 1;
+        MEM_W32(0x80082558u, 1);
+        gcall_ra(0x8007C5A4u, TR_TEXT_CURSOR, 1, 0, 0, R[7]);
+        MEM_W32(0x8008253Cu, 0);
+        MEM_W32(0x800825A0u, 1);
+        V0 = MEM_R32(0x80082538u) + 1;
+        const u32 f = MEM_R32(0x80082574u) & 0x7FFFFFFFu;
+        MEM_W32(0x80082538u, V0);
+        MEM_W32(0x80082574u, f);
+        goto out;
+    }
+    R[18] = 1; R[16] = TR_HI;
+    if (step == 1) {
+        const u32 n = MEM_R32(0x8008253Cu) + 1;
+        MEM_W32(0x8008253Cu, n);
+        V0 = 2;
+        if (!((s32)n < 15)) MEM_W32(0x80082538u, 2);
+        goto out;
+    }
+    if (SVP(0x8007C61Cu, 0x7FF) && !SVQ(0x8007C634u, 0x7FF)) goto leave;
+    if (SVP(0x8007C64Cu, 0x20)) {
+        if (!SVQ(0x8007C664u, 0x20)) {
+            if (MEM_R32(0x80082558u) == 1) goto leave;
+            gcall_ra(0x8007C6BCu, TR_SOUND, 0, 2, 0x7F, 0x7F);
+            MEM_W32(0x80082534u, 0xD);
+            MEM_W32(0x80082538u, 0);
+        }
+    }
+    R[16] = TR_HI;
+    if ((SVP(0x8007C6DCu, 0x800) && !SVQ(0x8007C6F4u, 0x800)) || (SVP(0x8007C70Cu, 0x40) && !SVQ(0x8007C724u, 0x40))) {
+        gcall_ra(0x8007C744u, TR_SOUND, 0, 1, 0x7F, 0x7F);
+        const u32 at = MEM_R32(0x80082558u) ^ 1;
+        MEM_W32(0x80082558u, at);
+        gcall_ra(0x8007C760u, TR_TEXT_CURSOR, at, 0, 0, R[7]);
+    }
+    R[16] = TR_HI;
+    if (!(SVP(0x8007C770u, 0x800) && SVP(0x8007C788u, 0x40))) MEM_W32(0x800825A0u, 0);
+    V0 = TR_HI;
+    goto out;
+leave:
+    gcall_ra(0x8007C694u, TR_SOUND, 0, 3, 0x7F, 0x7F);
+    MEM_W32(0x80082534u, 1);
+    V0 = TR_HI;
+    MEM_W32(0x80082538u, 0);
+out:
+    R[16] = s0; R[17] = s1; R[18] = s2;
+}

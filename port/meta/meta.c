@@ -3771,9 +3771,12 @@ void n_title_PointerUpdate(void);
 void n_title_Pressed(void);
 void n_title_ReadEntry(void);
 void n_title_ReadSave(void);
+void n_title_ReadSaveHeader(void);
 void n_title_RunSprites(void);
 void n_title_SaveFade(void);
+void n_title_SaveFormat(void);
 void n_title_SaveMessage(void);
+void n_title_SaveOverwrite(void);
 void n_title_ScanSaves(void);
 void n_title_Set1Update(void);
 void n_title_Setup(void);
@@ -7836,7 +7839,7 @@ static const RtFunc tab_title[] = {
     {0x8007ABC8u, n_til_8007ABC8, 0, &in_title[119]},
     {0x8007AC54u, n_card_OpenEvents, 0, &in_title[120]},
     {0x8007AE08u, n_card_State, 0, &in_title[121]},
-    {0x8007B178u, 0, 0, &in_title[122]},
+    {0x8007B178u, n_title_ReadSaveHeader, 0, &in_title[122]},
     {0x8007B340u, n_load_FindSave, 0, &in_title[123]},
     {0x8007B46Cu, n_save_Frame, 0, &in_title[124]},
     {0x8007B5F8u, n_save_Ask, 0, &in_title[125]},
@@ -7844,8 +7847,8 @@ static const RtFunc tab_title[] = {
     {0x8007BADCu, 0, 0, &in_title[127]},
     {0x8007BF1Cu, n_save_CheckCard, 0, &in_title[128]},
     {0x8007C430u, n_title_SaveMessage, 0, &in_title[129]},
-    {0x8007C544u, 0, 0, &in_title[130]},
-    {0x8007C7B0u, 0, 0, &in_title[131]},
+    {0x8007C544u, n_title_SaveFormat, 0, &in_title[130]},
+    {0x8007C7B0u, n_title_SaveOverwrite, 0, &in_title[131]},
     {0x8007C9BCu, n_save_SlotSelect, 0, &in_title[132]},
     {0x8007CEF0u, n_save_YesNo, 0, &in_title[133]},
     {0x8007D108u, n_save_Write, 0, &in_title[134]},

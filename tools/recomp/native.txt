@@ -2421,6 +2421,9 @@ title     80077674  title_LoadIcon
 title     800792A0  title_OptionValue
 title     800796FC  title_OptionNumber
 title     800798D8  title_OptionArrow
+title     8007B178  title_ReadSaveHeader
+title     8007C7B0  title_SaveOverwrite
+title     8007C544  title_SaveFormat
 typew     8006C314  story_Reset
 typew     8006DEB4  story_Movie
 typew     8006C284  story_End
