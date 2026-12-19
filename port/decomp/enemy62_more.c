@@ -222,3 +222,23 @@ void n_e62_80101978(void) {
     if (V0 != 0) V0 = gcall_ra(0x80101A1Cu, 0x8008127Cu, e, 0, 8, R[7]);
     FP_LEAVE();
 }
+
+/* 80102DA0 (spawn, e): set the enemy up: its program's entry
+ * (0x80103248) in the table at 0x800BBB80 by the spawn record's number,
+ * its handlers at +0x840 (0x80103154) and +0x844 (0x8010334C), +0x866
+ * from 0x800829D8(e, 0), and the two counters at 0x800FB3C4/0x800FB3C8
+ * cleared */
+void n_e62_80102DA0(void) {
+    FP_ENTER(0x20);
+    const u32 e = A1;
+    MEM_W32(sp + 0x24, e);
+    MEM_W32(sp + 0x10, e);
+    MEM_W32(0x800BBB80u + (MEM_R32(MEM_R32(sp + 0x20)) << 2), 0x80103248u);
+    MEM_W32(MEM_R32(sp + 0x10) + 0x840, 0x80103154u);
+    MEM_W32(MEM_R32(sp + 0x10) + 0x844, 0x8010334Cu);
+    V0 = gcall_ra(0x80102E20u, 0x800829D8u, MEM_R32(sp + 0x10), 0, R[6], R[7]);
+    MEM_W16(MEM_R32(sp + 0x10) + 0x866, V0);
+    MEM_W16(0x800FB3C4u, 0);
+    MEM_W16(0x800FB3C8u, 0);
+    FP_LEAVE();
+}

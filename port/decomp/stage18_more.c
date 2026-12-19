@@ -45,3 +45,30 @@ void n_s18_800F3AF8(void) {
 out:
     R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3;
 }
+
+/* 800F32C4: the room object list's (0x800B3D28: records of 24 bytes at
+ * +8, count at +0xE) entry whose id (+0) is the list's current one
+ * (+0xC): its +6, or -1 with no current id or no such entry */
+void n_s18_800F32C4(void) {
+    const u32 list = 0x800B3D28u;
+    const u32 id = (u32)(s32)(s16)MEM_R16(list + 0xC);
+    V0 = 0xFFFFFFFFu;
+    if (id == 0xFFFFFFFFu) return;
+    const s32 n = (s16)MEM_R16(list + 0xE);
+    u32 rec = MEM_R32(list + 8);
+    for (s32 i = 0; i < n; i++, rec += 0x18) {
+        if ((u32)(s32)(s16)MEM_R16(rec) == id) { V0 = (u32)(s32)(s16)MEM_R16(rec + 6); return; }
+        if (i + 1 < n) LOOP_POLL(0x800F3318u);
+    }
+}
+
+/* 800F3F4C: sound 6 on channel 2 (0x800805F4) at twice the size of the
+ * current effect's (0x800C39A8) +0x30, at most 0x7E, for both sides */
+void n_s18_800F3F4C(void) {
+    FRAME(0x18);
+    MEM_W32(sp + 0x10, R[31]);
+    s32 v = (s16)MEM_R16(MEM_R32(0x800C39A8u) + 0x30);
+    if (v < 0) v = -v;
+    if (v >= 0x40) v = 0x3F;
+    V0 = gcall_ra(0x800F3F94u, 0x800805F4u, 6, 2, (u32)v << 1, (u32)v << 1);
+}

@@ -508,3 +508,82 @@ void n_stage27_OpSlide(void) {
     GV(u32, SLIDE_OBJ + 0x180) = 0;
     V0 = 1;
 }
+
+/* The active enemy of kind 0xB3 (+0x850), or 0: the loop the two cases
+ * below share (pc: its backward branch) */
+static u32 s27_find_b3(u32 pc) {
+    u32 e = MEM_R32(0x800AB510u);
+    const s32 n = (s32)MEM_R32(0x800AF530u);
+    if (n <= 0) return 0;
+    for (u32 i = 0;; e += 0x8C4) {
+        if (MEM_R8(e + 0x2A) == 1 && (s16)MEM_R16(e + 0x850) == 0xB3) return e;
+        i++;
+        if ((s16)i >= n) return 0;
+        LOOP_POLL(pc);
+    }
+}
+
+/* 800F4CA0: script op: a sequence in steps (0x800F5951; 0x800F5952 a
+ * countdown of 20 frames, 0x800F5953 the step after it). Step 0 wakes
+ * the kind 0xB3 enemy (+0x29 = 1, phase 4) and cues note 5; 1 and 2 copy
+ * a palette row (0x80092D44) and wait; 2 then stops voice 0x10 and plays
+ * sound 4; 3 rewinds the sequence at 0x800A8FF0 and plays sound 3; 4
+ * waits for the music's (0x800A91C4) +0x16 to pass 300; 5 sets the
+ * enemy's phase to 1; 6 (and anything else) ends the op (4 bytes). 1
+ * while it runs. */
+void n_s27_800F4CA0(void) {
+    const u32 step = MEM_R8(0x800F5951u);
+    FRAME(0x20);
+    MEM_W32(sp + 0x18, R[31]);
+    if (step < 8) LOOP_POLL(0x800F4CD0u);
+    switch (step) {
+    case 0: {
+        const u32 e = s27_find_b3(0x800F4D44u);
+        if (e) { MEM_W8(e + 0x29, 1); MEM_W16(e + 0x316, 4); }
+        MEM_W8(0x800F5951u, 1);
+        MEM_W32(sp + 0x10, 0x10);
+        gcall_ra(0x800F4D74u, 0x80080670u, 6, 5, 0x7F, 0x7F);
+        break;
+    }
+    case 1:
+        gcall_ra(0x800F4D8Cu, 0x80092D44u, 0x340, 0xF8, 2, A3);
+        MEM_W8(0x800F5951u, 7);
+        MEM_W8(0x800F5953u, 2);
+        MEM_W8(0x800F5952u, 0x14);
+        gcall_ra(0x800F4DB8u, 0x80035374u, 0, R[5], R[6], R[7]);
+        break;
+    case 2:
+        gcall_ra(0x800F4DD0u, 0x80092D44u, 0x340, 0xF8, 3, A3);
+        MEM_W8(0x800F5951u, 7);
+        MEM_W8(0x800F5953u, 3);
+        MEM_W8(0x800F5952u, 0x14);
+        gcall_ra(0x800F4DFCu, 0x8001F6A4u, 0x10, R[5], R[6], R[7]);
+        gcall_ra(0x800F4E34u, 0x800805F4u, 6, 4, 0x7F, 0x7F);
+        break;
+    case 3:
+        gcall_ra(0x800F4E14u, 0x800925C4u, 0x800A8FF0u, A1, A2, A3);
+        MEM_W8(0x800F5951u, 4);
+        gcall_ra(0x800F4E34u, 0x800805F4u, 6, 3, 0x7F, 0x7F);
+        break;
+    case 4:
+        if (MEM_R16(MEM_R32(0x800A91C4u) + 0x16) >= 0x12D) MEM_W8(0x800F5951u, 5);
+        break;
+    case 5: {
+        const u32 e = s27_find_b3(0x800F4EC8u);
+        if (e) MEM_W16(e + 0x316, 1);
+        MEM_W8(0x800F5951u, 6);
+        break;
+    }
+    case 7: {
+        const u32 left = MEM_R8(0x800F5952u) - 1;
+        MEM_W8(0x800F5952u, left);
+        if ((left & 0xFF) == 0) MEM_W8(0x800F5951u, MEM_R8(0x800F5953u));
+        break;
+    }
+    default:
+        MEM_W32(A0, MEM_R32(A0) + 4);
+        V0 = 0;
+        return;
+    }
+    V0 = 1;
+}

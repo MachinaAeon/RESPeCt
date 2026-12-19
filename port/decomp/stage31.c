@@ -435,3 +435,11 @@ void n_stage31_OpWaitFlag(void) {
     }
     V0 = 1;
 }
+
+/* 800F41A4: script op: set room 7's script flag (0x800F4DA8) and step
+ * past the op (4 bytes) */
+void n_stage31_OpSetRoom7Script(void) {
+    g_room7Script = 1;
+    MEM_W32(A0, MEM_R32(A0) + 4);
+    V0 = 0;
+}

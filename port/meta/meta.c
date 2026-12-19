@@ -588,6 +588,16 @@ void n_crow_WallBetween(void);
 void n_crow_WallBetween_A(void);
 void n_crow_WatchStep(void);
 void n_crow_WatchStep_A(void);
+void n_cwm_80103794(void);
+void n_cwm_80103794_A(void);
+void n_cwm_80103E24(void);
+void n_cwm_80103E24_A(void);
+void n_cwm_80103E6C(void);
+void n_cwm_80103E6C_A(void);
+void n_cwm_80103EA8(void);
+void n_cwm_80103EA8_A(void);
+void n_cwm_80103EE4(void);
+void n_cwm_80103EE4_A(void);
 void n_death_LoadImage(void);
 void n_death_Setup(void);
 void n_death_Update(void);
@@ -956,6 +966,8 @@ void n_e62_80102BA8(void);
 void n_e62_80102BA8_A(void);
 void n_e62_80102C64(void);
 void n_e62_80102C64_A(void);
+void n_e62_80102DA0(void);
+void n_e62_80102DA0_A(void);
 void n_e62_Advance(void);
 void n_e62_Advance_A(void);
 void n_e62_AnimEvent(void);
@@ -1068,6 +1080,20 @@ void n_fade_SetupTiles(void);
 void n_fade_StartIn(void);
 void n_fade_StartOut(void);
 void n_fade_Step(void);
+void n_fbm_801017D8(void);
+void n_fbm_801017D8_A(void);
+void n_fbm_801024D0(void);
+void n_fbm_801024D0_A(void);
+void n_fbm_80102840(void);
+void n_fbm_80102840_A(void);
+void n_fbm_80102C7C(void);
+void n_fbm_80102C7C_A(void);
+void n_fbm_80102CC8(void);
+void n_fbm_80102CC8_A(void);
+void n_fbm_80102D10(void);
+void n_fbm_80102D10_A(void);
+void n_fbm_80102D4C(void);
+void n_fbm_80102D4C_A(void);
 void n_field_MenuButtons(void);
 void n_files_Arrow(void);
 void n_files_HidePanel(void);
@@ -1556,6 +1582,8 @@ void n_hud_StartAnimChain(void);
 void n_hud_UnpackImages(void);
 void n_hud_UpdatePanels(void);
 void n_hud_WeaponCtl(void);
+void n_hum_801043C0(void);
+void n_hum_801043C0_A(void);
 void n_hunter_Advance(void);
 void n_hunter_Advance_A(void);
 void n_hunter_Anim(void);
@@ -1710,6 +1738,20 @@ void n_hunter_WallToPlayer(void);
 void n_hunter_WallToPlayer_A(void);
 void n_hunter_Wander(void);
 void n_hunter_Wander_A(void);
+void n_hym_800F95A4(void);
+void n_hym_800F95A4_B(void);
+void n_hym_800F95D8(void);
+void n_hym_800F95D8_B(void);
+void n_hym_800FB6F8(void);
+void n_hym_800FB6F8_B(void);
+void n_hym_800FBFD8(void);
+void n_hym_800FBFD8_B(void);
+void n_hym_800FC098(void);
+void n_hym_800FC098_B(void);
+void n_hym_800FC0E0(void);
+void n_hym_800FC0E0_B(void);
+void n_hym_800FC11C(void);
+void n_hym_800FC11C_B(void);
 void n_hypnos_Air2Act(void);
 void n_hypnos_Air2Act_B(void);
 void n_hypnos_AirAct(void);
@@ -3039,7 +3081,9 @@ void n_s17_800F4BDC(void);
 void n_s17_800F4C58(void);
 void n_s17_800F4CDC(void);
 void n_s17_800F53C4(void);
+void n_s18_800F32C4(void);
 void n_s18_800F3AF8(void);
+void n_s18_800F3F4C(void);
 void n_s20_800F2D40(void);
 void n_s20_800F2D60(void);
 void n_s23_800F32DC(void);
@@ -3048,6 +3092,7 @@ void n_s24_800F321C(void);
 void n_s26_800F350C(void);
 void n_s26_800F3BB0(void);
 void n_s26_800F4DCC(void);
+void n_s27_800F4CA0(void);
 void n_s28_800F33C8(void);
 void n_s28_800F454C(void);
 void n_s30_800F3444(void);
@@ -3425,6 +3470,7 @@ void n_stage31_MusicCheck(void);
 void n_stage31_OpCamera(void);
 void n_stage31_OpLiftA(void);
 void n_stage31_OpLiftB(void);
+void n_stage31_OpSetRoom7Script(void);
 void n_stage31_OpWaitFlag(void);
 void n_stage31_RoomEnter(void);
 void n_stage31_RoomFrame(void);
@@ -8393,16 +8439,16 @@ static const RtFunc tab_ovl36[] = {
     {0x800FB08Cu, n_crow_LandStep_A, 0, &in_ovl36[32]},
     {0x800FB218u, n_crow_WatchStep_A, 0, &in_ovl36[33]},
     {0x800FB458u, n_crow_DieStep_A, 0, &in_ovl36[34]},
-    {0x800FB794u, 0, 0, &in_ovl36[35]},
+    {0x800FB794u, n_cwm_80103794_A, 0, &in_ovl36[35]},
     {0x800FB898u, n_crow_DeadFallStep_A, 0, &in_ovl36[36]},
     {0x800FBA9Cu, n_crow_RoomEvent_A, 0, &in_ovl36[37]},
     {0x800FBC38u, n_crow_Update_A, 0, &in_ovl36[38]},
     {0x800FBD68u, n_crow_Setup_A, 0, &in_ovl36[39]},
-    {0x800FBE24u, 0, 0, &in_ovl36[40]},
+    {0x800FBE24u, n_cwm_80103E24_A, 0, &in_ovl36[40]},
     {0x800FBE30u, n_crow_StateActive_A, 0, &in_ovl36[41]},
-    {0x800FBE6Cu, 0, 0, &in_ovl36[42]},
-    {0x800FBEA8u, 0, 0, &in_ovl36[43]},
-    {0x800FBEE4u, 0, 0, &in_ovl36[44]},
+    {0x800FBE6Cu, n_cwm_80103E6C_A, 0, &in_ovl36[42]},
+    {0x800FBEA8u, n_cwm_80103EA8_A, 0, &in_ovl36[43]},
+    {0x800FBEE4u, n_cwm_80103EE4_A, 0, &in_ovl36[44]},
 };
 static const uint32_t patch_ovl36[] = {0};
 
@@ -9636,7 +9682,7 @@ static const RtFunc tab_ovl44[] = {
     {0x800FBDF8u, n_hunter_RiseUp_A, 0, &in_ovl44[78]},
     {0x800FBE94u, n_hunter_FallAct_A, 0, &in_ovl44[79]},
     {0x800FC0A8u, n_hunter_KnockDown_A, 0, &in_ovl44[80]},
-    {0x800FC3C0u, 0, 0, &in_ovl44[81]},
+    {0x800FC3C0u, n_hum_801043C0_A, 0, &in_ovl44[81]},
     {0x800FC4B8u, n_e60_801044B8_A, 0, &in_ovl44[82]},
     {0x800FC4C0u, n_e60_801044C0_A, 0, &in_ovl44[83]},
     {0x800FC4C8u, n_hunter_OnHit_A, 0, &in_ovl44[84]},
@@ -10019,7 +10065,7 @@ static const RtFunc tab_ovl46[] = {
     {0x800FAC64u, n_e62_80102C64_A, 0, &in_ovl46[44]},
     {0x800FACF0u, n_e62_StateHit_A, 0, &in_ovl46[45]},
     {0x800FAD7Cu, n_e62_Nop6_A, 0, &in_ovl46[46]},
-    {0x800FADA0u, 0, 0, &in_ovl46[47]},
+    {0x800FADA0u, n_e62_80102DA0_A, 0, &in_ovl46[47]},
     {0x800FAE54u, n_e62_Update_A, 0, &in_ovl46[48]},
 };
 static const uint32_t patch_ovl46[] = {0};
@@ -10132,7 +10178,7 @@ static const RtFunc tab_ovl47[] = {
     {0x800F948Cu, n_finalboss_RushStep_A, 0, &in_ovl47[28]},
     {0x800F9518u, n_finalboss_LeapUp_A, 0, &in_ovl47[29]},
     {0x800F962Cu, n_finalboss_LeapIn_A, 0, &in_ovl47[30]},
-    {0x800F97D8u, 0, 0, &in_ovl47[31]},
+    {0x800F97D8u, n_fbm_801017D8_A, 0, &in_ovl47[31]},
     {0x800F97E0u, n_finalboss_DodgeStep_A, 0, &in_ovl47[32]},
     {0x800F9944u, n_finalboss_HopUp_A, 0, &in_ovl47[33]},
     {0x800F9A48u, n_finalboss_HopDown_A, 0, &in_ovl47[34]},
@@ -10148,7 +10194,7 @@ static const RtFunc tab_ovl47[] = {
     {0x800FA300u, n_finalboss_LeapAct_A, 0, &in_ovl47[44]},
     {0x800FA3CCu, n_finalboss_Act6_A, 0, &in_ovl47[45]},
     {0x800FA428u, n_finalboss_Act7_A, 0, &in_ovl47[46]},
-    {0x800FA4D0u, 0, 0, &in_ovl47[47]},
+    {0x800FA4D0u, n_fbm_801024D0_A, 0, &in_ovl47[47]},
     {0x800FA578u, n_finalboss_GloatAct_A, 0, &in_ovl47[48]},
     {0x800FA654u, n_finalboss_AirAct_A, 0, &in_ovl47[49]},
     {0x800FA6ACu, n_finalboss_Act11_A, 0, &in_ovl47[50]},
@@ -10157,17 +10203,17 @@ static const RtFunc tab_ovl47[] = {
     {0x800FA774u, n_finalboss_Act14_A, 0, &in_ovl47[53]},
     {0x800FA7D0u, n_finalboss_Act15_A, 0, &in_ovl47[54]},
     {0x800FA808u, n_finalboss_Act16_A, 0, &in_ovl47[55]},
-    {0x800FA840u, 0, 0, &in_ovl47[56]},
+    {0x800FA840u, n_fbm_80102840_A, 0, &in_ovl47[56]},
     {0x800FA848u, n_finalboss_CloseAct_A, 0, &in_ovl47[57]},
     {0x800FA908u, n_finalboss_Close2Act_A, 0, &in_ovl47[58]},
     {0x800FAA24u, n_finalboss_OnHit_A, 0, &in_ovl47[59]},
     {0x800FAC38u, n_finalboss_TakeHits_A, 0, &in_ovl47[60]},
-    {0x800FAC7Cu, 0, 0, &in_ovl47[61]},
+    {0x800FAC7Cu, n_fbm_80102C7C_A, 0, &in_ovl47[61]},
     {0x800FACC0u, n_finalboss_Nothing_A, 0, &in_ovl47[62]},
-    {0x800FACC8u, 0, 0, &in_ovl47[63]},
+    {0x800FACC8u, n_fbm_80102CC8_A, 0, &in_ovl47[63]},
     {0x800FACD4u, n_finalboss_StateActive_A, 0, &in_ovl47[64]},
-    {0x800FAD10u, 0, 0, &in_ovl47[65]},
-    {0x800FAD4Cu, 0, 0, &in_ovl47[66]},
+    {0x800FAD10u, n_fbm_80102D10_A, 0, &in_ovl47[65]},
+    {0x800FAD4Cu, n_fbm_80102D4C_A, 0, &in_ovl47[66]},
     {0x800FAD88u, n_finalboss_StateNone_A, 0, &in_ovl47[67]},
     {0x800FAD90u, n_finalboss_ModelHook_A, 0, &in_ovl47[68]},
     {0x800FADD4u, n_finalboss_Init_A, 0, &in_ovl47[69]},
@@ -10301,8 +10347,8 @@ static const RtFunc tab_ovl48[] = {
     {0x800F941Cu, n_hypnos_Evade, 0, &in_ovl48[27]},
     {0x800F94D4u, n_hypnos_StartMoving, 0, &in_ovl48[28]},
     {0x800F9520u, n_hypnos_CheckBehind, 0, &in_ovl48[29]},
-    {0x800F95A4u, 0, 0, &in_ovl48[30]},
-    {0x800F95D8u, 0, 0, &in_ovl48[31]},
+    {0x800F95A4u, n_hym_800F95A4, 0, &in_ovl48[30]},
+    {0x800F95D8u, n_hym_800F95D8, 0, &in_ovl48[31]},
     {0x800F9628u, n_hypnos_Roar, 0, &in_ovl48[32]},
     {0x800F965Cu, n_hypnos_IdleWait, 0, &in_ovl48[33]},
     {0x800F9764u, n_hypnos_StalkStep, 0, &in_ovl48[34]},
@@ -10345,19 +10391,19 @@ static const RtFunc tab_ovl48[] = {
     {0x800FB62Cu, n_hypnos_AsideAct, 0, &in_ovl48[71]},
     {0x800FB688u, n_hypnos_BackAct, 0, &in_ovl48[72]},
     {0x800FB6C0u, n_hypnos_BackLandAct, 0, &in_ovl48[73]},
-    {0x800FB6F8u, 0, 0, &in_ovl48[74]},
+    {0x800FB6F8u, n_hym_800FB6F8, 0, &in_ovl48[74]},
     {0x800FB700u, n_hypnos_CloseAct, 0, &in_ovl48[75]},
     {0x800FB7D0u, n_hypnos_Close2Act, 0, &in_ovl48[76]},
     {0x800FB92Cu, n_hypnos_PreGrabAct, 0, &in_ovl48[77]},
     {0x800FB9D0u, n_hypnos_GrabAct, 0, &in_ovl48[78]},
     {0x800FBCCCu, n_hypnos_OnHit, 0, &in_ovl48[79]},
     {0x800FBF94u, n_hypnos_TakeHits, 0, &in_ovl48[80]},
-    {0x800FBFD8u, 0, 0, &in_ovl48[81]},
+    {0x800FBFD8u, n_hym_800FBFD8, 0, &in_ovl48[81]},
     {0x800FC01Cu, n_hypnos_Init, 0, &in_ovl48[82]},
-    {0x800FC098u, 0, 0, &in_ovl48[83]},
+    {0x800FC098u, n_hym_800FC098, 0, &in_ovl48[83]},
     {0x800FC0A4u, n_hypnos_StateActive, 0, &in_ovl48[84]},
-    {0x800FC0E0u, 0, 0, &in_ovl48[85]},
-    {0x800FC11Cu, 0, 0, &in_ovl48[86]},
+    {0x800FC0E0u, n_hym_800FC0E0, 0, &in_ovl48[85]},
+    {0x800FC11Cu, n_hym_800FC11C, 0, &in_ovl48[86]},
     {0x800FC158u, n_hypnos_StateNone, 0, &in_ovl48[87]},
     {0x800FC160u, n_hypnos_Setup, 0, &in_ovl48[88]},
     {0x800FC220u, n_hypnos_Update, 0, &in_ovl48[89]},
@@ -10742,16 +10788,16 @@ static const RtFunc tab_ovl52[] = {
     {0x8010308Cu, n_crow_LandStep, 0, &in_ovl52[32]},
     {0x80103218u, n_crow_WatchStep, 0, &in_ovl52[33]},
     {0x80103458u, n_crow_DieStep, 0, &in_ovl52[34]},
-    {0x80103794u, 0, 0, &in_ovl52[35]},
+    {0x80103794u, n_cwm_80103794, 0, &in_ovl52[35]},
     {0x80103898u, n_crow_DeadFallStep, 0, &in_ovl52[36]},
     {0x80103A9Cu, n_crow_RoomEvent, 0, &in_ovl52[37]},
     {0x80103C38u, n_crow_Update, 0, &in_ovl52[38]},
     {0x80103D68u, n_crow_Setup, 0, &in_ovl52[39]},
-    {0x80103E24u, 0, 0, &in_ovl52[40]},
+    {0x80103E24u, n_cwm_80103E24, 0, &in_ovl52[40]},
     {0x80103E30u, n_crow_StateActive, 0, &in_ovl52[41]},
-    {0x80103E6Cu, 0, 0, &in_ovl52[42]},
-    {0x80103EA8u, 0, 0, &in_ovl52[43]},
-    {0x80103EE4u, 0, 0, &in_ovl52[44]},
+    {0x80103E6Cu, n_cwm_80103E6C, 0, &in_ovl52[42]},
+    {0x80103EA8u, n_cwm_80103EA8, 0, &in_ovl52[43]},
+    {0x80103EE4u, n_cwm_80103EE4, 0, &in_ovl52[44]},
 };
 static const uint32_t patch_ovl52[] = {0};
 
@@ -11985,7 +12031,7 @@ static const RtFunc tab_ovl60[] = {
     {0x80103DF8u, n_hunter_RiseUp, 0, &in_ovl60[78]},
     {0x80103E94u, n_hunter_FallAct, 0, &in_ovl60[79]},
     {0x801040A8u, n_hunter_KnockDown, 0, &in_ovl60[80]},
-    {0x801043C0u, 0, 0, &in_ovl60[81]},
+    {0x801043C0u, n_hum_801043C0, 0, &in_ovl60[81]},
     {0x801044B8u, n_e60_801044B8, 0, &in_ovl60[82]},
     {0x801044C0u, n_e60_801044C0, 0, &in_ovl60[83]},
     {0x801044C8u, n_hunter_OnHit, 0, &in_ovl60[84]},
@@ -12368,7 +12414,7 @@ static const RtFunc tab_ovl62[] = {
     {0x80102C64u, n_e62_80102C64, 0, &in_ovl62[44]},
     {0x80102CF0u, n_e62_StateHit, 0, &in_ovl62[45]},
     {0x80102D7Cu, n_e62_Nop6, 0, &in_ovl62[46]},
-    {0x80102DA0u, 0, 0, &in_ovl62[47]},
+    {0x80102DA0u, n_e62_80102DA0, 0, &in_ovl62[47]},
     {0x80102E54u, n_e62_Update, 0, &in_ovl62[48]},
 };
 static const uint32_t patch_ovl62[] = {0};
@@ -12481,7 +12527,7 @@ static const RtFunc tab_ovl63[] = {
     {0x8010148Cu, n_finalboss_RushStep, 0, &in_ovl63[28]},
     {0x80101518u, n_finalboss_LeapUp, 0, &in_ovl63[29]},
     {0x8010162Cu, n_finalboss_LeapIn, 0, &in_ovl63[30]},
-    {0x801017D8u, 0, 0, &in_ovl63[31]},
+    {0x801017D8u, n_fbm_801017D8, 0, &in_ovl63[31]},
     {0x801017E0u, n_finalboss_DodgeStep, 0, &in_ovl63[32]},
     {0x80101944u, n_finalboss_HopUp, 0, &in_ovl63[33]},
     {0x80101A48u, n_finalboss_HopDown, 0, &in_ovl63[34]},
@@ -12497,7 +12543,7 @@ static const RtFunc tab_ovl63[] = {
     {0x80102300u, n_finalboss_LeapAct, 0, &in_ovl63[44]},
     {0x801023CCu, n_finalboss_Act6, 0, &in_ovl63[45]},
     {0x80102428u, n_finalboss_Act7, 0, &in_ovl63[46]},
-    {0x801024D0u, 0, 0, &in_ovl63[47]},
+    {0x801024D0u, n_fbm_801024D0, 0, &in_ovl63[47]},
     {0x80102578u, n_finalboss_GloatAct, 0, &in_ovl63[48]},
     {0x80102654u, n_finalboss_AirAct, 0, &in_ovl63[49]},
     {0x801026ACu, n_finalboss_Act11, 0, &in_ovl63[50]},
@@ -12506,17 +12552,17 @@ static const RtFunc tab_ovl63[] = {
     {0x80102774u, n_finalboss_Act14, 0, &in_ovl63[53]},
     {0x801027D0u, n_finalboss_Act15, 0, &in_ovl63[54]},
     {0x80102808u, n_finalboss_Act16, 0, &in_ovl63[55]},
-    {0x80102840u, 0, 0, &in_ovl63[56]},
+    {0x80102840u, n_fbm_80102840, 0, &in_ovl63[56]},
     {0x80102848u, n_finalboss_CloseAct, 0, &in_ovl63[57]},
     {0x80102908u, n_finalboss_Close2Act, 0, &in_ovl63[58]},
     {0x80102A24u, n_finalboss_OnHit, 0, &in_ovl63[59]},
     {0x80102C38u, n_finalboss_TakeHits, 0, &in_ovl63[60]},
-    {0x80102C7Cu, 0, 0, &in_ovl63[61]},
+    {0x80102C7Cu, n_fbm_80102C7C, 0, &in_ovl63[61]},
     {0x80102CC0u, n_finalboss_Nothing, 0, &in_ovl63[62]},
-    {0x80102CC8u, 0, 0, &in_ovl63[63]},
+    {0x80102CC8u, n_fbm_80102CC8, 0, &in_ovl63[63]},
     {0x80102CD4u, n_finalboss_StateActive, 0, &in_ovl63[64]},
-    {0x80102D10u, 0, 0, &in_ovl63[65]},
-    {0x80102D4Cu, 0, 0, &in_ovl63[66]},
+    {0x80102D10u, n_fbm_80102D10, 0, &in_ovl63[65]},
+    {0x80102D4Cu, n_fbm_80102D4C, 0, &in_ovl63[66]},
     {0x80102D88u, n_finalboss_StateNone, 0, &in_ovl63[67]},
     {0x80102D90u, n_finalboss_ModelHook, 0, &in_ovl63[68]},
     {0x80102DD4u, n_finalboss_Init, 0, &in_ovl63[69]},
@@ -12650,8 +12696,8 @@ static const RtFunc tab_ovl64[] = {
     {0x8010141Cu, n_hypnos_Evade_B, 0, &in_ovl64[27]},
     {0x801014D4u, n_hypnos_StartMoving_B, 0, &in_ovl64[28]},
     {0x80101520u, n_hypnos_CheckBehind_B, 0, &in_ovl64[29]},
-    {0x801015A4u, 0, 0, &in_ovl64[30]},
-    {0x801015D8u, 0, 0, &in_ovl64[31]},
+    {0x801015A4u, n_hym_800F95A4_B, 0, &in_ovl64[30]},
+    {0x801015D8u, n_hym_800F95D8_B, 0, &in_ovl64[31]},
     {0x80101628u, n_hypnos_Roar_B, 0, &in_ovl64[32]},
     {0x8010165Cu, n_hypnos_IdleWait_B, 0, &in_ovl64[33]},
     {0x80101764u, n_hypnos_StalkStep_B, 0, &in_ovl64[34]},
@@ -12694,19 +12740,19 @@ static const RtFunc tab_ovl64[] = {
     {0x8010362Cu, n_hypnos_AsideAct_B, 0, &in_ovl64[71]},
     {0x80103688u, n_hypnos_BackAct_B, 0, &in_ovl64[72]},
     {0x801036C0u, n_hypnos_BackLandAct_B, 0, &in_ovl64[73]},
-    {0x801036F8u, 0, 0, &in_ovl64[74]},
+    {0x801036F8u, n_hym_800FB6F8_B, 0, &in_ovl64[74]},
     {0x80103700u, n_hypnos_CloseAct_B, 0, &in_ovl64[75]},
     {0x801037D0u, n_hypnos_Close2Act_B, 0, &in_ovl64[76]},
     {0x8010392Cu, n_hypnos_PreGrabAct_B, 0, &in_ovl64[77]},
     {0x801039D0u, n_hypnos_GrabAct_B, 0, &in_ovl64[78]},
     {0x80103CCCu, n_hypnos_OnHit_B, 0, &in_ovl64[79]},
     {0x80103F94u, n_hypnos_TakeHits_B, 0, &in_ovl64[80]},
-    {0x80103FD8u, 0, 0, &in_ovl64[81]},
+    {0x80103FD8u, n_hym_800FBFD8_B, 0, &in_ovl64[81]},
     {0x8010401Cu, n_hypnos_Init_B, 0, &in_ovl64[82]},
-    {0x80104098u, 0, 0, &in_ovl64[83]},
+    {0x80104098u, n_hym_800FC098_B, 0, &in_ovl64[83]},
     {0x801040A4u, n_hypnos_StateActive_B, 0, &in_ovl64[84]},
-    {0x801040E0u, 0, 0, &in_ovl64[85]},
-    {0x8010411Cu, 0, 0, &in_ovl64[86]},
+    {0x801040E0u, n_hym_800FC0E0_B, 0, &in_ovl64[85]},
+    {0x8010411Cu, n_hym_800FC11C_B, 0, &in_ovl64[86]},
     {0x80104158u, n_hypnos_StateNone_B, 0, &in_ovl64[87]},
     {0x80104160u, n_hypnos_Setup_B, 0, &in_ovl64[88]},
     {0x80104220u, n_hypnos_Update_B, 0, &in_ovl64[89]},
@@ -12920,7 +12966,7 @@ static const RtFunc tab_ovl18[] = {
     {0x800F30F0u, 0, 0, &in_ovl18[9]},
     {0x800F323Cu, 0, 0, &in_ovl18[10]},
     {0x800F3260u, n_stage18_MusicCheck, 0, &in_ovl18[11]},
-    {0x800F32C4u, 0, 0, &in_ovl18[12]},
+    {0x800F32C4u, n_s18_800F32C4, 0, &in_ovl18[12]},
     {0x800F3338u, n_stage18_SeqWait, 0, &in_ovl18[13]},
     {0x800F3474u, n_stage18_Room13Sequence, 0, &in_ovl18[14]},
     {0x800F34DCu, 0, 0, &in_ovl18[15]},
@@ -12939,7 +12985,7 @@ static const RtFunc tab_ovl18[] = {
     {0x800F39BCu, n_stage18_OpEnemyWake, 0, &in_ovl18[28]},
     {0x800F3AF8u, n_s18_800F3AF8, 0, &in_ovl18[29]},
     {0x800F3BE4u, n_stage18_PropUpdate, 0, &in_ovl18[30]},
-    {0x800F3F4Cu, 0, 0, &in_ovl18[31]},
+    {0x800F3F4Cu, n_s18_800F3F4C, 0, &in_ovl18[31]},
 };
 static const uint32_t patch_ovl18[] = {0};
 
@@ -13258,7 +13304,7 @@ static const RtFunc tab_ovl27[] = {
     {0x800F488Cu, n_stage27_Room10Near, 0, &in_ovl27[10]},
     {0x800F4978u, n_stage27_Room8Frame, 0, &in_ovl27[11]},
     {0x800F4A6Cu, n_stage27_OpSlide, 0, &in_ovl27[12]},
-    {0x800F4CA0u, 0, 0, &in_ovl27[13]},
+    {0x800F4CA0u, n_s27_800F4CA0, 0, &in_ovl27[13]},
 };
 static const uint32_t patch_ovl27[] = {0};
 
@@ -13382,7 +13428,7 @@ static const RtFunc tab_ovl31[] = {
     {0x800F3930u, n_stage31_TargetHit, 0, &in_ovl31[6]},
     {0x800F3C04u, n_stage31_RoomFrame, 0, &in_ovl31[7]},
     {0x800F40D8u, n_stage31_OpCamera, 0, &in_ovl31[8]},
-    {0x800F41A4u, 0, 0, &in_ovl31[9]},
+    {0x800F41A4u, n_stage31_OpSetRoom7Script, 0, &in_ovl31[9]},
     {0x800F41C4u, n_stage31_OpLiftA, 0, &in_ovl31[10]},
     {0x800F42CCu, n_stage31_OpLiftB, 0, &in_ovl31[11]},
     {0x800F43CCu, n_s31_800F43CC, 0, &in_ovl31[12]},

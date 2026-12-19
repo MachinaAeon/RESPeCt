@@ -290,3 +290,40 @@ void n_e60_80103228_A(void) {
 out:
     R[16] = s0; R[17] = s1; R[18] = s2;
 }
+
+/* 801043C0 (e): an action in two phases (+0x31C). Phase 0 waits for the
+ * clip's (+0x1D8) end. Phase 1, on part 1's event bit: in the work
+ * block's mode 9 turn to the player (0x800F9420), set flags 0x10007
+ * (+0x320) and clear the partner's (+0x19C set: +0x8BC) +0xD6; in any
+ * other mode start action 0xD */
+void n_hum_801043C0_A(void) {
+    const u32 w = MEM_R32(HU_WORK);
+    FRAME(0x18);
+    const u32 s0 = R[16], e = A0;
+    MEM_W32(sp + 0x10, s0);
+    MEM_W32(sp + 0x14, R[31]);
+    const u32 mode9 = MEM_R8(w + 2) == 9;
+    R[16] = e;
+    const u32 phase = (u32)(s32)(s16)MEM_R16(e + 0x31C), uphase = MEM_R16(e + 0x31C);
+    V0 = 1;
+    if (phase == 0) {
+        const u32 clip = MEM_R32(e + 0x1D8);
+        const u32 more = MEM_R16(clip + 0x14) < MEM_R16(clip + 0x16);
+        V0 = uphase + 1;
+        if (more) MEM_W16(e + 0x31C, V0);
+    } else if (phase == 1) {
+        V0 = gcall_ra(mode9 ? 0x800FC408u : 0x800FC494u, HU_ANIMEVENT, e, 1, 2, A3);
+        if (V0) {
+            if (mode9) {
+                gcall_ra(0x800FC418u, 0x800F9420u, e, 0, R[6], R[7]);
+                V0 = 0x10007;
+                const u32 partner = MEM_R32(e + 0x19C);
+                MEM_W32(e + 0x320, MEM_R32(e + 0x320) | 0x10007);
+                if (partner) { V0 = MEM_R32(e + 0x8BC); MEM_W16(V0 + 0xD6, 0); }
+            } else {
+                V0 = gcall_ra(0x800FC4A8u, HU_ANIM, e, 0xD, 0x80, R[7]);
+            }
+        }
+    }
+    R[16] = s0;
+}
