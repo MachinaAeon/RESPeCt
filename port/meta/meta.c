@@ -2773,9 +2773,17 @@ void n_loader_UploadTextures(void);
 void n_loader_UseExtra(void);
 void n_loader_WaitRead(void);
 void n_lz_Unpack(void);
+void n_map_ArrowSprites(void);
 void n_map_Arrows(void);
 void n_map_Input(void);
 void n_map_LoadFloor(void);
+void n_map_LoadPicture(void);
+void n_map_Open(void);
+void n_map_PictureArrow(void);
+void n_map_PictureScroll(void);
+void n_map_PictureStart(void);
+void n_map_PictureTiles(void);
+void n_map_PictureWhere(void);
 void n_map_ShadeRooms(void);
 void n_map_SlideFloor(void);
 void n_map_SlideIn(void);
@@ -13828,7 +13836,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CBCFCu, n_status_Blink, 0, &in_conpau_e[83]},
     {0x800CBE20u, n_status_CountArrows, 0, &in_conpau_e[84]},
     {0x800CBF10u, n_status_Button, 0, &in_conpau_e[85]},
-    {0x800CC150u, 0, 0, &in_conpau_e[86]},
+    {0x800CC150u, n_map_Open, 0, &in_conpau_e[86]},
     {0x800CC250u, n_cpl_800CC250, 0, &in_conpau_e[87]},
     {0x800CC2E4u, n_map_SlideIn, 0, &in_conpau_e[88]},
     {0x800CC424u, n_map_SlideFloor, 0, &in_conpau_e[89]},
@@ -13837,16 +13845,16 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CCD58u, n_map_Arrows, 0, &in_conpau_e[92]},
     {0x800CCF64u, n_map_Input, 0, &in_conpau_e[93]},
     {0x800CD4C0u, n_cpl_800CD4C0, 0, &in_conpau_e[94]},
-    {0x800CD50Cu, 0, 0, &in_conpau_e[95]},
-    {0x800CD6C8u, 0, 0, &in_conpau_e[96]},
+    {0x800CD50Cu, n_map_ArrowSprites, 0, &in_conpau_e[95]},
+    {0x800CD6C8u, n_map_LoadPicture, 0, &in_conpau_e[96]},
     {0x800CD78Cu, n_cpl_800CD78C, 0, &in_conpau_e[97]},
     {0x800CD80Cu, n_cpl_800CD80C, 0, &in_conpau_e[98]},
     {0x800CD860u, n_cpl_800CD860, 0, &in_conpau_e[99]},
     {0x800CD8A0u, n_cpl_800CD8A0, 0, &in_conpau_e[100]},
-    {0x800CD928u, 0, 0, &in_conpau_e[101]},
+    {0x800CD928u, n_map_PictureTiles, 0, &in_conpau_e[101]},
     {0x800CDADCu, n_status_MapModel, 0, &in_conpau_e[102]},
     {0x800CDBA8u, n_cpl_800CDBA8, 0, &in_conpau_e[103]},
-    {0x800CDBC8u, 0, 0, &in_conpau_e[104]},
+    {0x800CDBC8u, n_map_PictureStart, 0, &in_conpau_e[104]},
     {0x800CDF20u, n_cpl_800CDF20, 0, &in_conpau_e[105]},
     {0x800CDFE4u, n_cpl_800CDFE4, 0, &in_conpau_e[106]},
     {0x800CE0A4u, n_cpl_800CE0A4, 0, &in_conpau_e[107]},
@@ -13855,12 +13863,12 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CE200u, n_status_MapInput, 0, &in_conpau_e[110]},
     {0x800CE438u, n_cpl_800CE438, 0, &in_conpau_e[111]},
     {0x800CE4E0u, n_cpl_800CE4E0, 0, &in_conpau_e[112]},
-    {0x800CE5D0u, 0, 0, &in_conpau_e[113]},
+    {0x800CE5D0u, n_map_PictureScroll, 0, &in_conpau_e[113]},
     {0x800CE6F8u, n_cpl_800CE6F8, 0, &in_conpau_e[114]},
-    {0x800CE72Cu, 0, 0, &in_conpau_e[115]},
+    {0x800CE72Cu, n_map_PictureArrow, 0, &in_conpau_e[115]},
     {0x800CE920u, n_cpl_800CE920, 0, &in_conpau_e[116]},
     {0x800CE9F0u, n_status_MapMarker, 0, &in_conpau_e[117]},
-    {0x800CEC08u, 0, 0, &in_conpau_e[118]},
+    {0x800CEC08u, n_map_PictureWhere, 0, &in_conpau_e[118]},
 };
 static const uint32_t patch_conpau_e[] = {0};
 
