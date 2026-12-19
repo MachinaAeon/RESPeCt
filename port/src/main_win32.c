@@ -779,7 +779,7 @@ static void draw_overlays(HDC dc) {
         HBRUSH lit = CreateSolidBrush(RGB(110, 255, 110)), green = CreateSolidBrush(RGB(90, 255, 90));
         for (int i = 0; menu_mouse_zone(i, &zx, &zy, &zw, &zh, &lab, &hot); i++) {
             RECT zr = {dx + zx * dw / 320, dy + zy * dh / 240, dx + (zx + zw) * dw / 320, dy + (zy + zh) * dh / 240};
-            if (!lab && !hot) continue;              /* the game's own arrows and words: only a frame under the pointer */
+            if (!lab) continue;                      /* the game's own arrows and words: nothing drawn over them */
             if (lab) FillRect(dc, &zr, dark);
             FrameRect(dc, &zr, hot ? lit : dim);
             if (hot) { RECT in = {zr.left + 1, zr.top + 1, zr.right - 1, zr.bottom - 1}; FrameRect(dc, &in, lit); }

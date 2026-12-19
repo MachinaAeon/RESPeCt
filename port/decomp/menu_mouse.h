@@ -12,7 +12,8 @@ enum {
     MM_OLD,     /* a screen left to the old way (movement as d-pad taps) */
     MM_WHEEL,   /* the title's wheel (NEW GAME / LOAD GAME / OPTION, the cards): its arrows and its word */
     MM_OPTWHEEL,/* the options' wheel: its arrows, the item in front, the ones beside it */
-    MM_PAD      /* a screen worked by buttons to click: arrows, OK, Back */
+    MM_PAD,     /* a screen worked by buttons to click: arrows, OK, Back */
+    MM_DYN      /* places given this frame: entries to point at, parts that work a button */
 };
 
 /* From a screen's input function, each frame it runs. */
@@ -25,6 +26,17 @@ int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits);
 
 /* The same, but a mark of this frame by the screen's own input function wins. */
 void menu_mouse_mark_low(int kind);
+/* An options page (the title's and the in-game menu's are drawn alike):
+ * which, 1 picking a row / 2 changing its value / 0 neither, the row. */
+enum { OP_SOUND, OP_ADJUST, OP_KEY, OP_RESET };
+void menu_mouse_option_page(int page, int mode, int cur);
+/* The status screen's file viewer (its step) and map (the floors; the
+ * EXIT / ZOOM choice). */
+void menu_mouse_files(int mode);
+void menu_mouse_map_floors(void);
+void menu_mouse_map_choice(int choice);
+/* From option_Frame: the in-game options. */
+void menu_mouse_option(void);
 /* From title_Frame: the title's screens. */
 void menu_mouse_title(void);
 

@@ -1906,7 +1906,7 @@ static void st_map_close(void) {
  * pressed opens the floor's page if there is one; any other button
  * closes the map. */
 void n_status_MapInput(void) {
-    menu_mouse_mark(MM_PAD);
+    menu_mouse_map_choice(GV(s32, 0x800CFF18));
     FRAME(0x18);
     if (GV(s16, 0x800CF5CC) != 0) {
         GCALL4(0x800805F4u, 0, 3, 0x7F, 0x7F);

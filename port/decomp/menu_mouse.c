@@ -46,7 +46,113 @@ void menu_mouse_title(void) {
     s32 scr = GV(s32, 0x800805D4);
     if (scr == 0xA) { if (GV(u32, 0x80080ED4) & 8) menu_mouse_mark(MM_WHEEL); }
     else if (scr == 0xC) menu_mouse_mark(MM_WHEEL);
-    else if (scr == 0x10) menu_mouse_mark(GV(u32, 0x80082478) == 1 ? MM_OPTWHEEL : MM_PAD);
+    else if (scr == 0x10) {
+        /* the options: 0x80082478 the page, 0x8008247C its step (2 the
+         * rows, 3 a value), 0x80082494 the row; the key page's own step
+         * 0x80082490 (3: the pad's layouts) and choice 0x80082498 */
+        u32 page = GV(u32, 0x80082478), sub = GV(u32, 0x8008247C);
+        int mode = sub == 2 ? 1 : sub == 3 ? 2 : 0, row = GV(s32, 0x80082494);
+        if (page == 1) menu_mouse_mark(sub == 2 ? MM_OPTWHEEL : MM_BUSY);
+        else if (page == 6) menu_mouse_option_page(OP_SOUND, mode, row);
+        else if (page == 3) menu_mouse_option_page(OP_ADJUST, mode, row);
+        else if (page == 4) menu_mouse_option_page(OP_KEY, GV(u32, 0x80082490) == 3, GV(s32, 0x80082498));
+        else menu_mouse_mark(MM_IDLE);               /* the monitor's picture, vibration: a click is OK */
+    }
+}
+
+/* The in-game options (option.c): 0x800CCBCC the page, 0x800CCBD0 its
+ * step, 0x800CCBE8 the row (the key page: step 0x800CCBE4, choice
+ * 0x800CCBEC). */
+void menu_mouse_option(void) {
+    u32 page = GV(u32, 0x800CCBCC), st = GV(u32, 0x800CCBD0);
+    int mode = st == 2 ? 1 : st == 3 ? 2 : 0, row = GV(s32, 0x800CCBE8);
+    option_frame_mark();
+    if (page == 0) return;
+    if (page == 1) menu_mouse_mark(st == 2 ? MM_OPTWHEEL : MM_BUSY);
+    else if (page == 6) menu_mouse_option_page(OP_SOUND, mode, row);
+    else if (page == 3) menu_mouse_option_page(OP_ADJUST, mode, row);
+    else if (page == 4) menu_mouse_option_page(OP_KEY, GV(u32, 0x800CCBE4) == 3, GV(s32, 0x800CCBEC));
+    else if (page == 2) menu_mouse_option_page(OP_RESET, st == 2, row);
+    else menu_mouse_mark(MM_IDLE);
+}
+
+/* ---- places given by the screen ---- */
+typedef struct { short x, y, w, h; short idx; uint16_t bits; char hold; } Dyn;
+static Dyn dyn[12];
+static int dyn_n, dyn_cur, dyn_wrap;
+static uint16_t dyn_inc, dyn_dec, dyn_wheel_up, dyn_wheel_down;
+
+static void dyn_begin(int cur, uint16_t inc, uint16_t dec, int wrap) {
+    menu_mouse_mark(MM_DYN);
+    dyn_n = 0; dyn_cur = cur; dyn_inc = inc; dyn_dec = dec; dyn_wrap = wrap;
+    dyn_wheel_up = dyn_wheel_down = 0;
+}
+static void dyn_add(int idx, int x, int y, int w, int h, uint16_t bits, int hold) {
+    if (dyn_n < 12) dyn[dyn_n++] = (Dyn){(short)x, (short)y, (short)w, (short)h, (short)idx, bits, (char)hold};
+}
+/* A value's box: its left part lowers, its right part raises (held:
+ * the game's own repeat), the middle is OK; the wheel changes it too. */
+static void dyn_value(int x, int y, int w, int h, uint16_t up, uint16_t down) {
+    dyn_begin(-1, 0, 0, 0);
+    dyn_add(-1, x, y, w / 3, h, B_LEFT, 1);
+    dyn_add(-1, x + w / 3, y, w - 2 * (w / 3), h, B_CROSS, 0);
+    dyn_add(-1, x + w - w / 3, y, w / 3, h, B_RIGHT, 1);
+    dyn_wheel_up = up; dyn_wheel_down = down;
+}
+
+/* The file viewer: 1 the binder or EXIT, 6 the files to leaf through
+ * (the arrows beside the book, EXIT before the first), 8 a file's pages. */
+void menu_mouse_files(int mode) {
+    if (mode == 1) {
+        dyn_begin(-1, 0, 0, 0);
+        dyn_add(-1, 92, 52, 62, 86, B_CROSS, 0);     /* the binder: open it */
+        dyn_add(-1, 168, 82, 60, 30, B_SQUARE, 0);   /* EXIT */
+    } else if (mode == 6) {
+        dyn_begin(-1, 0, 0, 0);
+        dyn_add(-1, 108, 72, 114, 62, B_CROSS, 0);   /* the book */
+        dyn_add(-1, 56, 78, 52, 50, B_LEFT, 0);      /* the arrows beside it (and EXIT, left of the first) */
+        dyn_add(-1, 222, 78, 52, 50, B_RIGHT, 0);
+        dyn_wheel_up = B_LEFT; dyn_wheel_down = B_RIGHT;
+    } else if (mode == 8) {                          /* reading: the sides turn the pages */
+        dyn_begin(-1, 0, 0, 0);
+        dyn_add(-1, 0, 40, 120, 200, B_LEFT, 0);
+        dyn_add(-1, 200, 40, 120, 200, B_RIGHT, 0);
+        dyn_add(-1, 120, 40, 80, 200, B_CROSS, 0);
+        dyn_wheel_up = B_LEFT; dyn_wheel_down = B_RIGHT;
+    } else menu_mouse_mark(MM_BUSY);
+}
+
+/* The map: the wheel goes through the floors; EXIT and ZOOM to click. */
+void menu_mouse_map_floors(void) {
+    dyn_begin(-1, 0, 0, 0);
+    dyn_wheel_up = B_UP; dyn_wheel_down = B_DOWN;
+}
+void menu_mouse_map_choice(int choice) {
+    (void)choice;
+    dyn_begin(-1, 0, 0, 0);
+    dyn_add(-1, 6, 114, 56, 28, B_SQUARE, 0);        /* EXIT: any button but OK closes the map */
+    dyn_add(-1, 248, 114, 56, 28, B_CROSS, 0);       /* ZOOM (the choice it starts on) */
+}
+
+void menu_mouse_option_page(int page, int mode, int cur) {
+    static const short adj[4][4] = {{118, 145, 84, 30}, {54, 105, 84, 30}, {118, 62, 84, 33}, {182, 105, 84, 30}};
+    if (mode == 0) { menu_mouse_mark(MM_BUSY); return; }
+    if (page == OP_SOUND) {                          /* four rows; the value's box beside its row */
+        if (mode == 2) { dyn_value(135, 48 + 32 * cur + 4, 128, 24, B_LEFT, B_RIGHT); return; }   /* (left raises a volume) */
+        dyn_begin(cur, B_DOWN, B_UP, 0);
+        for (int i = 0; i < 4; i++) dyn_add(i, 49, 48 + 32 * i, 77, 32, 0, 0);
+    } else if (page == OP_ADJUST) {                  /* EXIT, LEFT&RIGHT, UP&DOWN, DEFAULT: left goes on, wrapping */
+        if (mode == 2 && cur >= 0 && cur < 4) { dyn_value(adj[cur][0], adj[cur][1], adj[cur][2], adj[cur][3], B_RIGHT, B_LEFT); return; }
+        dyn_begin(cur, B_LEFT, B_RIGHT, 4);
+        for (int i = 0; i < 4; i++) dyn_add(i, adj[i][0], adj[i][1], adj[i][2], adj[i][3], 0, 0);
+    } else if (page == OP_KEY) {                     /* the layouts A, B, C and EXIT along the top */
+        dyn_begin(cur, B_RIGHT, B_LEFT, 0);
+        for (int i = 0; i < 4; i++) dyn_add(i, i == 3 ? 232 : 20 + 70 * i, 45, 68, 20, 0, 0);
+    } else {                                         /* GAME RESET? YES / NO */
+        dyn_begin(cur, B_RIGHT, B_LEFT, 0);
+        dyn_add(0, 114, 124, 46, 20, 0, 0);
+        dyn_add(1, 170, 124, 38, 20, 0, 0);
+    }
 }
 
 /* ---- places to click ---- */
@@ -55,7 +161,7 @@ static const Zone z_wheel[] = {
     {90, 117, 24, 22, B_LEFT, 0, 1}, {211, 117, 24, 22, B_RIGHT, 0, 1}, {116, 117, 93, 22, B_CROSS, 0, 0}, {0}};
 static const Zone z_optwheel[] = {
     {90, 156, 24, 22, B_LEFT, 0, 1}, {203, 156, 24, 22, B_RIGHT, 0, 1}, {104, 104, 116, 44, B_CROSS, 0, 0},
-    {0, 84, 102, 60, B_LEFT, 0, 1}, {222, 84, 98, 60, B_RIGHT, 0, 1}, {0}};
+    {0, 84, 102, 60, B_RIGHT, 0, 0}, {222, 84, 98, 60, B_LEFT, 0, 0}, {0}};   /* the items beside it: a click brings one to the front */
 static const Zone z_pad[] = {                /* a row along the top, clear of the screens' own pictures */
     {185, 3, 18, 14, B_LEFT, 'L', 1}, {204, 3, 18, 14, B_UP, 'U', 1}, {223, 3, 18, 14, B_DOWN, 'D', 1},
     {242, 3, 18, 14, B_RIGHT, 'R', 1}, {261, 3, 24, 14, B_CROSS, 'O', 0}, {286, 3, 31, 14, B_SQUARE, 'B', 0}, {0}};
@@ -168,6 +274,30 @@ int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits) {
     }
     if (kind == MM_IDLE) {
         if (l_edge) tap(B_CROSS);
+        return 1;
+    }
+    if (kind == MM_DYN) {
+        int at = -1;
+        for (int i = 0; i < dyn_n; i++)
+            if (x >= dyn[i].x && x < dyn[i].x + dyn[i].w && y >= dyn[i].y && y < dyn[i].y + dyn[i].h) { at = i; break; }
+        steps = 0;
+        if (wheel && !left && dyn_wheel_up) { tap(wheel > 0 ? dyn_wheel_up : dyn_wheel_down); return 1; }
+        if (at < 0) return 1;
+        if (dyn[at].idx < 0) {                       /* a part that works a button */
+            if (dyn[at].hold) { if (left) *bits = dyn[at].bits; }
+            else if (l_edge) tap(dyn[at].bits);
+            return 1;
+        }
+        if (wait_t && dyn_cur == wait_val) { wait_t--; return 1; }
+        wait_t = 0;
+        if (dyn[at].idx == dyn_cur) {
+            hover = 0;
+            if (l_edge) tap(B_CROSS);
+        } else if (hover || l_edge) {
+            int d = dyn[at].idx - dyn_cur;
+            if (dyn_wrap && (d > dyn_wrap / 2 || d < -dyn_wrap / 2)) d = -d;   /* the short way round */
+            step(d > 0 ? dyn_inc : dyn_dec, dyn_cur, 0);
+        }
         return 1;
     }
     if (kind == MM_MENU) {

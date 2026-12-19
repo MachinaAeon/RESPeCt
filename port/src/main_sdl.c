@@ -857,7 +857,7 @@ static void draw_overlays(void) {
         SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
         for (int i = 0; menu_mouse_zone(i, &zx, &zy, &zw, &zh, &lab, &hot); i++) {
             SDL_Rect r = {dx + zx * dw / 320, dy + zy * dh / 240, zw * dw / 320, zh * dh / 240};
-            if (!lab && !hot) continue;              /* the game's own arrows and words: only a frame under the pointer */
+            if (!lab) continue;                      /* the game's own arrows and words: nothing drawn over them */
             if (lab) {
                 SDL_SetRenderDrawColor(ren, 16, 20, 16, 215);
                 SDL_RenderFillRect(ren, &r);

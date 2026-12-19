@@ -394,7 +394,7 @@ static void light_arrows(s32 hi, s32 lo) {
  * a keyboard, or OK with an arrow showing, closes the map (800CD4C0) and
  * back to the command menu (800C50A8). */
 void n_map_Input(void) {
-    menu_mouse_mark(MM_PAD);
+    menu_mouse_map_floors();
     FRAME(0x20);
     SAVE_RA(0x18);
     SAVE_SREG(1, 0x14);
