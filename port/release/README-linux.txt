@@ -91,6 +91,10 @@ right stick aims, RT fires, LT quick search, A OK / run, B cancel, X
 reload, LB / RB change weapon, L3 sprint, hold Y to fast-forward. L3 + R3
 opens the settings. Keys and controller buttons can be changed in the
 settings (Keys and Controller pages).
+Esc > Game has Skip door transitions and Skip cutscenes, which fast-forward
+by themselves (the cutscenes the game lets you skip are cut at once), and
+Quick turn: sprint while stepping back turns you around, as in Resident
+Evil 3 (keyboard: S + Shift).
 Light gun: Esc > Controls > Light gun plays as the European release did with
 a G-Con 45, with the mouse as the gun: aim with the cursor, left button
 shoots, right button walks forward (hold to run, twice quickly to step

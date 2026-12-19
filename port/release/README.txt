@@ -150,6 +150,10 @@ Controller (Xbox controllers; PlayStation and others through Steam Input):
   LB / RB previous / next weapon, Start pause, Back select, L3 sprint
   (stays on until you stop), R3 circle. Hold Y to fast-forward cutscenes
   and doors.
+  Esc > Game has Skip door transitions and Skip cutscenes, which do that by
+  themselves (the cutscenes the game lets you skip are cut at once), and
+  Quick turn: sprint while stepping back turns you around, as in
+  Resident Evil 3 (keyboard: S + Shift).
   L3 + R3 opens the settings: LB / RB pages, d-pad choose and change,
   A change, B close. Each button can be changed on the settings'
   Controller page.

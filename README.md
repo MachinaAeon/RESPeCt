@@ -157,6 +157,12 @@ search, A OK/run, B cancel, X reload, LB/RB change weapon, L3 sprint. Hold Y
 to fast-forward cutscenes and doors. L3 + R3 opens the settings. Each button can be changed
 on the settings' Controller page.
 
+**Skipping and quick turn:** Esc > Game has **Skip door transitions**
+(`skip_doors = 1`) and **Skip cutscenes** (`skip_cutscenes = 1`), which
+fast-forward by themselves; the cutscenes the game lets you skip are cut at
+once. **Quick turn** (`quick_turn`, on by default) turns you around when you
+sprint while stepping back, as in Resident Evil 3 (keyboard: S + Shift).
+
 **Light gun:** Esc > Controls > Light gun (or `light_gun = 1` in `resurv.ini`) makes the
 mouse a GunCon, as the European release plays it. Aim with the cursor and
 left click to shoot. Pulling the trigger off screen walks, so right click
