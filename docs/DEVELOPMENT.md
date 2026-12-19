@@ -22,7 +22,7 @@ the game. Everything taken from the disc lives in `disc/`, `asm/` and
 | C replacement pipeline (first function: `player_AimMode`) | done, confirmed in game |
 | Menu overlays (`TITLE`, `OPTION`, `SCORE`, …) | decompiled in part (see Decompile to C) |
 | Native PC build (decompiled C, the rest interpreted, + runtime) | playable start to finish on Windows (Direct3D 11) and Linux (OpenGL) |
-| Decompile to C | in progress: 4,000 of the 4,581 functions in meta/meta.c's tables (87%), each RAM-identical to the original (`tools/eq`): the kernel (979 of 1,029), `TEST.BIN` (640 of 648), the menus, enemies and bosses (`port/decomp/`) |
+| Decompile to C | done: every function, 4,261 of the 4,581 entries in meta/meta.c's tables (the other 320 are entry points inside functions already decompiled, and data the tables list as code), each checked RAM-for-RAM against the original (`tools/eq`) wherever a test can reach it: the kernel, `TEST.BIN`, the menus, enemies and bosses (`port/decomp/`) |
 
 ## Disc layout (code)
 

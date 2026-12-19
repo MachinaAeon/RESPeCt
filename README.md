@@ -181,11 +181,11 @@ next to the exe.
 
 ## How it works
 
-The game's code is decompiled into readable C (`port/decomp/`): about 4,000
-of its 4,600 functions (87%) so far, from the kernel and the game's main
-program to its menus, enemies and bosses. The C runs natively. The rest is
-read from your disc and run by a built-in interpreter (`port/src/interp.c`),
-which follows exactly the same rules as the project's static recompiler.
+The game's code is decompiled into readable C (`port/decomp/`): all of its
+functions, about 4,260, from the kernel and the game's main program to its
+menus, enemies and bosses. The C runs natively. A built-in interpreter
+(`port/src/interp.c`), which follows exactly the same rules as the project's
+static recompiler, stays in for save states made part-way through a function.
 Every decompiled function is checked against the original RAM-for-RAM across
 dozens of recorded play sessions (`tools/eq/`), so the game plays as it did
 on the PlayStation.
