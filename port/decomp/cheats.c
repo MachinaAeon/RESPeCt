@@ -82,6 +82,11 @@ u32 debug_menu_mode(u32 mode) {
     debug_used = 1;
     return 0;
 }
+/* The debug menu on screen (debug_Menu, every frame of it): the platform
+ * layer shows which keys and mouse buttons work it. */
+static uint32_t debug_seen;
+void debug_menu_frame(void) { debug_seen = g_frame; }
+int debug_menu_up(void) { return debug_seen != 0 && g_frame - debug_seen < 10; }
 int mods_changed(void) {
     return g_mod_enemy_health != 100 || g_mod_enemy_damage != 100 || g_mod_ammo != 100 || g_mod_player_speed != 100
         || debug_used;

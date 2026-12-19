@@ -186,6 +186,7 @@ static void db_select(u32 cur_at, u32 old_at, u32 ra) {
  * buffer). A light gun: B the church, A the mountain path. Then the
  * picture's three sprites. */
 void n_debug_Menu(void) {
+    { extern void debug_menu_frame(void); debug_menu_frame(); }   /* the port's key hints (cheats.c) */
     DB_ENTER(0x38, 0x34, 0x30);
     if (MEM_R32(0x80062E3Cu) == 0x80000 || MEM_R32(0x80062E3Cu) == 0x400000) {
         if (MEM_R32(0x80079990u) & 8) db_select(0x80079990u, 0x80079998u, 0x8006D134u);

@@ -658,8 +658,10 @@ static void read_input(void) {
     if (menu) {
         if (captured) {
             b |= menu_taps((int)dx, (int)dy);
-            if (key_down(VK_LBUTTON)) b |= PS_CROSS;
-            if (key_down(VK_RBUTTON)) b |= PS_SQUARE;
+            /* (Capcom's debug menu: its A and B, the pad's Circle and Cross) */
+            extern int debug_menu_up(void);                     /* decomp/cheats.c */
+            if (key_down(VK_LBUTTON)) b |= debug_menu_up() ? PS_CIRCLE : PS_CROSS;
+            if (key_down(VK_RBUTTON)) b |= debug_menu_up() ? PS_CROSS : PS_SQUARE;
         }
         g_input.mouse_left = g_input.mouse_right = 0;
         g_input.mouse_dx = g_input.mouse_dy = 0;
@@ -802,6 +804,21 @@ static void draw_overlays(void) {
     SDL_GetRendererOutputSize(ren, &cw, &ch);
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
+    {   /* Capcom's debug menu asks for a gun's A and B: what does that here */
+        extern int debug_menu_up(void);                         /* decomp/cheats.c */
+        if (debug_menu_up() && !g_cfg.light_gun && !menu_open) {
+            char l1[160], l2[160];
+            const char *click = g_cfg.menu_mouse ? " or left click" : "", *rclick = g_cfg.menu_mouse ? " or right click" : "";
+            snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", vk_name(bind_vk[ACT_CIRCLE][0]), click, vk_name(bind_vk[ACT_CROSS][0]), rclick);
+            snprintf(l2, sizeof l2, "Movies: %s      Any stage and room: hold %s, then the arrows",
+                     vk_name(bind_vk[ACT_START][0]), vk_name(bind_vk[ACT_R1][0]));
+            int fh = ch / 30 < 13 ? 13 : ch / 30;
+            SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);          /* (over the picture's own "PUSH A B button") */
+            SDL_RenderFillRect(ren, &(SDL_Rect){dx, dy + dh - fh * 5 - fh / 2, dw, fh * 5 + fh / 2});
+            text_at(l1, fh, (SDL_Rect){dx, dy + dh - fh * 5, dw, fh * 2}, 1, (SDL_Color){235, 235, 235, 255}, 0);
+            text_at(l2, fh, (SDL_Rect){dx, dy + dh - fh * 3, dw, fh * 2}, 1, (SDL_Color){200, 200, 200, 255}, 0);
+        }
+    }
     if (g_cfg.show_fps && fps_now > 0) {
         char s[48];
         snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);

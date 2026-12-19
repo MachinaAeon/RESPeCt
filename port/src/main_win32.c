@@ -743,6 +743,33 @@ static void draw_overlays(HDC dc) {
     int ch = r.bottom;
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
+    {   /* Capcom's debug menu asks for a gun's A and B: what does that here */
+        extern int debug_menu_up(void);                         /* decomp/cheats.c */
+        if (debug_menu_up() && !g_cfg.light_gun && !menu_open) {
+            char l1[160], l2[160];
+            const char *click = g_cfg.menu_mouse ? " or left click" : "", *rclick = g_cfg.menu_mouse ? " or right click" : "";
+            snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", vk_name(bind_vk[ACT_CIRCLE][0]), click, vk_name(bind_vk[ACT_CROSS][0]), rclick);
+            snprintf(l2, sizeof l2, "Movies: %s      Any stage and room: hold %s, then the arrows",
+                     vk_name(bind_vk[ACT_START][0]), vk_name(bind_vk[ACT_R1][0]));
+            int fh = ch / 30 < 13 ? 13 : ch / 30;
+            HFONT f = CreateFontA(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+            HGDIOBJ of = SelectObject(dc, f);
+            SetBkMode(dc, TRANSPARENT);
+            RECT back = {dx, dy + dh - fh * 5 - fh / 2, dx + dw, dy + dh};   /* (over the picture's own "PUSH A B button") */
+            FillRect(dc, &back, (HBRUSH)GetStockObject(BLACK_BRUSH));
+            const char *ls[2] = {l1, l2};
+            for (int i = 0; i < 2; i++) {
+                RECT hr = {dx, dy + dh - fh * (5 - 2 * i), dx + dw, dy + dh - fh * (3 - 2 * i)};
+                RECT hs = {hr.left + 2, hr.top + 2, hr.right + 2, hr.bottom + 2};
+                SetTextColor(dc, RGB(0, 0, 0));
+                DrawTextA(dc, ls[i], -1, &hs, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                SetTextColor(dc, i ? RGB(200, 200, 200) : RGB(235, 235, 235));
+                DrawTextA(dc, ls[i], -1, &hr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            }
+            SelectObject(dc, of);
+            DeleteObject(f);
+        }
+    }
     if (g_cfg.show_fps && fps_now > 0) {
         char s[48];
         snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);
@@ -1310,8 +1337,10 @@ static void read_input(void) {
     if (menu) {
         if (captured) {
             b |= menu_taps((int)dx, (int)dy);
-            if (key_down(VK_LBUTTON)) b |= PS_CROSS;
-            if (key_down(VK_RBUTTON)) b |= PS_SQUARE;
+            /* (Capcom's debug menu: its A and B, the pad's Circle and Cross) */
+            extern int debug_menu_up(void);                     /* decomp/cheats.c */
+            if (key_down(VK_LBUTTON)) b |= debug_menu_up() ? PS_CIRCLE : PS_CROSS;
+            if (key_down(VK_RBUTTON)) b |= debug_menu_up() ? PS_CROSS : PS_SQUARE;
         }
         g_input.mouse_left = g_input.mouse_right = 0;
         g_input.mouse_dx = g_input.mouse_dy = 0;
