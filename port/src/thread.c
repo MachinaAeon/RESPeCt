@@ -48,13 +48,18 @@ static void thread_main(void) {
 static void CALLBACK fiber_entry(void *arg) { (void)arg; thread_main(); }
 #endif
 
+/* The program's own thread is game thread 0. (Not by the used flag alone:
+ * a save state made before the game opened any thread has it clear.) */
 static void init_main(void) {
-    if (threads[0].used) return;
+#ifdef _WIN32
+    static int converted;
+    if (!converted) {
+        converted = 1;
+        threads[0].fiber = ConvertThreadToFiber(NULL);
+    }
+#endif
     threads[0].used = 1;
     threads[0].started = 1;
-#ifdef _WIN32
-    threads[0].fiber = ConvertThreadToFiber(NULL);
-#endif
 }
 
 uint32_t thread_open(uint32_t pc, uint32_t sp, uint32_t gp) {
@@ -181,6 +186,9 @@ static void CALLBACK resumed_fiber(void *arg) { (void)arg; resumed_entry(); }
 #endif
 
 void thread_resume_all(void) {
+    /* a state from the first seconds, before the game opened a thread:
+     * thread 0 is still the one running, and was never marked */
+    if (current == 0) init_main();
     g_hle_depth = g_native_depth = 0;
     for (int i = 0; i < MAX_THREADS; i++) threads[i].hle_depth = threads[i].native_depth = 0;
     for (int i = 0; i < MAX_THREADS; i++)
