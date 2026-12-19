@@ -162,6 +162,20 @@ void menu_mouse_map_choice(int choice) {
     dyn_drag = 1;
 }
 
+/* The load and save screens. A yes / no question (0 yes, 1 no): the two
+ * words, under the question. A list of slots, laid out by the cards that
+ * are in: the wheel moves the cursor, a click chooses. */
+void menu_mouse_yesno(int cur) {
+    dyn_begin(cur, B_RIGHT, B_LEFT, 0);
+    dyn_add(0, 110, 150, 68, 50, 0, 0);
+    dyn_add(1, 178, 150, 62, 50, 0, 0);
+}
+void menu_mouse_slots(void) {
+    dyn_begin(-1, 0, 0, 0);
+    dyn_add(-1, 0, 0, 320, 240, B_CROSS, 0);
+    dyn_wheel_up = B_UP; dyn_wheel_down = B_DOWN;
+}
+
 void menu_mouse_option_page(int page, int mode, int cur) {
     static const short adj[4][4] = {{118, 145, 84, 30}, {54, 105, 84, 30}, {118, 62, 84, 33}, {182, 105, 84, 30}};
     if (mode == 0) { menu_mouse_mark(MM_BUSY); return; }

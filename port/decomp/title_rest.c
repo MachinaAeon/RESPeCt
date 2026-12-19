@@ -7,6 +7,7 @@
  *
  * Decompiled from the game's code; RAM-identical to the originals. */
 #include "title.h"
+#include "menu_mouse.h"
 #include "libgs.h"
 #include "poll.h"
 
@@ -28,6 +29,7 @@
  * (0x80080ED8) goes back to 0; 0x800823F0 says the directions are held.
  * b: the address the copies' return addresses count from. */
 static void tr_prompt(u32 b, u32 cur, u32 a2, u32 yes, u32 no) {
+    menu_mouse_yesno((int)MEM_R32(cur));
     R[17] = TR_HI; R[16] = TR_HI;
     u32 to;
     if (TR_P(b + 0x78, 0x7FF) && !TR_Q(b + 0x98, 0x7FF)) { to = no; goto leave; }
@@ -886,6 +888,7 @@ static void sv_prompt(u32 b, u32 text, u32 yes, u32 no) {
         MEM_W32(0x80082538u, V0);
         goto out;
     }
+    menu_mouse_yesno((int)MEM_R32(0x80082558u));
     R[16] = TR_HI;
     if (SVP(b + 0x78, 0x7FF) && !SVQ(b + 0x90, 0x7FF)) goto leave;
     if (SVP(b + 0xA8, 0x20)) {
@@ -1784,6 +1787,7 @@ static void slot_down(u32 state, u32 cur) {
  * sound 3; up/down moves the cursor (sound 1); choose on a slot: step 6
  * (sound 2), the slot to 0x800823C4. */
 void n_title_LoadSlots(void) {
+    menu_mouse_slots();
     FRAME(0x20);
     const u32 s0 = R[16], s1 = R[17];
     MEM_W32(sp + 0x18, R[31]);
@@ -1897,6 +1901,7 @@ out:
  * (sound 2); up/down moves the cursor (sound 1); 0x800825A0 is cleared
  * once neither direction is down. */
 void n_title_SaveSlots(void) {
+    menu_mouse_slots();
     FRAME(0x28);
     const u32 s0 = R[16], s1 = R[17], s2 = R[18];
     MEM_W32(sp + 0x18, s0); R[16] = TR_HI;

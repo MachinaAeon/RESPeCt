@@ -143,7 +143,7 @@ Unlocks show on screen and are kept in quick saves.
 
 | | |
 |---|---|
-| Mouse | aim; left button fires. In menus it moves the cursor (left = OK, right = cancel) |
+| Mouse | aim; left button fires. In menus it is a pointer: point and click, right click goes back, the wheel scrolls (see below) |
 | Esc (or F1) | settings: display, graphics, sound, keys, controller, saves, cheats, mods. The mouse is free while they're open |
 | F3 | the achievement list |
 | F2 | HD textures on/off (with a texture pack) |
@@ -157,11 +157,29 @@ search, A OK/run, B cancel, X reload, LB/RB change weapon, L3 sprint. Hold Y
 to fast-forward cutscenes and doors. L3 + R3 opens the settings. Each button can be changed
 on the settings' Controller page.
 
+**Mouse in menus** (Esc > Controls, on by default): the title, the options,
+the status screen (items, files, map) and the yes / no questions take a
+pointer. Click an entry to choose it, right click to go back. The wheel
+scrolls the item list, turns the title's and the options' wheels and changes
+a value; on the map it zooms, and holding the left button drags the map.
+Tab (Select) closes the in-game options as well as opening them.
+
 **Skipping and quick turn:** Esc > Game has **Skip door transitions**
 (`skip_doors = 1`) and **Skip cutscenes** (`skip_cutscenes = 1`), which
-fast-forward by themselves; the cutscenes the game lets you skip are cut at
+skip by themselves: those frames are not drawn at all, so they pass as fast
+as the machine can run the game; the cutscenes the game lets you skip are cut at
 once. **Quick turn** (`quick_turn`, on by default) turns you around when you
 sprint while stepping back, as in Resident Evil 3 (keyboard: S + Shift).
+
+**Modifiers and the debug menu:** Esc > Game & cheats has four sliders, all
+at 100 (the game as Capcom made it) until you move them: **Enemy health**,
+**Enemy damage**, **Ammo found** and **Player speed**. **Debug menu** opens
+the menu Capcom left on the disc, from the title screen: any stage and room,
+the movies. With a modifier changed, or the debug menu used, achievements
+are earned in casual mode.
+
+**Frame rate:** Esc > Display has **Show frame rate** and **Frame-time
+graph** (`show_fps`, `frame_graph`), both off by default.
 
 **Light gun:** Esc > Controls > Light gun (or `light_gun = 1` in `resurv.ini`) makes the
 mouse a GunCon, as the European release plays it. Aim with the cursor and

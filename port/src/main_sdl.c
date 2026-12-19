@@ -1117,9 +1117,9 @@ static void menu_build(void) {
     add_item(0, IT_INT, "Look up/down limit", &g_cfg.look_limit, 10, 85, 5, "How far you can look up or down, in degrees.");
     sect("Menus");
     add_item(0, IT_BOOL, "Mouse in menus", &g_cfg.menu_mouse, 0, 1, 1,
-             "The mouse moves menu cursors: left click = OK, right click = cancel.");
+             "A pointer in the game's menus: click to choose, right click to go back, the wheel scrolls.");
     add_item(0, IT_INT, "Menu cursor distance", &g_cfg.menu_mouse_step, 40, 800, 20,
-             "Mouse movement per menu step. Lower = faster cursor.");
+             "On the few screens without a pointer: mouse movement per menu step. Lower = faster cursor.");
     sect("Light gun");
     add_item(0, IT_BOOL, "Light gun", &g_cfg.light_gun, 0, 1, 1,
              "The mouse is a GunCon, as on the European release: aim and left click to shoot. Right click or forward walks, left/right turn, Start opens the status screen.");
@@ -1206,9 +1206,9 @@ static void menu_build(void) {
     sect("Startup");
     add_item(7, IT_BOOL, "Skip intro", &g_cfg.skip_intro, 0, 1, 1, "Fast-forward the logos and warnings at startup.");
     add_item(7, IT_BOOL, "Fast-forward hint", &g_cfg.fast_forward_hint, 0, 1, 1, "Show \"Hold Space to fast-forward\" (Y on a controller) during cutscenes.");
-    add_item(7, IT_BOOL, "Skip door transitions", &g_cfg.skip_doors, 0, 1, 1, "Room changes go by on their own, at full speed.");
+    add_item(7, IT_BOOL, "Skip door transitions", &g_cfg.skip_doors, 0, 1, 1, "Room changes go by on their own, without being shown.");
     add_item(7, IT_BOOL, "Skip cutscenes", &g_cfg.skip_cutscenes, 0, 1, 1,
-             "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others run at full speed.");
+             "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others pass without being shown.");
     add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint while stepping back (or both together) turns you around, as in Resident Evil 3.");
     sect("Cheats");
     add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
