@@ -198,7 +198,23 @@ def main():
         w(f"void {name}(void) {{ interp_resume(&rt_modules[{mi}], &tab_{found[mi][0].name}[{k}]); }}")
     open(OUT, "w").write("\n".join(L) + "\n")
     total = sum(len(f) for _, f in found)
+    # The entries that are no function of their own: data the tables list
+    # (data_entries.txt), and entry points inside a decompiled function (a
+    # switch's cases, which the recompiler splits off).
+    data = set()
+    dpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_entries.txt")
+    for line in open(dpath):
+        q = line.split()
+        if len(q) >= 2 and not line.startswith("#"):
+            data.add((q[0], int(q[1], 16)))
+    entries = {(mod.name, e) for mod, funcs in found for e in funcs}
+    native = {k for k in entries if k in RC.NATIVE}
+    stray = data - (entries - native)
+    if stray:
+        sys.exit(f"data_entries.txt: not a non-native entry: {sorted(stray)[:5]}")
+    inner = len(entries) - len(native) - len(data)
     print(f"{OUT}: {len(found)} modules, {total} functions, {len(natives)} natives")
+    print(f"  {total} entries: {len(native)} decompiled functions, {inner} entry points inside them, {len(data)} data")
 
 
 if __name__ == "__main__":

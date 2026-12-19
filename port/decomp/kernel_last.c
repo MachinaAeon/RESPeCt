@@ -468,7 +468,9 @@ void n_libcd_ReadReady(void) {
         V0 = 1;
         MEM_W32(RD + 0x24, 1);
         if (cb != 0) {
-            V0 = gcall_ra(0x8002844Cu, cb, MEM_R32(RD + 0x14) != 0 ? 5 : 2, R[17], A2, A3);
+            V0 = MEM_R32(RD + 0x14);
+            R[3] = cb;
+            V0 = gcall_ra(0x8002844Cu, cb, V0 != 0 ? 5 : 2, R[17], A2, A3);
         }
     }
 out:
