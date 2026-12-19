@@ -2168,7 +2168,7 @@ static void auto_resolution(int late) {
     if (quiet > 0) { quiet--; return; }
     frames++;
     lates += late;
-    if (frames < 240) return;
+    if (frames < 120) return;
     int drop = lates * 10 >= frames * 6;
     rt_log("auto resolution: %d of %d frames late at %dx", lates, frames, render_scale());
     frames = lates = 0;
@@ -2181,7 +2181,7 @@ static void auto_resolution(int late) {
     char m[160];
     snprintf(m, sizeof m, "Resolution lowered to %dx to keep the game at full speed (resolution_scale in resurv.ini)", s);
     show_toast(m);
-    quiet = 600;
+    quiet = 180;                                        /* (then looks again: 4x to 1x in seconds, not most of a minute) */
 }
 
 void plat_frame(void) {
@@ -2295,6 +2295,7 @@ void plat_frame(void) {
     }
     int q = audio_queued();
     if (audio_dev && q > AUDIO_TARGET + 2) period += period / 50;
+    else if (audio_dev && q < AUDIO_TARGET / 2) period -= period / 20;      /* (nearly dry: refill sooner) */
     else if (audio_dev && q < AUDIO_TARGET - 2) period -= period / 50;
     if (!next_frame || (now > next_frame && now - next_frame > period * 4)) next_frame = now;
     next_frame += period;

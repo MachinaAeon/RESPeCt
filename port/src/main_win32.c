@@ -238,6 +238,8 @@ static volatile LONG pending_dx, pending_dy;
 #define AUDIO_BLOCK 512
 #define AUDIO_BUFS 32
 #define AUDIO_TARGET 12
+#define AUDIO_TARGET_MAX 24
+static int audio_target = AUDIO_TARGET;   /* blocks kept queued: more once this PC has shown it needs them */
 static HWAVEOUT wave;
 static WAVEHDR whdr[AUDIO_BUFS];
 static int16_t wbuf[AUDIO_BUFS][AUDIO_BLOCK * 2];
@@ -301,6 +303,7 @@ extern unsigned g_sync_count, g_sync_ops;
 static LARGE_INTEGER last_end;                 /* end of the last plat_frame */
 
 static uint32_t ff_frame = 0xFFFFFFFFu;        /* last fast-forwarded frame */
+static int first_start;                        /* no resurv.ini yet as the game started */
 
 /* Where a frame's time goes, on average since the last time: the game, the
  * picture (made and shown), the card's own work, and Present. */
@@ -344,15 +347,23 @@ static void audio_pump_to(int limit) {
                underruns, after_ff, slow_frame_ms, slow_paint_ms, most_batches);
         log_timing();
         timing_frame = g_frame;
+        /* It keeps running dry (not just as fast-forwarding ends): this PC
+         * hitches for longer than the queue covers. A longer queue rides
+         * over them, for a little more delay on the sound. */
+        if (underruns - after_ff >= 3 && audio_target < AUDIO_TARGET_MAX) {
+            audio_target += 4;
+            rt_log("audio: keeping %d blocks queued from now (%d ms)", audio_target, audio_target * AUDIO_BLOCK * 1000 / 44100);
+        }
         underruns = after_ff = 0;
         slow_frame_ms = slow_paint_ms = 0;
         most_batches = 0;
         logged_frame = (int)g_frame;
     }
-    /* After running dry, wait until a few blocks are ready and queue them
-     * together: one short gap instead of a string of crackles. */
+    /* After running dry, wait until most of the queue's worth is ready and
+     * queue it together: one gap instead of a string of crackles (with only
+     * a few blocks, the next slightly late frame ran it dry again). */
     if (rebuffer) {
-        if (spu_samples_available() + wfill < AUDIO_BLOCK * 4) return;
+        if (spu_samples_available() + wfill < AUDIO_BLOCK * (audio_target * 2 / 3)) return;
         rebuffer = 0;
     }
     for (;;) {
@@ -2364,7 +2375,7 @@ static void auto_resolution(int late) {
     if (quiet > 0) { quiet--; return; }                 /* just started or changed */
     frames++;
     lates += late;
-    if (frames < 240) return;
+    if (frames < 120) return;
     int drop = lates * 10 >= frames * 6;
     rt_log("auto resolution: %d of %d frames late at %dx", lates, frames, render_scale());
     frames = lates = 0;
@@ -2377,7 +2388,7 @@ static void auto_resolution(int late) {
     char m[160];
     snprintf(m, sizeof m, "Resolution lowered to %dx to keep the game at full speed (Esc > Display)", s);
     show_toast(m);
-    quiet = 600;
+    quiet = 180;                                        /* (then looks again: 4x to 1x in seconds, not most of a minute) */
 }
 
 /* Called by the runtime at every vblank: show the frame, read input, and
@@ -2468,6 +2479,19 @@ void plat_frame(void) {
     /* Space held during a cutscene or a movie: fast-forward it. */
     cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
     if (cutscene_frames && (ff_held() || g_cfg.skip_cutscenes)) fast = 1;   /* (the ones the game can't skip, with the setting) */
+    if (first_start) {
+        /* First start, and the graphics card can't draw for us (no double
+         * precision in its shaders, say): the processor draws every pixel,
+         * and the 4x picked for a PC that has a card to draw on is far too
+         * much for it. Start low; the setting's the player's to raise. */
+        first_start = 0;
+        if (render_scale() > 2 && !render_gpu_active()) {
+            g_cfg.resolution_scale = 2;
+            render_set_scale(2);
+            rt_log("settings: first start, and the graphics card can't be used: resolution 2x");
+            save_settings();
+        }
+    }
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
     {   /* how long the game took since the last frame (for the log) */
@@ -2520,7 +2544,7 @@ void plat_frame(void) {
          * rest is skipped. Draining it all left the device with nothing:
          * a gap, and a crackle, at every door taken with Space (run) held. */
         ff_frame = g_frame;
-        audio_pump_to(AUDIO_TARGET);
+        audio_pump_to(audio_target);
         int16_t junk[1024 * 2];
         while (spu_take_samples(junk, 1024) > 0) {}
         next_frame.QuadPart = 0;
@@ -2535,8 +2559,9 @@ void plat_frame(void) {
     LONGLONG period = qpf.QuadPart * (263LL * 2152) / CPU_HZ;
     auto_resolution(next_frame.QuadPart && now.QuadPart > next_frame.QuadPart + period / 8);
     int q = audio_queued();
-    if (wave && q > AUDIO_TARGET + 2) period += period / 50;
-    else if (wave && q < AUDIO_TARGET - 2) period -= period / 50;
+    if (wave && q > audio_target + 2) period += period / 50;
+    else if (wave && q < audio_target / 2) period -= period / 20;      /* (nearly dry: refill sooner) */
+    else if (wave && q < audio_target - 2) period -= period / 50;
     if (next_frame.QuadPart == 0 || now.QuadPart - next_frame.QuadPart > period * 4)
         next_frame = now;                    /* fell far behind: don't try to catch up */
     next_frame.QuadPart += period;
@@ -2667,6 +2692,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         if (sl) strcpy(sl + 1, "resurv.ini");
         snprintf(ini_path, sizeof ini_path, "%s", ini);
         int fresh = GetFileAttributesA(ini) == INVALID_FILE_ATTRIBUTES;
+        first_start = fresh;
         config_load(ini);
         if (fresh) {
             /* First start: a resolution this CPU can draw (it draws every
