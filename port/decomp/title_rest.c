@@ -520,3 +520,268 @@ void n_title_ScanSaves(void) {
     }
     R[16] = s0; R[17] = s1; R[18] = s2; R[19] = s3; R[20] = s4; R[21] = s5; R[22] = s6; R[23] = s7;
 }
+
+/* ---- the load screen's sprite updates (the sprite at 0x80080E50: +6 y,
+ * +0xE its picture, +0x12, +0x20 flags (1 off, 2 shown), +0x24 its row,
+ * +0x26 its rest y, +0x28 its kind) ---- */
+#define LS_SPR      MEM_R32(0x80080E50u)
+#define LS_FADE     MEM_R32(0x80080634u)
+#define LS_STEP     MEM_R32(0x80082490u)
+#define LS_ROW      MEM_R32(0x8008248Cu)   /* the row chosen */
+#define LS_COUNT    MEM_R32(0x80082488u)
+#define LS_PAD      MEM_R32(0x800824BCu)
+
+/* in steps 3, 4 and 6 the sprite is hidden */
+static int ls_hidden_step(void) {
+    const u32 step = LS_STEP;
+    return step - 3 < 2 || step == 6;
+}
+static void ls_hide(void) {
+    const u32 s = LS_SPR;
+    V0 = MEM_R16(s + 0x20) & 0xFFFD;
+    MEM_W16(s + 0x20, V0);
+}
+/* the chosen row, with 3 or more rows */
+static int ls_chosen(u32 s) { return LS_ROW == MEM_R16(s + 0x24) && !((s32)LS_COUNT < 3); }
+
+/* 8007738C: an arrow beside the list: off while the screen is black;
+ * hidden in steps 3, 4 and 6 (kind 0) or, for the others, on row 2 with
+ * a light gun pad; on the chosen row it is 16 below (kind 0) or above
+ * its rest place */
+void n_title_LoadArrow(void) {
+    if (LS_FADE == 0) { V0 = 1; MEM_W16(LS_SPR + 0x20, 1); return; }
+    const u32 s = LS_SPR;
+    const u32 kind = MEM_R16(s + 0x28);
+    if (kind == 0 ? ls_hidden_step() : (LS_PAD == 0x200000 && MEM_R16(s + 0x24) == 2)) {
+        if (kind != 0) LOOP_POLL(0x80077468u);
+        ls_hide();
+        return;
+    }
+    if (ls_chosen(s)) {
+        MEM_W16(s + 6, MEM_R16(s + 0x26) + (kind == 0 ? 0x10 : 0xFFF0));
+    } else {
+        const u32 t = LS_SPR;
+        MEM_W16(t + 6, MEM_R16(t + 0x26));
+    }
+    const u32 t = LS_SPR;
+    V0 = MEM_R16(t + 0x20) | 2;
+    MEM_W16(t + 0x20, V0);
+}
+
+/* 800774E4: a row's marker: off while the screen is black; hidden like
+ * the arrows (kinds 0 and 1); its picture (+0xE) says whether its row is
+ * the one kept at 0x80082494 (kind 0) or 0x80082498 (kind 1): 1 or 3
+ * with any of flags 0xE0, else 0x1FC or 0x1FD; kind 2 is only shown. On
+ * the chosen row +0x12 is 16 below its rest place. */
+void n_title_LoadMarker(void) {
+    if (LS_FADE == 0) { V0 = 1; MEM_W16(LS_SPR + 0x20, 1); return; }
+    u32 mine = 0;
+    {
+        const u32 s = LS_SPR;
+        const u32 kind = MEM_R16(s + 0x28);
+        if (kind == 0) {
+            if (ls_hidden_step()) { ls_hide(); return; }
+            mine = MEM_R32(0x80082494u);
+        } else if (kind == 1) {
+            if (LS_PAD == 0x200000 && MEM_R16(s + 0x24) == 2) { LOOP_POLL(0x800775A0u); ls_hide(); return; }
+            mine = MEM_R32(0x80082498u);
+        }
+    }
+    u32 s = LS_SPR;
+    const u32 flags = MEM_R16(s + 0x20) | 2;
+    const u32 kind = MEM_R16(s + 0x28);
+    MEM_W16(s + 0x20, flags);
+    V0 = 2;
+    if (kind == 2) return;
+    if (flags & 0xE0) V0 = mine != MEM_R16(s + 0x24) ? 3 : 1;
+    else V0 = mine != MEM_R16(s + 0x24) ? 0x1FD : 0x1FC;
+    MEM_W16(s + 0xE, V0);
+    s = LS_SPR;
+    if (ls_chosen(s)) {
+        V0 = MEM_R16(s + 0x26) + 0x10;
+        MEM_W16(s + 0x12, V0);
+    } else {
+        const u32 t = LS_SPR;
+        V0 = MEM_R16(t + 0x26);
+        MEM_W16(t + 0x12, V0);
+    }
+}
+
+/* 80077674: a slot's icon on the load screen: its picture number comes
+ * from the table at 0x8007FF3C (8 bytes a page, 2 a row; the page is
+ * 0x80082498, 3 on with a light gun pad, or on page 3 the setting
+ * 0x800824D4 / 0x800824D8 + 3); none (0 or less) hides it. Else it is
+ * placed by the picture's offsets (6 bytes each at 0x8007FF1C) from its
+ * rest place (+0x26, +0x28) with the row's texture corner (4 bytes each
+ * at 0x8007FF64; rows 4 on with a light gun pad), 0x40 square, or for
+ * pictures 3 on 0x48 square from 0x40 further left */
+void n_title_LoadIcon(void) {
+    if (LS_FADE == 0) { V0 = 1; MEM_W16(LS_SPR + 0x20, 1); return; }
+    const u32 pad = LS_PAD;
+    u32 page = MEM_R32(0x80082498u);
+    if (pad == 0x200000) page += 3;
+    u32 at;
+    if (MEM_R32(0x80082498u) == 3) at = (pad != 0x200000 ? MEM_R32(0x800824D4u) : MEM_R32(0x800824D8u) + 3) << 3;
+    else at = page << 3;
+    const u32 pic = (u32)(s32)(s16)MEM_R16((MEM_R16(LS_SPR + 0x24) << 1) + at + 0x8007FF3Cu);
+    if ((s32)pic <= 0) { ls_hide(); return; }
+    const u32 s = LS_SPR;
+    u32 row = MEM_R16(s + 0x24);
+    if (LS_PAD == 0x200000) row += 4;
+    MEM_W16(s + 0x20, MEM_R16(s + 0x20) | 2);
+    const u32 off = pic * 6 + 0x8007FF1Cu;
+    MEM_W16(s + 4, MEM_R16(s + 0x26) + MEM_R16(off));
+    MEM_W16(s + 6, MEM_R16(s + 0x28) + MEM_R16(off + 2));
+    const u32 tex = (row << 2) + 0x8007FF64u;
+    MEM_W16(s + 0x10, MEM_R16(tex));
+    MEM_W16(s + 0x12, MEM_R16(tex + 2));
+    if ((s32)pic < 3) {
+        V0 = 0x40;
+        MEM_W16(s + 0x14, 0x40);
+        MEM_W16(s + 8, 0x40);
+    } else {
+        V0 = MEM_R16(s + 0x10);
+        MEM_W16(s + 0x14, 0x48);
+        MEM_W16(s + 8, 0x48);
+        V0 -= 0x40;
+        MEM_W16(s + 0x10, V0);
+    }
+}
+
+/* 800792A0: a setting's value on the options page: its picture (+0xE) 1
+ * on the row kept at 0x80082494, else 3; when the value (through the
+ * pointers at 0x8007FF90, by row) differs from the one shown (+0x26) its
+ * text is made again: row 0 one of two strings (off 0x8007FD8C at 0x400,
+ * on 0x8007FD94 at 0x380); the other rows, at 0x4C0, the 4 bytes at
+ * 0x8007FDA0 for 0, else the number in the font's digits (0x10 on) with
+ * a leading 0x11 for the hundred, ended by 0xFF, 0x40 further left for
+ * each leading place it doesn't have */
+void n_title_OptionValue(void) {
+    if (LS_FADE == 0) { V0 = 1; MEM_W16(LS_SPR + 0x20, 1); return; }
+    u32 s = LS_SPR;
+    V0 = MEM_R32(0x80082494u) != MEM_R16(s + 0x24) ? 3 : 1;
+    MEM_W16(s + 0xE, V0);
+    s = LS_SPR;
+    const u32 pv = MEM_R32((MEM_R16(s + 0x24) << 2) + 0x8007FF90u);
+    V0 = MEM_R32(pv);
+    if (V0 == MEM_R16(s + 0x26)) return;
+    const u32 row = MEM_R16(s + 0x24);
+    MEM_W16(s + 0x26, MEM_R16(pv));
+    if (row == 0) {
+        if (MEM_R32(pv) == 0) { MEM_W32(s + 0x30, 0x8007FD8Cu); V0 = 0x400; }
+        else { MEM_W32(s + 0x30, 0x8007FD94u); V0 = 0x380; }
+        MEM_W16(s + 0x10, V0);
+        return;
+    }
+    MEM_W16(s + 0x10, 0x4C0);
+    u32 v = MEM_R32(pv);
+    u32 text = MEM_R32(s + 0x30);
+    if (v == 0) {
+        for (u32 i = 0;;) {
+            MEM_W8(text + i, MEM_R8(0x8007FDA0u + i));
+            i++;
+            V0 = (s32)i < 4;
+            if (!V0) break;
+            LOOP_POLL(0x800793A8u);
+        }
+        return;
+    }
+    if ((s32)v < 100) {
+        MEM_W8(text, 0);
+        const u32 t = LS_SPR;
+        MEM_W16(t + 0x10, MEM_R16(t + 0x10) - 0x40);
+    } else {
+        MEM_W8(text, 0x11);
+        v -= 100;
+    }
+    if (MEM_R8(text) != 0 || !((s32)v < 10)) {
+        const u32 tens = (u32)((s32)(((long long)(s32)v * 0x66666667ll) >> 32) >> 2) - (u32)((s32)v >> 31);
+        MEM_W8(text + 1, tens + 0x10);
+        v -= tens * 10;
+    } else {
+        MEM_W8(text + 1, 0);
+        const u32 t = LS_SPR;
+        MEM_W16(t + 0x10, MEM_R16(t + 0x10) - 0x40);
+    }
+    MEM_W8(text + 2, v + 0x10);
+    V0 = 0xFF;
+    MEM_W8(text + 3, 0xFF);
+}
+
+/* 800796FC: the number beside the chosen option (sub-screen 3,
+ * 0x8008247C): hidden unless on the chosen row (0x80082494) and slid in
+ * far enough (0x80082488); it shows the value 0x80082498 (the string at
+ * 0x8007FDA4 for 0) as up to three 16-bit glyphs at 0x80082500 (digits
+ * from 0xC, 0xD for the hundred), 0x70 further left for each leading
+ * place it lacks */
+void n_title_OptionNumber(void) {
+    if (LS_FADE == 0) { V0 = 1; MEM_W16(LS_SPR + 0x20, 1); return; }
+    const u32 s = LS_SPR;
+    if (!(MEM_R32(0x8008247Cu) == 3 && MEM_R32(0x80082494u) == MEM_R16(s + 0x24))) { ls_hide(); return; }
+    const u32 flags = MEM_R16(s + 0x20) | 2;
+    s32 slide = (s32)LS_COUNT;
+    MEM_W16(s + 0x20, flags);
+    if (slide < 0) slide = -slide;
+    slide += 0x1E;
+    if (slide < 48) { V0 = flags & 0xFFFD; MEM_W16(s + 0x20, V0); return; }
+    u32 v = MEM_R32(0x80082498u);
+    MEM_W16(s + 0x10, (u32)slide << 4);
+    if (v == 0) { V0 = 0x8007FDA4u; MEM_W32(s + 0x30, V0); return; }
+    const u32 buf = 0x80082500u;
+    if (!((s32)v < 100)) {
+        MEM_W16(buf, 0xD);
+        const u32 h = (u32)((s32)(((long long)(s32)v * 0x51EB851Fll) >> 32) >> 5) - (u32)((s32)v >> 31);
+        v -= h * 100;
+    } else {
+        MEM_W16(buf, 0);
+    }
+    if (MEM_R16(buf) != 0 || !((s32)v < 10)) {
+        const u32 tens = (u32)((s32)(((long long)(s32)v * 0x66666667ll) >> 32) >> 2) - (u32)((s32)v >> 31);
+        MEM_W16(buf + 2, tens + 0xC);
+        v -= tens * 10;
+    } else {
+        MEM_W16(buf + 2, 0);
+    }
+    MEM_W16(buf + 4, v + 0xC);
+    const u32 t = LS_SPR;
+    MEM_W16(buf + 6, 0xFFFF);
+    MEM_W32(t + 0x30, buf);
+    for (u32 i = 0;;) {
+        if (MEM_R16(buf + i * 2) == 0) MEM_W16(t + 0x10, MEM_R16(t + 0x10) - 0x70);
+        i++;
+        V0 = (s32)i < 2;
+        if (!V0) break;
+        LOOP_POLL(0x800798C8u);
+    }
+}
+
+/* 800798D8: an arrow either side of that number (rows 1 and 2 chosen
+ * only): slid in with it from its own place (+0x26), at 0x590 on row 1
+ * and 0x780 on row 2, lit (picture +0x28 + 1, else + 3) while its
+ * direction is held (0x40 for the arrow of row 1, else 0x800) */
+void n_title_OptionArrow(void) {
+    const u32 fade = LS_FADE;
+    FRAME(0x18);
+    const u32 s0 = R[16];
+    MEM_W32(sp + 0x14, R[31]);
+    MEM_W32(sp + 0x10, s0);
+    if (fade == 0) { V0 = 1; MEM_W16(LS_SPR + 0x20, 1); return; }
+    const u32 row = MEM_R32(0x80082494u);
+    if (!(MEM_R32(0x8008247Cu) == 3 && row - 1 < 2)) { ls_hide(); return; }
+    s32 slide = (s32)LS_COUNT;
+    if (slide < 0) slide = -slide;
+    u32 s = LS_SPR;
+    const u32 x = (u32)slide + MEM_R16(s + 0x26) + 0xFFFFFF6Du;
+    if ((s32)x < 48) { V0 = MEM_R16(s + 0x20) & 0xFFFD; MEM_W16(s + 0x20, V0); return; }
+    const u32 flags = MEM_R16(s + 0x20);
+    MEM_W16(s + 0x10, x << 4);
+    MEM_W16(s + 0x20, flags | 2);
+    MEM_W16(s + 0x12, row == 1 ? 0x590 : 0x780);
+    R[16] = TR_HI;
+    const u32 mask = MEM_R16(LS_SPR + 0x24) == 1 ? 0x40 : 0x800;
+    const u32 held = gcall_ra(0x800799FCu, TR_PRESSED, TR_CUR, MEM_R32(0x80080608u), mask, A3) << 16;
+    s = LS_SPR;
+    V0 = MEM_R16(s + 0x28) + (held ? 1 : 3);
+    MEM_W16(s + 0xE, V0);
+    R[16] = s0;
+}

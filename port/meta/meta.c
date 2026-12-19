@@ -3742,10 +3742,13 @@ void n_title_Glyph(void);
 void n_title_Init(void);
 void n_title_ItemUpdate(void);
 void n_title_KeepMessage(void);
+void n_title_LoadArrow(void);
 void n_title_LoadFadeIn(void);
+void n_title_LoadIcon(void);
 void n_title_LoadImages(void);
 void n_title_LoadItemUpdate(void);
 void n_title_LoadLeave(void);
+void n_title_LoadMarker(void);
 void n_title_LoadMenu(void);
 void n_title_LoadPics(void);
 void n_title_LoadPictures(void);
@@ -3760,6 +3763,9 @@ void n_title_MainMenu(void);
 void n_title_MenuBuild(void);
 void n_title_MouseArrowUpdate(void);
 void n_title_Movie(void);
+void n_title_OptionArrow(void);
+void n_title_OptionNumber(void);
+void n_title_OptionValue(void);
 void n_title_Picture(void);
 void n_title_PointerUpdate(void);
 void n_title_Pressed(void);
@@ -7802,18 +7808,18 @@ static const RtFunc tab_title[] = {
     {0x80075508u, n_load_ScreenAdjust, 0, &in_title[91]},
     {0x80076120u, n_load_SlotText, 0, &in_title[92]},
     {0x800761B8u, 0, 0, &in_title[93]},
-    {0x8007738Cu, 0, 0, &in_title[94]},
-    {0x800774E4u, 0, 0, &in_title[95]},
-    {0x80077674u, 0, 0, &in_title[96]},
+    {0x8007738Cu, n_title_LoadArrow, 0, &in_title[94]},
+    {0x800774E4u, n_title_LoadMarker, 0, &in_title[95]},
+    {0x80077674u, n_title_LoadIcon, 0, &in_title[96]},
     {0x80077824u, n_load_MouseSetup, 0, &in_title[97]},
     {0x80077F3Cu, n_load_MouseArrow, 0, &in_title[98]},
     {0x80078020u, 0, 0, &in_title[99]},
-    {0x800792A0u, 0, 0, &in_title[100]},
+    {0x800792A0u, n_title_OptionValue, 0, &in_title[100]},
     {0x80079478u, n_til_80079478, 0, &in_title[101]},
     {0x8007952Cu, n_til_8007952C, 0, &in_title[102]},
     {0x80079640u, n_til_80079640, 0, &in_title[103]},
-    {0x800796FCu, 0, 0, &in_title[104]},
-    {0x800798D8u, 0, 0, &in_title[105]},
+    {0x800796FCu, n_title_OptionNumber, 0, &in_title[104]},
+    {0x800798D8u, n_title_OptionArrow, 0, &in_title[105]},
     {0x80079A44u, 0, 0, &in_title[106]},
     {0x8007A53Cu, n_til_8007A53C, 0, &in_title[107]},
     {0x8007A654u, n_til_8007A654, 0, &in_title[108]},
