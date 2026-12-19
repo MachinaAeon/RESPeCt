@@ -2511,6 +2511,11 @@ conpau_e  800CE5D0  map_PictureScroll
 conpau_e  800CE72C  map_PictureArrow
 conpau_e  800CEC08  map_PictureWhere
 conpau_e  800CDBC8  map_PictureStart
+conpau_e  800C8A98  item_Remove
+conpau_e  800C6228  item_Digits
+conpau_e  800C860C  item_Use
+conpau_e  800CB11C  item_ModelSetup
+conpau_e  800CB410  item_Open
 test      80072F74  test_DisplayReset
 test      80088614  script_StageOp
 test      8006CAA0  test_Main

@@ -1912,12 +1912,17 @@ void n_hypnos_WallAhead(void);
 void n_hypnos_WallAhead_B(void);
 void n_input_MapButtons(void);
 void n_input_SampleFrame(void);
+void n_item_Digits(void);
 void n_item_InitListC(void);
+void n_item_ModelSetup(void);
+void n_item_Open(void);
+void n_item_Remove(void);
 void n_item_RemoveB(void);
 void n_item_RemoveC(void);
 void n_item_RemoveCarried(void);
 void n_item_Take(void);
 void n_item_TakeKept(void);
+void n_item_Use(void);
 void n_kc_8001101C(void);
 void n_kc_8001133C(void);
 void n_kc_800113B4(void);
@@ -13781,7 +13786,7 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C6184u, 0, 0, &in_conpau_e[28]},
     {0x800C61DCu, 0, 0, &in_conpau_e[29]},
     {0x800C6214u, 0, 0, &in_conpau_e[30]},
-    {0x800C6228u, 0, 0, &in_conpau_e[31]},
+    {0x800C6228u, n_item_Digits, 0, &in_conpau_e[31]},
     {0x800C6378u, n_status_Digit, 0, &in_conpau_e[32]},
     {0x800C650Cu, n_cpl_800C650C, 0, &in_conpau_e[33]},
     {0x800C6594u, n_files_Open, 0, &in_conpau_e[34]},
@@ -13802,10 +13807,10 @@ static const RtFunc tab_conpau_e[] = {
     {0x800C7AE0u, n_status_Combine, 0, &in_conpau_e[49]},
     {0x800C8340u, n_status_UseSlideOut, 0, &in_conpau_e[50]},
     {0x800C853Cu, n_status_UseSlideBack, 0, &in_conpau_e[51]},
-    {0x800C860Cu, 0, 0, &in_conpau_e[52]},
+    {0x800C860Cu, n_item_Use, 0, &in_conpau_e[52]},
     {0x800C8880u, n_status_DropSlideOut, 0, &in_conpau_e[53]},
     {0x800C8924u, n_status_DropSlideBack, 0, &in_conpau_e[54]},
-    {0x800C8A98u, 0, 0, &in_conpau_e[55]},
+    {0x800C8A98u, n_item_Remove, 0, &in_conpau_e[55]},
     {0x800C8BCCu, n_status_CheckOpen, 0, &in_conpau_e[56]},
     {0x800C8D70u, n_status_CheckZoomIn, 0, &in_conpau_e[57]},
     {0x800C8E58u, n_status_CheckWait, 0, &in_conpau_e[58]},
@@ -13829,8 +13834,8 @@ static const RtFunc tab_conpau_e[] = {
     {0x800CAFB4u, n_status_ClipBar, 0, &in_conpau_e[76]},
     {0x800CB060u, n_cpl_800CB060, 0, &in_conpau_e[77]},
     {0x800CB0B4u, n_status_CheckLoad, 0, &in_conpau_e[78]},
-    {0x800CB11Cu, 0, 0, &in_conpau_e[79]},
-    {0x800CB410u, 0, 0, &in_conpau_e[80]},
+    {0x800CB11Cu, n_item_ModelSetup, 0, &in_conpau_e[79]},
+    {0x800CB410u, n_item_Open, 0, &in_conpau_e[80]},
     {0x800CBAECu, n_status_ArrowSlide, 0, &in_conpau_e[81]},
     {0x800CBC6Cu, n_status_Follow, 0, &in_conpau_e[82]},
     {0x800CBCFCu, n_status_Blink, 0, &in_conpau_e[83]},
