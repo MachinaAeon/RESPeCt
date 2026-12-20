@@ -421,6 +421,7 @@ static void fill(void) {
     uint32_t c = g.cmd[0], p = g.cmd[1], s = g.cmd[2];
     int x = p & 0x3F0, y = (p >> 16) & 0x1FF;
     int w = ((s & 0x3FF) + 15) & ~15, h = (s >> 16) & 0x1FF;
+    if (g_gpu_skip && w >= 256 && h >= 200) return;      /* (a skip by a setting: a screen's clear, drawn over next frame) */
     render_fill(x, y, w, h, rgb15(c));
     { int dw, dh; disp_size(&dw, &dh); caption_fill(x, y, w, h, dw, dh); }
 }
@@ -646,7 +647,7 @@ void gpu_display(GpuDisplay *d) {
     d->w = w;
     d->h = h;
     d->rgb24 = (m >> 4) & 1;
-    d->enabled = g.disp_enabled;
+    d->enabled = g.disp_enabled && !g_gpu_skip;      /* (a skip by a setting: a black screen) */
 }
 
 void gpu_state(StateIO *io) {

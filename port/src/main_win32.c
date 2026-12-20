@@ -321,6 +321,7 @@ static void log_timing(void) {
 }
 
 /* limit: queue no more than this many blocks (0: as many as there are). */
+static int audio_silent;              /* what goes to the device is silence (a skip by a setting) */
 static void audio_pump_to(int limit) {
     if (!wave) {
         int16_t junk[1024 * 2];
@@ -381,6 +382,7 @@ static void audio_pump_to(int limit) {
         }
         int16_t *dst = wbuf[wnext] + wfill * 2;
         int got = spu_take_samples(dst, AUDIO_BLOCK - wfill);
+        if (audio_silent && got > 0) memset(dst, 0, (size_t)got * 4);
         wfill += got;
         if (wfill < AUDIO_BLOCK) return;
         if (h->dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(wave, h, sizeof *h);
@@ -2655,7 +2657,7 @@ void plat_frame(void) {
         was = both;
     }
     int fast = g_cfg.skip_intro && g_frame < 1560 && !any_key_pressed;
-    int blind = 0;                               /* skipped by a setting: not drawn or shown at all, so a slow machine is through it as soon as it can be */
+    int blind = fast;                            /* skipped by a setting: not drawn or shown at all, so a slow machine is through it as soon as it can be */
     /* Space held during a door / room change: run it at full speed. The
      * room-change sequence (func_8009016C) keeps its step in 0x800B3D2C
      * (1-14) while it runs. */
@@ -2675,6 +2677,7 @@ void plat_frame(void) {
     if (cutscene_frames && g_cfg.skip_cutscenes) blind = 1;
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
     { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
+    audio_silent = blind;                        /* and not heard: scraps of every sound in it, run together, are no good to anyone */
     if (first_start) {
         /* First start, and the graphics card can't draw for us (no double
          * precision in its shaders, say): the processor draws every pixel,
@@ -2705,7 +2708,9 @@ void plat_frame(void) {
     /* fast-forwarding: still shown 60 times a second (wall clock), however
      * many game frames that is */
     static LARGE_INTEGER last_paint;
-    if (!blind && (!fast || t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 60)) {
+    /* (a skip by a setting: only a few pictures a second, which are the
+     * black: gpu.c gives the display as off, in place of the last frame standing still) */
+    if (blind ? t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 8 : (!fast || t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 60)) {
         last_paint = t0;
         grab_frame();
         if (!gpu_show(0)) {
