@@ -2390,8 +2390,19 @@ void plat_frame(void) {
         if (g_cfg.skip_doors && step >= 1 && (step <= 13 || in14 <= 30)) fast = blind = 1;
     }
     cutscene_frames = in_cutscene() ? cutscene_frames + 1 : 0;
-    if (cutscene_frames && (ff_held() || g_cfg.skip_cutscenes)) fast = 1;   /* (the ones the game can't skip, with the setting) */
-    if (cutscene_frames && g_cfg.skip_cutscenes) blind = 1;
+    int skippable;
+    {   /* An event the player started (picking up an item, checking
+         * something: a button pressed just before it) isn't a cutscene to
+         * skip: it waits for the player, who wants to see it. */
+        static uint32_t act_frame;
+        static int player_event;
+        if (game_player_in_control() && (g_input.buttons & (PS_CROSS | PS_CIRCLE | PS_SQUARE | PS_TRIANGLE))) act_frame = g_frame;
+        if (cutscene_frames == 1) player_event = g_frame - act_frame < 15;
+        if (!cutscene_frames) player_event = 0;
+        skippable = cutscene_frames && !player_event;
+    }
+    if (cutscene_frames && (ff_held() || (g_cfg.skip_cutscenes && skippable))) fast = 1;   /* (the ones the game can't skip, with the setting) */
+    if (skippable && g_cfg.skip_cutscenes) blind = 1;
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
     { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
     audio_silent = blind;                        /* and not heard: scraps of every sound in it, run together, are no good to anyone */
