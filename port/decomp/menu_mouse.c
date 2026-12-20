@@ -283,6 +283,10 @@ static int list_row(int px, int py) {
 
 int menu_mouse(int x, int y, int left, int right, int wheel, uint16_t *bits) {
     int kind = mm_kind;
+    /* widescreen: the menus' 2D is drawn squeezed toward the centre (gpu.c),
+     * so the pointer's place on the picture is that much further out on
+     * the game's 320 */
+    if (g_widescreen && x >= 0) x = 160 + (x - 160) * 4 / 3;
     int l_edge = left && !was_left, r_edge = right && !was_right;
     int moved = x != last_x || y != last_y;
     int move_x = last_x < 0 ? 0 : x - last_x, move_y = last_x < 0 ? 0 : y - last_y;

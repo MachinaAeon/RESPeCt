@@ -2,6 +2,8 @@
  * directly (libpad) rather than through the BIOS. Port 1 answers as a
  * digital pad, port 2 as a PlayStation Mouse when one is enabled. Memory
  * cards don't answer here (saves go through the BIOS card functions). */
+#include <stdlib.h>
+#include <stdio.h>
 #include "rt.h"
 #include "savestate.h"
 #include "config.h"
@@ -65,7 +67,7 @@ void port_rumble_tick(void) {
 int port_light_gun(void) { return g_input.gun; }
 int port_gun_move(void) { return g_input.gun ? g_input.gun_move : 0; }
 int port_skip_cutscenes(void) { return g_cfg.skip_cutscenes; }          /* script_runner.c */
-int port_quick_turn(void) { return g_cfg.quick_turn && !g_input.gun; }  /* player.c (not with the light gun) */   /* player.c: guncon_section */
+int port_quick_turn(void) { return g_cfg.quick_turn && (!g_input.gun || g_cfg.quick_turn_gun); }  /* player.c (the light gun: its own setting) */   /* player.c: guncon_section */
 
 static int gun_x_seen(uint32_t raw) { return (int)(((uint64_t)(raw * 320u) * 0x057619F1u) >> 35); }
 
@@ -116,15 +118,30 @@ static void exchange(uint8_t tx) {
         if (tx == 0x01) {
             if (port == 0) s.device = 1;
             else s.device = g_input.mouse_present ? 2 : -1;
+            if (port != 0 && getenv("RT_PAD2")) {   /* LOCAL TEST HOOK: a digital pad in port 2; RT_PAD2=frame:mask,frame:mask (hex), each from its frame on */
+                extern uint32_t g_frame;
+                unsigned held = 0, f, m; const char *q = getenv("RT_PAD2");
+                while (q && sscanf(q, "%u:%x", &f, &m) == 2) { if (g_frame >= f) held = m; q = strchr(q, ','); if (q) q++; }
+                uint16_t b = (uint16_t)~held;
+                uint8_t r[5] = {0xFF, 0x41, 0x5A, (uint8_t)b, (uint8_t)(b >> 8)};
+                memcpy(s.reply, r, 5); s.replyn = 5; s.device = 4; ack = 1;
+            }
         } else {
             s.device = -1;                          /* memory card (0x81): absent */
         }
-        if (s.device > 0) {
+        if (s.device > 0 && s.device != 4) {
             ack = 1;
             if (s.device == 1 && g_input.gun) {
                 s.device = 3;                       /* a GunCon: its answer is longer than reply */
                 s.reply[0] = 0xFF;
                 input_guncon(gun);
+                s.replyn = 9;
+            } else if (s.device == 1 && getenv("RT_DUALSHOCK")) {   /* LOCAL TEST HOOK: a DualShock in analog mode, sticks centred */
+                uint16_t b = (uint16_t)~g_input.buttons;
+                uint8_t r[8] = {0x73, 0x5A, (uint8_t)b, (uint8_t)(b >> 8), 0x80, 0x80, 0x80, 0x80};
+                s.device = 3;                       /* the long answer, as the GunCon's */
+                s.reply[0] = 0xFF;
+                memcpy(gun, r, 8);
                 s.replyn = 9;
             } else if (s.device == 1) {
                 uint16_t b = (uint16_t)~g_input.buttons;

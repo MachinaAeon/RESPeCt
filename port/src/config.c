@@ -64,8 +64,9 @@ static const char *default_ini =
     "triangle = E\n"
     "square = Q\n"
     "circle = F\n"
-    "start = Enter\n"
-    "select = Tab\n"
+    "; Start: the status screen (items, files, map); Select: the options.\n"
+    "start = Enter, Tab\n"
+    "select = Backspace\n"
     "r1 = V\n"
     "l2 = Z\n"
     "r2 = C\n"
@@ -198,6 +199,8 @@ static const char *default_ini =
     "; 1 = sprint while stepping back (or both at once) turns you around, as\n"
     "; in Resident Evil 3.\n"
     "quick_turn = 1\n"
+    "; 1 = the quick turn works with the light gun too (Move while aiming).\n"
+    "quick_turn_gun = 0\n"
     "\n"
     "[mods]\n"
     "; Experimental: model/animation room arena in the extra RAM. Restart required.\n"
@@ -229,7 +232,7 @@ static const char *default_ini =
     "\n"
     "[file]\n"
     "; Which RESPeCt wrote this file (settings from older ones are updated).\n"
-    "settings_version = 3\n";
+    "settings_version = 4\n";
 
 static const char *action_names[ACT_COUNT] = {
     "forward", "back", "left", "right", "sprint", "quick_search", "cross", "triangle",
@@ -385,6 +388,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "skip_doors")) g_cfg.skip_doors = i;
     else if (!strcmp(key, "skip_cutscenes")) g_cfg.skip_cutscenes = i;
     else if (!strcmp(key, "quick_turn")) g_cfg.quick_turn = i;
+    else if (!strcmp(key, "quick_turn_gun")) g_cfg.quick_turn_gun = i;
     else if (!strcmp(key, "god_mode")) g_cfg.god_mode = i;
     else if (!strcmp(key, "infinite_ammo")) g_cfg.infinite_ammo = i;
     else if (!strcmp(key, "no_reload")) g_cfg.no_reload = i;
@@ -481,6 +485,15 @@ void config_load(const char *path) {
      * triangle, which the game doesn't use. */
     if (version < 3 && !strcmp(g_cfg.pad_bind[PADB_Y], "triangle"))
         snprintf(g_cfg.pad_bind[PADB_Y], sizeof g_cfg.pad_bind[PADB_Y], "fast_forward");
+    /* Before v0.6.1 Tab was Select (the options): it's Start's now (the
+     * status screen), and Select moves to Backspace, if both were still
+     * as they came. */
+    if (version < 4 && g_cfg.nkeys[ACT_SELECT] == 1 && !strcmp(g_cfg.keys[ACT_SELECT][0], "Tab") &&
+        g_cfg.nkeys[ACT_START] == 1 && !strcmp(g_cfg.keys[ACT_START][0], "Enter")) {
+        g_cfg.nkeys[ACT_START] = 2;
+        snprintf(g_cfg.keys[ACT_START][1], sizeof g_cfg.keys[0][0], "Tab");
+        snprintf(g_cfg.keys[ACT_SELECT][0], sizeof g_cfg.keys[0][0], "Backspace");
+    }
     free(buf);
     if (!had_reload) {
         /* Settings from before the reload key: R moves from quick search to
@@ -549,7 +562,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "fullscreen")) snprintf(out, n, "%d", g_cfg.fullscreen);
     else if (!strcmp(key, "resolution_scale")) snprintf(out, n, "%d", g_cfg.resolution_scale);
     else if (!strcmp(key, "graphics_card")) snprintf(out, n, "%d", g_cfg.graphics_card);
-    else if (!strcmp(key, "settings_version")) snprintf(out, n, "3");
+    else if (!strcmp(key, "settings_version")) snprintf(out, n, "4");
     else if (!strcmp(key, "widescreen")) snprintf(out, n, "%d", g_cfg.widescreen);
     else if (!strcmp(key, "subpixel")) snprintf(out, n, "%d", g_cfg.subpixel);
     else if (!strcmp(key, "smooth_scaling")) snprintf(out, n, "%d", g_cfg.smooth_scaling);
@@ -565,6 +578,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "skip_doors")) snprintf(out, n, "%d", g_cfg.skip_doors);
     else if (!strcmp(key, "skip_cutscenes")) snprintf(out, n, "%d", g_cfg.skip_cutscenes);
     else if (!strcmp(key, "quick_turn")) snprintf(out, n, "%d", g_cfg.quick_turn);
+    else if (!strcmp(key, "quick_turn_gun")) snprintf(out, n, "%d", g_cfg.quick_turn_gun);
     else if (!strcmp(key, "dynamic_mod_buffers")) snprintf(out, n, "%d", g_cfg.dynamic_mod_buffers);
     else if (!strcmp(key, "mod_plugins")) snprintf(out, n, "%d", g_cfg.mod_plugins);
     else if (!strcmp(key, "god_mode")) snprintf(out, n, "%d", g_cfg.god_mode);

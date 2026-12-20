@@ -560,6 +560,12 @@ int spu_samples_available(void) { return (int)(out_wr - out_rd); }
  * only change what's heard, never the game. */
 int g_audio_master = 100, g_audio_music = 100, g_audio_sfx = 100, g_audio_limiter = 0;
 static int32_t lim_gain = 1 << 16;            /* 16.16 */
+/* The limiter looks LIM_AHEAD samples (2 ms) ahead: the sound comes out
+ * that much later, and the gain is already down when a loud one arrives
+ * (turned down only as it came, a blast's peaks were cut flat: crackling). */
+#define LIM_AHEAD 96
+static int32_t lim_l[LIM_AHEAD], lim_r[LIM_AHEAD], lim_need[LIM_AHEAD];
+static int lim_pos, lim_on;
 
 static void output(int32_t l, int32_t r) {
     if (g_audio_master != 100) {
@@ -568,14 +574,33 @@ static void output(int32_t l, int32_t r) {
     }
     if (g_audio_limiter) {
         const int32_t ceiling = 30000;
-        int32_t peak = abs(l) > abs(r) ? abs(l) : abs(r);
-        if ((int64_t)peak * lim_gain >> 16 > ceiling) lim_gain = (int32_t)(((int64_t)ceiling << 16) / peak);
-        l = (int32_t)((int64_t)l * lim_gain >> 16);
-        r = (int32_t)((int64_t)r * lim_gain >> 16);
-        if (lim_gain < 1 << 16) {                 /* recover over about 0.2 s */
-            lim_gain += ((1 << 16) - lim_gain) / 8192 + 1;
-            if (lim_gain > 1 << 16) lim_gain = 1 << 16;
+        if (!lim_on) {                            /* (just switched on: an empty look-ahead) */
+            memset(lim_l, 0, sizeof lim_l); memset(lim_r, 0, sizeof lim_r);
+            for (int i = 0; i < LIM_AHEAD; i++) lim_need[i] = 1 << 16;
+            lim_on = 1;
         }
+        int32_t peak = abs(l) > abs(r) ? abs(l) : abs(r);
+        int32_t need = peak > ceiling ? (int32_t)(((int64_t)ceiling << 16) / peak) : 1 << 16;
+        /* the sample that comes out now, and the newest in its place */
+        int32_t ol = lim_l[lim_pos], or_ = lim_r[lim_pos];
+        lim_l[lim_pos] = l; lim_r[lim_pos] = r; lim_need[lim_pos] = need;
+        lim_pos = (lim_pos + 1) % LIM_AHEAD;
+        /* the lowest gain any sample waiting needs, and how soon it's out */
+        int32_t lo = 1 << 16;
+        int at = 0;
+        for (int k = 0; k < LIM_AHEAD; k++) {
+            int32_t v = lim_need[(lim_pos + k) % LIM_AHEAD];
+            if (v < lo) { lo = v; at = k; }
+        }
+        if (lo < lim_gain) lim_gain -= (lim_gain - lo + at) / (at + 1);     /* down in time for it */
+        else if (lim_gain < 1 << 16) {            /* recover over about 0.2 s */
+            lim_gain += ((1 << 16) - lim_gain) / 8192 + 1;
+            if (lim_gain > lo) lim_gain = lo;
+        }
+        l = (int32_t)((int64_t)ol * lim_gain >> 16);
+        r = (int32_t)((int64_t)or_ * lim_gain >> 16);
+    } else {
+        lim_on = 0;
     }
     if (l > 32767) l = 32767;
     if (l < -32768) l = -32768;

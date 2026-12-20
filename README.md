@@ -162,14 +162,19 @@ the status screen (items, files, map) and the yes / no questions take a
 pointer. Click an entry to choose it, right click to go back. The wheel
 scrolls the item list, turns the title's and the options' wheels and changes
 a value; on the map it zooms, and holding the left button drags the map.
-Tab (Select) closes the in-game options as well as opening them.
+Enter or Tab (Start) opens the status screen (items, files, map); Backspace
+(Select) opens the in-game options, and closes them again.
 
 **Skipping and quick turn:** Esc > Game has **Skip door transitions**
 (`skip_doors = 1`) and **Skip cutscenes** (`skip_cutscenes = 1`), which
 skip by themselves: those frames are not drawn at all, so they pass as fast
 as the machine can run the game; the cutscenes the game lets you skip are cut at
-once. **Quick turn** (`quick_turn`, on by default) turns you around when you
-sprint while stepping back, as in Resident Evil 3 (keyboard: S + Shift).
+once; a pickup or a check you started yourself plays normally. In
+widescreen a cutscene shows 4:3, with black at the sides. **Quick turn**
+(`quick_turn`, on by default) turns you around when you sprint while
+stepping back, as in Resident Evil 3 (keyboard: S, then Shift); Shift held
+first doesn't, so a step back in a fight stays a step back.
+`quick_turn_gun` does the same with the light gun's Move while aiming keys.
 
 **Modifiers and the debug menu:** Esc > Game & cheats has four sliders, all
 at 100 (the game as Capcom made it) until you move them: **Enemy health**,

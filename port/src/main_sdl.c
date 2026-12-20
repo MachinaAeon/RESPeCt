@@ -833,11 +833,18 @@ static void fps_frame(uint64_t t, uint64_t freq) {
     }
 }
 
+static int cut_bars;                     /* a cutscene in widescreen: shown 4:3 */
 static void draw_overlays(void) {
     int cw, ch;
     SDL_GetRendererOutputSize(ren, &cw, &ch);
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
+    if (cut_bars && !menu_open) {            /* the game's cutscenes are made for 4:3: black at the sides */
+        int bw = dw / 8;
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderFillRect(ren, &(SDL_Rect){dx, dy, bw, dh});
+        SDL_RenderFillRect(ren, &(SDL_Rect){dx + dw - bw, dy, bw, dh});
+    }
     {   /* Capcom's debug menu asks for a gun's A and B: what does that here */
         extern int debug_menu_up(void);                         /* decomp/cheats.c */
         if (debug_menu_up() && !g_cfg.light_gun && !menu_open) {
@@ -1211,7 +1218,8 @@ static void menu_build(void) {
     add_item(7, IT_BOOL, "Skip door transitions", &g_cfg.skip_doors, 0, 1, 1, "Room changes go by on their own, without being shown.");
     add_item(7, IT_BOOL, "Skip cutscenes", &g_cfg.skip_cutscenes, 0, 1, 1,
              "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others pass without being shown.");
-    add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint while stepping back (or both together) turns you around, as in Resident Evil 3.");
+    add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint pressed while stepping back (or both together) turns you around, as in Resident Evil 3. Sprint held first doesn't.");
+    add_item(7, IT_BOOL, "Quick turn with the light gun", &g_cfg.quick_turn_gun, 0, 1, 1, "The same with the light gun (its Move while aiming keys).");
     sect("Cheats");
     add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
     add_item(7, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
@@ -2393,13 +2401,31 @@ void plat_frame(void) {
     int skippable;
     {   /* An event the player started (picking up an item, checking
          * something: a button pressed just before it) isn't a cutscene to
-         * skip: it waits for the player, who wants to see it. */
+         * skip: it waits for the player, who wants to see it. Unless the
+         * camera then moves (GsWSMATRIX, the view): a scene the check
+         * started, which is skipped from there. */
         static uint32_t act_frame;
         static int player_event;
+        static uint32_t view0[8];
+        uint32_t view[8];
+        for (int i = 0; i < 8; i++) view[i] = MEM_R32(0x80065BB0u + 4u * (uint32_t)i);
         if (game_player_in_control() && (g_input.buttons & (PS_CROSS | PS_CIRCLE | PS_SQUARE | PS_TRIANGLE))) act_frame = g_frame;
-        if (cutscene_frames == 1) player_event = g_frame - act_frame < 15;
+        if (cutscene_frames == 1) { player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); }
         if (!cutscene_frames) player_event = 0;
+        if (player_event) {
+            int moved = 0;
+            for (int i = 0; i < 9; i++) {                 /* the rotation (4096 = 1.0) */
+                int d = (int16_t)(view[i / 2] >> (i % 2 * 16)) - (int16_t)(view0[i / 2] >> (i % 2 * 16));
+                if (d > 40 || d < -40) moved = 1;
+            }
+            for (int i = 5; i < 8; i++) {                 /* the translation */
+                int d = (int32_t)view[i] - (int32_t)view0[i];
+                if (d > 300 || d < -300) moved = 1;
+            }
+            if (moved) player_event = 0;
+        }
         skippable = cutscene_frames && !player_event;
+        cut_bars = g_widescreen && skippable;       /* draw_overlays: a cutscene is 4:3 */
     }
     if (cutscene_frames && (ff_held() || (g_cfg.skip_cutscenes && skippable))) fast = 1;   /* (the ones the game can't skip, with the setting) */
     if (skippable && g_cfg.skip_cutscenes) blind = 1;
