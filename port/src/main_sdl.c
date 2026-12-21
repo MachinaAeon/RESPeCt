@@ -2995,7 +2995,6 @@ void plat_frame(void) {
         if (cutscene_frames == 1) {
             player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); cut_by_player = player_event;
             if (g_cfg.skip_cutscenes) rt_log("skip: a cutscene starts (a button %u frames before: %s)", (unsigned)(g_frame - act_frame), player_event ? "the player's, shown" : "skipped");
-            if (g_cfg.skip_cutscenes && !player_event && !ff_held()) show_toast("Skipping the cutscene...");   /* (the screen black meanwhile: not frozen) */
         }
         { static int was; if (was && !cutscene_frames && g_cfg.skip_cutscenes) rt_log("skip: the cutscene ends after %d frames", was); was = cutscene_frames; }
         if (!cutscene_frames) player_event = cut_by_player = 0;
@@ -3032,6 +3031,9 @@ void plat_frame(void) {
         msg_was = msg;
         (void)msg_player;
         if (msg) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; cut_bars = 0; }
+        static int black_run;                    /* (a long skip, the screen black: a note that it's not frozen) */
+        black_run = blind && cutscene_frames && skippable ? black_run + 1 : 0;
+        if (black_run == 150) show_toast("Skipping the cutscene...");
     }
     if (inv_busy()) fast = 1;                    /* RESPeCt's inventory: the game carrying out a choice, as fast as it goes */
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
