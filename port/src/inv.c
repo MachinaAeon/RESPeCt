@@ -1527,7 +1527,7 @@ static int hud_bw[2], hud_bh[2];
  * its place in the picture and its pixels (premultiplied), or NULL. */
 const uint32_t *inv_hud_block(int i, int pw, int ph, int *x, int *y, int *w, int *h) {
     if (!g_cfg.respect_hud || i < 0 || i > 1 || pw <= 0 || ph <= 0) return NULL;
-    if ((int)g_frame - hud_seen > 4 || inv_shown()) return NULL;
+    if ((int)g_frame - hud_seen > 12 || inv_shown()) return NULL;   /* (the game draws it at its own pace: 30 a second, slower in busy rooms) */
     double s = ph / 1080.0;
     /* the blocks, in a 1920x1080 picture's units: bottom left, bottom right */
     static const int bx[2] = {70, 1440}, by[2] = {890, 880}, bwu[2] = {360, 430}, bhu[2] = {150, 150};

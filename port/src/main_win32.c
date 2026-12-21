@@ -3365,7 +3365,17 @@ void plat_frame(void) {
     }
     if (cutscene_frames && (ff_held() || (g_cfg.skip_cutscenes && skippable))) fast = 1;   /* (the ones the game can't skip, with the setting) */
     if (skippable && g_cfg.skip_cutscenes) blind = 1;
-    if (MEM_R32(0x800BA9F4u) != 0) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; }   /* (a message waiting for the player: an item's "you got", a question: shown, never run past or blacked out) */
+    {   /* A message the player brought up (an item's "you got", a question:
+         * it opened soon after the player had control) is shown, never run
+         * past or blacked out; a cutscene's own lines are skipped with it. */
+        static uint32_t in_control_frame;
+        static int msg_was, msg_player;
+        int msg = MEM_R32(0x800BA9F4u) != 0;
+        if (game_player_in_control()) in_control_frame = g_frame;
+        if (msg && !msg_was) msg_player = g_frame - in_control_frame < 30;
+        msg_was = msg;
+        if (msg && msg_player) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; }
+    }
     if (inv_busy()) fast = 1;                    /* RESPeCt's inventory: the game carrying out a choice, as fast as it goes */
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
     { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
