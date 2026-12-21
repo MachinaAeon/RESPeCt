@@ -25,6 +25,7 @@
 #include "hud.h"
 #include "game_stack.h"
 #include "modfs_pc_text.h"
+#include "inv.h"                                  /* (RESPeCt's HUD, src/inv.c) */
 
 void n_hud_DrawPanels(void);
 void n_hud_SetFrameA(void);
@@ -67,7 +68,8 @@ void n_hud_DrawPanels(void) {
     do {
         u32 p = g_curPanel;
         u16 fl = P16(p, PANEL_FLAGS);
-        if (!(fl & 1) && (fl & (u16)GV(s16, 0x800C09D4)) && (fl & 4) && !modfs_pc_diary_panel(p)) {
+        if (!(fl & 1) && (fl & (u16)GV(s16, 0x800C09D4)) && (fl & 4) && !modfs_pc_diary_panel(p)
+            && !((fl & 0x200) && !(fl & 0x400) && port_hud_hide())) {   /* (the port's: RESPeCt's HUD in the HUD's place, src/inv.c) */
             if (fl & 0x400) {
                 A0 = ctx;
                 n_hud_DrawWorldSprite();

@@ -242,3 +242,5 @@ $(VERSIONED_O): $(wildcard ../.git/HEAD ../.git/index) $(VERSION_STAMP)
 
 # the title picture is built into the program (src/title_art.c)
 $(BUILD)/src/title_art.o $(WBUILD)/src/title_art.o $(DBUILD)/src/title_art.o $(WDBUILD)/src/title_art.o: art/title_art.jpg art/Anton-Regular.ttf art/PTSerif-Regular.ttf art/PTSerif-Bold.ttf art/title_video.mpg third_party/pl_mpeg/pl_mpeg.h
+# RESPeCt's HUD's pictures and lettering (src/hud_art.c)
+$(BUILD)/src/hud_art.o $(WBUILD)/src/hud_art.o $(DBUILD)/src/hud_art.o $(WDBUILD)/src/hud_art.o: $(wildcard art/hud/*.png) art/Inter-Light.otf

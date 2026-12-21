@@ -57,6 +57,7 @@ typedef struct {
     int respect_title;         /* RESPeCt's own picture behind its title menu */
     int title_video;           /* ... moving */
     int respect_inventory;     /* the port's inventory screen (inv.c), not the game's */
+    int respect_hud;           /* the port's HUD (inv.c), not the game's */
     int audio_mono;            /* both speakers the same */
     int respect_menu;          /* the port's menu on the title, not the game's own wheel */
     int god_mode, infinite_ammo, no_reload;

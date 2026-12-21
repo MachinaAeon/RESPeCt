@@ -211,6 +211,8 @@ static const char *default_ini =
     "title_video = 1\n"
     "; 1 = RESPeCt's own inventory screen (items); 0 = the game's.\n"
     "respect_inventory = 1\n"
+    "; 1 = RESPeCt's own HUD (condition, weapon, rounds); 0 = the game's.\n"
+    "respect_hud = 1\n"
     "\n"
     "[mods]\n"
     "; Experimental: model/animation room arena in the extra RAM. Restart required.\n"
@@ -283,6 +285,7 @@ static void set_defaults(void) {
     g_cfg.respect_title = 1;
     g_cfg.title_video = 1;
     g_cfg.respect_inventory = 1;
+    g_cfg.respect_hud = 1;
     g_cfg.respect_menu = 1;
     g_cfg.volume = 100;
     g_cfg.music_volume = 100;
@@ -408,6 +411,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "respect_title")) g_cfg.respect_title = i;
     else if (!strcmp(key, "title_video")) g_cfg.title_video = i;
     else if (!strcmp(key, "respect_inventory")) g_cfg.respect_inventory = i;
+    else if (!strcmp(key, "respect_hud")) g_cfg.respect_hud = i;
     else if (!strcmp(key, "mono")) g_cfg.audio_mono = i;
     else if (!strcmp(key, "god_mode")) g_cfg.god_mode = i;
     else if (!strcmp(key, "infinite_ammo")) g_cfg.infinite_ammo = i;
@@ -604,6 +608,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "respect_title")) snprintf(out, n, "%d", g_cfg.respect_title);
     else if (!strcmp(key, "title_video")) snprintf(out, n, "%d", g_cfg.title_video);
     else if (!strcmp(key, "respect_inventory")) snprintf(out, n, "%d", g_cfg.respect_inventory);
+    else if (!strcmp(key, "respect_hud")) snprintf(out, n, "%d", g_cfg.respect_hud);
     else if (!strcmp(key, "mono")) snprintf(out, n, "%d", g_cfg.audio_mono);
     else if (!strcmp(key, "dynamic_mod_buffers")) snprintf(out, n, "%d", g_cfg.dynamic_mod_buffers);
     else if (!strcmp(key, "mod_plugins")) snprintf(out, n, "%d", g_cfg.mod_plugins);

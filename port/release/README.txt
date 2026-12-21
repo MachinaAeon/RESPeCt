@@ -157,8 +157,10 @@ trilogy. Double-click or Enter: use / equip; drag one item onto another or
 C: combine; X: check; the wheel scrolls. FILE: the files found and their
 pages (Up/Down: choose; Left/Right or the wheel: turn). MAP: the game's map
 in the same page (drag: move it; wheel: zoom).
+HUD: RESPeCt's own (the condition's trace bottom left, the weapon and its
+rounds bottom right).
 Esc > Mods > RESPeCt's own screens brings back the game's title menu,
-title picture or inventory.
+title picture, inventory or HUD.
 Controller (Xbox controllers; PlayStation and others through Steam Input):
   Left stick / d-pad  move and strafe (menus: move the cursor)
   Right stick         look and aim

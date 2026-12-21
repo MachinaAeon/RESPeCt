@@ -31,6 +31,8 @@ int port_inv_close(void);                         /* 1: close the screen now */
 int port_inv_check(void);                         /* the Check picture waits: 1 = put it away */
 int port_inv_sound(void);                         /* a menu sound to play (the game's own), -1 none */
 uint16_t inv_pad_latch(uint16_t pad);
+int port_hud_hide(void);                          /* the game's HUD panel about to be drawn: 1 = don't (RESPeCt's HUD is up) */
+const uint32_t *inv_hud_block(int i, int pw, int ph, int *x, int *y, int *w, int *h);   /* RESPeCt's HUD: block i (0, 1) in a picture pw x ph, premultiplied */
 int inv_map_area(int w, int h, int wide, int *x, int *y, int *pw, int *ph);   /* the game's map in RESPeCt's page: its picture's box */
 const uint32_t *inv_map_render(int w, int h, int wide, int *hx, int *hy, int *hw, int *hh);   /* that page (clear in the picture's box) */
 int inv_map_pointer(int x, int y, int click);    /* the pointer there: 1 = a tab clicked, leave the map (the game's back) */             /* the game's pad after the inventory: buttons held from it kept back */

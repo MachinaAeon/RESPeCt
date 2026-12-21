@@ -1332,6 +1332,29 @@ static void paint_with(void (*over)(void)) {
         if (title_art_on()) draw_title_art();    /* the port's picture in place of the game's */
         if (!title_art_on() && !inv_shown()) SDL_RenderCopy(ren, tex, NULL, &d);
     }
+    if (!inv_shown() && shell_mode() != SH_TITLE) {   /* RESPeCt's HUD (inv.c): its two blocks over the picture */
+        static SDL_Texture *ht[2];
+        static int htw[2], hth[2];
+        int dx, dy, dw, dh;
+        picture_area(&dx, &dy, &dw, &dh);
+        for (int i = 0; i < 2; i++) {
+            int x, y, w, h;
+            const uint32_t *c = inv_hud_block(i, dw, dh, &x, &y, &w, &h);
+            if (!c) continue;
+            if (!ht[i] || htw[i] != w || hth[i] != h) {
+                if (ht[i]) SDL_DestroyTexture(ht[i]);
+                ht[i] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+                if (ht[i]) SDL_SetTextureBlendMode(ht[i], SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+                                                                                    SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD));
+                htw[i] = w;
+                hth[i] = h;
+            }
+            if (!ht[i]) continue;
+            SDL_UpdateTexture(ht[i], NULL, c, w * 4);
+            SDL_Rect r = {dx + x, dy + y, w, h};
+            SDL_RenderCopy(ren, ht[i], NULL, &r);
+        }
+    }
     if (inv_shown()) {                           /* RESPeCt's inventory (inv.c): its canvas over the whole window */
         static SDL_Texture *itex;
         static int iw, ih;
@@ -1650,6 +1673,8 @@ static void menu_build(void) {
              "The title picture moves (rain, fire, smoke). Off: a still picture.");
     add_item(8, IT_BOOL, "RESPeCt inventory", &g_cfg.respect_inventory, 0, 1, 1,
              "RESPeCt's own inventory screen: the items in a grid, double-click to use or equip, drag one onto another to combine. Off: the game's own.");
+    add_item(8, IT_BOOL, "RESPeCt HUD", &g_cfg.respect_hud, 0, 1, 1,
+             "RESPeCt's own HUD: the condition's trace and word bottom left, the weapon and its rounds bottom right. Off: the game's own.");
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)

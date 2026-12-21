@@ -35,6 +35,8 @@
 
 extern uint16_t g_vram[512][1024];                 /* gpu.c */
 int modfs_text_utf8(uint32_t addr, char *out, size_t cap);
+const uint8_t *hud_art_data(const char *name, size_t *n);   /* hud_art.c */
+const uint8_t *hud_font_data(size_t *n);
 const uint8_t *title_font_data(size_t *n);
 const uint8_t *inv_serif_data(size_t *n, int bold);
 
@@ -364,13 +366,16 @@ static const Pic *item_pic(int id) { return id >= 0 && id < 0x60 ? sprite_pic(SP
 static uint32_t *cv;
 static int cw, ch;
 
+/* Colour s at cover a over d. The canvases are premultiplied (the pages
+ * are opaque; the HUD's start clear). */
 static inline uint32_t blend(uint32_t d, uint32_t s, unsigned a) {
     if (a >= 255) return s | 0xFF000000u;
     unsigned ia = 255 - a;
     uint32_t r = (((s >> 16) & 255) * a + ((d >> 16) & 255) * ia) / 255;
     uint32_t g = (((s >> 8) & 255) * a + ((d >> 8) & 255) * ia) / 255;
     uint32_t b = ((s & 255) * a + (d & 255) * ia) / 255;
-    return 0xFF000000u | r << 16 | g << 8 | b;
+    uint32_t al = a + (d >> 24) * ia / 255;
+    return al << 24 | r << 16 | g << 8 | b;
 }
 static void rect(int x, int y, int w, int h, uint32_t c, unsigned a) {
     int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y, x1 = x + w > cw ? cw : x + w, y1 = y + h > ch ? ch : y + h;
@@ -433,9 +438,9 @@ static void picture(const Pic *p, int bx, int by, int bw, int bh, unsigned a) {
 }
 
 /* Text: three faces, glyphs kept as they're made. */
-enum { F_TITLE, F_SERIF, F_SERIF_BOLD };
-static stbtt_fontinfo faces[3];
-static int faces_ok[3];
+enum { F_TITLE, F_SERIF, F_SERIF_BOLD, F_LIGHT };
+static stbtt_fontinfo faces[4];
+static int faces_ok[4];
 static void fonts_init(void) {
     static int done;
     if (done) return;
@@ -447,6 +452,8 @@ static void fonts_init(void) {
     faces_ok[F_SERIF] = stbtt_InitFont(&faces[F_SERIF], d, stbtt_GetFontOffsetForIndex(d, 0));
     d = inv_serif_data(&n, 1);
     faces_ok[F_SERIF_BOLD] = stbtt_InitFont(&faces[F_SERIF_BOLD], d, stbtt_GetFontOffsetForIndex(d, 0));
+    d = hud_font_data(&n);
+    faces_ok[F_LIGHT] = stbtt_InitFont(&faces[F_LIGHT], d, stbtt_GetFontOffsetForIndex(d, 0));
 }
 typedef struct { int face, px, cp; int w, h, xo, yo, adv; unsigned char *bm; } Glyph;
 static Glyph gcache[1024];
@@ -1419,4 +1426,205 @@ int inv_map_pointer(int x, int y, int click) {
     map_next = map_hover_tab;
     snd = 2;
     return 1;
+}
+
+/* ---- RESPeCt's HUD: the condition (its trace and word) bottom left, the
+ * weapon and its rounds bottom right, in place of the game's panels ---- */
+
+unsigned char *port_decode_image(const void *data, size_t n, int *w, int *h);   /* texpack.c */
+#define HUD_ROUNDS_A  0x800C39C0u                  /* the rounds the game's HUD shows (s16) */
+#define HUD_CTL_A     0x800C39ECu                  /* the weapon control panel's index (s16): flag 4 while reloading */
+#define PANELS_A      0x800C09D8u
+static int hud_seen = -100;                        /* the frame the game last drew its HUD (in its place, nothing) */
+
+/* The game's HUD drawing (decomp/hud_draw.c): one of its panels (flag
+ * 0x200) is about to be drawn: 1 = don't, RESPeCt's HUD is shown. */
+int port_hud_hide(void) {
+    if (!g_cfg.respect_hud) return 0;
+    hud_seen = (int)g_frame;
+    return 1;
+}
+
+/* Its pictures (art/hud), as RGBA straight (0xAARRGGBB). */
+static Pic hud_icons[12];
+static const char *const hud_icon_names[12] = {"handgun_a", "handgun_b", "handgun_c", "handgun_d", "shotgun", "magnum",
+    "custom_magnum", "bazooka", "grenade_launcher", "grenade_round", "fire_round", "acid_round"};
+static const Pic *hud_icon(int k) {
+    if (k < 0 || k >= 12) return NULL;
+    Pic *p = &hud_icons[k];
+    if (p->px) return p;
+    if (p->key) return NULL;                       /* (tried) */
+    p->key = 1;
+    size_t n;
+    const uint8_t *d = hud_art_data(hud_icon_names[k], &n);
+    int w, h;
+    unsigned char *px = d ? port_decode_image(d, n, &w, &h) : NULL;
+    if (!px) return NULL;
+    uint32_t *o = (uint32_t *)px;
+    for (int i = 0; i < w * h; i++) {
+        uint32_t c = o[i];                         /* bytes R G B A */
+        o[i] = (c & 0xFF000000u) | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
+    }
+    p->w = w;
+    p->h = h;
+    p->px = o;
+    return p;
+}
+
+/* A line from (x0,y0) to (x1,y1), t wide, its cover times a. */
+static void hud_line(double x0, double y0, double x1, double y1, double t, uint32_t col, double a) {
+    int minx = (int)floor((x0 < x1 ? x0 : x1) - t - 1), maxx = (int)ceil((x0 > x1 ? x0 : x1) + t + 1);
+    int miny = (int)floor((y0 < y1 ? y0 : y1) - t - 1), maxy = (int)ceil((y0 > y1 ? y0 : y1) + t + 1);
+    double dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+    for (int y = miny < 0 ? 0 : miny; y <= maxy && y < ch; y++)
+        for (int x = minx < 0 ? 0 : minx; x <= maxx && x < cw; x++) {
+            double px = x + 0.5 - x0, py = y + 0.5 - y0;
+            double k = l2 > 0 ? (px * dx + py * dy) / l2 : 0;
+            if (k < 0) k = 0;
+            if (k > 1) k = 1;
+            double ex = px - k * dx, ey = py - k * dy, d = sqrt(ex * ex + ey * ey);
+            double c = t / 2 + 0.5 - d;
+            if (c <= 0) continue;
+            if (c > 1) c = 1;
+            uint32_t *p = cv + (size_t)y * cw + x;
+            unsigned cov = (unsigned)(c * a * 255);
+            if (cov) *p = blend(*p, col, cov);
+        }
+}
+
+/* Text sized and placed by its capitals (or digits: ref '0'): their height
+ * cap and top y. Returns the font size used. */
+static int cap_px(int face, int cap, int ref) {
+    if (!faces_ok[face] || cap <= 0) return cap;
+    int x0, y0, x1, y1;
+    stbtt_GetCodepointBox(&faces[face], ref, &x0, &y0, &x1, &y1);
+    float k = stbtt_ScaleForPixelHeight(&faces[face], 1000.0f) / 1000.0f;   /* (per pixel of size) */
+    double h1 = (y1 - y0) * k;
+    return h1 > 0 ? (int)(cap / h1 + 0.5) : cap;
+}
+static int text_cap(int face, int px, int ref, int x, int top, int align, uint32_t col, unsigned a, int sp, const char *str) {
+    if (!faces_ok[face]) return 0;
+    int asc, desc, gap, x0, y0, x1, y1;
+    stbtt_GetFontVMetrics(&faces[face], &asc, &desc, &gap);
+    stbtt_GetCodepointBox(&faces[face], ref, &x0, &y0, &x1, &y1);
+    float sc = stbtt_ScaleForPixelHeight(&faces[face], (float)px);
+    int y = top - (int)(asc * sc + 0.5f) + (int)(y1 * sc + 0.5f);
+    return text(face, px, x, y, align, col, a, sp, str);
+}
+
+/* The condition, as the inventory shows it. */
+static void hud_condition(const char **word, uint32_t *col, double *period) {
+    int hp = (int16_t)MEM_R16(HEALTH), poison = MEM_R8(POISONED) != 0;
+    *word = poison ? "POISON" : hp < 45 ? "DANGER" : hp < 105 ? "CAUTION" : "FINE";
+    *col = poison ? 0xB27CFF : hp < 45 ? 0xF04438 : hp < 105 ? 0xE8963A : 0x4CD964;
+    *period = hp < 45 ? 0.55 : hp < 105 ? 0.85 : 1.25;   /* (seconds a beat) */
+}
+
+static uint32_t *hud_buf[2];
+static int hud_bw[2], hud_bh[2];
+
+/* Block i of the HUD (0 the condition, 1 the weapon) for a picture pw x ph:
+ * its place in the picture and its pixels (premultiplied), or NULL. */
+const uint32_t *inv_hud_block(int i, int pw, int ph, int *x, int *y, int *w, int *h) {
+    if (!g_cfg.respect_hud || i < 0 || i > 1 || pw <= 0 || ph <= 0) return NULL;
+    if ((int)g_frame - hud_seen > 4 || inv_shown()) return NULL;
+    double s = ph / 1080.0;
+    /* the blocks, in a 1920x1080 picture's units: bottom left, bottom right */
+    static const int bx[2] = {70, 1440}, by[2] = {890, 880}, bwu[2] = {360, 430}, bhu[2] = {150, 150};
+    int W = (int)(bwu[i] * s + 0.5), H = (int)(bhu[i] * s + 0.5);
+    if (W <= 0 || H <= 0) return NULL;
+    *x = i == 0 ? (int)(bx[0] * s) : pw - (int)((1920 - bx[1]) * s);
+    *y = (int)(by[i] * s);
+    *w = W;
+    *h = H;
+    if (W != hud_bw[i] || H != hud_bh[i] || !hud_buf[i]) {
+        free(hud_buf[i]);
+        hud_buf[i] = malloc((size_t)W * (size_t)H * 4);
+        if (!hud_buf[i]) { hud_bw[i] = hud_bh[i] = 0; return NULL; }
+        hud_bw[i] = W;
+        hud_bh[i] = H;
+    }
+    fonts_init();
+    uint32_t *keep = cv;
+    int kw = cw, kh = ch;
+    cv = hud_buf[i];
+    cw = W;
+    ch = H;
+    memset(cv, 0, (size_t)W * (size_t)H * 4);
+#define U(v) ((v) * s)
+    double ox = bx[i], oy = by[i];                 /* (the block's corner, in those units) */
+    if (i == 0) {
+        const char *word;
+        uint32_t col;
+        double period;
+        hud_condition(&word, &col, &period);
+        /* the trace: a flat line with a beat travelling along it, fading at both ends */
+        double x0 = 101 - ox, x1 = 380 - ox, base = 958 - oy;
+        double t = (double)g_frame / 60.0 / period;
+        double beat = (t - floor(t)) * 1.6 - 0.3;  /* (its place along the line, 0..1, with a pause off the ends) */
+        static const double shape[][2] = {{-0.05, 0}, {-0.02, 3}, {0, -6}, {0.018, 36}, {0.04, -9}, {0.06, 2}, {0.08, 0}};
+        int nsh = (int)(sizeof shape / sizeof shape[0]);
+        double px = x0, py = base;
+        for (int k = 1; k <= 140; k++) {
+            double f = k / 140.0, xx = x0 + (x1 - x0) * f, yy = base;
+            double rel = f - beat;
+            for (int j = 0; j < nsh - 1; j++)
+                if (rel >= shape[j][0] && rel < shape[j + 1][0]) {
+                    double q = (rel - shape[j][0]) / (shape[j + 1][0] - shape[j][0]);
+                    yy = base - (shape[j][1] + (shape[j + 1][1] - shape[j][1]) * q);
+                }
+            double fade = f < 0.12 ? f / 0.12 : f > 0.55 ? (1 - f) / 0.45 : 1;
+            if (fade < 0) fade = 0;
+            hud_line(U(px), U(py), U(xx), U(yy), U(6), col, 0.18 * fade);      /* (a glow) */
+            hud_line(U(px), U(py), U(xx), U(yy), U(2.2), col, fade);
+            px = xx;
+            py = yy;
+        }
+        int fs = cap_px(F_LIGHT, (int)(U(17) + 0.5), 'H'), sp = (int)(U(8.5) + 0.5);
+        text_cap(F_LIGHT, fs, 'H', (int)U(102 - ox), (int)U(994 - oy) + 1, 0, 0x000000, 140, sp, word);   /* (its shadow) */
+        text_cap(F_LIGHT, fs, 'H', (int)U(101 - ox), (int)U(993 - oy), 0, col, 255, sp, word);
+    } else {
+        uint32_t held = MEM_R32(HELD);
+        int id = -1, kind = -1;
+        if (held >= ITEMS_B && held < ITEMS_B + 0xD0u * 8u) { id = (int16_t)MEM_R16(held); kind = (int16_t)MEM_R16(held + 4); }
+        if (id >= 0 && id <= 8) {
+            int rounds = (int16_t)MEM_R16(HUD_ROUNDS_A), mag = (int16_t)MEM_R16(WEAPON_TABLE + (uint32_t)id * 8u + 4u);
+            if (rounds < 0) rounds = 0;
+            int ctl = (int16_t)MEM_R16(HUD_CTL_A);
+            int reloading = ctl >= 0 && ctl < 0xB4 && (MEM_R16(PANELS_A + (uint32_t)ctl * 0x44u + 0x1Cu) & 4);
+            /* the number's place: its group (rounds / magazine) ends where one digit's does */
+            char big[16], small[16];
+            snprintf(big, sizeof big, "%d", rounds);
+            snprintf(small, sizeof small, "/ %d", mag);
+            int bfs = cap_px(F_TITLE, (int)(U(50) + 0.5), '0'), sfs = cap_px(F_TITLE, (int)(U(33) + 0.5), '0');
+            int one = text_w(F_TITLE, bfs, "0"), wbig = text_w(F_TITLE, bfs, big);
+            double shift = (wbig - one) / s;       /* (wider numbers: all three move left together) */
+            double wx = (id == 8 ? 1536 : 1560) - shift, nx = 1730 - shift;
+            const Pic *icon = hud_icon(id);
+            if (icon) picture(icon, (int)U(wx - ox), (int)U(932 - oy), (int)U(128), (int)U(72), 255);
+            if (id == 8) {                         /* the grenade launcher: the round loaded */
+                int r = kind == 0x0D ? 10 : kind == 0x0E ? 11 : 9;
+                const Pic *ri = hud_icon(r);
+                if (ri) picture(ri, (int)U(1666 - shift - ox), (int)U(952 - oy), (int)U(56), (int)U(32), 255);
+            }
+            unsigned na = 255;
+            if (reloading) na = (unsigned)(150 + 105 * (0.5 + 0.5 * sin(g_frame * 0.25)));
+            int ny = (int)U(943 - oy);             /* (the digits' tops; both rows' feet at 993) */
+            text_cap(F_TITLE, bfs, '0', (int)U(nx - ox) + 2, ny + 2, 0, 0x000000, 120, 0, big);
+            text_cap(F_TITLE, bfs, '0', (int)U(nx - ox), ny, 0, 0xFFFFFF, na, 0, big);
+            int sx = (int)U(nx - ox) + wbig + (int)U(12);
+            int sy = (int)U(960 - oy);
+            text_cap(F_TITLE, sfs, '0', sx + 2, sy + 2, 0, 0x000000, 110, 0, small);
+            text_cap(F_TITLE, sfs, '0', sx, sy, 0, 0x9AA1AE, 255, 0, small);
+            if (reloading) {
+                int fs = cap_px(F_LIGHT, (int)(U(13) + 0.5), 'H');
+                text_cap(F_LIGHT, fs, 'H', sx + text_w(F_TITLE, sfs, small), (int)U(920 - oy), 2, 0xE8EBF0, 230, (int)(U(5) + 0.5), "RELOADING");
+            }
+        }
+    }
+#undef U
+    cv = keep;
+    cw = kw;
+    ch = kh;
+    return hud_buf[i];
 }

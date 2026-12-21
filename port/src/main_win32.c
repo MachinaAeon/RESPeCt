@@ -621,6 +621,7 @@ static int shell_inject, shell_inject_bits;     /* a button held for the game a 
 static int inv_wheel;                           /* the wheel's notches this frame, for the inventory */
 static void draw_inventory(HDC dc);
 static void draw_map_page(HDC dc);
+static void draw_hud(HDC dc, int dx, int dy, int dw, int dh);
 
 /* The picture shown by the graphics card (rgpu_present), the text and, while
  * it's open, the F1 menu drawn over it. 0: GDI shows it (paint). */
@@ -786,6 +787,7 @@ static void draw_overlays(HDC dc) {
         GetClientRect(hwnd, &ar);
         draw_title_art(dc, ar.right, ar.bottom);
     }
+    if (!inv_shown() && shell_mode() != SH_TITLE) draw_hud(dc, dx, dy, dw, dh);   /* RESPeCt's HUD (inv.c) */
     if (inv_shown() && !menu_open) draw_inventory(dc);                 /* RESPeCt's inventory (inv.c) over everything */
     else if (!menu_open) draw_map_page(dc);                             /* (the game's map in RESPeCt's page: round its picture) */
     if (cut_bars && !menu_open) {            /* the game's cutscenes are made for 4:3: black at the sides */
@@ -1826,6 +1828,8 @@ static void menu_build(void) {
              "The title picture moves (rain, fire, smoke). Off: a still picture.");
     add_item(8, IT_BOOL, "RESPeCt inventory", &g_cfg.respect_inventory, 0, 1, 1,
              "RESPeCt's own inventory screen: the items in a grid, double-click to use or equip, drag one onto another to combine. Off: the game's own.");
+    add_item(8, IT_BOOL, "RESPeCt HUD", &g_cfg.respect_hud, 0, 1, 1,
+             "RESPeCt's own HUD: the condition's trace and word bottom left, the weapon and its rounds bottom right. Off: the game's own.");
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
@@ -3125,6 +3129,33 @@ static void draw_inventory(HDC dc) {
     bi.bmiHeader.biBitCount = 32;
     bi.bmiHeader.biCompression = BI_RGB;
     SetDIBitsToDevice(dc, 0, 0, (DWORD)cr.right, (DWORD)cr.bottom, 0, 0, 0, (UINT)cr.bottom, c, &bi, DIB_RGB_COLORS);
+}
+
+/* RESPeCt's HUD: its two blocks over the picture (premultiplied, AlphaBlend). */
+static void draw_hud(HDC dc, int dx, int dy, int dw, int dh) {
+    for (int i = 0; i < 2; i++) {
+        int x, y, w, h;
+        const uint32_t *c = inv_hud_block(i, dw, dh, &x, &y, &w, &h);
+        if (!c) continue;
+        BITMAPINFO bi = {0};
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -h;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        void *bits = NULL;
+        HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+        if (!bmp || !bits) { if (bmp) DeleteObject(bmp); continue; }
+        memcpy(bits, c, (size_t)w * (size_t)h * 4);
+        HDC mem = CreateCompatibleDC(dc);
+        HGDIOBJ old = SelectObject(mem, bmp);
+        BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+        AlphaBlend(dc, dx + x, dy + y, w, h, mem, 0, 0, w, h, bf);
+        SelectObject(mem, old);
+        DeleteDC(mem);
+        DeleteObject(bmp);
+    }
 }
 
 /* The game's map in RESPeCt's page: the page drawn round its picture (in
