@@ -126,16 +126,23 @@ int inv_shown(void) {
     return !on_map && tab != 2;
 }
 
+static int files_found(void) { return MEM_R16(0x800CF98Cu) != 0; }   /* (counted by the status screen as it opens) */
 static int files_idle(void) { return (int)g_frame - files_frame <= 4 || (int)g_frame - page_frame <= 4; }
 static int file_wanted(void) { return (int)g_frame - file_sel_frame >= FILE_SETTLE ? file_sel : file_open; }   /* (the file to show) */
 
 int inv_busy(void) {
     if (!inv_shown()) return 0;
     if (leaving()) return 1;
-    if (msg_box() && !nsteps) return 0;            /* (a message of the game's: the player reads it) */
+    if (msg_box() && !nsteps && tab != 1) return 0;   /* (a message of the game's: the player reads it) */
     if (nsteps || want_close) return 1;
     if ((int)g_frame - check_frame < 2) return 0;   /* (the Check picture waits for the player) */
-    if (tab == 1) return !files_idle() || file_wanted() != file_open || page_want;   /* (the files: their viewer waiting, or not) */
+    if (tab == 1 && files_found()) {               /* the files: their viewer waiting, or not */
+        static int wait_from, seen = -100;         /* (waiting since; this asked last) */
+        if (files_idle() || (int)g_frame - seen > 2) wait_from = (int)g_frame;
+        seen = (int)g_frame;
+        if ((int)g_frame - wait_from > 600) { tab = 0; snd = 4; return 1; }   /* (it never came: back to the items rather than stuck) */
+        return !files_idle() || file_wanted() != file_open || page_want;
+    }
     return (int)g_frame - list_frame > 4;           /* the list not reading the pad (the game runs at 30: every other frame): something's moving */
 }
 
@@ -171,7 +178,7 @@ int port_inv_list(int *place, int *cancel) {
     *cancel = 0;
     if (!status_on()) return 0;
     list_frame = (int)g_frame;
-    if (tab != 0) { *cancel = 1; return 0; }        /* (to the top menu, for the files or the map) */
+    if (tab == 2 || (tab == 1 && files_found())) { *cancel = 1; return 0; }   /* (to the top menu, for the files or the map; none found: the game opens no viewer, the list stays) */
     if (nsteps && steps[0].kind == ST_LIST) {
         *place = steps[0].arg;
         pop();
@@ -193,7 +200,7 @@ int port_inv_menu(int menu, int *index, int *cancel) {
     if (menu == 0) {                               /* the top menu: Item, File, Map, Exit */
         if (want_close) return 0;
         if (on_map) { on_map = 0; tab = 0; }       /* (back from the game's map: the items) */
-        *index = tab;                              /* Item, File, Map */
+        *index = tab == 1 && !files_found() ? 0 : tab;   /* Item, File, Map */
         if (tab == 2) { on_map = 1; map_frame = (int)g_frame; }
         file_open = -1;
         return 1;
@@ -229,6 +236,7 @@ static int inject;                                 /* frames of a confirm for th
 
 uint16_t inv_game_pad(uint16_t pad) {
     if (!inv_shown()) return 0;
+    if (tab == 1) return 0;                        /* (the files: the viewer's name box is no message for the player) */
     if (msg_box() || (int)g_frame - check_frame < 3) {   /* (a message of its own, the Check picture: the game reads the buttons) */
         if (inject > 0) { inject--; if (inject < 3) pad |= 0x4000; }
         return pad;
@@ -747,9 +755,10 @@ void inv_input(const InvInput *in) {
     right_was = in->right;
     px_ptr = in->x;
     py_ptr = in->y;
-    if ((checking || msg_box()) && (lclick || rclick) && !inject) inject = 6;   /* (a click: the game's confirm, a moment later) */
-    if (checking || msg_box()) held_press = 0;
-    if (inv_busy() || checking || msg_box()) return;   /* (Check and the game's messages read the pad themselves) */
+    int game_msg = checking || (msg_box() && tab != 1);
+    if (game_msg && (lclick || rclick) && !inject) inject = 6;   /* (a click: the game's confirm, a moment later) */
+    if (game_msg) held_press = 0;
+    if (inv_busy() || game_msg) return;   /* (Check and the game's messages read the pad themselves) */
     uint16_t press = held_press;
     held_press = 0;
     if (tab == 1) { files_input(in, press, lclick, rclick); return; }
