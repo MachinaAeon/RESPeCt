@@ -53,7 +53,14 @@ enum { ACT_ITEMS = 0, ACT_FILE = 1, ACT_MAP = 2, ACT_EQUIP = 4, ACT_USE = 5, ACT
 
 static int g_status_frame = -100, g_status_mode;   /* the status screen's last frame, its kind (1: Start's) */
 static int list_frame = -100, menu_frame = -100, menu_id = -1, check_frame = -100;
-static int tab;                                    /* 0 items, 1 the game's File, 2 its Map */
+static int tab;                                    /* the page wanted: 0 items, 1 files (RESPeCt's, the game's file viewer underneath), 2 the game's map */
+static int on_map, map_frame = -100;               /* the game's map chosen (and when), until its top menu is back */
+static int files_frame = -100, page_frame = -100;  /* the file viewer's last frames waiting: on its list (mode 6), on a page */
+static int file_sel, file_top, file_sel_frame;    /* the file chosen (in the list of those found), the first row shown, when */
+static int file_open = -1, page_want;              /* the file whose pages are up (-1 none), a page turn asked (+1 / -1) */
+static int page_no, page_count;                    /* its page, of */
+static uint32_t page_panel;                        /* the viewer's page (a panel: a sprite's definition at its start) */
+#define FILE_SETTLE 8                              /* (frames on a file before its pages are opened) */
 static int want_close;
 static int snd = -1;
 
@@ -83,7 +90,7 @@ static int status_on(void) {
 /* Leaving it (closing, or on to the game's File or Map page): the screen
  * stays covered, run fast, until the game is through its own sliding about
  * (closing: until it's gone; a page: a moment after it's asked for). */
-static int closing_seen, tab_frame = -100, back_frame = -1000;
+static int closing_seen, back_frame = -1000;
 static int session;                                /* the status screen opened by Start, until the game has its request back (0x800B3D38) */
 static int status_alive(void) {
     if (MEM_R32(0x800B3D38u) != 1) session = 0;
@@ -94,9 +101,9 @@ static int leaving(void) {
     if (closing_seen) return 1;                    /* (closing: until the game has its request back; the overlay's memory goes to others meanwhile) */
     int st = MEM_R8(0x800CF668u);
     if (st == 3 || st == 4) return 1;              /* closing */
-    if (tab == 1 || tab == 2) return 1;            /* asked for a page: the list going away */
-    if (tab >= 4 && (int)g_frame - tab_frame < 24) return 1;   /* the page coming in */
-    if (tab >= 4 && (int)g_frame - back_frame < 90) return 1;  /* (Esc on the page: on the way back to the items) */
+    if (tab == 2 && !on_map) return 1;             /* asked for the map: the list going away */
+    if (on_map && (int)g_frame - map_frame < 24) return 1;     /* the map coming in */
+    if (on_map && (int)g_frame - back_frame < 90) return 1;    /* (Esc on the map: on the way back to the items) */
     return 0;
 }
 
@@ -108,7 +115,7 @@ void port_inv_field_frame(void) {
 }
 
 int inv_shown(void) {
-    if (session && MEM_R32(0x800B3D38u) != 1 && g_cfg.respect_inventory && tab == 0) {   /* (just closed) */
+    if (session && MEM_R32(0x800B3D38u) != 1 && g_cfg.respect_inventory && !on_map) {   /* (just closed) */
         session = 0;
         tail_frames = 2;
         tail_until = (int)g_frame + 120;
@@ -116,8 +123,11 @@ int inv_shown(void) {
     if ((int)g_frame < tail_until) return 1;
     if (leaving()) return 1;
     if (!status_on()) return 0;
-    return tab == 0;
+    return !on_map && tab != 2;
 }
+
+static int files_idle(void) { return (int)g_frame - files_frame <= 4 || (int)g_frame - page_frame <= 4; }
+static int file_wanted(void) { return (int)g_frame - file_sel_frame >= FILE_SETTLE ? file_sel : file_open; }   /* (the file to show) */
 
 int inv_busy(void) {
     if (!inv_shown()) return 0;
@@ -125,6 +135,7 @@ int inv_busy(void) {
     if (msg_box() && !nsteps) return 0;            /* (a message of the game's: the player reads it) */
     if (nsteps || want_close) return 1;
     if ((int)g_frame - check_frame < 2) return 0;   /* (the Check picture waits for the player) */
+    if (tab == 1) return !files_idle() || file_wanted() != file_open || page_want;   /* (the files: their viewer waiting, or not) */
     return (int)g_frame - list_frame > 4;           /* the list not reading the pad (the game runs at 30: every other frame): something's moving */
 }
 
@@ -133,6 +144,9 @@ void port_inv_status_frame(int mode) {
     int gap = (int)g_frame - g_status_frame, st = MEM_R8(0x800CF668u);
     if (!session || gap >= 20) {                   /* opened: the items, nothing asked yet */
         tab = 0;
+        on_map = 0;
+        file_open = -1;
+        page_want = 0;
         nsteps = 0;
         want_close = 0;
         idle_frames = 0;
@@ -157,7 +171,7 @@ int port_inv_list(int *place, int *cancel) {
     *cancel = 0;
     if (!status_on()) return 0;
     list_frame = (int)g_frame;
-    if (tab != 0) { *cancel = 1; return 0; }        /* (to the top menu, for the File or Map page) */
+    if (tab != 0) { *cancel = 1; return 0; }        /* (to the top menu, for the files or the map) */
     if (nsteps && steps[0].kind == ST_LIST) {
         *place = steps[0].arg;
         pop();
@@ -178,11 +192,10 @@ int port_inv_menu(int menu, int *index, int *cancel) {
     menu_id = menu;
     if (menu == 0) {                               /* the top menu: Item, File, Map, Exit */
         if (want_close) return 0;
-        if (tab >= 4) tab = 0;                     /* (back from the game's File or Map page: the items) */
-        if (tab == 0) { *index = 0; return 1; }
-        *index = tab;
-        tab += 3;                                  /* (asked: 4 File, 5 Map, until the top menu is back) */
-        tab_frame = (int)g_frame;
+        if (on_map) { on_map = 0; tab = 0; }       /* (back from the game's map: the items) */
+        *index = tab;                              /* Item, File, Map */
+        if (tab == 2) { on_map = 1; map_frame = (int)g_frame; }
+        file_open = -1;
         return 1;
     }
     if (nsteps && steps[0].kind == ST_MENU) {      /* a command: its place in this menu (12-byte definitions at 0x800CF064) */
@@ -533,6 +546,69 @@ static void msg_text(char *out, size_t n) {
     snprintf(out, n, "%s", p);
 }
 
+/* ---- the files ---- */
+uint32_t modfs_screen_text(uint32_t original, int tag);
+#define FILE_LIST 0x800B3E68u                      /* the files found (their ids; 0xFF ends it) */
+#define FILE_NAMES 0x800CF420u                     /* the file viewer's name text per file id */
+static int nfiles;
+static char file_name[32][64];
+static void read_files(void) {
+    nfiles = 0;
+    for (int i = 0; i < 32; i++) {
+        int id = MEM_R8(FILE_LIST + (uint32_t)i);
+        if (id == 0xFF) break;
+        uint32_t t = MEM_R32(FILE_NAMES + (uint32_t)id * 4u);
+        char *n = file_name[nfiles];
+        n[0] = 0;
+        if (t >= 0x80000000u && t < 0x80200000u) {
+            t = modfs_screen_text(t, 11);
+            if (t >= 0x80000000u && t < 0x80200000u) modfs_text_utf8(t, n, sizeof file_name[0]);
+        }
+        for (char *c = n; *c; c++) if (*c == '\f' || *c == '\n') *c = ' ';
+        for (char *c = n; *c; ) if (c[0] == ' ' && (c == n || c[1] == ' ' || !c[1])) memmove(c, c + 1, strlen(c)); else c++;
+        if (!n[0]) snprintf(n, sizeof file_name[0], "File %d", nfiles + 1);
+        nfiles++;
+    }
+    if (file_sel >= nfiles) file_sel = nfiles > 0 ? nfiles - 1 : 0;
+}
+
+/* The page shown: copied out of video memory while the viewer waits on it
+ * (kept while the next is on its way). */
+static uint32_t *page_px;
+static int page_w, page_h, page_of = -1, page_is;
+static int page_dw, page_dh;                       /* (its shape on screen: the game stretches it) */
+static void snap_page(void) {
+    if ((int)g_frame - page_frame > 2 || !page_panel || file_open < 0) return;
+    /* the panel: +0 8-bit, +2 texture page, +4/+6 its x/y in it, +8/+A size,
+     * +C/+E colour table x/y, +14/+16 the size drawn */
+    uint32_t q = page_panel;
+    int bpp8 = MEM_R16(q) != 0, tp = MEM_R16(q + 2), u = MEM_R16(q + 4), v = MEM_R16(q + 6);
+    int w = MEM_R16(q + 8), h = MEM_R16(q + 10), cx = MEM_R16(q + 12), cy = MEM_R16(q + 14);
+    int dw = MEM_R16(q + 0x14), dh = MEM_R16(q + 0x16);
+    if (w <= 0 || h <= 0 || w > 512 || h > 512) return;
+    int vx = (tp & 15) * 64 + u / (bpp8 ? 2 : 4), vy = ((tp >> 4) & 1) * 256 + v;
+    if (w != page_w || h != page_h || !page_px) {
+        free(page_px);
+        page_px = malloc((size_t)w * (size_t)h * 4);
+        if (!page_px) { page_w = page_h = 0; return; }
+        page_w = w;
+        page_h = h;
+    }
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int idx;
+            if (bpp8) idx = (g_vram[(vy + y) & 511][(vx + x / 2) & 1023] >> ((x & 1) * 8)) & 0xFF;
+            else idx = (g_vram[(vy + y) & 511][(vx + x / 4) & 1023] >> ((x & 3) * 4)) & 0xF;
+            uint16_t c = g_vram[cy & 511][(cx + idx) & 1023];
+            uint32_t r = (c & 31u) * 255u / 31u, g = ((c >> 5) & 31u) * 255u / 31u, b = ((c >> 10) & 31u) * 255u / 31u;
+            page_px[y * w + x] = 0xFF000000u | r << 16 | g << 8 | b;
+        }
+    page_dw = dw > 0 ? dw : w;
+    page_dh = dh > 0 ? dh : h;
+    page_of = file_open;
+    page_is = page_no;
+}
+
 /* ---- the page ---- */
 static int sel, top;                               /* the chosen item (in items[]), the first row shown */
 static int combine_from = -1;                      /* Combine: the first item (place), choosing the second */
@@ -547,6 +623,9 @@ static int px_ptr = -1, py_ptr = -1;
 typedef struct { int x, y, w, h; } Box;
 static Box tile_box[COLS * ROWS], btn_box[4], tab_box[3], track_box, thumb_box, grid_box;
 static int btn_act[4], nbtn;
+#define FROWS 10
+static Box file_box[FROWS], ftrack_box, fthumb_box, flist_box, fpage_box, arrow_box[2];
+static int hover_file = -1, hover_arrow = -1;
 
 static int rows_total(void) { return (nitems + COLS - 1) / COLS; }
 
@@ -615,6 +694,47 @@ static int tile_at(int x, int y) {
 
 static uint32_t now_ms(void) { return (uint32_t)(g_frame * 1000u / 60u); }
 
+static void file_choose(int i) {
+    if (i < 0 || i >= nfiles || i == file_sel) return;
+    file_sel = i;
+    file_sel_frame = (int)g_frame;
+    snd = 0;
+    if (file_sel < file_top) file_top = file_sel;
+    if (file_sel >= file_top + FROWS) file_top = file_sel - FROWS + 1;
+}
+static void page_turn(int d) {
+    if (file_open < 0 || file_open != file_sel) return;
+    if ((d > 0 && page_no < page_count) || (d < 0 && page_no > 1)) page_want = d;
+}
+static void files_input(const InvInput *in, uint16_t press, int lclick, int rclick) {
+    int x = in->x, y = in->y;
+    if (press & 0x0010) file_choose(file_sel - 1);
+    if (press & 0x0040) file_choose(file_sel + 1);
+    if (press & 0x0080) page_turn(-1);
+    if (press & 0x0020) page_turn(1);
+    if (press & 0x4000) page_turn(1);                                 /* Cross: the next page */
+    if (press & 0x2000) { tab = 0; snd = 3; }                         /* Circle: the items */
+    if (press & 0x0008) { want_close = 1; snd = 3; }                  /* Start: close */
+    if (in->wheel) {
+        if (x >= 0 && in_box(&fpage_box, x, y)) page_turn(in->wheel > 0 ? -1 : 1);
+        else file_top -= in->wheel;
+    }
+    hover_file = -1;
+    for (int k = 0; k < FROWS; k++) if (x >= 0 && file_top + k < nfiles && in_box(&file_box[k], x, y)) hover_file = file_top + k;
+    hover_arrow = -1;
+    for (int a = 0; a < 2; a++) if (x >= 0 && arrow_box[a].w && in_box(&arrow_box[a], x, y)) hover_arrow = a;
+    hover_tab = -1;
+    for (int t = 0; t < 3; t++) if (x >= 0 && in_box(&tab_box[t], x, y)) hover_tab = t;
+    if (lclick) {
+        if (hover_tab >= 0 && hover_tab != tab) { tab = hover_tab; snd = 2; page_want = 0; return; }
+        if (hover_arrow >= 0) { page_turn(hover_arrow ? 1 : -1); return; }
+        if (hover_file >= 0) { file_choose(hover_file); file_sel_frame -= FILE_SETTLE; return; }
+        if (ftrack_box.w && in_box(&ftrack_box, x, y)) file_top += y < fthumb_box.y ? -FROWS : FROWS;
+        if (in_box(&fpage_box, x, y)) page_turn(x < fpage_box.x + fpage_box.w / 2 ? -1 : 1);
+    }
+    if (rclick) { tab = 0; snd = 3; }
+}
+
 void inv_input(const InvInput *in) {
     static uint16_t prev = 0xFFFF;
     static int left_was, right_was;
@@ -632,6 +752,7 @@ void inv_input(const InvInput *in) {
     if (inv_busy() || checking || msg_box()) return;   /* (Check and the game's messages read the pad themselves) */
     uint16_t press = held_press;
     held_press = 0;
+    if (tab == 1) { files_input(in, press, lclick, rclick); return; }
     int was = sel;
     if (press & 0x0010) { if (sel >= COLS) sel -= COLS; }             /* up */
     if (press & 0x0040) { if (sel + COLS < nitems) sel += COLS; }     /* down */
@@ -672,7 +793,7 @@ void inv_input(const InvInput *in) {
     }
     if (lclick) {
         if (hover_tab >= 0) {
-            if (hover_tab == 1 || hover_tab == 2) { tab = hover_tab; snd = 2; combine_from = -1; }
+            if (hover_tab != tab) { tab = hover_tab; snd = 2; combine_from = -1; page_want = 0; file_sel_frame = -1000; }
             return;
         }
         if (hover_btn >= 0) { act(btn_act[hover_btn]); return; }
@@ -737,6 +858,102 @@ static void ecg(int x, int y, int w, int h, uint32_t col, int s, int speed) {
     }
 }
 
+/* The files: the list of those found, the page of the one chosen. */
+/* A picture stretched to a box (smooth, opaque). */
+static void stretch(const Pic *p, int bx, int by, int bw, int bh) {
+    if (!p || bw <= 0 || bh <= 0) return;
+    for (int y = 0; y < bh; y++) {
+        int yy = by + y;
+        if (yy < 0 || yy >= ch) continue;
+        double sy = (y + 0.5) * p->h / bh - 0.5;
+        if (sy < 0) sy = 0;
+        int y0 = (int)sy, y1 = y0 + 1 < p->h ? y0 + 1 : y0;
+        unsigned fy = (unsigned)((sy - y0) * 256);
+        for (int x = 0; x < bw; x++) {
+            int xx = bx + x;
+            if (xx < 0 || xx >= cw) continue;
+            double sx = (x + 0.5) * p->w / bw - 0.5;
+            if (sx < 0) sx = 0;
+            int x0 = (int)sx, x1 = x0 + 1 < p->w ? x0 + 1 : x0;
+            unsigned fx = (unsigned)((sx - x0) * 256);
+            uint32_t a = p->px[y0 * p->w + x0], b = p->px[y0 * p->w + x1], c = p->px[y1 * p->w + x0], d = p->px[y1 * p->w + x1];
+            uint32_t o = 0xFF000000u;
+            for (int sh = 0; sh < 24; sh += 8) {
+                unsigned top = ((a >> sh) & 255) * (256 - fx) + ((b >> sh) & 255) * fx;
+                unsigned bot = ((c >> sh) & 255) * (256 - fx) + ((d >> sh) & 255) * fx;
+                o |= (uint32_t)(((top * (256 - fy) + bot * fy) >> 16) & 255) << sh;
+            }
+            cv[(size_t)yy * cw + xx] = o;
+        }
+    }
+}
+static void render_files(int ox, int oy, int sw, double s, int si) {
+#define S(v) ((int)((v) * s + 0.5))
+    int lx = ox + S(48), ly = oy + S(96), lw = S(380), lh = S(564);
+    panel(lx, ly, lw, lh, 0, si);
+    text(F_TITLE, S(20), lx + S(18), ly + S(12), 0, 0x8A919E, 255, S(3), "FILES");
+    int rx = lx + S(18), ry = ly + S(48), rw = lw - S(36), rh = S(48);
+    flist_box = (Box){rx, ry, rw, rh * FROWS};
+    int maxtop = nfiles - FROWS;
+    if (maxtop < 0) maxtop = 0;
+    if (file_top > maxtop) file_top = maxtop;
+    if (file_top < 0) file_top = 0;
+    int rwl = nfiles > FROWS ? rw - S(18) : rw;
+    for (int k = 0; k < FROWS; k++) {
+        int i = file_top + k, y = ry + k * rh;
+        file_box[k] = (Box){rx, y, rwl, rh - S(4)};
+        if (i >= nfiles) continue;
+        int on = i == file_sel;
+        if (on) { rect(rx, y, rwl, rh - S(4), 0x2A303C, 255); frame(rx, y, rwl, rh - S(4), si, 0xE8EBF0, 255); }
+        else if (hover_file == i) frame(rx, y, rwl, rh - S(4), si, 0x5A6270, 255);
+        char nm[64];
+        fit(F_SERIF, S(22), file_name[i], rwl - S(24), nm, sizeof nm);
+        text(F_SERIF, S(22), rx + S(12), y + S(9), 0, on ? 0xFFFFFF : 0xC9CED8, 255, 0, nm);
+    }
+    if (!nfiles) text(F_SERIF, S(22), rx + S(4), ry + S(8), 0, 0x6A707C, 255, 0, "No files found yet.");
+    ftrack_box.w = 0;
+    if (nfiles > FROWS) {
+        int bw = S(8) > 3 ? S(8) : 3, th = rh * FROWS;
+        ftrack_box = (Box){rx + rw - bw, ry, bw, th};
+        int tht = th * FROWS / nfiles;
+        fthumb_box = (Box){ftrack_box.x, ry + (th - tht) * file_top / (maxtop ? maxtop : 1), bw, tht};
+        rect(ftrack_box.x, ry, bw, th, 0x161A22, 255);
+        frame(ftrack_box.x, ry, bw, th, 1, 0x3A414D, 255);
+        rect(fthumb_box.x, fthumb_box.y, bw, tht, 0x9AA1AE, 255);
+    }
+    /* the page */
+    int gx = lx + lw + S(28), gw = ox + sw - S(48) - gx;
+    panel(gx, ly, gw, lh, 1, si);
+    fpage_box = (Box){gx + S(24), ly + S(24), gw - S(48), lh - S(110)};
+    rect(fpage_box.x, fpage_box.y, fpage_box.w, fpage_box.h, 0x050608, 255);
+    int showing = nfiles && page_px && page_of == file_sel && page_of == file_open;
+    if (showing) {
+        Pic pp = {0, page_w, page_h, page_px};    /* (in the shape the game draws it) */
+        int bw = fpage_box.w - S(16), bh = fpage_box.h - S(16);
+        if ((long)bw * page_dh > (long)bh * page_dw) bw = bh * page_dw / page_dh; else bh = bw * page_dh / page_dw;
+        stretch(&pp, fpage_box.x + (fpage_box.w - bw) / 2, fpage_box.y + (fpage_box.h - bh) / 2, bw, bh);
+    } else if (nfiles) text(F_SERIF, S(22), fpage_box.x + fpage_box.w / 2, fpage_box.y + fpage_box.h / 2 - S(14), 1, 0x6A707C, 255, 0, "\xE2\x80\xA6");
+    int by = ly + lh - S(70);
+    arrow_box[0].w = arrow_box[1].w = 0;
+    if (showing && page_count > 0) {
+        char pg[32];
+        snprintf(pg, sizeof pg, "PAGE %d / %d", page_is, page_count);
+        text(F_TITLE, S(22), gx + gw / 2, by + S(12), 1, 0xE8EBF0, 255, S(3), pg);
+        for (int a = 0; a < 2; a++) {
+            int en = a == 0 ? page_is > 1 : page_is < page_count;
+            int aw = S(110), ax = a == 0 ? gx + gw / 2 - S(130) - aw : gx + gw / 2 + S(130);
+            arrow_box[a] = (Box){ax, by, aw, S(46)};
+            int hv = hover_arrow == a && en;
+            rect(ax, by, aw, S(46), hv ? 0x2A303C : 0x10141B, 255);
+            frame(ax, by, aw, S(46), si, hv ? 0xE8EBF0 : en ? 0x5A6270 : 0x262B34, 255);
+            text(F_TITLE, S(22), ax + aw / 2, by + S(10), 1, en ? (hv ? 0xFFFFFF : 0x9AA1AE) : 0x3A414D, 255, S(3), a == 0 ? "PREV" : "NEXT");
+        }
+    }
+    text(F_SERIF, S(17), ox + S(48), oy + S(676), 0, 0x6A707C, 255, 0,
+         "Up / Down or click: choose a file     Left / Right or wheel over the page: turn pages     Esc or right-click: items     Tab: close");
+#undef S
+}
+
 static Box ecg_box;
 static uint32_t ecg_col;
 static int ecg_speed, ecg_live;
@@ -763,11 +980,16 @@ static void render_page(int w, int h) {
         int tw = S(118), th = S(40);
         tx -= tw;
         tab_box[t] = (Box){tx, oy + S(32), tw, th};
-        int on = t == 0;
+        int on = t == tab;
         rect(tx, oy + S(32), tw, th, on ? 0x2A303C : 0x0D1017, 255);
         frame(tx, oy + S(32), tw, th, si, on ? 0xE8EBF0 : hover_tab == t ? 0xB0B6C2 : 0x5A6270, 255);
         text(F_TITLE, S(22), tx + tw / 2, oy + S(39), 1, on ? 0xFFFFFF : hover_tab == t ? 0xD8DCE4 : 0x8A919E, 255, S(3), tabs[t]);
         tx -= S(6);
+    }
+    if (tab == 1) {                                /* the files */
+        ecg_live = 0;
+        render_files(ox, oy, sw, s, si);
+        return;
     }
     /* the condition */
     int lx = ox + S(48), ly = oy + S(96), lw = S(380);
@@ -944,6 +1166,8 @@ const uint32_t *inv_render(int w, int h, int *dirty) {
         ch = h;
     }
     read_items();
+    read_files();
+    snap_page();
     if (sel >= nitems) sel = nitems > 0 ? nitems - 1 : 0;
     {   /* (the rows shown: in range; the wheel and the bar scroll freely, the keys keep the chosen one in sight) */
         int maxtop = rows_total() - ROWS;
@@ -955,6 +1179,7 @@ const uint32_t *inv_render(int w, int h, int *dirty) {
     MIX(w); MIX(h); MIX(nitems); MIX(sel); MIX(top); MIX(hover); MIX(hover_btn); MIX(hover_tab); MIX(combine_from);
     MIX(held_slot()); MIX(checking); MIX((int)g_frame - check_frame < 3); MIX(msg_box()); MIX(sb_drag);
     MIX(dragging); if (dragging) { MIX(px_ptr); MIX(py_ptr); }
+    MIX(tab); MIX(nfiles); MIX(file_sel); MIX(file_top); MIX(hover_file); MIX(hover_arrow); MIX(file_open); MIX(page_of); MIX(page_is); MIX(page_count);
     MIX((int16_t)MEM_R16(HEALTH)); MIX(MEM_R8(POISONED)); MIX(MEM_R32(MSG_SHOWN)); MIX(MEM_R16(0x800BA9FCu));
     for (int i = 0; i < nitems; i++) { MIX(items[i].id); MIX(items[i].count); MIX(items[i].slot); }
 #undef MIX
@@ -979,13 +1204,54 @@ const uint32_t *inv_render(int w, int h, int *dirty) {
 
 /* The status screen is on the game's own File or Map page (Esc: the
  * game's back, the cover up again for the way back). */
-int inv_status_page(void) { return status_on() && tab != 0; }
-void inv_page_back(void) { if (tab >= 4) back_frame = (int)g_frame; }
+int inv_status_page(void) { return status_on() && on_map; }
+void inv_page_back(void) { if (on_map) back_frame = (int)g_frame; }
 
-/* Esc (or the like) on the inventory: back from a combine, else close it. */
+/* The file viewer (decomp/file_viewer.c), its list (mode 1: opening it,
+ * 6: choosing a file): 1 = OK (on *cursor, 1.. its count, in mode 6), 2 =
+ * back. */
+int port_inv_files(int mode, int count, int *cursor) {
+    if (!status_on()) return 0;
+    if (tab != 1 || want_close) return 2;          /* (the files left: the viewer closes) */
+    if (mode == 1) {
+        if (count <= 0) { files_frame = (int)g_frame; return 0; }   /* (none found: nothing to open) */
+        return 1;                                  /* (on to the list of files, its models turning in: run fast) */
+    }
+    if (mode != 6) return 0;
+    files_frame = (int)g_frame;
+    file_open = -1;
+    int f = file_wanted();
+    if (f >= 0 && f < count) {
+        *cursor = f + 1;
+        file_open = f;
+        page_want = 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* A file's page waits for the player (panel: the page's): +1 / -1 turn,
+ * 2 close. */
+int port_inv_page(int page, int pages, uint32_t panel) {
+    if (!status_on()) return 0;
+    page_frame = (int)g_frame;
+    page_panel = panel;
+    page_no = page;
+    page_count = pages;
+    if (tab != 1 || want_close || file_wanted() != file_open) { page_want = 0; return 2; }
+    int w = page_want;
+    page_want = 0;
+    if (w > 0 && page < pages) return 1;
+    if (w < 0 && page > 1) return -1;
+    return 0;
+}
+
+/* Esc (or the like) on the inventory: back from a combine, from the files
+ * to the items, else close it. */
 void inv_back(void) {
     if (!inv_shown()) return;
     if (checking) return;
     if (combine_from >= 0) { combine_from = -1; snd = 3; }
+    else if (tab == 1) { tab = 0; snd = 3; }
     else { want_close = 1; snd = 3; }
 }

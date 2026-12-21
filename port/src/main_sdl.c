@@ -357,6 +357,18 @@ static int audio_queued(void) {   /* in blocks */
 }
 
 static int audio_silent;              /* what goes to the device is silence (a skip by a setting) */
+/* Silence comes and goes over a few milliseconds (a sudden cut clicks). */
+static void audio_fade(int16_t *s, int n) {
+    static int gain = 256;                     /* 0-256 */
+    int target = audio_silent ? 0 : 256;
+    if (gain == target) { if (!gain) memset(s, 0, (size_t)n * 4); return; }
+    for (int i = 0; i < n; i++) {
+        if (gain < target) gain++;
+        else if (gain > target) gain--;
+        s[i * 2] = (int16_t)(s[i * 2] * gain / 256);
+        s[i * 2 + 1] = (int16_t)(s[i * 2 + 1] * gain / 256);
+    }
+}
 static void audio_pump_to(int limit) {
     int16_t buf[AUDIO_BLOCK * 2];
     if (!audio_dev) {
@@ -375,7 +387,7 @@ static void audio_pump_to(int limit) {
         if (spu_samples_available() < AUDIO_BLOCK) return;
         int got = spu_take_samples(buf, AUDIO_BLOCK);
         if (got <= 0) return;
-        if (audio_silent) memset(buf, 0, (size_t)got * 4);
+        audio_fade(buf, got);
         SDL_QueueAudio(audio_dev, buf, (uint32_t)got * 4);
         started = 1;
     }
@@ -2936,7 +2948,7 @@ void plat_frame(void) {
     if (inv_busy()) fast = 1;                    /* RESPeCt's inventory: the game carrying out a choice, as fast as it goes */
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
     { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
-    audio_silent = blind;                        /* and not heard: scraps of every sound in it, run together, are no good to anyone */
+    audio_silent = blind || inv_busy();          /* and not heard: scraps of every sound in it, run together, are no good to anyone (the inventory's quick work too) */
     uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
     fps_frame(t0, freq);
     /* timing, every 10 s in the log: the game (and its drawing) between

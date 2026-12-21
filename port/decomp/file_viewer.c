@@ -22,6 +22,7 @@
  * and the s registers where its prologue stores them) all the same. */
 #include "status.h"
 #include "menu_mouse.h"
+#include "inv.h"                                  /* RESPeCt's inventory (src/inv.c): its Files page drives this */
 #include "modfs_pc_text.h"
 u32 modfs_screen_text(u32 original, int tag);   /* modfs: text/SCREENS.txt's version of a menu string */
 
@@ -164,12 +165,16 @@ void n_files_Screen(void) {
         } else {
             FV_DELAY = 0;
         }
+        int inv_c = 0, inv_a = port_inv_files(1, FV_COUNT, &inv_c);
+        if (inv_a == 2) { close_viewer(0x800C578Cu); return; }
         if (BTN(0x800C5760u, 0x7FF) && !BTN_PREV(0x800C5778u, 0x7FF)) {
             close_viewer(0x800C578Cu);
             return;
         }
-        if (!BTN(0x800C57A4u, 0x20)) return;
-        if (BTN_PREV(0x800C57BCu, 0x20)) return;
+        if (inv_a != 1) {
+            if (!BTN(0x800C57A4u, 0x20)) return;
+            if (BTN_PREV(0x800C57BCu, 0x20)) return;
+        }
         if (FV_BLINK != 0) { close_viewer(0x800C578Cu); return; }
         if (FV_COUNT == 0) return;
         FV_MODE = 2;
@@ -220,6 +225,17 @@ void n_files_Screen(void) {
         if (FV_WAIT != 0) FV_WAIT_U = (u16)(FV_WAIT_U - 1);
         if (GV(u16, OBJ_MODEL(2) + 0xA) != 0) return;
         if (GV(u16, OBJ_MODEL(0) + 0xA) != 0) return;
+        {
+            int inv_c = 0, inv_a = port_inv_files(6, FV_COUNT, &inv_c);
+            if (inv_a == 2) goto back;
+            if (inv_a == 1) {                      /* (a file opened in RESPeCt's inventory) */
+                FV_CURSOR_U = (u16)inv_c;
+                FV_MODE = 7;
+                JAL(0x800C5A5Cu, F_SOUND_STOP, A0, A1, A2, A3);
+                sound(0x800C6040u, 2);
+                return;
+            }
+        }
         if (BTN(0x800C59C0u, 0x7FF) && !BTN_PREV(0x800C59D8u, 0x7FF)) goto back;
         if (BTN(0x800C5A04u, 0x20) && !BTN_PREV(0x800C5A1Cu, 0x20)) {
             s16 c = FV_CURSOR;
@@ -677,6 +693,12 @@ void n_files_PageTurn(void) {
         case 0:
             if (FV_WAIT != 0) FV_WAIT_U = (u16)(FV_WAIT_U - 1);
             old = FV_PAGE;
+            {
+                int inv_p = port_inv_page((int)FV_PAGE, (int)FV_PAGES, p);   /* (RESPeCt's inventory: a page turned, or closed) */
+                if (inv_p == 2) goto done;
+                if (inv_p == 1) { FV_PAGE = FV_PAGE + 1; FV_WAIT_U = 8; goto turn; }
+                if (inv_p == -1) { FV_PAGE = FV_PAGE - 1; FV_WAIT_U = 8; goto turn; }
+            }
             if (FV_WAIT == 0) {
                 if (BTN(0x800C6D28u, 0x40)) {
                     u32 pg = FV_PAGE;

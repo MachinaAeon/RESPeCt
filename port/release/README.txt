@@ -154,7 +154,8 @@ in the settings: volumes and Mono (Audio), the game's button layouts Type
 A/B/C (Controller).
 Inventory: Start (Tab) opens RESPeCt's own, in the style of the original
 trilogy. Double-click or Enter: use / equip; drag one item onto another or
-C: combine; X: check; the wheel scrolls. File and Map are the game's own.
+C: combine; X: check; the wheel scrolls. FILE: the files found and their
+pages (Up/Down: choose; Left/Right or the wheel: turn). Map is the game's own.
 Esc > Mods > RESPeCt's own screens brings back the game's title menu,
 title picture or inventory.
 Controller (Xbox controllers; PlayStation and others through Steam Input):
