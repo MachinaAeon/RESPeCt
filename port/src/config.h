@@ -56,6 +56,7 @@ typedef struct {
     int quick_turn_gun;        /* ... with the light gun too (Move while aiming's keys) */
     int respect_title;         /* RESPeCt's own picture behind its title menu */
     int title_video;           /* ... moving */
+    int audio_mono;            /* both speakers the same */
     int respect_menu;          /* the port's menu on the title, not the game's own wheel */
     int god_mode, infinite_ammo, no_reload;
     int enemy_health, enemy_damage, ammo_found, player_speed;   /* percent, 100 = the game's own */

@@ -16,7 +16,9 @@ enum {                      /* what an entry does */
     SA_GAME_OPTIONS,        /* the game's options */
     SA_QUICK_SAVE, SA_QUICK_LOAD,
     SA_TO_TITLE,            /* back to the title screen */
-    SA_GAME                 /* (handed to the game: nothing for the front end to do) */
+    SA_GAME,                /* (handed to the game: nothing for the front end to do) */
+    SA_NORMAL, SA_EASY,     /* (title, New Game's difficulty) */
+    SA_BACK                 /* (title, from the difficulty back to the menu) */
 };
 
 typedef struct {
@@ -42,6 +44,8 @@ int shell_input(uint16_t pad, int hover, int click);
  * to go back to. */
 void shell_set_have(int save, int title);
 
+/* Esc on the title: back from New Game's difficulty (1), or nothing to go back from (0). */
+int shell_back(void);
 void shell_open_pause(void);
 void shell_close(void);
 
@@ -49,10 +53,15 @@ void shell_close(void);
 void shell_layout(int i, int *x, int *y, int *w, int *h);
 
 /* The game's title (decomp/title_menu.c): whether ours stands in for the
- * game's wheel, and the wheel choice it asks for (0 LOAD GAME, 0x100
- * OPTION, 0x200 NEW GAME; -1 none). */
+ * game's wheel, and what it asks for: TITLE_LOAD (the wheel's LOAD GAME:
+ * the memory card's saves), TITLE_NORMAL / TITLE_EASY (NEW GAME and its
+ * difficulty, without the game's wheels); -1 none. port_title_sound: a
+ * menu sound for the game to play (its own: 1 move, 2 choose, 3 back), 0
+ * none. */
+enum { TITLE_LOAD = 0x200, TITLE_NORMAL = 0x1000, TITLE_EASY = 0x1001 };
 int port_title_menu(void);
 int port_title_take(void);
+int port_title_sound(void);
 int port_title_enabled(void);
 /* The game's main menu is up (either kind): the title to go back to. */
 int shell_title_up(void);   /* (no mark: the title's sprites ask) */

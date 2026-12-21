@@ -1,14 +1,16 @@
 /* The title screen's steps (title_Frame, 8006CF24, calls one per frame
  * by T_SCREEN): the logo fading in, the "press start" wait, building
  * the main menu, the menu wheel (NEW GAME / LOAD GAME / OPTION: turned
- * with left/right, chosen with fire), the LOAD GAME wheel, fading out to
+ * with left/right, chosen with fire), NEW GAME's difficulty wheel, fading out to
  * start the game; and the menu's button tests.
  *
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "title.h"
-int port_title_menu(void);            /* src/shell.c */
+int port_title_menu(void);            /* src/shell.c (shell.h) */
 int port_title_take(void);
+int port_title_sound(void);
+enum { TITLE_LOAD = 0x200, TITLE_NORMAL = 0x1000, TITLE_EASY = 0x1001 };
 #include "libgs.h"
 
 #define PAD_MOUSE      0x200000u
@@ -276,8 +278,9 @@ void n_title_MenuBuild(void) {
 
 /* 8006E568: screen 0xA, the main menu. Idle too long: the demo (screen
  * 0x12). Before start is pressed: wait for it. Then the wheel: left and
- * right turn it, fire chooses: NEW GAME, OPTION (screen 0x10) or LOAD
- * GAME (its wheel of cards: screen 0xB). */
+ * right turn it, fire chooses: NEW GAME (0: its difficulty wheel, screen
+ * 0xB), OPTION (0x100: screen 0x10) or LOAD GAME (0x200: the memory
+ * card's saves, screen 0xF). */
 void n_title_MainMenu(void) {
     FRAME(0x30);
     s32 idle = T_IDLE + 1;
@@ -287,15 +290,26 @@ void n_title_MainMenu(void) {
         T_STATE = 0;
         return;
     }
-    if (port_title_menu()) {                          /* the port's menu (src/shell.c) in the wheel's place */
+    if (port_title_menu()) {                          /* the port's menu (src/shell.c) in the wheels' place */
         T_FLAGS &= ~0xCu;
         if (GCALL1(F_TEXT_SHOWN, 0)) GCALL0(F_TEXT_CLEAR);
+        s32 snd = port_title_sound();                 /* its sounds: the game's own */
+        if (snd) { GCALL4(F_T_SOUND, 0, (u32)snd, 0x7F, 0x7F); T_IDLE = 0; }
         s32 req = port_title_take();
         if (req < 0) return;
         T_IDLE = 0;
         T_FLAGS |= 0xC;
         T_STATE = 0;
-        T_STATE2 = req;
+        if (req == TITLE_NORMAL || req == TITLE_EASY) {   /* NEW GAME with its difficulty: as the difficulty wheel's choice */
+            GV(u32, 0x80062DF8) = req == TITLE_EASY;
+            GCALL4(F_PAD_VIBRATE, 0, 0, 8, 0xFF);
+            GCALL4(F_PAD_VIBRATE, 0, 1, 8, 0xFF);
+            T_SCREEN = 0xE;
+            g_gameType = 0;
+            GCALL0(F_T_MENU_SOUNDS);
+            return;
+        }
+        T_STATE2 = req;                               /* LOAD GAME: the memory card's saves */
         goto chosen;
     }
     show_message();
@@ -319,7 +333,7 @@ void n_title_MainMenu(void) {
     if (!pressed(0x20)) return;
 chosen:;
     s32 item = T_STATE2;
-    if (item == 0) {                                  /* LOAD GAME */
+    if (item == 0) {                                  /* NEW GAME: the difficulty wheel (NORMAL / EASY / EXIT) */
         T_SCREEN = 0xB;
         T_STATE = 0;
         T_STATE3 = 0x200;
@@ -372,7 +386,7 @@ chosen:;
             if (i + 1 < 3) LOOP_POLL(0x8006EA68);
         }
 #undef TAB
-    } else if (item == 0x200) {                       /* NEW GAME */
+    } else if (item == 0x200) {                       /* LOAD GAME */
         T_SCREEN = 0xF;
         T_SND_STEP = 0;
         GCALL4(F_PAD_VIBRATE, 0, 0, 8, 0xFF);
@@ -432,9 +446,10 @@ void n_title_Pressed(void) {
     V0 = (u32)(s32)(s16)(pad & 0xFFFF8000u);
 }
 
-/* 8006EE08: screen 0xC, the LOAD GAME wheel: left/right turn it, back
- * (or choosing "back") returns to the main menu (screen 0xD), choosing a
- * card starts loading (screen 0xE). */
+/* 8006EE08: screen 0xC, NEW GAME's difficulty wheel (NORMAL 0x200, EASY
+ * 0, EXIT 0x100): left/right turn it, back (or EXIT) returns to the main
+ * menu (screen 0xD), choosing one (0x80062DF8: 0 normal, 1 easy) starts
+ * the game (screen 0xE). */
 void n_title_LoadMenu(void) {
     FRAME(0x18);
     show_message();
@@ -449,7 +464,7 @@ void n_title_LoadMenu(void) {
     {
         s32 item = T_STATE3;
         if (item == 0x100) goto back;
-        GV(u32, 0x80062DF8) = item == 0x200 ? 0 : 1;   /* which card */
+        GV(u32, 0x80062DF8) = item == 0x200 ? 0 : 1;   /* the difficulty: 0 normal, 1 easy */
         GCALL4(F_PAD_VIBRATE, 0, 0, 8, 0xFF);
         GCALL4(F_PAD_VIBRATE, 0, 1, 8, 0xFF);
         T_SCREEN = 0xE;
@@ -550,7 +565,7 @@ void n_title_Wait2(void) {
     }
 }
 
-/* 8006F4F0: screen 0xB: the LOAD GAME wheel fading in. */
+/* 8006F4F0: screen 0xB: the difficulty wheel fading in. */
 void n_title_LoadFadeIn(void) {
     s32 v = T_STATE + 8;
     T_STATE = v;

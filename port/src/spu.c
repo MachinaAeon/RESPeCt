@@ -558,7 +558,7 @@ int spu_samples_available(void) { return (int)(out_wr - out_rd); }
 /* Player's sound settings (not the game's): volumes in percent, and a
  * limiter that turns the output down smoothly when it would clip. They
  * only change what's heard, never the game. */
-int g_audio_master = 100, g_audio_music = 100, g_audio_sfx = 100, g_audio_limiter = 0;
+int g_audio_master = 100, g_audio_music = 100, g_audio_sfx = 100, g_audio_limiter = 0, g_audio_mono = 0;
 static int32_t lim_gain = 1 << 16;            /* 16.16 */
 /* The limiter looks LIM_AHEAD samples (2 ms) ahead: the sound comes out
  * that much later, and the gain is already down when a loud one arrives
@@ -568,6 +568,7 @@ static int32_t lim_l[LIM_AHEAD], lim_r[LIM_AHEAD], lim_need[LIM_AHEAD];
 static int lim_pos, lim_on;
 
 static void output(int32_t l, int32_t r) {
+    if (g_audio_mono) l = r = (l + r) / 2;       /* (the setting: both speakers the same) */
     if (g_audio_master != 100) {
         l = l * g_audio_master / 100;
         r = r * g_audio_master / 100;

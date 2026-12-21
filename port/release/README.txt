@@ -138,7 +138,7 @@ Mouse: aim and shoot (left button). In menus the mouse is a pointer: click
 an entry to choose it, right click to go back; the wheel scrolls lists,
 turns the menu wheels and zooms the map, which the left button drags. Keys can be changed in the settings.
   Esc         in play: the pause menu (resume, items, quick save/load,
-              options, settings, quit to title, quit game); elsewhere the
+              settings, quit to title, quit game); elsewhere the
               settings
   F1          settings: display, graphics, sound, keys, controller,
               saves, cheats, mods. The mouse is free while they're open.
@@ -147,9 +147,11 @@ turns the menu wheels and zooms the map, which the left button drags. Keys can b
   F5 / F9     save / load a quick save; F6 / F7 pick the slot
   F11         fullscreen (or Alt+Enter)
   F12         screenshot (screenshots folder, captions included)
-Title screen: RESPeCt's own menu (New Game, Load Game, Options, Settings,
-Quit, and Continue = your newest quick save, when you have one) over its own
-widescreen picture. Esc > Game & cheats > Title screen brings back the
+Title screen: RESPeCt's own menu (New Game, then Normal or Easy; Load
+Game, Settings, Quit, and Continue = your newest quick save, when you have
+one) over its own widescreen title video. The game's own options are all
+in the settings: volumes and Mono (Audio), the game's button layouts Type
+A/B/C (Controller). Esc > Game & cheats > Title screen brings back the
 game's menu wheel or its picture.
 Controller (Xbox controllers; PlayStation and others through Steam Input):
   Left stick / d-pad  move and strafe (menus: move the cursor)

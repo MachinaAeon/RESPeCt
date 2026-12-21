@@ -401,6 +401,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "respect_menu")) g_cfg.respect_menu = i;
     else if (!strcmp(key, "respect_title")) g_cfg.respect_title = i;
     else if (!strcmp(key, "title_video")) g_cfg.title_video = i;
+    else if (!strcmp(key, "mono")) g_cfg.audio_mono = i;
     else if (!strcmp(key, "god_mode")) g_cfg.god_mode = i;
     else if (!strcmp(key, "infinite_ammo")) g_cfg.infinite_ammo = i;
     else if (!strcmp(key, "no_reload")) g_cfg.no_reload = i;
@@ -594,6 +595,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "respect_menu")) snprintf(out, n, "%d", g_cfg.respect_menu);
     else if (!strcmp(key, "respect_title")) snprintf(out, n, "%d", g_cfg.respect_title);
     else if (!strcmp(key, "title_video")) snprintf(out, n, "%d", g_cfg.title_video);
+    else if (!strcmp(key, "mono")) snprintf(out, n, "%d", g_cfg.audio_mono);
     else if (!strcmp(key, "dynamic_mod_buffers")) snprintf(out, n, "%d", g_cfg.dynamic_mod_buffers);
     else if (!strcmp(key, "mod_plugins")) snprintf(out, n, "%d", g_cfg.mod_plugins);
     else if (!strcmp(key, "god_mode")) snprintf(out, n, "%d", g_cfg.god_mode);

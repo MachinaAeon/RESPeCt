@@ -1315,7 +1315,7 @@ static void toggle_hd_textures(void) {
 /* ------------------------------------------------------------ settings panel
  * F1 (or L3 + R3 on a controller): the Windows version's settings, page
  * for page; the game pauses while it's open. */
-enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND };
+enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND, IT_GAMETYPE };   /* IT_GAMETYPE: the game's own setting (a halfword in its memory, val = the address), Type A, B... */
 typedef struct {
     int page, type;
     const char *section;         /* the heading it's under on its page */
@@ -1329,12 +1329,16 @@ static const char *page_names[] = {"Controls", "Controller", "Display", "Graphic
 #define NPAGES 10
 #define ACH_PAGE 9                                /* the achievement list: no settings, a list to scroll */
 static int ach_scroll, ach_count;
-static MenuItem items[96];
+#define MAX_ITEMS 192
+static MenuItem items[MAX_ITEMS];
 static int nitems;
 static int menu_page, menu_sel, menu_binding = -1, menu_bind_armed, menu_pad_fresh;
 static int was_captured;
-static SDL_Rect item_rect[96], ctrl_rect[96], tab_rect[NPAGES];
+static SDL_Rect item_rect[MAX_ITEMS], ctrl_rect[MAX_ITEMS], tab_rect[NPAGES];
 static int menu_scroll;                         /* the first line shown of a long page */
+static int menu_follow = 1;                     /* the page scrolls to the chosen setting (not after the wheel or the bar) */
+static SDL_Rect sb_track, sb_thumb;             /* the page's scroll bar (w 0: none) */
+static int sb_drag = -1, sb_range, sb_vis;      /* dragging its thumb (where it was grabbed); lines it scrolls over, lines shown */
 static void menu_toggle(void);
 
 static const char *action_labels[ACT_COUNT] = {
@@ -1346,6 +1350,7 @@ static const char *cur_section = "";
 static void sect(const char *name) { cur_section = name; }
 static void add_item(int page, int type, const char *label, void *val, double lo, double hi, double step,
                      const char *hint) {
+    if (nitems >= MAX_ITEMS) { rt_log("settings: too many entries (%s left out)", label); return; }
     items[nitems++] = (MenuItem){page, type, cur_section, label, val, lo, hi, step, hint};
 }
 
@@ -1433,6 +1438,11 @@ static void menu_build(void) {
     add_item(1, IT_INT, "Controller vibration (%)", &g_cfg.pad_vibration, 0, 100, 10,
              "How strongly the controller vibrates when the game shakes it (firing, attacks, events), as a DualShock would. 0 turns it off.");
     add_item(1, IT_INT, "Controller dead zone", &g_cfg.pad_deadzone, 0, 50, 1, "How much stick movement around the centre is ignored, in %.");
+    sect("The game's button layout");
+    add_item(1, IT_GAMETYPE, "Button layout", (void *)(uintptr_t)0x80062DD4u, 0, 2, 1,
+             "The game's own layouts (its Options > Key Config): which buttons walk, turn and run. Your keys and controller buttons go through it. Kept in the game's save.");
+    add_item(1, IT_GAMETYPE, "Light gun button layout", (void *)(uintptr_t)0x80062DD6u, 0, 1, 1,
+             "The game's layouts for the light gun: B swaps its two side buttons. Kept in the game's save.");
     sect("Buttons");
     for (int b = 0; b < PADB_COUNT; b++)
         add_item(1, IT_PADBIND, g_pad_button_labels[b], (void *)(intptr_t)b, 0, PAD_ACTION_COUNT - 1, 1,
@@ -1488,6 +1498,7 @@ static void menu_build(void) {
              "Turns loud moments down smoothly instead of letting them distort (clip). Recommended.");
     add_item(4, IT_INT, "Same sound at once", &g_cfg.same_sound_limit, 0, 8, 1,
              "How many copies of one sound effect may play together (a swarm of bugs starts dozens). 0 = no limit, as on the PlayStation.");
+    add_item(4, IT_BOOL, "Mono", &g_cfg.audio_mono, 0, 1, 1, "Both speakers play the same sound (the game's Monaural). Off: stereo.");
     for (int a = 0; a < ACT_COUNT; a++) {
         sect(a < 5 ? "Movement" : "Actions");
     add_item(5, IT_KEY, action_labels[a], (void *)(intptr_t)a, 0, 0, 0,
@@ -1566,6 +1577,7 @@ static void apply_settings(void) {
     g_audio_music = g_cfg.music_volume;
     g_audio_sfx = g_cfg.sfx_volume;
     g_audio_limiter = g_cfg.limiter;
+    { extern int g_audio_mono; g_audio_mono = g_cfg.audio_mono; }
     g_opt_fov = g_cfg.field_of_view;
     g_opt_movie_upscale = g_cfg.movie_upscaling;
     g_depth_buffer = g_cfg.depth_buffer;
@@ -1758,6 +1770,15 @@ static void change(int i, int dir) {
         break;
     }
     case IT_BOOL: *(int *)it->val = !*(int *)it->val; break;
+    case IT_GAMETYPE: {                          /* the game's own: it reads it as it goes */
+        uint32_t a = (uint32_t)(uintptr_t)it->val;
+        int v = (int16_t)MEM_R16(a), n = (int)it->hi + 1;
+        if (v < 0 || v >= n) v = 0;
+        MEM_W16(a, (uint16_t)((v + dir + n) % n));
+        /* (on the title it keeps its own copy, put back when a new game starts) */
+        if (shell_title_up()) MEM_W16(a == 0x80062DD4u ? 0x80080624u : 0x80080628u, MEM_R16(a));
+        break;
+    }
     case IT_PADBIND: {                           /* the next (or the last) thing a button can do */
         int b = (int)(intptr_t)it->val, k = 0;
         while (k < PAD_ACTION_COUNT && strcmp(g_cfg.pad_bind[b], g_pad_actions[k])) k++;
@@ -1820,11 +1841,14 @@ static void menu_move(int dir) {
     int i = menu_sel;
     do { i = (i + dir + nitems) % nitems; } while (items[i].page != menu_page);
     menu_sel = i;
+    menu_follow = 1;
 }
 
 static void menu_set_page(int p) {
     menu_page = (p + NPAGES) % NPAGES;
     menu_scroll = 0;
+    menu_follow = 1;
+    sb_track.w = 0;
     menu_sel = first_on_page(menu_page);
 }
 
@@ -1929,6 +1953,13 @@ static void menu_event(const SDL_Event *e) {
     case SDL_MOUSEMOTION: {
         int x = e->motion.x, y = e->motion.y;
         to_renderer(&x, &y);
+        if (sb_drag >= 0) {                      /* the scroll bar's thumb, dragged */
+            if (!(e->motion.state & SDL_BUTTON_LMASK)) { sb_drag = -1; break; }
+            int room = sb_track.h - sb_thumb.h;
+            if (room > 0) menu_scroll = ((y - sb_drag - sb_track.y) * sb_range + room / 2) / room;
+            menu_follow = 0;
+            break;
+        }
         for (int i = 0; i < nitems; i++)
             if (items[i].page == menu_page && in_rect(&item_rect[i], x, y)) menu_sel = i;
         if ((e->motion.state & SDL_BUTTON_LMASK) && menu_drag_slider(x, y)) {}
@@ -1940,6 +1971,13 @@ static void menu_event(const SDL_Event *e) {
         to_renderer(&x, &y);
         for (int p = 0; p < NPAGES; p++)
             if (in_rect(&tab_rect[p], x, y)) { menu_set_page(p); return; }
+        if (sb_track.w && e->button.button == SDL_BUTTON_LEFT && x >= sb_track.x - sb_track.w && x < sb_track.x + sb_track.w * 2 &&
+            y >= sb_track.y && y < sb_track.y + sb_track.h) {   /* the scroll bar: drag its thumb, or a page at a time */
+            if (y >= sb_thumb.y && y < sb_thumb.y + sb_thumb.h) sb_drag = y - sb_thumb.y;
+            else menu_scroll += (y < sb_thumb.y ? -1 : 1) * (sb_vis > 1 ? sb_vis - 1 : 1);
+            menu_follow = 0;
+            return;
+        }
         for (int i = 0; i < nitems; i++)
             if (items[i].page == menu_page && in_rect(&item_rect[i], x, y)) {
                 menu_sel = i;
@@ -1947,7 +1985,7 @@ static void menu_event(const SDL_Event *e) {
                 int right = e->button.button == SDL_BUTTON_RIGHT;
                 if (in_rect(&ctrl_rect[i], x, y) && !right) {
                     if (it->type == IT_INT || it->type == IT_FLOAT) { menu_drag_slider(x, y); return; }
-                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND) {   /* arrows: the left half goes down */
+                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE) {   /* arrows: the left half goes down */
                         change(i, x < ctrl_rect[i].x + ctrl_rect[i].w / 2 ? -1 : 1);
                         return;
                     }
@@ -1958,7 +1996,10 @@ static void menu_event(const SDL_Event *e) {
         break;
     }
     case SDL_MOUSEWHEEL:
-        if (e->wheel.y) { menu_scroll -= e->wheel.y; if (menu_scroll < 0) menu_scroll = 0; }
+        if (e->wheel.y) { menu_scroll -= e->wheel.y * 2; if (menu_scroll < 0) menu_scroll = 0; menu_follow = 0; }
+        break;
+    case SDL_MOUSEBUTTONUP:
+        if (e->button.button == SDL_BUTTON_LEFT) sb_drag = -1;
         break;
     }
 }
@@ -2140,6 +2181,7 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
     case IT_FLOAT: snprintf(out, n, "%.1f", *(float *)it->val); break;
     case IT_INT: snprintf(out, n, "%d%s", *(int *)it->val, pct ? "%" : !strcmp(it->label, "Look up/down limit") ? "\xC2\xB0" : ""); break;
     case IT_SCALE: { int v = *(int *)it->val; snprintf(out, n, "%dx  \xC2\xB7  %d\xC3\x97%d", v, 320 * v, 240 * v); break; }
+    case IT_GAMETYPE: { int v = (int16_t)MEM_R16((uint32_t)(uintptr_t)it->val); snprintf(out, n, "Type %c", 'A' + (v >= 0 && v <= (int)it->hi ? v : 0)); break; }
     case IT_FOV: { int v = *(int *)it->val; if (v) snprintf(out, n, "%d\xC2\xB0", v); else snprintf(out, n, "Original (61\xC2\xB0)"); break; }
     case IT_SLOT: { char w[48]; slot_when(*(int *)it->val, w, sizeof w); snprintf(out, n, "Slot %d  \xC2\xB7  %s", *(int *)it->val, w); break; }
     default: value_text(it, out, n); break;
@@ -2189,7 +2231,7 @@ static void draw_control(int i, SDL_Rect r, int fh, int sel) {
         ctrl_rect[i] = t;
         break;
     }
-    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: {   /* a choice between arrows */
+    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: case IT_GAMETYPE: {   /* a choice between arrows */
         shown_value(it, v, sizeof v);
         int cw = r.w * 9 / 10;
         if (cw > fh * 20) cw = fh * 20;
@@ -2286,10 +2328,27 @@ static void menu_draw(void) {
         }
         int vis = (cbottom - cy) / row, sel_line = 0;
         for (int l = 0; l < nl; l++) if (lines[l] == menu_sel) sel_line = l;
+        if (menu_follow) {                       /* (the keys, a controller: the chosen one in sight) */
+            if (sel_line < menu_scroll + 1) menu_scroll = sel_line > 0 && lines[sel_line - 1] < 0 ? sel_line - 1 : sel_line;
+            if (sel_line >= menu_scroll + vis) menu_scroll = sel_line - vis + 1;
+        }
         if (menu_scroll > nl - vis) menu_scroll = nl - vis;
         if (menu_scroll < 0) menu_scroll = 0;
-        if (sel_line < menu_scroll + 1) menu_scroll = sel_line > 0 && lines[sel_line - 1] < 0 ? sel_line - 1 : sel_line;
-        if (sel_line >= menu_scroll + vis) menu_scroll = sel_line - vis + 1;
+        int full = cwid;
+        sb_track.w = 0;
+        if (nl > vis) {                          /* a scroll bar down the right */
+            int bw = fh / 3 > 4 ? fh / 3 : 4;
+            sb_range = nl - vis;
+            sb_vis = vis;
+            sb_track = (SDL_Rect){cx + cwid - bw, cy, bw, vis * row - 2};
+            int th = sb_track.h * vis / nl;
+            if (th < fh * 2) th = fh * 2;
+            sb_thumb = (SDL_Rect){sb_track.x, sb_track.y + (sb_track.h - th) * menu_scroll / sb_range, bw, th};
+            fill_round(sb_track, bw / 2, 255, 255, 255, 14);
+            int hot = sb_drag >= 0;
+            fill_round(sb_thumb, bw / 2, 255, 255, 255, hot ? 120 : 70);
+            cwid -= bw + fh / 2;
+        }
         int y = cy;
         for (int l = menu_scroll; l < nl && l < menu_scroll + vis; l++, y += row) {
             if (lines[l] < 0) {
@@ -2312,8 +2371,7 @@ static void menu_draw(void) {
         }
         for (int l = 0; l < nl; l++)             /* (the ones scrolled away can't be clicked) */
             if ((l < menu_scroll || l >= menu_scroll + vis) && lines[l] >= 0) item_rect[lines[l]] = (SDL_Rect){0, 0, 0, 0};
-        if (menu_scroll > 0) line_in("\xE2\x96\xB2", fh * 3 / 4, (SDL_Rect){cx, cy - fh, cwid, fh}, 1, grey);
-        if (menu_scroll + vis < nl) line_in("\xE2\x96\xBC", fh * 3 / 4, (SDL_Rect){cx, cbottom - fh / 2, cwid, fh}, 1, grey);
+        cwid = full;
 
         /* what the chosen one does */
         int hy = py + ph - foot - help;
@@ -2636,6 +2694,7 @@ static void pump(void) {
             switch (e.key.keysym.scancode) {
             case SDL_SCANCODE_ESCAPE:                 /* playing: the pause menu; otherwise the settings (the mouse is let go there) */
                 if (MEM_R32(0x8006C118) == 6 && shell_mode() == SH_OFF) { shell_open_pause(); return; }
+                if (shell_back()) return;                /* (the title: back from New Game's difficulty) */
                 menu_toggle(); return;
             case SDL_SCANCODE_F11: toggle_fullscreen(); break;
             case SDL_SCANCODE_RETURN: if (e.key.keysym.mod & KMOD_ALT) toggle_fullscreen(); break;
@@ -3432,6 +3491,7 @@ int main(int argc, char **argv) {
         g_audio_music = g_cfg.music_volume;
         g_audio_sfx = g_cfg.sfx_volume;
         g_audio_limiter = g_cfg.limiter;
+    { extern int g_audio_mono; g_audio_mono = g_cfg.audio_mono; }
     }
     pick_latest_slot();
     {
