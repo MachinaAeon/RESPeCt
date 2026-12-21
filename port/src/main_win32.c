@@ -775,6 +775,7 @@ static void fps_frame(LONGLONG t, LONGLONG freq) {
 }
 
 static int cut_bars;                     /* a cutscene in widescreen: shown 4:3 */
+static int cut_by_player;                /* the cutscene began with the player's button (picking up, checking): its messages are the player's */
 static void draw_overlays(HDC dc) {
     RECT r;
     GetClientRect(hwnd, &r);
@@ -3346,8 +3347,8 @@ void plat_frame(void) {
         uint32_t view[8];
         for (int i = 0; i < 8; i++) view[i] = MEM_R32(0x80065BB0u + 4u * (uint32_t)i);
         if (game_player_in_control() && (g_input.buttons & (PS_CROSS | PS_CIRCLE | PS_SQUARE | PS_TRIANGLE))) act_frame = g_frame;
-        if (cutscene_frames == 1) { player_event = g_frame - act_frame < 45; memcpy(view0, view, sizeof view); }
-        if (!cutscene_frames) player_event = 0;
+        if (cutscene_frames == 1) { player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); cut_by_player = player_event; }
+        if (!cutscene_frames) player_event = cut_by_player = 0;
         if (player_event) {
             int moved = 0;
             for (int i = 0; i < 9; i++) {                 /* the rotation (4096 = 1.0) */
@@ -3372,9 +3373,9 @@ void plat_frame(void) {
         static int msg_was, msg_player;
         int msg = MEM_R32(0x800BA9F4u) != 0;
         if (game_player_in_control()) in_control_frame = g_frame;
-        if (msg && !msg_was) msg_player = g_frame - in_control_frame < 30;
+        if (msg && !msg_was) msg_player = g_frame - in_control_frame < 30 || cut_by_player;
         msg_was = msg;
-        if (msg && msg_player) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; }
+        if (msg && msg_player) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; cut_bars = 0; }
     }
     if (inv_busy()) fast = 1;                    /* RESPeCt's inventory: the game carrying out a choice, as fast as it goes */
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
