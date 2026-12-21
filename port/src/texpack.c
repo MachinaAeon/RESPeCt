@@ -865,8 +865,8 @@ static int nofill_x = -1, nofill_y, nofill_w, nofill_h;
 static unsigned nofill_frame;                    /* (said each frame the viewer is up; a while after, it's over) */
 void texpack_no_gap_fill(int x, int y, int w, int h) { nofill_x = x; nofill_y = y; nofill_w = w; nofill_h = h; nofill_frame = g_frame; }
 
-/* The log, while a pack is open: a 3D texture (an enemy, the player, a
- * room) drawn with no HD picture, once for each texture and palette: the upload it came
+/* The log, while a pack is open: a texture (an enemy, the player, a room,
+ * the HUD) drawn with no HD picture, once for each texture and palette: the upload it came
  * from (its hash, as a pack would name it) and the palette, and the
  * palettes the pack has for that texture if any. For a pack's author: the
  * names the pack would need. */
@@ -901,9 +901,9 @@ static void log_model_miss(const RPrim *p, int ax, int ay, int aw, int ah) {
             m += snprintf(pals + m, sizeof pals - (size_t)m, " %s", entries[i].name);
     }
     if (k < 0)
-        rt_log("texpack: no HD for a 3D texture: VRAM %d,%d %dx%d, palette %08x (its upload isn't known: from before a save state?)", ax, ay, aw, ah, pal);
+        rt_log("texpack: no HD for a %s texture: VRAM %d,%d %dx%d, palette %08x (its upload isn't known: from before a save state?)", (p->zt || p->obj) ? "3D" : "flat", ax, ay, aw, ah, pal);
     else
-        rt_log("texpack: no HD for a 3D texture: from upload %d,%d %dx%d (frame %u), would be %08x-%08x.png;%s%s", recent[k].x, recent[k].y, recent[k].w, recent[k].h,
+        rt_log("texpack: no HD for a %s texture: from upload %d,%d %dx%d (frame %u), would be %08x-%08x.png;%s%s", (p->zt || p->obj) ? "3D" : "flat", recent[k].x, recent[k].y, recent[k].w, recent[k].h,
                recent[k].frame, hash, pal, pals[0] ? " the pack has" : " the pack has nothing for that upload", pals);
 }
 
@@ -911,7 +911,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     p->hd = NULL;
     if (!g_hd_textures || !p->textured || p->twmx || p->twmy) return;
     if (!ntracked) {                                 /* (nothing of the pack's in VRAM: a model's texture logged) */
-        if (nentries && (p->zt || p->obj)) log_model_miss(p, ax, ay, aw, ah);
+        if (nentries) log_model_miss(p, ax, ay, aw, ah);
         return;
     }
     st.lookups++;
@@ -926,7 +926,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         }
     }
     if (!t) {
-        if (p->zt || p->obj) log_model_miss(p, ax, ay, aw, ah);
+        log_model_miss(p, ax, ay, aw, ah);
         static int miss = -1;
         if (miss < 0) miss = getenv("RT_TEXPACK_MISS") != NULL;
         if (miss) {
@@ -970,7 +970,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         static int miss = -1;
         if (miss < 0) miss = getenv("RT_TEXPACK_MISS") != NULL;
         if (miss) rt_log("texpack nopal: upload %08x at %d,%d %dx%d, palette %08x (clut %d,%d depth %d)", t->hash, t->x, t->y, t->w, t->h, pal, p->clut_x, p->clut_y, p->depth);
-        if (p->zt || p->obj) log_model_miss(p, ax, ay, aw, ah);
+        log_model_miss(p, ax, ay, aw, ah);
         return;
     }
     st.found++;
