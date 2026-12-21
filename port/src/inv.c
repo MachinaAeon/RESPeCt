@@ -18,6 +18,7 @@
 #include "inv.h"
 #include "config.h"
 #include "rt.h"
+#include "render.h"                               /* (RPrim: a page's HD picture looked up as if drawn, texpack.c) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -608,6 +609,46 @@ static void snap_page(void) {
     int dw = MEM_R16(q + 0x14), dh = MEM_R16(q + 0x16);
     if (w <= 0 || h <= 0 || w > 512 || h > 512) return;
     int vx = (tp & 15) * 64 + u / (bpp8 ? 2 : 4), vy = ((tp >> 4) & 1) * 256 + v;
+    /* the texture pack's picture of it, if it has one (looked up as the
+     * game's drawing of the page would be) */
+    RPrim pr;
+    memset(&pr, 0, sizeof pr);
+    pr.textured = 1;
+    pr.depth = bpp8 ? 1 : 0;
+    pr.tx = (tp & 15) * 64;
+    pr.ty = ((tp >> 4) & 1) * 256;
+    pr.clut_x = cx;
+    pr.clut_y = cy;
+    texpack_attach(&pr, vx, vy, bpp8 ? (w + 1) / 2 : (w + 3) / 4, h);
+    const HdImg *hd = pr.hd;
+    int ow = w, oh = h;
+    if (hd) {
+        ow = (int)(w * pr.hd_kx + 0.5f);
+        oh = (int)(h * pr.hd_ky + 0.5f);
+        int x0 = (int)(pr.hd_ox + u * pr.hd_kx + 0.5f), y0 = (int)(pr.hd_oy + v * pr.hd_ky + 0.5f);
+        if (ow <= 0 || oh <= 0 || x0 < 0 || y0 < 0 || x0 + ow > hd->w || y0 + oh > hd->h) hd = NULL;
+        else {
+            static const HdImg *last_hd;
+            static int last_x0, last_y0;
+            if (hd == last_hd && last_x0 == x0 && last_y0 == y0 && page_w == ow && page_h == oh && page_of == file_open && page_is == page_no) return;
+            last_hd = hd; last_x0 = x0; last_y0 = y0;
+            if (ow != page_w || oh != page_h || !page_px) {
+                free(page_px);
+                page_px = malloc((size_t)ow * (size_t)oh * 4);
+                if (!page_px) { page_w = page_h = 0; return; }
+                page_w = ow;
+                page_h = oh;
+            }
+            for (int y = 0; y < oh; y++)                /* (RGBA to the canvas's colours, opaque) */
+                for (int x = 0; x < ow; x++) {
+                    uint32_t c = hd->px[(size_t)(y0 + y) * hd->w + x0 + x];
+                    uint32_t al = c >> 24;              /* (see-through paper: over black) */
+                    uint32_t r = (c & 0xFF) * al / 255, g = (c >> 8 & 0xFF) * al / 255, bl = (c >> 16 & 0xFF) * al / 255;
+                    page_px[y * ow + x] = 0xFF000000u | r << 16 | g << 8 | bl;
+                }
+        }
+    }
+    if (!hd) {
     if (w != page_w || h != page_h || !page_px) {
         free(page_px);
         page_px = malloc((size_t)w * (size_t)h * 4);
@@ -624,6 +665,7 @@ static void snap_page(void) {
             uint32_t r = (c & 31u) * 255u / 31u, g = ((c >> 5) & 31u) * 255u / 31u, b = ((c >> 10) & 31u) * 255u / 31u;
             page_px[y * w + x] = 0xFF000000u | r << 16 | g << 8 | b;
         }
+    }
     page_dw = dw > 0 ? dw : w;
     page_dh = dh > 0 ? dh : h;
     page_of = file_open;

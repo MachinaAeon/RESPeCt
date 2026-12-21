@@ -846,6 +846,14 @@ static void draw_wait(Entry *e) {
     }
 }
 
+/* An area whose pack pictures aren't gap-filled: the files' pages (the
+ * file viewer, decomp/file_viewer.c). A page's picture can leave its paper
+ * see-through; filled from the original, the old page's lettering showed
+ * through the new one. */
+static int nofill_x = -1, nofill_y, nofill_w, nofill_h;
+static unsigned nofill_frame;                    /* (said each frame the viewer is up; a while after, it's over) */
+void texpack_no_gap_fill(int x, int y, int w, int h) { nofill_x = x; nofill_y = y; nofill_w = w; nofill_h = h; nofill_frame = g_frame; }
+
 void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     p->hd = NULL;
     if (!g_hd_textures || !ntracked || !p->textured || p->twmx || p->twmy) return;
@@ -943,7 +951,8 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     if (e->indexed) {
         if (!(img = coloured(e, pal, p))) return;
     } else if (!e->filled) {
-        fill_gaps(e, t, p->depth, p->clut_x, p->clut_y, e->img.w / tw, e->img.h / th);
+        int nofill = nofill_x >= 0 && g_frame - nofill_frame < 30 && t->ox < nofill_x + nofill_w && nofill_x < t->ox + t->ow && t->oy < nofill_y + nofill_h && nofill_y < t->oy + t->oh;
+        if (!nofill) fill_gaps(e, t, p->depth, p->clut_x, p->clut_y, e->img.w / tw, e->img.h / th);
         e->filled = 1;
     }
     float kx = (float)(e->img.w / tw), ky = (float)(e->img.h / th);

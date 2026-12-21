@@ -24,6 +24,7 @@
 #include "menu_mouse.h"
 #include "inv.h"                                  /* RESPeCt's inventory (src/inv.c): its Files page drives this */
 #include "modfs_pc_text.h"
+#include "texpack.h"                              /* (the port's HD pictures: a page's never gap-filled) */
 u32 modfs_screen_text(u32 original, int tag);   /* modfs: text/SCREENS.txt's version of a menu string */
 
 void n_files_Start(void);
@@ -120,6 +121,7 @@ static void close_viewer(u32 ra) {
  * or a keyboard with nothing read directly, closes it. */
 void n_files_Screen(void) {
     menu_mouse_files(ST_OBJ_MODE);
+    texpack_no_gap_fill(GV(u16, 0x800CF36C + 4), GV(u16, 0x800CF36C + 6), GV(u16, 0x800CF36C + 8) / 4 + 1, 256);   /* (the pages' place: the port's HD pictures there not gap-filled) */
     FRAME(0x38);
     SAVE_SREG(0, 0x28);
     SAVE_RA(0x30);
