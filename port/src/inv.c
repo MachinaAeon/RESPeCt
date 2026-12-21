@@ -118,7 +118,30 @@ void port_inv_field_frame(void) {
     if (tail_until > (int)g_frame && --tail_frames <= 0) tail_until = (int)g_frame + 2;   /* (and the frame it's shown in) */
 }
 
+static int hud_seen = -100;                        /* the frame the game last drew its HUD (in its place, nothing) */
+
+/* The frame count jumped (a save state loaded: back to the title's, or on
+ * by thousands): every "when" here is forgotten, else the cover after
+ * closing could last for hundreds of thousands of frames, and with it the
+ * inventory over the title, the pad taken away. */
+static void frames_check(void) {
+    static unsigned last;
+    if (g_frame < last || g_frame > last + 600) {
+        g_status_frame = -100; g_status_mode = 0;
+        list_frame = menu_frame = check_frame = -100;
+        on_map = 0; map_frame = -100; map_next = 0;
+        files_frame = page_frame = -100;
+        closing_seen = 0; back_frame = -1000;
+        session = 0; tail_frames = 0; tail_until = -100;
+        hud_seen = -100;
+        nsteps = 0; want_close = 0; tab = 0;
+        file_sel_frame = (int)g_frame - 1000;
+    }
+    last = g_frame;
+}
+
 int inv_shown(void) {
+    frames_check();
     if (session && MEM_R32(0x800B3D38u) != 1 && g_cfg.respect_inventory && !on_map) {   /* (just closed) */
         session = 0;
         tail_frames = 2;
@@ -1441,7 +1464,6 @@ unsigned char *port_decode_image(const void *data, size_t n, int *w, int *h);   
 #define HUD_ROUNDS_A  0x800C39C0u                  /* the rounds the game's HUD shows (s16) */
 #define HUD_CTL_A     0x800C39ECu                  /* the weapon control panel's index (s16): flag 4 while reloading */
 #define PANELS_A      0x800C09D8u
-static int hud_seen = -100;                        /* the frame the game last drew its HUD (in its place, nothing) */
 
 /* The game's HUD drawing (decomp/hud_draw.c): one of its panels (flag
  * 0x200) is about to be drawn: 1 = don't, RESPeCt's HUD is shown. */
@@ -1532,6 +1554,7 @@ static int hud_bw[2], hud_bh[2];
 /* Block i of the HUD (0 the condition, 1 the weapon) for a picture pw x ph:
  * its place in the picture and its pixels (premultiplied), or NULL. */
 const uint32_t *inv_hud_block(int i, int pw, int ph, int *x, int *y, int *w, int *h) {
+    frames_check();
     if (!g_cfg.respect_hud || i < 0 || i > 1 || pw <= 0 || ph <= 0) return NULL;
     if ((int)g_frame - hud_seen > 12 || inv_shown()) return NULL;   /* (the game draws it at its own pace: 30 a second, slower in busy rooms) */
     double s = ph / 1080.0;
