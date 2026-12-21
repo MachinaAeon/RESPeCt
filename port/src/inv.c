@@ -234,6 +234,17 @@ int port_inv_check(void) {
 static int msg_box(void) { return MEM_R32(0x800BA9F4u) != 0; }
 static int inject;                                 /* frames of a confirm for the game (a click on its message) */
 
+/* After the inventory: the buttons still held when it went away stay
+ * away from the game until they're let go (a held Tab, its Start, would
+ * open it again, the closing being run fast). Called each frame with the
+ * pad as it would go to the game. */
+static uint16_t pad_latch;
+uint16_t inv_pad_latch(uint16_t pad) {
+    if (inv_shown()) { pad_latch = 0xFFFF; return pad; }
+    pad_latch &= pad;
+    return (uint16_t)(pad & ~pad_latch);
+}
+
 uint16_t inv_game_pad(uint16_t pad) {
     if (!inv_shown()) return 0;
     if (tab == 1) return 0;                        /* (the files: the viewer's name box is no message for the player) */

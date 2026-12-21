@@ -751,6 +751,7 @@ static void read_input(void) {
         inv_input(&in);
         b = inv_game_pad(b);
     }
+    b = inv_pad_latch(b);
     inv_wheel = 0;
     if (shell_mode() == SH_TITLE) {          /* the port's title menu (shell.c): it takes the input, the game none */
         static int left_was;

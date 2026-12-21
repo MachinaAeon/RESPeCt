@@ -30,6 +30,7 @@ int port_inv_menu(int menu, int *index, int *cancel);   /* a command menu reads 
 int port_inv_close(void);                         /* 1: close the screen now */
 int port_inv_check(void);                         /* the Check picture waits: 1 = put it away */
 int port_inv_sound(void);                         /* a menu sound to play (the game's own), -1 none */
+uint16_t inv_pad_latch(uint16_t pad);             /* the game's pad after the inventory: buttons held from it kept back */
 int port_inv_files(int mode, int count, int *cursor);   /* the file viewer's list: 1 = OK (on *cursor), 2 = back */
 int port_inv_page(int page, int pages, uint32_t panel);           /* a file's page: +1 / -1 turn, 2 close */
 
