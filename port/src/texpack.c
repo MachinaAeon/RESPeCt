@@ -502,12 +502,23 @@ static uint32_t hash_rect(int x, int y, int w, int h) {
     return (uint32_t)mz_crc32(0, (const unsigned char *)buf, n * 2);
 }
 
+/* Every upload lately (in the pack or not), for the log's report of what
+ * a model was drawn from when the pack has nothing for it. */
+static struct { short x, y, w, h; uint32_t hash, frame; } recent[512];
+static int recent_at, nrecent;
+
 void texpack_upload(int x, int y, int w, int h) {
     if (!nentries || w <= 0 || h <= 0) return;
     nclut = 0;
     forget(x, y, w, h);
     if (w == 1024 && h == 512) return;               /* all of VRAM (a save state's) */
     uint32_t hash = hash_rect(x, y, w, h);
+    if (h > 1) {
+        recent[recent_at].x = (short)x; recent[recent_at].y = (short)y; recent[recent_at].w = (short)w; recent[recent_at].h = (short)h;
+        recent[recent_at].hash = hash; recent[recent_at].frame = g_frame;
+        recent_at = (recent_at + 1) % 512;
+        if (nrecent < 512) nrecent++;
+    }
     { static int ul = -1; if (ul < 0) ul = getenv("RT_TEXPACK_UPLOADS") != NULL;
       if (ul) rt_log("texpack upload %d,%d %dx%d hash %x%s", x, y, w, h, hash, has_texture(hash) ? " (in pack)" : ""); }
     if (!has_texture(hash)) return;
@@ -854,9 +865,55 @@ static int nofill_x = -1, nofill_y, nofill_w, nofill_h;
 static unsigned nofill_frame;                    /* (said each frame the viewer is up; a while after, it's over) */
 void texpack_no_gap_fill(int x, int y, int w, int h) { nofill_x = x; nofill_y = y; nofill_w = w; nofill_h = h; nofill_frame = g_frame; }
 
+/* The log, while a pack is open: a 3D texture (an enemy, the player, a
+ * room) drawn with no HD picture, once for each texture and palette: the upload it came
+ * from (its hash, as a pack would name it) and the palette, and the
+ * palettes the pack has for that texture if any. For a pack's author: the
+ * names the pack would need. */
+static void log_model_miss(const RPrim *p, int ax, int ay, int aw, int ah) {
+    static uint64_t seen[2000];
+    static int nseen;
+    if (nseen >= 2000 || p->depth == 2) return;
+    {   /* (a quick look first: the same place and palette seen before) */
+        static uint32_t quick[1024];
+        uint32_t q = ((uint32_t)ax * 73856093u) ^ ((uint32_t)ay * 19349663u) ^ ((uint32_t)aw * 83492791u) ^ ((uint32_t)ah * 2654435761u)
+                   ^ ((uint32_t)p->clut_x * 40503u) ^ ((uint32_t)p->clut_y * 2246822519u) ^ (uint32_t)p->depth;
+        q |= 1;
+        if (quick[q & 1023] == q) return;
+        quick[q & 1023] = q;
+    }
+    uint32_t pal = clut_hash(p->clut_x, p->clut_y, p->depth == 0 ? 16 : 256);
+    int k = -1;                                          /* the newest upload holding what it draws */
+    for (int n = 0; n < nrecent; n++) {
+        int i = (recent_at - 1 - n + 1024) % 512;
+        if (ax >= recent[i].x && ay >= recent[i].y && ax + aw <= recent[i].x + recent[i].w && ay + ah <= recent[i].y + recent[i].h) { k = i; break; }
+    }
+    uint32_t hash = k >= 0 ? recent[k].hash : 0;
+    uint64_t key = (uint64_t)hash << 32 | pal;
+    for (int i = 0; i < nseen; i++) if (seen[i] == key) return;
+    seen[nseen++] = key;
+    char pals[200] = "";
+    if (k >= 0) {
+        uint64_t lo_key = (uint64_t)hash << 32;
+        int lo = 0, hi = nentries, n = 0, m = 0;
+        while (lo < hi) { int mid = (lo + hi) / 2; if (entries[mid].key < lo_key) lo = mid + 1; else hi = mid; }
+        for (int i = lo; i < nentries && (uint32_t)(entries[i].key >> 32) == hash && n < 6; i++, n++)
+            m += snprintf(pals + m, sizeof pals - (size_t)m, " %s", entries[i].name);
+    }
+    if (k < 0)
+        rt_log("texpack: no HD for a 3D texture: VRAM %d,%d %dx%d, palette %08x (its upload isn't known: from before a save state?)", ax, ay, aw, ah, pal);
+    else
+        rt_log("texpack: no HD for a 3D texture: from upload %d,%d %dx%d (frame %u), would be %08x-%08x.png;%s%s", recent[k].x, recent[k].y, recent[k].w, recent[k].h,
+               recent[k].frame, hash, pal, pals[0] ? " the pack has" : " the pack has nothing for that upload", pals);
+}
+
 void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     p->hd = NULL;
-    if (!g_hd_textures || !ntracked || !p->textured || p->twmx || p->twmy) return;
+    if (!g_hd_textures || !p->textured || p->twmx || p->twmy) return;
+    if (!ntracked) {                                 /* (nothing of the pack's in VRAM: a model's texture logged) */
+        if (nentries && (p->zt || p->obj)) log_model_miss(p, ax, ay, aw, ah);
+        return;
+    }
     st.lookups++;
     const Tracked *t = NULL;
     /* the texels it draws all in one upload; or all but the last column or
@@ -869,6 +926,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         }
     }
     if (!t) {
+        if (p->zt || p->obj) log_model_miss(p, ax, ay, aw, ah);
         static int miss = -1;
         if (miss < 0) miss = getenv("RT_TEXPACK_MISS") != NULL;
         if (miss) {
@@ -912,6 +970,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         static int miss = -1;
         if (miss < 0) miss = getenv("RT_TEXPACK_MISS") != NULL;
         if (miss) rt_log("texpack nopal: upload %08x at %d,%d %dx%d, palette %08x (clut %d,%d depth %d)", t->hash, t->x, t->y, t->w, t->h, pal, p->clut_x, p->clut_y, p->depth);
+        if (p->zt || p->obj) log_model_miss(p, ax, ay, aw, ah);
         return;
     }
     st.found++;
