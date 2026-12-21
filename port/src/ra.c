@@ -95,10 +95,61 @@ static uint32_t rla_read(uint32_t address, uint8_t *buffer, uint32_t num_bytes, 
     return read_memory(address, buffer, num_bytes, NULL);
 }
 
+/* Recomp Launcher's list, for the Achievements page: its entries and what
+ * was earned here (resurv.ini, recomp_launcher_unlocked, kept as they come). */
+static const struct { int id, points; const char *title, *text; } rl_entries[] = {
+#include "rl_list.inc"
+};
+#define RL_N ((int)(sizeof rl_entries / sizeof rl_entries[0]))
+
+static int rl_has(int id) {
+    const char *s = g_cfg.rl_unlocked;
+    while (*s) {
+        if (atoi(s) == id) return 1;
+        s = strchr(s, ',');
+        if (!s) break;
+        s++;
+    }
+    return 0;
+}
+
+static void rl_unlocked(uint32_t id, void *ud) {
+    (void)ud;
+    if (rl_has((int)id)) return;
+    size_t len = strlen(g_cfg.rl_unlocked);
+    snprintf(g_cfg.rl_unlocked + len, sizeof g_cfg.rl_unlocked - len, "%s%u", len ? "," : "", id);
+    settings_changed = 1;                        /* (kept in resurv.ini) */
+}
+
+int rl_list(RaEntry *out, int max, char *summary, size_t n) {
+    int k = 0, got = 0, pts = 0, all = 0;
+    for (int pass = 0; pass < 2; pass++)           /* the locked ones first, then the unlocked, as RetroAchievements' list */
+        for (int i = 0; i < RL_N && k < max; i++) {
+            int u = rl_has(rl_entries[i].id);
+            if (u != pass) continue;
+            RaEntry *e = &out[k++];
+            memset(e, 0, sizeof *e);
+            e->section = u ? "Unlocked" : "Locked";
+            snprintf(e->title, sizeof e->title, "%s", rl_entries[i].title);
+            snprintf(e->text, sizeof e->text, "%s", rl_entries[i].text);
+            e->points = (unsigned)rl_entries[i].points;
+            e->unlocked = u;
+        }
+    for (int i = 0; i < RL_N; i++) {
+        all += rl_entries[i].points;
+        if (rl_has(rl_entries[i].id)) { got++; pts += rl_entries[i].points; }
+    }
+    if (summary && n)
+        snprintf(summary, n, rl_ach_connected() ? "%d of %d achievements, %d of %d points" : "%d of %d, %d of %d points (earned when started from Recomp Launcher)",
+                 got, RL_N, pts, all);
+    return k;
+}
+
 static void rla_frame(void) {
     static int started, casual;
     if (!started) {
         started = 1;
+        rl_ach_on_unlock(rl_unlocked, NULL);
         rl_ach_set_info("respect", RESPECT_VERSION);
         const char *session = getenv("RL_SESSION");
         rt_log("achievements: RESPeCt %s, %s", RESPECT_VERSION,

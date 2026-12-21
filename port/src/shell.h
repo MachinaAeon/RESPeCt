@@ -62,6 +62,13 @@ enum { TITLE_LOAD = 0x200, TITLE_NORMAL = 0x1000, TITLE_EASY = 0x1001 };
 int port_title_menu(void);
 int port_title_take(void);
 int port_title_sound(void);
+/* Each title frame (decomp/title_screen.c): its screen, its brightness
+ * (0-0x80) and whether the save screen's fade is done. After a choice
+ * here the menu stays up, fading with the game's picture, until the game's
+ * next screen shows. */
+void port_title_frame(int screen, int fade, int load_done);
+/* The title menu's brightness, 0-255 (255 but while it fades out). */
+int shell_title_bright(void);
 int port_title_enabled(void);
 /* The game's main menu is up (either kind): the title to go back to. */
 int shell_title_up(void);   /* (no mark: the title's sprites ask) */

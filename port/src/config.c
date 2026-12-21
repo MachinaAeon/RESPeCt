@@ -141,6 +141,8 @@ static const char *default_ini =
     "ra_user =\n"
     "ra_password =\n"
     "ra_token =\n"
+    "; Recomp Launcher's achievements earned here (their numbers), for the list.\n"
+    "recomp_launcher_unlocked =\n"
     "\n"
     "[audio]\n"
     "; Volumes, 0-100 (%): everything, music and speech from the disc, sound effects.\n"
@@ -348,6 +350,7 @@ static void parse_line(const char *section, char *key, char *val) {
                   : !strcmp(key, "ra_password") ? g_cfg.ra_password : NULL;
         size_t dn = !strcmp(key, "ra_password") ? sizeof g_cfg.ra_password : sizeof g_cfg.ra_user;
         if (dst) { snprintf(dst, dn, "%s", trim(val)); return; }
+        if (!strcmp(key, "recomp_launcher_unlocked")) { snprintf(g_cfg.rl_unlocked, sizeof g_cfg.rl_unlocked, "%s", trim(val)); return; }
     }
     if (!strcmp(key, "texture_pack")) {
         char *v = trim(val);
@@ -555,6 +558,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "achievements")) snprintf(out, n, "%d", g_cfg.achievements);
     else if (!strcmp(key, "ra_user")) snprintf(out, n, "%s", g_cfg.ra_user);
     else if (!strcmp(key, "ra_token")) snprintf(out, n, "%s", g_cfg.ra_token);
+    else if (!strcmp(key, "recomp_launcher_unlocked")) snprintf(out, n, "%s", g_cfg.rl_unlocked);
     else if (!strcmp(key, "ra_password")) snprintf(out, n, "%s", g_cfg.ra_password);
     else if (!strcmp(key, "controller")) snprintf(out, n, "%d", g_cfg.pad_enabled);
     else if (!strcmp(key, "look_speed")) snprintf(out, n, "%d", g_cfg.pad_look_speed);

@@ -46,6 +46,8 @@ static ShellItem pause_items[] = {
     {"Quit Game", SA_QUIT, 1},
 };
 static int title_sub;                  /* the difficulty's list is up */
+static int leaving;                    /* a choice was handed to the game: the menu fades out with the title */
+static int t_frame = -100, t_screen, t_fade = 0x80, t_done;   /* the title's last frame: when, its screen, brightness, save fade done */
 static int sound;                      /* a menu sound for the game to play */
 #define NTITLE ((int)(sizeof title_items / sizeof title_items[0]))
 #define NDIFF ((int)(sizeof diff_items / sizeof diff_items[0]))
@@ -58,7 +60,30 @@ int port_title_menu(void) {
     title_any = (int)g_frame;
     if (!g_cfg.respect_menu) return 0;
     title_seen = (int)g_frame;
+    if (leaving && title_req < 0) leaving = 0;   /* (back on the main menu: the choice was taken) */
     return 1;
+}
+
+void port_title_frame(int screen, int fade, int load_done) {
+    t_frame = (int)g_frame;
+    t_screen = screen;
+    t_fade = fade;
+    t_done = load_done;
+}
+
+/* Fading out with the title: after a choice, while the game's leaving
+ * screens run (0xE: into the game; 0xF: to the saves, until its fade is done). */
+static int fading(void) {
+    if (!leaving) return 0;
+    int on = (int)g_frame - t_frame < 3 && (int)g_frame >= t_frame && (t_screen == 0xE || (t_screen == 0xF && !t_done));
+    if (!on && (int)g_frame - title_seen > 3) leaving = 0;
+    return on;
+}
+
+int shell_title_bright(void) {
+    if (!fading()) return 255;
+    int f = t_fade < 0 ? 0 : t_fade > 0x80 ? 0x80 : t_fade;
+    return f * 255 / 0x80;
 }
 
 int port_title_enabled(void) { return g_cfg.respect_menu; }
@@ -78,6 +103,7 @@ int port_title_sound(void) {
 int shell_mode(void) {
     if (pause_open) return SH_PAUSE;
     if (g_cfg.respect_menu && (int)g_frame - title_seen < 3 && (int)g_frame >= title_seen) return SH_TITLE;
+    if (g_cfg.respect_menu && fading()) return SH_TITLE;
     return SH_OFF;
 }
 
@@ -134,14 +160,15 @@ static int choose(const ShellItem *it) {
     switch (it->action) {
     case SA_NEW_GAME: title_sub = 1; sel = 0; return SA_NONE;
     case SA_BACK: title_sub = 0; sel = have_save ? 1 : 0; return SA_NONE;
-    case SA_NORMAL: title_req = TITLE_NORMAL; title_sub = 0; return SA_GAME;
-    case SA_EASY: title_req = TITLE_EASY; title_sub = 0; return SA_GAME;
-    case SA_LOAD_GAME: title_req = TITLE_LOAD; return SA_GAME;
+    case SA_NORMAL: title_req = TITLE_NORMAL; leaving = 1; return SA_GAME;
+    case SA_EASY: title_req = TITLE_EASY; leaving = 1; return SA_GAME;
+    case SA_LOAD_GAME: title_req = TITLE_LOAD; leaving = 1; return SA_GAME;
     default: return it->action;
     }
 }
 
 int shell_input(uint16_t pad, int hover, int click) {
+    if (leaving) return SA_NONE;               /* (a choice made: the menu only fades out now) */
     int n;
     ShellItem *it = items(&n);
     fix_sel();

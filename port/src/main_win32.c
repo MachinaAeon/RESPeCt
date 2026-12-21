@@ -1531,10 +1531,13 @@ typedef struct {
     const char *hint;
 } MenuItem;
 
-static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements"};
-#define NPAGES 10
+static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements", "Quit"};
+#define NPAGES 11
+#define QUIT_PAGE 10                              /* back to the title, or close RESPeCt */
 #define ACH_PAGE 9                                /* the achievement list: no settings, a list to scroll */
 static int ach_scroll;
+static int ach_src;                               /* the list shown: 0 RetroAchievements, 1 Recomp Launcher */
+static RECT ach_src_rect[2];
 #define MAX_ITEMS 192
 static MenuItem items[MAX_ITEMS];
 static int nitems;
@@ -1730,6 +1733,9 @@ static void menu_build(void) {
              "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
     add_item(7, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
              "The title picture moves (rain, fire, smoke). Off: a still picture.");
+    sect("Leave the game");
+    add_item(QUIT_PAGE, IT_ACTION, "Quit to title", (void *)11, 0, 0, 0, "Leave the game and go back to the title screen. Anything not saved is lost.");
+    add_item(QUIT_PAGE, IT_ACTION, "Close RESPeCt", (void *)10, 0, 0, 0, "Close the game. Anything not saved is lost.");
     sect("Cheats");
     add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
     add_item(7, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
@@ -1903,7 +1909,8 @@ static void change(int i, int dir) {
         if (dir < 0) return;
         if ((intptr_t)it->val == 10) { PostMessageA(hwnd, WM_CLOSE, 0, 0); return; }   /* quit: as closing the window does */
         menu_toggle();                       /* close the panel; the game runs on */
-        if ((intptr_t)it->val == 1) quick_save();
+        if ((intptr_t)it->val == 11) shell_do(SA_TO_TITLE);   /* (the title as it was first shown) */
+        else if ((intptr_t)it->val == 1) quick_save();
         else if ((intptr_t)it->val == 2) quick_load();
         else if ((intptr_t)it->val == 4) {
             extern char g_mods_dir[1024];
@@ -2085,7 +2092,8 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
             case VK_HOME: ach_scroll = 0; return 1;
             case VK_END: ach_scroll = 1 << 20; return 1;
             case VK_F3: menu_toggle(); return 1;
-            case VK_LEFT: case VK_RIGHT: case 'A': case 'D': case VK_RETURN: case VK_SPACE: case VK_DELETE: case VK_BACK: return 1;
+            case VK_LEFT: case VK_RIGHT: case 'A': case 'D': ach_src = !ach_src; ach_scroll = 0; return 1;   /* the other list */
+            case VK_RETURN: case VK_SPACE: case VK_DELETE: case VK_BACK: return 1;
             default: break;
             }
         } else if (msg == WM_MOUSEWHEEL) { ach_scroll -= (short)HIWORD(wp) > 0 ? 2 : -2; return 1; }
@@ -2093,6 +2101,8 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
         else if (msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN) {
             for (int p = 0; p < NPAGES; p++)
                 if (PtInRect(&tab_rect[p], pt)) { menu_set_page(p); return 1; }
+            for (int s = 0; s < 2; s++)
+                if (PtInRect(&ach_src_rect[s], pt)) { ach_src = s; ach_scroll = 0; return 1; }
             return 1;
         }
     }
@@ -2180,10 +2190,30 @@ static void draw_text_utf8(HDC dc, const char *t, RECT *r, UINT how) {
     DrawTextW(dc, w, -1, r, how | DT_NOPREFIX);
 }
 
+static void g_round(HDC dc, int x, int y, int w, int h, int rad, COLORREF c);
 static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int row, HFONT font, HFONT small) {
     static RaEntry list[96];
-    char summary[160];
-    int n = ra_list(list, 96, summary, sizeof summary);
+    {   /* the two lists, as tabs: RetroAchievements, Recomp Launcher */
+        static const char *names[2] = {"RetroAchievements", "Recomp Launcher"};
+        HGDIOBJ o = SelectObject(dc, font);
+        int x = ax;
+        for (int s = 0; s < 2; s++) {
+            SIZE sz = {0, 0};
+            GetTextExtentPoint32A(dc, names[s], (int)strlen(names[s]), &sz);
+            int w = sz.cx + fh * 2;
+            SetRect(&ach_src_rect[s], x, ay, x + w, ay + row);
+            g_round(dc, x, ay, w, row, fh / 3, s == ach_src ? RGB(200, 30, 42) : RGB(31, 31, 36));
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, s == ach_src ? RGB(255, 255, 255) : RGB(170, 170, 176));
+            DrawTextA(dc, names[s], -1, &ach_src_rect[s], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            x += w + fh / 2;
+        }
+        SelectObject(dc, o);
+        ay += row + row / 2;
+        ah -= row + row / 2;
+    }
+    char summary[200];
+    int n = ach_src ? rl_list(list, 96, summary, sizeof summary) : ra_list(list, 96, summary, sizeof summary);
     HGDIOBJ of = SelectObject(dc, font);
     RECT r = {ax, ay, ax + aw, ay + row};
     if (!n) {
@@ -2362,7 +2392,7 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
-    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Quit";
+    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Close"; case 11: return "Quit";
     case 5: return "Write"; default: return "Build";
     }
 }
@@ -2843,6 +2873,8 @@ static void shell_draw_title(HDC dc) {
         DeleteObject(fo);
     }
     sh_items(dc, ox, oy, s, 0);
+    int bright = shell_title_bright();
+    if (bright < 255) sh_fill(dc, 0, 0, cr.right, cr.bottom, RGB(0, 0, 0), 255 - bright);   /* leaving: fading out with the game's title */
 }
 
 static void shell_draw_pause(HDC dc) {

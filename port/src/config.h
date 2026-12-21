@@ -83,6 +83,7 @@ typedef struct {
     int mod_plugins;               /* mods' plugins (native code, modplug.c), default off */
     int achievements;              /* RetroAchievements (ra.c), casual mode */
     char ra_user[64], ra_token[64], ra_password[128];   /* the account; the password only until it logs in */
+    char rl_unlocked[256];             /* Recomp Launcher's achievements earned here: "1,5,12" */
 } Config;
 
 extern Config g_cfg;

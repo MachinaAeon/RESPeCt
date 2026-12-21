@@ -437,6 +437,10 @@ void n_title_Frame(void) {
     { extern void sg_hook_title_frame(void); sg_hook_title_frame(); }   /* hooks.txt */
     { extern void menu_mouse_title(void); menu_mouse_title(); }                 /* the port's menu pointer (menu_mouse.c) */
     { extern void debug_menu_title_frame(void); debug_menu_title_frame(); }   /* the port's Debug menu button (cheats.c) */
+    {   /* the port's title menu (src/shell.c): leaving the title, its picture fades as the game's would */
+        extern void port_title_frame(int screen, int fade, int load_done);
+        port_title_frame((int)T_SCREEN, (int)T_FADE, GV(u32, 0x80080ED0) != 0);
+    }
     FRAME(0x18);
     GS(u32, sp + 0x10) = R[31];
     const u32 scr = (u32)T_SCREEN;

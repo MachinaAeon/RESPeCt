@@ -34,5 +34,8 @@ typedef struct RaEntry {
  * 15 of 400 points". 0: none (not logged in, no game). Badges are fetched
  * as the list is asked for. */
 int ra_list(RaEntry *out, int max, char *summary, size_t n);
+/* The same for Recomp Launcher's list (its achievements earned here; it
+ * earns them only when started from Recomp Launcher). */
+int rl_list(RaEntry *out, int max, char *summary, size_t n);
 
 #endif

@@ -158,7 +158,12 @@ Game (then Normal or Easy), Load Game, Settings and Quit, plus Continue
 title video. Esc in play opens the pause menu. Everything the game's own
 options had is in the settings: sound volumes and Mono (Audio), the game's
 button layouts Type A/B/C (Controller). Esc > Game & cheats > Title screen
-switches back to the game's own menu wheel or its title picture.
+switches back to the game's own menu wheel or its title picture. The
+settings' Quit page goes back to the title or closes RESPeCt.
+
+**Achievements page** (F3): two lists, RetroAchievements and Recomp
+Launcher (Left/Right or click to switch). Recomp Launcher's achievements are
+earned when RESPeCt is started from Recomp Launcher.
 
 **Controller:** Xbox controllers work out of the box (PlayStation and others
 through Steam Input). Left stick moves, right stick aims, RT fires, LT quick

@@ -1181,6 +1181,11 @@ static void shell_draw_title(void) {
     }
     if (title_art_on()) draw_title_words(ox, oy, s);
     sh_items(ox, oy, s, 0);
+    int bright = shell_title_bright();
+    if (bright < 255) {                          /* leaving: fading out with the game's title */
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, (Uint8)(255 - bright));
+        SDL_RenderFillRect(ren, NULL);
+    }
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
@@ -1325,10 +1330,13 @@ typedef struct {
     const char *hint;
 } MenuItem;
 
-static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements"};
-#define NPAGES 10
+static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements", "Quit"};
+#define NPAGES 11
+#define QUIT_PAGE 10                              /* back to the title, or close RESPeCt */
 #define ACH_PAGE 9                                /* the achievement list: no settings, a list to scroll */
 static int ach_scroll, ach_count;
+static int ach_src;                               /* the list shown: 0 RetroAchievements, 1 Recomp Launcher */
+static SDL_Rect ach_src_rect[2];
 #define MAX_ITEMS 192
 static MenuItem items[MAX_ITEMS];
 static int nitems;
@@ -1524,6 +1532,9 @@ static void menu_build(void) {
              "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
     add_item(7, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
              "The title picture moves (rain, fire, smoke). Off: a still picture.");
+    sect("Leave the game");
+    add_item(QUIT_PAGE, IT_ACTION, "Quit to title", (void *)11, 0, 0, 0, "Leave the game and go back to the title screen. Anything not saved is lost.");
+    add_item(QUIT_PAGE, IT_ACTION, "Close RESPeCt", (void *)10, 0, 0, 0, "Close the game. Anything not saved is lost.");
     sect("Cheats");
     add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
     add_item(7, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
@@ -1727,7 +1738,8 @@ static void change(int i, int dir) {
             return;
         }
         menu_toggle();                       /* close the panel; the game runs on */
-        if (a == 1) quick_save();
+        if (a == 11) shell_do(SA_TO_TITLE);  /* (the title as it was first shown) */
+        else if (a == 1) quick_save();
         else if (a == 2) quick_load();
         else if (a == 4) {
             extern char g_mods_dir[1024];
@@ -1907,7 +1919,8 @@ static void menu_event(const SDL_Event *e) {
             case SDL_SCANCODE_HOME: ach_scroll = 0; return;
             case SDL_SCANCODE_END: ach_scroll = 1 << 20; return;
             case SDL_SCANCODE_F3: if (!e->key.repeat) menu_toggle(); return;
-            case SDL_SCANCODE_LEFT: case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_A: case SDL_SCANCODE_D:
+            case SDL_SCANCODE_LEFT: case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_A: case SDL_SCANCODE_D:   /* the other list */
+                ach_src = !ach_src; ach_scroll = 0; return;
             case SDL_SCANCODE_RETURN: case SDL_SCANCODE_SPACE: case SDL_SCANCODE_DELETE: case SDL_SCANCODE_BACKSPACE: return;
             default: break;
             }
@@ -1918,6 +1931,8 @@ static void menu_event(const SDL_Event *e) {
             to_renderer(&x, &y);
             for (int pg = 0; pg < NPAGES; pg++)
                 if (in_rect(&tab_rect[pg], x, y)) { menu_set_page(pg); return; }
+            for (int s = 0; s < 2; s++)
+                if (in_rect(&ach_src_rect[s], x, y)) { ach_src = s; ach_scroll = 0; return; }
             return;
         }
     }
@@ -2028,11 +2043,28 @@ static const char *fit_text(TTF_Font *f, const char *s, int w, char *out, size_t
 
 /* The Achievements page: ra.c's list, each with its badge, a line of
  * description and its progress, grouped as RetroAchievements groups them. */
+static void fill_round(SDL_Rect r, int rad, int cr, int cg, int cb, int ca);
 static void draw_ach_list(SDL_Rect area, int fh, int row) {
     static RaEntry list[96];
     static struct { const uint8_t *px; SDL_Texture *t; } tex[96];
-    char summary[160];
-    int n = ra_list(list, 96, summary, sizeof summary);
+    {   /* the two lists, as tabs: RetroAchievements, Recomp Launcher */
+        static const char *names[2] = {"RetroAchievements", "Recomp Launcher"};
+        int x = area.x;
+        for (int s = 0; s < 2; s++) {
+            int tw = 0, th = 0;
+            if (font(fh)) TTF_SizeUTF8(font(fh), names[s], &tw, &th);
+            SDL_Rect r = {x, area.y, tw + fh * 2, row};
+            ach_src_rect[s] = r;
+            if (s == ach_src) fill_round(r, fh / 3, 200, 30, 42, 255);
+            else fill_round(r, fh / 3, 255, 255, 255, 16);
+            line_in(names[s], fh, r, 2, s == ach_src ? (SDL_Color){255, 255, 255, 255} : (SDL_Color){170, 170, 176, 255});
+            x += r.w + fh / 2;
+        }
+        area.y += row + row / 2;
+        area.h -= row + row / 2;
+    }
+    char summary[200];
+    int n = ach_src ? rl_list(list, 96, summary, sizeof summary) : ra_list(list, 96, summary, sizeof summary);
     ach_count = n;
     int f = fh * 4 / 5;
     TTF_Font *reg = font_regular(f) ? font_regular(f) : font(f);
@@ -2190,7 +2222,7 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
-    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Quit";
+    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Close"; case 11: return "Quit";
     case 5: return "Write"; default: return "Build";
     }
 }
