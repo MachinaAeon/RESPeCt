@@ -2992,7 +2992,11 @@ void plat_frame(void) {
         uint32_t view[8];
         for (int i = 0; i < 8; i++) view[i] = MEM_R32(0x80065BB0u + 4u * (uint32_t)i);
         if (game_player_in_control() && (g_input.buttons & (PS_CROSS | PS_CIRCLE | PS_SQUARE | PS_TRIANGLE))) act_frame = g_frame;
-        if (cutscene_frames == 1) { player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); cut_by_player = player_event; }
+        if (cutscene_frames == 1) {
+            player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); cut_by_player = player_event;
+            if (g_cfg.skip_cutscenes) rt_log("skip: a cutscene starts (a button %u frames before: %s)", (unsigned)(g_frame - act_frame), player_event ? "the player's, shown" : "skipped");
+        }
+        { static int was; if (was && !cutscene_frames && g_cfg.skip_cutscenes) rt_log("skip: the cutscene ends after %d frames", was); was = cutscene_frames; }
         if (!cutscene_frames) player_event = cut_by_player = 0;
         if (player_event) {
             int moved = 0;
@@ -3004,7 +3008,7 @@ void plat_frame(void) {
                 int d = (int32_t)view[i] - (int32_t)view0[i];
                 if (d > 300 || d < -300) moved = 1;
             }
-            if (moved) player_event = 0;
+            if (moved) { player_event = 0; if (g_cfg.skip_cutscenes) rt_log("skip: the camera moved: skipped from here"); }
         }
         skippable = cutscene_frames && !player_event;
         cut_bars = g_widescreen && skippable;       /* draw_overlays: a cutscene is 4:3 */
@@ -3018,7 +3022,11 @@ void plat_frame(void) {
         static int msg_was, msg_player;
         int msg = MEM_R32(0x800BA9F4u) != 0;
         if (game_player_in_control()) in_control_frame = g_frame;
-        if (msg && !msg_was) msg_player = g_frame - in_control_frame < 30 || cut_by_player;
+        if (msg && !msg_was) {
+            msg_player = g_frame - in_control_frame < 30 || cut_by_player;
+            if (g_cfg.skip_cutscenes && cutscene_frames)
+                rt_log("skip: a message (control %u frames before, cutscene %s): %s", (unsigned)(g_frame - in_control_frame), cut_by_player ? "the player's" : "not the player's", msg_player ? "shown" : "skipped");
+        }
         msg_was = msg;
         if (msg && msg_player) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; cut_bars = 0; }
     }
