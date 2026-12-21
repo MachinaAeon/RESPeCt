@@ -3350,6 +3350,7 @@ void plat_frame(void) {
         if (cutscene_frames == 1) {
             player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); cut_by_player = player_event;
             if (g_cfg.skip_cutscenes) rt_log("skip: a cutscene starts (a button %u frames before: %s)", (unsigned)(g_frame - act_frame), player_event ? "the player's, shown" : "skipped");
+            if (g_cfg.skip_cutscenes && !player_event && !ff_held()) show_toast("Skipping the cutscene...");   /* (the screen black meanwhile: not frozen) */
         }
         { static int was; if (was && !cutscene_frames && g_cfg.skip_cutscenes) rt_log("skip: the cutscene ends after %d frames", was); was = cutscene_frames; }
         if (!cutscene_frames) player_event = cut_by_player = 0;
@@ -3370,9 +3371,10 @@ void plat_frame(void) {
     }
     if (cutscene_frames && (ff_held() || (g_cfg.skip_cutscenes && skippable))) fast = 1;   /* (the ones the game can't skip, with the setting) */
     if (skippable && g_cfg.skip_cutscenes) blind = 1;
-    {   /* A message the player brought up (an item's "you got", a question:
-         * it opened soon after the player had control) is shown, never run
-         * past or blacked out; a cutscene's own lines are skipped with it. */
+    {   /* A message box waits for the player's button (an item's "you got",
+         * a question, a line of a scene): it's shown, never run past or
+         * blacked out, even in a cutscene being skipped (picking up the
+         * key from the body: the walk up to it starts the scene, no button). */
         static uint32_t in_control_frame;
         static int msg_was, msg_player;
         int msg = MEM_R32(0x800BA9F4u) != 0;
@@ -3380,10 +3382,11 @@ void plat_frame(void) {
         if (msg && !msg_was) {
             msg_player = g_frame - in_control_frame < 30 || cut_by_player;
             if (g_cfg.skip_cutscenes && cutscene_frames)
-                rt_log("skip: a message (control %u frames before, cutscene %s): %s", (unsigned)(g_frame - in_control_frame), cut_by_player ? "the player's" : "not the player's", msg_player ? "shown" : "skipped");
+                rt_log("skip: a message (control %u frames before, cutscene %s): shown", (unsigned)(g_frame - in_control_frame), cut_by_player ? "the player's" : "not the player's");
         }
         msg_was = msg;
-        if (msg && msg_player) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; cut_bars = 0; }
+        (void)msg_player;
+        if (msg) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; cut_bars = 0; }
     }
     if (inv_busy()) fast = 1;                    /* RESPeCt's inventory: the game carrying out a choice, as fast as it goes */
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
