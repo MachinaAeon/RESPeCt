@@ -687,7 +687,7 @@ static void read_input(void) {
             if (ptr_x > 319) ptr_x = 319;
             if (ptr_y < 0) ptr_y = 0;
             if (ptr_y > 239) ptr_y = 239;
-            if (shell_mode() == SH_TITLE) ptr_show = 1;                      /* (the port's title menu: below) */
+            if (shell_mode() == SH_TITLE) ptr_show = !shell_title_leaving();   /* (the port's title menu: below; fading out, no pointer) */
             else if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
                 b |= mb;
                 ptr_show = 1;

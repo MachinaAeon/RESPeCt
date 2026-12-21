@@ -80,6 +80,8 @@ static int fading(void) {
     return on;
 }
 
+int shell_title_leaving(void) { return fading(); }
+
 int shell_title_bright(void) {
     if (!fading()) return 255;
     int f = t_fade < 0 ? 0 : t_fade > 0x80 ? 0x80 : t_fade;
