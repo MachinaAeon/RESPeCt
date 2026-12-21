@@ -38,6 +38,7 @@
 #include "inv.h"                                  /* RESPeCt's inventory (src/inv.c): it drives these screens when it's on */
 #include "modfs_pc_text.h"
 extern int g_widescreen;                          /* (the port: the picture made wide, src/gte.c) */
+extern int g_fov_hold;                            /* (the port: its field of view held off, src/gte.c) */
 
 void n_status_SetView(void);
 void n_status_Init(void);
@@ -1999,8 +2000,10 @@ void n_status_MapMarker(void) {
     GCALL1(0x8002A778u, sp + 0x10);
     GCALL1(0x8002A7A8u, sp + 0x10);
     const u32 prim = 0x800CFE30u;
+    g_fov_hold++;                        /* (the port's field of view: not for the marker's corners, placed in screen units round its point) */
     for (u32 j = 0; j < 4; j++)
         GCALL4(0x8002A928u, 0x800CF644u + j * 8, prim + j * 8 + GV(u8, 0x80062D1C) * 40, 0, 0);
+    g_fov_hold--;
     u32 p = ST_EFCUR;
     const u16 c = (u16)(GV(u16, p + 0x28) + 1);
     GV(u16, p + 0x28) = c;

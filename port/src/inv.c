@@ -152,6 +152,12 @@ int inv_busy(void) {
 
 void port_inv_status_frame(int mode) {
     static int running;                            /* (seen past its loading: a 3 or 4 after it is its closing) */
+    if (mode != 1) {                               /* (not Start's status screen: a file picked up and read, ... the game's own, untouched) */
+        g_status_frame = (int)g_frame;
+        g_status_mode = mode;
+        session = 0;
+        return;
+    }
     int gap = (int)g_frame - g_status_frame, st = MEM_R8(0x800CF668u);
     if (!session || gap >= 20) {                   /* opened: the items, nothing asked yet */
         tab = 0;
