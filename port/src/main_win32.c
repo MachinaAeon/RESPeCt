@@ -3385,7 +3385,18 @@ void plat_frame(void) {
         }
         msg_was = msg;
         (void)msg_player;
-        if (msg) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; cut_bars = 0; }
+        if (msg) { if (cutscene_frames && !ff_held()) fast = 0; blind = 0; }
+        {   /* the 4:3 bars: none in a scene with the player's messages; and only
+             * once the want has held for a moment (a scripted event's flags
+             * come and go: the bars flickered) */
+            static int msg_in_cut, bars_on, bars_count;
+            if (!cutscene_frames) msg_in_cut = bars_on = bars_count = 0;
+            else if (msg) msg_in_cut = 1;
+            int want = cut_bars && !msg_in_cut;
+            if (want != bars_on) { if (++bars_count >= 12) { bars_on = want; bars_count = 0; } }
+            else bars_count = 0;
+            cut_bars = bars_on;
+        }
         static int black_run;                    /* (a long skip, the screen black: a note that it's not frozen) */
         black_run = blind && cutscene_frames && skippable ? black_run + 1 : 0;
         if (black_run == 150) show_toast("Skipping the cutscene...");
