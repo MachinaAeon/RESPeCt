@@ -1,0 +1,33 @@
+/* RESPeCt's inventory: see inv.c. */
+#ifndef INV_H
+#define INV_H
+#include <stdint.h>
+
+/* The front end's side. */
+int inv_shown(void);            /* RESPeCt's inventory covers the picture now */
+int inv_busy(void);             /* the game is carrying out a choice: run it as fast as it goes */
+
+typedef struct {
+    uint16_t pad;               /* the pad's buttons (PS_* bits) this frame */
+    int x, y;                   /* the pointer, in the canvas (-1: none) */
+    int left, right;            /* buttons held */
+    int wheel;                  /* notches, + up */
+} InvInput;
+void inv_input(const InvInput *in);
+void inv_back(void);            /* Esc: back from a combine, else close */
+int inv_status_page(void);      /* the game's own File or Map page is up (from the inventory's tabs) */
+uint16_t inv_game_pad(uint16_t pad);   /* what of the pad the game gets meanwhile (a message of its own waiting) */
+
+/* The screen, drawn into a w x h canvas (0xAARRGGBB, rows w apart). Returns
+ * the canvas (NULL: not shown), *dirty 1 when it changed. */
+const uint32_t *inv_render(int w, int h, int *dirty);
+
+/* The game's side (decomp/status_screen.c, item_check.c), each frame. */
+void port_inv_status_frame(int mode);             /* the status screen runs (its g_statusRequest) */
+int port_inv_list(int *place, int *cancel);       /* the item list reads the pad: 1 = choose *place now */
+int port_inv_menu(int menu, int *index, int *cancel);   /* a command menu reads the pad: 1 = choose *index */
+int port_inv_close(void);                         /* 1: close the screen now */
+int port_inv_check(void);                         /* the Check picture waits: 1 = put it away */
+int port_inv_sound(void);                         /* a menu sound to play (the game's own), -1 none */
+
+#endif

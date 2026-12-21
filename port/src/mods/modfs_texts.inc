@@ -483,6 +483,39 @@ static void texts_ui_done(void) {
     }
 }
 
+/* A game text in memory (the item names...) as UTF-8 for RESPeCt's own
+ * screens (src/inv.c): line breaks as \n, the control codes left out. */
+int modfs_text_utf8(uint32_t addr, char *out, size_t cap) {
+    uint8_t buf[1200];
+    uint32_t n = 0;
+    while (n + 1 < sizeof buf) {
+        uint16_t c = (uint16_t)MEM_R16(addr + n);
+        buf[n] = (uint8_t)c;
+        buf[n + 1] = (uint8_t)(c >> 8);
+        n += 2;
+        if (c == 0xFFFF) break;
+    }
+    char raw[1600];
+    int ended;
+    text_decode(buf, n, raw, sizeof raw, &ended);
+    size_t o = 0;
+    for (const char *q = raw; *q && o + 1 < cap;) {
+        if (*q == '{') {
+            const char *e = strchr(q, '}');
+            if (e) {
+                if (!strncmp(q, "{sp}", 4)) out[o++] = ' ';
+                else if (!strncmp(q, "{more", 5)) out[o++] = '\f';   /* (a page break) */
+                q = e + 1;
+                continue;
+            }
+        }
+        out[o++] = *q++;
+    }
+    while (o && (out[o - 1] == ' ' || out[o - 1] == '\n' || out[o - 1] == '\f')) o--;
+    out[o] = 0;
+    return (int)o;
+}
+
 /* Optional compact names for the 144-pixel inventory list (18 fixed
  * 8-pixel glyphs, status_screen.c/message.c). Full names remain intact. */
 static struct { uint32_t original, current, display; } list_texts[45];

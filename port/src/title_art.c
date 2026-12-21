@@ -32,6 +32,20 @@ __asm__(".section .rodata\n"
         "respect_title_font_end:\n"
         ".byte 0\n"
         ".balign 16\n"
+        ".globl respect_serif\n"
+        "respect_serif:\n"
+        ".incbin \"art/PTSerif-Regular.ttf\"\n"
+        ".globl respect_serif_end\n"
+        "respect_serif_end:\n"
+        ".byte 0\n"
+        ".balign 16\n"
+        ".globl respect_serif_bold\n"
+        "respect_serif_bold:\n"
+        ".incbin \"art/PTSerif-Bold.ttf\"\n"
+        ".globl respect_serif_bold_end\n"
+        "respect_serif_bold_end:\n"
+        ".byte 0\n"
+        ".balign 16\n"
         ".globl respect_title_video\n"
         "respect_title_video:\n"
         ".incbin \"art/title_video.mpg\"\n"
@@ -91,4 +105,12 @@ int title_video_frame(double seconds, int bgr, const uint8_t **px, int *w, int *
     int n = vnew;
     vnew = 0;
     return n;
+}
+
+extern const uint8_t respect_serif[], respect_serif_end[], respect_serif_bold[], respect_serif_bold_end[];
+
+/* The inventory's lettering: PT Serif (SIL Open Font License, art/PTSerif-OFL.txt). */
+const uint8_t *inv_serif_data(size_t *n, int bold) {
+    *n = bold ? (size_t)(respect_serif_bold_end - respect_serif_bold) : (size_t)(respect_serif_end - respect_serif);
+    return bold ? respect_serif_bold : respect_serif;
 }

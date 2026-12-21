@@ -35,6 +35,7 @@
  * with tools/eq). */
 #include "status.h"
 #include "menu_mouse.h"
+#include "inv.h"                                  /* RESPeCt's inventory (src/inv.c): it drives these screens when it's on */
 #include "modfs_pc_text.h"
 
 void n_status_SetView(void);
@@ -127,6 +128,7 @@ void n_status_Init(void) {
  * saved as the original does.) */
 void n_status_Frame(void) {
     menu_mouse_mark_low(MM_IDLE);
+    port_inv_status_frame((int)D_800B3D38);
     FRAME(0x18);
     GS(u32, sp + 0x10) = R[16];
     GS(u32, sp + 0x14) = R[31];
@@ -364,6 +366,7 @@ void n_status_Wait(void) {
             else if (pushed(GV(u8, 0x800A8842)) && !pushed(GV(u8, 0x800B3DF7)) && !pushed(GV(u8, 0x800B3DF6)))
                 close = 1;
         }
+        if (!close && port_inv_close()) close = 1;
         if (close) {
             ST_STATE = 3;
             g_buttonsPrev = g_buttons;
@@ -529,6 +532,8 @@ void n_status_MenuInput(void) {
     menu_mouse_mark(MM_MENU);
     FRAME(0x28);
     u32 count = GV(u16, MENU + 2);
+    int inv_index = 0, inv_cancel = 0, inv_ok = port_inv_menu(MENU_ID, &inv_index, &inv_cancel);
+    if (inv_ok) GV(u16, MENU + 6) = (u16)inv_index;    /* (the command chosen in RESPeCt's inventory) */
     GV(u16, pnl_s(MENU_PANEL(MENU_CURSOR)) + 0xE) = (u16)(GV(u16, g_curPanel + 0xE) + 1);
     if (BTN(0x800C511Cu, 0x800)) {
         if (!BTN(0x800C5134u, 0x40)) {
@@ -562,7 +567,7 @@ not_up:
         return;
     }
 not_down:
-    if (BTN(0x800C5338u, 0x20) && !BTN_PREV(0x800C5350u, 0x20)) {
+    if ((BTN(0x800C5338u, 0x20) && !BTN_PREV(0x800C5350u, 0x20)) || inv_ok) {
         s32 c = MENU_CURSOR;
         u32 cur = g_curPanel;
         GV(u16, pnl_s(MENU_PANEL(c)) + 0xE) = (u16)(GV(u16, cur + 0xE) + 2);
@@ -577,6 +582,7 @@ not_down:
     int cancel;
     if (BTN(0x800C5414u, 0x7FF)) cancel = !BTN_PREV(0x800C542Cu, 0x7FF) || ST_CANCEL != 0;
     else cancel = ST_CANCEL != 0;
+    if (inv_cancel && !inv_ok) cancel = 1;
     if (cancel) {
         ST_CANCEL = 0;
         u32 a = GV(u8, MENU_DEFS + (u32)(s32)MENU_ID * 12 + 1);
@@ -1061,6 +1067,13 @@ void n_status_ItemsInput(void) {
     ST_SOUND_ON = 0;
     s16 cancel = ST_CANCEL;
     ST_SOUND = 0;
+    int inv_place = 0, inv_cancel = 0, inv_ok = port_inv_list(&inv_place, &inv_cancel);
+    {
+        int s = port_inv_sound();
+        if (s >= 0) sound(0x800C9FE4u, (u32)s);
+    }
+    if (inv_ok) GV(u16, LIST + 0xE2) = (u16)inv_place;   /* (the place chosen in RESPeCt's inventory) */
+    if (inv_cancel) cancel = 1;
     if (cancel != 0) goto cancelled;
     {
         u32 t = g_padTypeBit;
@@ -1072,7 +1085,7 @@ void n_status_ItemsInput(void) {
             GV(u16, pnl(INV_PANEL(5)) + 0x10) = 0x1C0;
         }
     }
-    if (BTN(0x800C9F64u, 0x20) && !BTN_PREV(0x800C9F7Cu, 0x20)) {
+    if ((BTN(0x800C9F64u, 0x20) && !BTN_PREV(0x800C9F7Cu, 0x20)) || inv_ok) {
         u32 it = GV(u8, LIST + (u32)(s32)LIST_CURSOR);
         if (it == 0xFE) {
             sound(0x800C9FE4u, 4);

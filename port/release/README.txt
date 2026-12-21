@@ -151,8 +151,12 @@ Title screen: RESPeCt's own menu (New Game, then Normal or Easy; Load
 Game, Settings, Quit, and Continue = your newest quick save, when you have
 one) over its own widescreen title video. The game's own options are all
 in the settings: volumes and Mono (Audio), the game's button layouts Type
-A/B/C (Controller). Esc > Game & cheats > Title screen brings back the
-game's menu wheel or its picture.
+A/B/C (Controller).
+Inventory: Start (Tab) opens RESPeCt's own, in the style of the original
+trilogy. Double-click or Enter: use / equip; drag one item onto another or
+C: combine; X: check; the wheel scrolls. File and Map are the game's own.
+Esc > Mods > RESPeCt's own screens brings back the game's title menu,
+title picture or inventory.
 Controller (Xbox controllers; PlayStation and others through Steam Input):
   Left stick / d-pad  move and strafe (menus: move the cursor)
   Right stick         look and aim

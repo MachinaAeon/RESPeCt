@@ -21,6 +21,7 @@
 #include "rt.h"
 #include "config.h"
 #include "shell.h"
+#include "inv.h"
 #include "render.h"
 #include "render_gpu.h"
 #include "texpack.h"
@@ -629,6 +630,7 @@ static void shell_do(int a);
 static void shell_draw_title(void);
 static void menu_toggle(void);
 static int shell_inject, shell_inject_bits;     /* a button held for the game a few frames (the status screen, the options) */
+static int inv_wheel;                           /* the wheel's notches this frame, for the inventory */
 static void read_input(void) {
     uint16_t b = 0;
     int foc = focused();
@@ -688,6 +690,7 @@ static void read_input(void) {
             if (ptr_y < 0) ptr_y = 0;
             if (ptr_y > 239) ptr_y = 239;
             if (shell_mode() == SH_TITLE) ptr_show = !shell_title_leaving();   /* (the port's title menu: below; fading out, no pointer) */
+            else if (inv_shown()) ptr_show = 1;                                /* (RESPeCt's inventory: below) */
             else if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
                 b |= mb;
                 ptr_show = 1;
@@ -700,6 +703,7 @@ static void read_input(void) {
                 if (key_down(VK_RBUTTON)) b |= debug_menu_up() ? PS_CROSS : PS_SQUARE;
             }
         }
+        inv_wheel = menu_wheel;
         menu_wheel = 0;
         g_input.mouse_left = g_input.mouse_right = 0;
         g_input.mouse_dx = g_input.mouse_dy = 0;
@@ -718,6 +722,24 @@ static void read_input(void) {
         g_input.look_dy += my;
     }
     if (shell_inject > 0) { b |= (uint16_t)shell_inject_bits; shell_inject--; }
+    if (inv_shown()) {                       /* RESPeCt's inventory (inv.c): it takes the input; the game what it lets through */
+        uint16_t ib = b;
+        if (foc && (key_down(VK_RETURN) || key_down(VK_SPACE))) ib = (uint16_t)((ib & ~PS_START) | PS_CROSS);   /* (Enter: use / equip here; Tab still closes) */
+        if (foc && key_down('C')) ib |= PS_SQUARE;   /* combine */
+        if (foc && key_down('X')) ib |= PS_TRIANGLE; /* check */
+        InvInput in = {(uint16_t)(suppress_keys ? 0 : ib), -1, -1, 0, 0, inv_wheel};
+        if (captured) {
+            int dx2, dy2, dw2, dh2;
+            picture_area(&dx2, &dy2, &dw2, &dh2);
+            in.x = dx2 + (int)(ptr_x * dw2 / 320.0);
+            in.y = dy2 + (int)(ptr_y * dh2 / 240.0);
+            in.left = key_down(VK_LBUTTON);
+            in.right = key_down(VK_RBUTTON);
+        }
+        inv_input(&in);
+        b = inv_game_pad(b);
+    }
+    inv_wheel = 0;
     if (shell_mode() == SH_TITLE) {          /* the port's title menu (shell.c): it takes the input, the game none */
         static int left_was;
         int left = captured && key_down(VK_LBUTTON);
@@ -889,7 +911,7 @@ static void draw_overlays(void) {
         extern int menu_mouse_zone(int i, int *x, int *y, int *w, int *h, int *label, int *hot);
         int zx, zy, zw, zh, lab, hot;
         SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
-        for (int i = 0; menu_mouse_zone(i, &zx, &zy, &zw, &zh, &lab, &hot); i++) {
+        for (int i = 0; !inv_shown() && menu_mouse_zone(i, &zx, &zy, &zw, &zh, &lab, &hot); i++) {   /* (not over RESPeCt's inventory) */
             SDL_Rect r = {dx + zx * dw / 320, dy + zy * dh / 240, zw * dw / 320, zh * dh / 240};
             if (!lab) continue;                      /* the game's own arrows and words: nothing drawn over them */
             if (lab) {
@@ -1275,7 +1297,26 @@ static void paint_with(void (*over)(void)) {
         picture_area(&dx, &dy, &dw, &dh);
         SDL_Rect d = {dx, dy, dw, dh};
         if (title_art_on()) draw_title_art();    /* the port's picture in place of the game's */
-        if (!title_art_on()) SDL_RenderCopy(ren, tex, NULL, &d);
+        if (!title_art_on() && !inv_shown()) SDL_RenderCopy(ren, tex, NULL, &d);
+    }
+    if (inv_shown()) {                           /* RESPeCt's inventory (inv.c): its canvas over the whole window */
+        static SDL_Texture *itex;
+        static int iw, ih;
+        int cw2, ch2, dirty;
+        SDL_GetRendererOutputSize(ren, &cw2, &ch2);
+        const uint32_t *c = inv_render(cw2, ch2, &dirty);
+        if (c) {
+            if (!itex || iw != cw2 || ih != ch2) {
+                if (itex) SDL_DestroyTexture(itex);
+                itex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, cw2, ch2);
+                iw = cw2;
+                ih = ch2;
+            }
+            if (itex) {
+                SDL_UpdateTexture(itex, NULL, c, cw2 * 4);
+                SDL_RenderCopy(ren, itex, NULL, NULL);
+            }
+        }
     }
     if (shot_pending) { shot_pending = 0; screenshot(); }
     draw_overlays();
@@ -1525,13 +1566,6 @@ static void menu_build(void) {
              "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others pass without being shown.");
     add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint pressed while stepping back (or both together) turns you around, as in Resident Evil 3. Sprint held first doesn't.");
     add_item(7, IT_BOOL, "Quick turn with the light gun", &g_cfg.quick_turn_gun, 0, 1, 1, "The same with the light gun (its Move while aiming keys).");
-    sect("Title screen");
-    add_item(7, IT_BOOL, "RESPeCt title menu", &g_cfg.respect_menu, 0, 1, 1,
-             "RESPeCt's own menu on the title screen (Continue, New Game, Load Game, Options, Settings, Quit). Off: the game's own wheel.");
-    add_item(7, IT_BOOL, "RESPeCt title picture", &g_cfg.respect_title, 0, 1, 1,
-             "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
-    add_item(7, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
-             "The title picture moves (rain, fire, smoke). Off: a still picture.");
     sect("Leave the game");
     add_item(QUIT_PAGE, IT_ACTION, "Quit to title", (void *)11, 0, 0, 0, "Leave the game and go back to the title screen. Anything not saved is lost.");
     add_item(QUIT_PAGE, IT_ACTION, "Close RESPeCt", (void *)10, 0, 0, 0, "Close the game. Anything not saved is lost.");
@@ -1555,6 +1589,15 @@ static void menu_build(void) {
     add_item(7, IT_ACTION, "Debug menu", (void *)9, 0, 0, 0,
              "From the title screen: opens the debug menu Capcom left on the disc. Circle or Cross picks a stage; hold R1 "
              "and use the d-pad for any stage and room; Start plays the movies. It and the modifiers put achievements in casual mode.");
+    sect("RESPeCt's own screens");
+    add_item(8, IT_BOOL, "RESPeCt title menu", &g_cfg.respect_menu, 0, 1, 1,
+             "RESPeCt's own menu on the title screen (Continue, New Game, Load Game, Settings, Quit). Off: the game's own wheel.");
+    add_item(8, IT_BOOL, "RESPeCt title picture", &g_cfg.respect_title, 0, 1, 1,
+             "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
+    add_item(8, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
+             "The title picture moves (rain, fire, smoke). Off: a still picture.");
+    add_item(8, IT_BOOL, "RESPeCt inventory", &g_cfg.respect_inventory, 0, 1, 1,
+             "RESPeCt's own inventory screen: the items in a grid, double-click to use or equip, drag one onto another to combine. Off: the game's own.");
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
@@ -2725,6 +2768,8 @@ static void pump(void) {
             if (e.key.repeat) break;
             switch (e.key.keysym.scancode) {
             case SDL_SCANCODE_ESCAPE:                 /* playing: the pause menu; otherwise the settings (the mouse is let go there) */
+                if (inv_shown()) { inv_back(); return; } /* (RESPeCt's inventory: back, or close it) */
+                if (inv_status_page()) { shell_inject = 4; shell_inject_bits = PS_SQUARE; return; }   /* (its File or Map page: the game's back) */
                 if (MEM_R32(0x8006C118) == 6 && shell_mode() == SH_OFF) { shell_open_pause(); return; }
                 if (shell_back()) return;                /* (the title: back from New Game's difficulty) */
                 menu_toggle(); return;
@@ -2888,6 +2933,7 @@ void plat_frame(void) {
     }
     if (cutscene_frames && (ff_held() || (g_cfg.skip_cutscenes && skippable))) fast = 1;   /* (the ones the game can't skip, with the setting) */
     if (skippable && g_cfg.skip_cutscenes) blind = 1;
+    if (inv_busy()) fast = 1;                    /* RESPeCt's inventory: the game carrying out a choice, as fast as it goes */
     if (ff_held() || !fast) blind = 0;           /* (held: fast-forward, to watch) */
     { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
     audio_silent = blind;                        /* and not heard: scraps of every sound in it, run together, are no good to anyone */

@@ -6,6 +6,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "status.h"
+#include "inv.h"
 
 void n_status_CheckOpen(void);
 void n_status_CheckZoomIn(void);
@@ -83,6 +84,7 @@ void n_status_CheckWait(void) {
     FRAME(0x18);
     SAVE_RA(0x14);
     SAVE_SREG(0, 0x10);
+    if (port_inv_check()) ST_CANCEL = 1;            /* (RESPeCt's inventory: it waits here) */
     s16 st = CHECK_STATE;
     if (st != 0 && st != 2) return;
     if (ST_CANCEL == 0) {
