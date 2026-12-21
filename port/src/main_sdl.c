@@ -20,6 +20,7 @@
 
 #include "rt.h"
 #include "config.h"
+#include "shell.h"
 #include "render.h"
 #include "render_gpu.h"
 #include "texpack.h"
@@ -318,8 +319,14 @@ static void quick_load(void) {
 }
 
 static uint64_t next_frame;
+static int ss_quiet;                             /* the title's snapshot: saved or loaded without a word */
 void plat_ss_done(int ok, int was_load, const char *msg) {
     char m[160];
+    if (ss_quiet) {                              /* (the title's snapshot) */
+        ss_quiet = 0;
+        if (ok && was_load) next_frame = 0;
+        if (ok) return;
+    }
     if (ok) snprintf(m, sizeof m, "%s slot %d", was_load ? "Loaded" : "Saved to", save_slot);
     else snprintf(m, sizeof m, "%s failed: %s", was_load ? "Loading" : "Saving", msg);
     show_toast(m);
@@ -616,6 +623,12 @@ static void gun_input(uint16_t b) {
 static void picture_area(int *x, int *y, int *w, int *h);
 static double ptr_x = 160, ptr_y = 120;      /* the menu pointer, in the game's 320x240 picture */
 static int ptr_show, menu_wheel;
+static int shell_hover_at(double x, double y);
+static int shell_title_hover(void);
+static void shell_do(int a);
+static void shell_draw_title(void);
+static void menu_toggle(void);
+static int shell_inject, shell_inject_bits;     /* a button held for the game a few frames (the status screen, the options) */
 static void read_input(void) {
     uint16_t b = 0;
     int foc = focused();
@@ -674,7 +687,8 @@ static void read_input(void) {
             if (ptr_x > 319) ptr_x = 319;
             if (ptr_y < 0) ptr_y = 0;
             if (ptr_y > 239) ptr_y = 239;
-            if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
+            if (shell_mode() == SH_TITLE) ptr_show = 1;                      /* (the port's title menu: below) */
+            else if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
                 b |= mb;
                 ptr_show = 1;
                 menu_acc_x = menu_acc_y = 0;
@@ -702,6 +716,16 @@ static void read_input(void) {
         g_input.mouse_dy += my;
         g_input.look_dx += mx;
         g_input.look_dy += my;
+    }
+    if (shell_inject > 0) { b |= (uint16_t)shell_inject_bits; shell_inject--; }
+    if (shell_mode() == SH_TITLE) {          /* the port's title menu (shell.c): it takes the input, the game none */
+        static int left_was;
+        int left = captured && key_down(VK_LBUTTON);
+        int a = shell_input(suppress_keys ? 0 : b, captured ? shell_title_hover() : -1, left && !left_was && !suppress_keys);
+        left_was = left;
+        b = 0;
+        if (a != SA_NONE) suppress_keys = 1;
+        shell_do(a);
     }
     {   /* the in-game options: the key that opens them closes them too (decomp/menu_mouse.c) */
         extern void option_close_request(void);
@@ -839,6 +863,7 @@ static void draw_overlays(void) {
     SDL_GetRendererOutputSize(ren, &cw, &ch);
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
+    if (shell_mode() == SH_TITLE && !menu_open) shell_draw_title();
     if (cut_bars && !menu_open) {            /* the game's cutscenes are made for 4:3: black at the sides */
         int bw = dw / 8;
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -974,6 +999,266 @@ static int shot_pending;
 static uint64_t present_wait;                 /* the last picture's SDL_RenderPresent (the refresh, with vsync) */
 static void screenshot(void);
 static void draw_popup(void);
+/* ------------------------------------------------------------ the port's title and pause menus
+ * (shell.c has the entries; here they're drawn and carried out) */
+static double sh_scale(int *ox, int *oy) {      /* the 640 x 480 layout on the picture: one scale, centred */
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    double s = dh / 480.0;
+    *ox = dx + dw / 2 - (int)(320 * s);
+    *oy = dy;
+    return s;
+}
+
+/* RESPeCt's title picture (title_art.c), behind the port's title menu
+ * (respect_title): it fills the window, cut to fit; the menu's layout
+ * then runs from the window's left edge, 480 high. */
+unsigned char *port_decode_image(const void *data, size_t n, int *w, int *h);
+const uint8_t *title_art_data(size_t *n);
+static SDL_Texture *art_tex, *mark_tex;
+static int art_w, art_h, art_failed, mark_w, mark_h;
+static int title_art_on(void) { return g_cfg.respect_title && shell_mode() == SH_TITLE && !menu_open && !art_failed; }
+int title_video_frame(double seconds, int bgr, const uint8_t **px, int *w, int *h);
+static void draw_title_art(void) {
+    static SDL_Texture *vtex;
+    static Uint32 vlast;
+    static int vgone;
+    if (!vgone && g_cfg.title_video) {           /* the moving picture, when it plays */
+        Uint32 now = SDL_GetTicks();
+        const uint8_t *px;
+        int w, h, r = title_video_frame(vlast ? (now - vlast) / 1000.0 : 0, 0, &px, &w, &h);
+        vlast = now;
+        if (r < 0) vgone = 1;
+        else {
+            if (!vtex) {
+                vtex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+                if (vtex) SDL_SetTextureScaleMode(vtex, SDL_ScaleModeLinear);
+                r = 1;
+            }
+            if (!vtex) vgone = 1;
+            else {
+                if (r) SDL_UpdateTexture(vtex, NULL, px, w * 4);
+                int cw, ch;
+                SDL_GetRendererOutputSize(ren, &cw, &ch);
+                double k = (double)cw / w > (double)ch / h ? (double)cw / w : (double)ch / h;
+                int dw = (int)(w * k + 0.5), dh = (int)(h * k + 0.5);
+                SDL_RenderCopy(ren, vtex, NULL, &(SDL_Rect){dw - cw > 0 ? -(dw - cw) * 3 / 4 : 0, (ch - dh) / 2, dw, dh});
+                return;
+            }
+        }
+    }
+    if (!art_tex && !art_failed) {
+        size_t n;
+        const uint8_t *d = title_art_data(&n);
+        unsigned char *px = port_decode_image(d, n, &art_w, &art_h);
+        if (px) art_tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, art_w, art_h);
+        if (art_tex) { SDL_SetTextureScaleMode(art_tex, SDL_ScaleModeLinear); SDL_UpdateTexture(art_tex, NULL, px, art_w * 4); }
+        else art_failed = 1;
+        free(px);
+        if (art_failed) { rt_log("title: the title picture didn't load"); return; }
+    }
+    int cw, ch;
+    SDL_GetRendererOutputSize(ren, &cw, &ch);
+    double k = (double)cw / art_w > (double)ch / art_h ? (double)cw / art_w : (double)ch / art_h;
+    int w = (int)(art_w * k + 0.5), h = (int)(art_h * k + 0.5);
+    /* cut mostly from the left (the dark street): the scene on the right is kept */
+    int x = w - cw > 0 ? -(w - cw) * 3 / 4 : 0;
+    SDL_RenderCopy(ren, art_tex, NULL, &(SDL_Rect){x, (ch - h) / 2, w, h});
+}
+/* The title menu's 640 x 480 layout: from the left of the window (the
+ * port's picture) or of the game's 4:3 picture. */
+static double sh_title_origin(int *ox, int *oy) {
+    int x, y, w, h;
+    if (title_art_on()) { SDL_GetRendererOutputSize(ren, &w, &h); x = 0; y = 0; }
+    else picture_area(&x, &y, &w, &h);
+    *ox = x;
+    *oy = y;
+    return h / 480.0;
+}
+static int shell_title_hover(void) {             /* the menu pointer (the game's 320 x 240) on the title menu */
+    int dx, dy, dw, dh, ox, oy;
+    picture_area(&dx, &dy, &dw, &dh);
+    double s = sh_title_origin(&ox, &oy);
+    return shell_hover_at((dx + ptr_x * dw / 320.0 - ox) / s, (dy + ptr_y * dh / 240.0 - oy) / s);
+}
+
+static int shell_hover_at(double x, double y) {   /* x, y: the 640 x 480 layout */
+    for (int i = 0; i < shell_count(); i++) {
+        int lx, ly, lw, lh;
+        shell_layout(i, &lx, &ly, &lw, &lh);
+        if (x >= lx && x < lx + lw && y >= ly && y < ly + lh) return i;
+    }
+    return -1;
+}
+
+static void sh_items(int ox, int oy, double s, int centred) {
+    int sel = shell_sel();
+    for (int i = 0; i < shell_count(); i++) {
+        const ShellItem *it = shell_item(i);
+        int lx, ly, lw, lh;
+        shell_layout(i, &lx, &ly, &lw, &lh);
+        SDL_Rect r = {ox + (int)(lx * s), oy + (int)(ly * s), (int)(lw * s), (int)(lh * s)};
+        int px = (int)(lh * s * 0.62);
+        SDL_Color col = !it->enabled ? (SDL_Color){90, 90, 96, 255} : i == sel ? (SDL_Color){255, 255, 255, 255} : (SDL_Color){178, 178, 186, 255};
+        if (i == sel && it->enabled) {
+            SDL_SetRenderDrawColor(ren, 255, 255, 255, 22);
+            SDL_RenderFillRect(ren, &r);
+            SDL_SetRenderDrawColor(ren, 200, 30, 42, 255);
+            SDL_RenderFillRect(ren, &(SDL_Rect){r.x, r.y, (int)(4 * s) > 2 ? (int)(4 * s) : 2, r.h});
+        }
+        if (centred) text_at(it->label, px, r, 1, col, 0);
+        else {
+            SDL_Rect t = {r.x + (int)(16 * s), r.y, r.w, r.h};
+            TTF_Font *f = font(px);
+            int tw = 0, th = px;
+            if (f) TTF_SizeUTF8(f, it->label, &tw, &th);
+            t.y = r.y + (r.h - th) / 2;
+            text_at(it->label, px, t, 0, col, 0);
+        }
+    }
+}
+
+/* The title's lettering (Anton, built in: title_art.c). */
+const uint8_t *title_font_data(size_t *n);
+static TTF_Font *title_font(void) {
+    static TTF_Font *f;
+    static int tried;
+    if (!f && !tried) {
+        tried = 1;
+        size_t n;
+        const uint8_t *d = title_font_data(&n);
+        f = TTF_OpenFontRW(SDL_RWFromConstMem(d, (int)n), 1, 120);
+    }
+    return f ? f : font(63);
+}
+/* Text drawn big: made large and scaled to h pixels high (the title font, or the panel's). */
+static int text_big_f(TTF_Font *f, const char *str, int x, int y, int h, SDL_Color col, int shadow);
+static void text_big(const char *str, int x, int y, int h, SDL_Color col, int shadow) { text_big_f(font(63), str, x, y, h, col, shadow); }
+static int text_big_f(TTF_Font *f, const char *str, int x, int y, int h, SDL_Color col, int shadow) {
+    int drawn = 0;
+    if (!f) return 0;
+    SDL_Surface *surf = TTF_RenderUTF8_Blended(f, str, (SDL_Color){255, 255, 255, 255});
+    if (!surf) return 0;
+    SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
+    if (t) {
+        int w = surf->w * h / surf->h;
+        SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+        if (shadow) {
+            SDL_SetTextureColorMod(t, 0, 0, 0);
+            SDL_SetTextureAlphaMod(t, 170);
+            SDL_RenderCopy(ren, t, NULL, &(SDL_Rect){x + shadow, y + shadow, w, h});
+            SDL_SetTextureAlphaMod(t, 255);
+        }
+        SDL_SetTextureColorMod(t, col.r, col.g, col.b);
+        SDL_RenderCopy(ren, t, NULL, &(SDL_Rect){x, y, w, h});
+        SDL_DestroyTexture(t);
+        drawn = w;
+    }
+    SDL_FreeSurface(surf);
+    return drawn;
+}
+static void draw_title_words(int ox, int oy, double s) {
+    int x = ox + (int)(60 * s);
+    TTF_Font *tf = title_font();
+    int w = text_big_f(tf, "RESPeCt", x, oy + (int)(46 * s), (int)(118 * s), (SDL_Color){214, 18, 22, 255}, (int)(4 * s));
+    text_big_f(tf, "RESIDENT EVIL SURVIVOR", x + (int)(3 * s), oy + (int)(162 * s), (int)(32 * s), (SDL_Color){206, 206, 212, 255}, (int)(2 * s));
+    (void)w;
+    int cw, ch;
+    SDL_GetRendererOutputSize(ren, &cw, &ch);
+    text_big("Resident Evil Survivor \xC2\xA9 CAPCOM CO., LTD. 2000. RESPeCt is an unofficial fan-made PC port.",
+             x, ch - (int)(26 * s), (int)(12 * s), (SDL_Color){150, 150, 158, 255}, 1);
+}
+
+static void shell_draw_title(void) {
+    int ox, oy;
+    double s = sh_title_origin(&ox, &oy);
+    int dh = (int)(480 * s), sw = (int)(330 * s);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    for (int x = 0; x < sw; x++) {               /* a shade down the left, for the words to stand on */
+        int a = 170 - 170 * x / sw;
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, (Uint8)a);
+        SDL_RenderDrawLine(ren, ox + x, oy, ox + x, oy + dh - 1);
+    }
+    if (title_art_on()) draw_title_words(ox, oy, s);
+    sh_items(ox, oy, s, 0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+static void shell_draw_pause(void) {
+    int ox, oy;
+    double s = sh_scale(&ox, &oy);
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 150);
+    SDL_RenderFillRect(ren, &(SDL_Rect){dx, dy, dw, dh});
+    int x0, y0, w0, h0, xn, yn, wn, hn;
+    shell_layout(0, &x0, &y0, &w0, &h0);
+    shell_layout(shell_count() - 1, &xn, &yn, &wn, &hn);
+    SDL_Rect panel = {ox + (int)((x0 - 30) * s), oy + (int)((y0 - 70) * s), (int)((w0 + 60) * s), (int)((yn + hn - y0 + 96) * s)};
+    SDL_SetRenderDrawColor(ren, 14, 14, 18, 235);
+    SDL_RenderFillRect(ren, &panel);
+    SDL_SetRenderDrawColor(ren, 200, 30, 42, 255);
+    SDL_RenderFillRect(ren, &(SDL_Rect){panel.x, panel.y, panel.w, (int)(3 * s) > 2 ? (int)(3 * s) : 2});
+    text_at("PAUSED", (int)(26 * s), (SDL_Rect){panel.x, panel.y + (int)(14 * s), panel.w, (int)(40 * s)}, 1, (SDL_Color){255, 255, 255, 255}, 0);
+    sh_items(ox, oy, s, 1);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+static void title_snap_path(char *out, size_t n) {
+    char sub[1100];
+    snprintf(sub, sizeof sub, "%ssaves", base_dir);
+    mkdir(sub, 0755);
+    snprintf(out, n, "%s/title-screen.sav", sub);
+}
+
+/* Each frame: the title kept to go back to (once a session, the first time
+ * its main menu is up), and what the menus can offer. */
+static void shell_tick(void) {
+    static int snap_taken;
+    static uint32_t checked;
+    if (!snap_taken && shell_title_up() && g_frame > 400) {
+        char p[1200];
+        title_snap_path(p, sizeof p);
+        ss_quiet = 1;
+        ss_request_save(p);
+        snap_taken = 1;
+    }
+    if (g_frame - checked >= 30 || shell_mode() == SH_PAUSE) {
+        checked = g_frame;
+        int any = 0;
+        for (int n = 1; n <= SAVE_SLOTS && !any; n++) {
+            char path[1200];
+            struct stat st;
+            slot_path(n, path, sizeof path);
+            any = !stat(path, &st);
+        }
+        shell_set_have(any, snap_taken);
+    }
+}
+
+static void shell_do(int a) {
+    switch (a) {
+    case SA_CONTINUE: pick_latest_slot(); quick_load(); break;
+    case SA_SETTINGS: shell_close(); menu_toggle(); break;
+    case SA_QUIT: quit = 1; break;
+    case SA_RESUME: shell_close(); break;
+    case SA_STATUS: shell_close(); shell_inject = 4; shell_inject_bits = PS_START; break;
+    case SA_GAME_OPTIONS: shell_close(); shell_inject = 4; shell_inject_bits = PS_SELECT; break;
+    case SA_QUICK_SAVE: shell_close(); quick_save(); break;
+    case SA_QUICK_LOAD: shell_close(); quick_load(); break;
+    case SA_TO_TITLE: {
+        char p[1200];
+        title_snap_path(p, sizeof p);
+        shell_close();
+        ss_quiet = 1;
+        ss_request_load(p);
+        break;
+    }
+    default: break;
+    }
+}
+
 static void paint_with(void (*over)(void)) {
     int fresh = make_tex();
     if (picture_on_tex && fresh && tex && !rgpu_gl_show(tex, frame_w, frame_h)) picture_on_tex = 0;   /* (a new texture: the card's picture again) */
@@ -984,7 +1269,8 @@ static void paint_with(void (*over)(void)) {
         int dx, dy, dw, dh;
         picture_area(&dx, &dy, &dw, &dh);
         SDL_Rect d = {dx, dy, dw, dh};
-        SDL_RenderCopy(ren, tex, NULL, &d);
+        if (title_art_on()) draw_title_art();    /* the port's picture in place of the game's */
+        if (!title_art_on()) SDL_RenderCopy(ren, tex, NULL, &d);
     }
     if (shot_pending) { shot_pending = 0; screenshot(); }
     draw_overlays();
@@ -1220,6 +1506,13 @@ static void menu_build(void) {
              "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others pass without being shown.");
     add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint pressed while stepping back (or both together) turns you around, as in Resident Evil 3. Sprint held first doesn't.");
     add_item(7, IT_BOOL, "Quick turn with the light gun", &g_cfg.quick_turn_gun, 0, 1, 1, "The same with the light gun (its Move while aiming keys).");
+    sect("Title screen");
+    add_item(7, IT_BOOL, "RESPeCt title menu", &g_cfg.respect_menu, 0, 1, 1,
+             "RESPeCt's own menu on the title screen (Continue, New Game, Load Game, Options, Settings, Quit). Off: the game's own wheel.");
+    add_item(7, IT_BOOL, "RESPeCt title picture", &g_cfg.respect_title, 0, 1, 1,
+             "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
+    add_item(7, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
+             "The title picture moves (rain, fire, smoke). Off: a still picture.");
     sect("Cheats");
     add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
     add_item(7, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
@@ -1416,6 +1709,11 @@ static void change(int i, int dir) {
     case IT_ACTION: {
         if (dir < 0) return;
         intptr_t a = (intptr_t)it->val;
+        if (a == 10) {                       /* quit: as closing the window does */
+            SDL_Event q = {.type = SDL_QUIT};
+            SDL_PushEvent(&q);
+            return;
+        }
         menu_toggle();                       /* close the panel; the game runs on */
         if (a == 1) quick_save();
         else if (a == 2) quick_load();
@@ -1850,7 +2148,7 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
-    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open";
+    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Quit";
     case 5: return "Write"; default: return "Build";
     }
 }
@@ -2113,6 +2411,74 @@ static void menu_pad(void) {
     if ((press & (MB | MST)) || ((press & (ML3 | MR3)) && (w & ML3) && (w & MR3))) menu_toggle();
 }
 
+/* The pause menu: the game waits in here, the last picture under it. */
+static void shell_run(void) {
+    int was = captured;
+    set_capture(0);
+    if (audio_dev) SDL_PauseAudioDevice(audio_dev, 1);
+    int hover = -1;
+    Uint32 opened = SDL_GetTicks();
+    while (shell_mode() == SH_PAUSE && !quit && !menu_open) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            uint16_t padb = 0;
+            int click = 0;
+            if (e.type == SDL_QUIT || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE)) quit = 1;
+            else if ((e.type == SDL_MOUSEMOTION && (e.motion.xrel || e.motion.yrel) && SDL_GetTicks() - opened > 150) || e.type == SDL_MOUSEBUTTONDOWN) {
+                int ox, oy, mx = e.type == SDL_MOUSEMOTION ? e.motion.x : e.button.x, my = e.type == SDL_MOUSEMOTION ? e.motion.y : e.button.y;
+                double s = sh_scale(&ox, &oy);
+                int wx = mx, wy = my;
+                {   /* window to renderer coordinates (the renderer may be bigger: high-DPI) */
+                    int ww, wh, rw, rh;
+                    SDL_GetWindowSize(win, &ww, &wh);
+                    SDL_GetRendererOutputSize(ren, &rw, &rh);
+                    if (ww > 0 && wh > 0) { wx = mx * rw / ww; wy = my * rh / wh; }
+                }
+                hover = shell_hover_at((wx - ox) / s, (wy - oy) / s);
+                if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) click = 1;
+                if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_RIGHT) { shell_close(); break; }
+            } else if (e.type == SDL_KEYDOWN) {
+                switch (e.key.keysym.scancode) {
+                case SDL_SCANCODE_UP: case SDL_SCANCODE_W: padb = 0x10; break;
+                case SDL_SCANCODE_DOWN: case SDL_SCANCODE_S: padb = 0x40; break;
+                case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: case SDL_SCANCODE_F: padb = 0x4000; break;
+                case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_BACKSPACE: shell_close(); break;
+                default: break;
+                }
+                hover = -1;
+            } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+                switch (e.cbutton.button) {
+                case SDL_CONTROLLER_BUTTON_DPAD_UP: padb = 0x10; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_DOWN: padb = 0x40; break;
+                case SDL_CONTROLLER_BUTTON_A: padb = 0x4000; break;
+                case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_START: shell_close(); break;
+                default: break;
+                }
+                hover = -1;
+            }
+            if (shell_mode() != SH_PAUSE || quit) break;
+            int a = shell_input(padb, hover, click);
+            shell_input(0, hover, 0);            /* (the next press counts afresh) */
+            if (a != SA_NONE) shell_do(a);
+            if (shell_mode() != SH_PAUSE || quit || menu_open) break;
+        }
+        if (shell_mode() != SH_PAUSE || quit || menu_open) break;
+        {
+            void ra_frame(int paused);
+            ra_frame(1);
+        }
+        paint_with(shell_draw_pause);
+        SDL_Delay(g_cfg.vsync ? 1 : 16);
+    }
+    shell_close();
+    if (menu_open) return;                       /* (Settings: the panel takes over, then the game) */
+    suppress_keys = 1;
+    pending_dx = pending_dy = 0;
+    if (was) set_capture(1);
+    if (audio_dev) SDL_PauseAudioDevice(audio_dev, 0);
+    next_frame = 0;
+}
+
 /* The game waits in here while the panel is open: the last picture, the
  * panel over it. */
 static void menu_run(void) {
@@ -2268,7 +2634,9 @@ static void pump(void) {
         case SDL_KEYDOWN:
             if (e.key.repeat) break;
             switch (e.key.keysym.scancode) {
-            case SDL_SCANCODE_ESCAPE: menu_toggle(); return;   /* the settings (the mouse is let go there) */
+            case SDL_SCANCODE_ESCAPE:                 /* playing: the pause menu; otherwise the settings (the mouse is let go there) */
+                if (MEM_R32(0x8006C118) == 6 && shell_mode() == SH_OFF) { shell_open_pause(); return; }
+                menu_toggle(); return;
             case SDL_SCANCODE_F11: toggle_fullscreen(); break;
             case SDL_SCANCODE_RETURN: if (e.key.keysym.mod & KMOD_ALT) toggle_fullscreen(); break;
             case SDL_SCANCODE_F1: menu_toggle(); return;
@@ -2478,6 +2846,12 @@ void plat_frame(void) {
         int ra_settings_changed(void);
         ra_frame(0);
         if (ra_settings_changed()) save_settings();
+    }
+    shell_tick();
+    if (shell_mode() == SH_PAUSE) {              /* the pause menu */
+        shell_run();
+        last_end = 0;
+        last_paint = 0;
     }
     if (menu_open) {                             /* the game waits while the settings are open */
         menu_run();

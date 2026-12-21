@@ -60,6 +60,12 @@
 #pragma GCC diagnostic pop
 #include <time.h>
 
+/* An image in memory to RGBA (the title picture); free() it. */
+unsigned char *port_decode_image(const void *data, size_t n, int *w, int *h) {
+    int c;
+    return stbi_load_from_memory((const stbi_uc *)data, (int)n, w, h, &c, 4);
+}
+
 unsigned long mz_crc32(unsigned long crc, const unsigned char *ptr, size_t buf_len);   /* miniz */
 
 int g_hd_textures = 1;                     /* setting */

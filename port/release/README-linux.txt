@@ -81,12 +81,19 @@ CONTROLS
 Mouse: aim and shoot (left button). In menus the mouse is a pointer: click
 an entry to choose it, right click to go back; the wheel scrolls lists,
 turns the menu wheels and zooms the map, which the left button drags.
-  Esc         settings (or F1); the mouse is free while they're open
+  Esc         in play: the pause menu (resume, items, quick save/load,
+              options, settings, quit to title, quit game); elsewhere the
+              settings
+  F1          settings; the mouse is free while they're open
   F2          HD textures on/off (with a texture pack)
   F3          the achievement list
   F5 / F9     save / load a quick save; F6 / F7 pick the slot
   F11         fullscreen (or Alt+Enter)
   F12         screenshot (screenshots folder)
+Title screen: RESPeCt's own menu (New Game, Load Game, Options, Settings,
+Quit, and Continue = your newest quick save, when you have one) over its own
+widescreen picture. Esc > Game & cheats > Title screen brings back the
+game's menu wheel or its picture.
 Controller (Xbox, PlayStation and others SDL knows): left stick moves,
 right stick aims, RT fires, LT quick search, A OK / run, B cancel, X
 reload, LB / RB change weapon, L3 sprint, hold Y to fast-forward. L3 + R3

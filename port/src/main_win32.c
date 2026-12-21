@@ -24,6 +24,7 @@
 #include "savestate.h"
 #include "captions.h"
 #include "ra_popup.h"
+#include "shell.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -214,8 +215,14 @@ static void quick_load(void) {
 }
 
 static LARGE_INTEGER next_frame;
+static int ss_quiet;                             /* the title's snapshot: saved or loaded without a word */
 void plat_ss_done(int ok, int was_load, const char *msg) {
     char m[160];
+    if (ss_quiet) {                              /* (the title's snapshot) */
+        ss_quiet = 0;
+        if (ok && was_load) next_frame.QuadPart = 0;
+        if (ok) return;
+    }
     if (ok) snprintf(m, sizeof m, "%s slot %d", was_load ? "Loaded" : "Saved to", save_slot);
     else snprintf(m, sizeof m, "%s failed: %s", was_load ? "Loading" : "Saving", msg);
     show_toast(m);
@@ -589,6 +596,11 @@ static void draw_overlays(HDC dc);
 static double ptr_x = 160, ptr_y = 120;      /* the menu pointer, in the game's 320x240 picture */
 static int ptr_show, menu_wheel;
 static void menu_draw(HDC dc);
+static void shell_draw_title(HDC dc);
+static void shell_draw_pause(HDC dc);
+static int shell_title_hover(void);
+static void shell_do(int a);
+static int shell_inject, shell_inject_bits;     /* a button held for the game a few frames (the status screen, the options) */
 
 /* The picture shown by the graphics card (rgpu_present), the text and, while
  * it's open, the F1 menu drawn over it. 0: GDI shows it (paint). */
@@ -748,6 +760,7 @@ static void draw_overlays(HDC dc) {
     int ch = r.bottom;
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
+    if (shell_mode() == SH_TITLE && !menu_open) shell_draw_title(dc);   /* the port's title menu (and its picture) */
     if (cut_bars && !menu_open) {            /* the game's cutscenes are made for 4:3: black at the sides */
         int bw = dw / 8;
         RECT a = {dx, dy, dx + bw, dy + dh}, b2 = {dx + dw - bw, dy, dx + dw, dy + dh};
@@ -934,6 +947,7 @@ static void draw_overlays(HDC dc) {
         SelectObject(dc, of);
         DeleteObject(f);
     }
+    if (shell_mode() == SH_PAUSE && !menu_open) shell_draw_pause(dc);
     draw_popup(dc);
 }
 
@@ -988,7 +1002,11 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if ((wp & 0xFFF0) == SC_KEYMENU && lp == 0) return 0;
         break;
     case WM_KEYDOWN:
-        if (wp == VK_ESCAPE && !menu_open) menu_toggle();   /* the settings (the mouse is let go there) */
+        if (wp == VK_ESCAPE && !menu_open && !(lp & (1 << 30))) {   /* playing: the pause menu (again: closed); otherwise the settings */
+            if (shell_mode() == SH_PAUSE) shell_close();
+            else if (MEM_R32(0x8006C118) == 6 && shell_mode() == SH_OFF) shell_open_pause();
+            else menu_toggle();
+        }
         if (wp == VK_F11) toggle_fullscreen();
         if (wp == VK_F1 && !menu_open) menu_toggle();
         if (wp == VK_F3 && !(lp & (1 << 30))) open_achievements();
@@ -1401,7 +1419,8 @@ static void read_input(void) {
             if (ptr_x > 319) ptr_x = 319;
             if (ptr_y < 0) ptr_y = 0;
             if (ptr_y > 239) ptr_y = 239;
-            if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
+            if (shell_mode() == SH_TITLE) ptr_show = 1;                      /* (the port's title menu: below) */
+            else if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
                 b |= mb;
                 ptr_show = 1;
                 menu_acc_x = menu_acc_y = 0;
@@ -1429,6 +1448,16 @@ static void read_input(void) {
         g_input.mouse_dy += my;
         g_input.look_dx += mx;
         g_input.look_dy += my;
+    }
+    if (shell_inject > 0) { b |= (uint16_t)shell_inject_bits; shell_inject--; }
+    if (shell_mode() == SH_TITLE) {          /* the port's title menu (shell.c): it takes the input, the game none */
+        static int left_was;
+        int left = captured && key_down(VK_LBUTTON);
+        int a = shell_input(suppress_keys ? 0 : b, captured ? shell_title_hover() : -1, left && !left_was && !suppress_keys);
+        left_was = left;
+        b = 0;
+        if (a != SA_NONE) suppress_keys = 1;
+        shell_do(a);
     }
     {   /* the in-game options: the key that opens them closes them too (decomp/menu_mouse.c) */
         extern void option_close_request(void);
@@ -1682,6 +1711,13 @@ static void menu_build(void) {
              "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others pass without being shown.");
     add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint pressed while stepping back (or both together) turns you around, as in Resident Evil 3. Sprint held first doesn't.");
     add_item(7, IT_BOOL, "Quick turn with the light gun", &g_cfg.quick_turn_gun, 0, 1, 1, "The same with the light gun (its Move while aiming keys).");
+    sect("Title screen");
+    add_item(7, IT_BOOL, "RESPeCt title menu", &g_cfg.respect_menu, 0, 1, 1,
+             "RESPeCt's own menu on the title screen (Continue, New Game, Load Game, Options, Settings, Quit). Off: the game's own wheel.");
+    add_item(7, IT_BOOL, "RESPeCt title picture", &g_cfg.respect_title, 0, 1, 1,
+             "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
+    add_item(7, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
+             "The title picture moves (rain, fire, smoke). Off: a still picture.");
     sect("Cheats");
     add_item(7, IT_BOOL, "God mode", &g_cfg.god_mode, 0, 1, 1, "Your health stays full.");
     add_item(7, IT_BOOL, "Infinite ammo", &g_cfg.infinite_ammo, 0, 1, 1,
@@ -1852,6 +1888,7 @@ static void change(int i, int dir) {
     }
     case IT_ACTION:
         if (dir < 0) return;
+        if ((intptr_t)it->val == 10) { PostMessageA(hwnd, WM_CLOSE, 0, 0); return; }   /* quit: as closing the window does */
         menu_toggle();                       /* close the panel; the game runs on */
         if ((intptr_t)it->val == 1) quick_save();
         else if ((intptr_t)it->val == 2) quick_load();
@@ -2279,7 +2316,7 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
-    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open";
+    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Quit";
     case 5: return "Write"; default: return "Build";
     }
 }
@@ -2530,6 +2567,385 @@ static void menu_pad(void) {
         menu_toggle();
 }
 
+/* ------------------------------------------------------------ the port's title and pause menus
+ * (shell.c has the entries; here they're drawn and carried out) */
+unsigned char *port_decode_image(const void *data, size_t n, int *w, int *h);
+const uint8_t *title_art_data(size_t *n);
+const uint8_t *title_font_data(size_t *n);
+static int art_failed;
+static int title_art_on(void) { return g_cfg.respect_title && shell_mode() == SH_TITLE && !menu_open && !art_failed; }
+
+static double sh_scale(int *ox, int *oy) {      /* the 640 x 480 layout on the picture: one scale, centred */
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    double s = dh / 480.0;
+    *ox = dx + dw / 2 - (int)(320 * s);
+    *oy = dy;
+    return s;
+}
+/* The title menu's layout: from the left of the window (the port's picture) or of the game's 4:3 picture. */
+static double sh_title_origin(int *ox, int *oy) {
+    int x, y, w, h;
+    if (title_art_on()) {
+        RECT r;
+        GetClientRect(hwnd, &r);
+        x = y = 0;
+        w = r.right;
+        h = r.bottom;
+    } else picture_area(&x, &y, &w, &h);
+    *ox = x;
+    *oy = y;
+    return h > 0 ? h / 480.0 : 1;
+}
+static int shell_hover_at(double x, double y) {   /* x, y: the 640 x 480 layout */
+    for (int i = 0; i < shell_count(); i++) {
+        int lx, ly, lw, lh;
+        shell_layout(i, &lx, &ly, &lw, &lh);
+        if (x >= lx && x < lx + lw && y >= ly && y < ly + lh) return i;
+    }
+    return -1;
+}
+static int shell_title_hover(void) {             /* the menu pointer (the game's 320 x 240) on the title menu */
+    int dx, dy, dw, dh, ox, oy;
+    picture_area(&dx, &dy, &dw, &dh);
+    double s = sh_title_origin(&ox, &oy);
+    return shell_hover_at((dx + ptr_x * dw / 320.0 - ox) / s, (dy + ptr_y * dh / 240.0 - oy) / s);
+}
+
+/* A rectangle of one colour, see-through (alpha 0-255). */
+static void sh_fill(HDC dc, int x, int y, int w, int h, COLORREF c, int alpha) {
+    if (w <= 0 || h <= 0) return;
+    if (alpha >= 255) { HBRUSH b = CreateSolidBrush(c); RECT r = {x, y, x + w, y + h}; FillRect(dc, &r, b); DeleteObject(b); return; }
+    static HDC mdc;
+    static HBITMAP bmp;
+    static uint32_t *px;
+    if (!mdc) {
+        BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), 1, 1, 1, 32, BI_RGB, 0, 0, 0, 0, 0}, {{0, 0, 0, 0}}};
+        mdc = CreateCompatibleDC(dc);
+        bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
+        if (bmp) SelectObject(mdc, bmp);
+    }
+    if (!bmp) return;
+    *px = (uint32_t)GetRValue(c) << 16 | (uint32_t)GetGValue(c) << 8 | GetBValue(c);
+    BLENDFUNCTION bf = {AC_SRC_OVER, 0, (BYTE)alpha, 0};
+    AlphaBlend(dc, x, y, w, h, mdc, 0, 0, 1, 1, bf);
+}
+/* A shade down the left, black fading out to the right (for the words to stand on). */
+static void sh_shade(HDC dc, int x, int y, int w, int h) {
+    static HDC mdc;
+    static HBITMAP bmp;
+    if (!mdc) {
+        BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), 256, 1, 1, 32, BI_RGB, 0, 0, 0, 0, 0}, {{0, 0, 0, 0}}};
+        uint32_t *px;
+        mdc = CreateCompatibleDC(dc);
+        bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&px, NULL, 0);
+        if (bmp) {
+            for (int i = 0; i < 256; i++) px[i] = (uint32_t)(170 - 170 * i / 256) << 24;   /* (black, premultiplied) */
+            SelectObject(mdc, bmp);
+        }
+    }
+    if (!bmp || w <= 0 || h <= 0) return;
+    BLENDFUNCTION bf = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    AlphaBlend(dc, x, y, w, h, mdc, 0, 0, 256, 1, bf);
+}
+/* Text with a shadow: in the box, centred or from the left (middle of the box's height). */
+static void sh_text(HDC dc, HFONT f, const char *s, RECT box, int centre, COLORREF c, int shadow) {
+    wchar_t ws[200];
+    MultiByteToWideChar(CP_UTF8, 0, s, -1, ws, 200);
+    HGDIOBJ of = SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    UINT fl = (centre ? DT_CENTER : DT_LEFT) | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+    RECT sh = {box.left + shadow, box.top + shadow, box.right + shadow, box.bottom + shadow};
+    SetTextColor(dc, RGB(0, 0, 0));
+    DrawTextW(dc, ws, -1, &sh, fl);
+    SetTextColor(dc, c);
+    DrawTextW(dc, ws, -1, &box, fl);
+    SelectObject(dc, of);
+}
+
+/* RESPeCt's title picture (title_art.c): the moving one, else the still
+ * one scaled once to the window (cut to fit, mostly from the left). */
+int title_video_frame(double seconds, int bgr, const uint8_t **px, int *w, int *h);
+static void draw_title_art(HDC dc, int cw, int ch) {
+    static DWORD vlast;
+    static int vgone;
+    if (!vgone && g_cfg.title_video && cw > 0 && ch > 0) {
+        DWORD now = GetTickCount();
+        const uint8_t *px;
+        int w, h;
+        if (title_video_frame(vlast ? (now - vlast) / 1000.0 : 0, 1, &px, &w, &h) < 0) vgone = 1;
+        else {
+            vlast = now;
+            double k = (double)cw / w > (double)ch / h ? (double)cw / w : (double)ch / h;
+            int dw = (int)(w * k + 0.5), dh = (int)(h * k + 0.5);
+            BITMAPINFO bi = {0};
+            bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+            bi.bmiHeader.biWidth = w;
+            bi.bmiHeader.biHeight = -h;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB;
+            SetStretchBltMode(dc, COLORONCOLOR);
+            StretchDIBits(dc, dw - cw > 0 ? -(dw - cw) * 3 / 4 : 0, (ch - dh) / 2, dw, dh, 0, 0, w, h, px, &bi, DIB_RGB_COLORS, SRCCOPY);
+            return;
+        }
+    }
+    static HDC mdc;
+    static HBITMAP bmp;
+    static int bw, bh;
+    static unsigned char *src;
+    static int sw, sh;
+    if (!src && !art_failed) {
+        size_t n;
+        const uint8_t *d = title_art_data(&n);
+        src = port_decode_image(d, n, &sw, &sh);
+        if (!src) { art_failed = 1; rt_log("title: the title picture didn't load"); return; }
+        for (int i = 0; i < sw * sh; i++) { unsigned char t = src[i * 4]; src[i * 4] = src[i * 4 + 2]; src[i * 4 + 2] = t; }   /* RGBA to BGRA */
+    }
+    if (!src || cw <= 0 || ch <= 0) return;
+    if (!mdc || bw != cw || bh != ch) {
+        if (!mdc) mdc = CreateCompatibleDC(dc);
+        if (bmp) { SelectObject(mdc, GetStockObject(BLACK_BRUSH)); DeleteObject(bmp); }
+        bmp = CreateCompatibleBitmap(dc, cw, ch);
+        SelectObject(mdc, bmp);
+        bw = cw;
+        bh = ch;
+        double k = (double)cw / sw > (double)ch / sh ? (double)cw / sw : (double)ch / sh;
+        int w = (int)(sw * k + 0.5), h = (int)(sh * k + 0.5);
+        int x = w - cw > 0 ? -(w - cw) * 3 / 4 : 0;
+        BITMAPINFO bi = {0};
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = sw;
+        bi.bmiHeader.biHeight = -sh;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        SetStretchBltMode(mdc, HALFTONE);
+        SetBrushOrgEx(mdc, 0, 0, NULL);
+        StretchDIBits(mdc, x, (ch - h) / 2, w, h, 0, 0, sw, sh, src, &bi, DIB_RGB_COLORS, SRCCOPY);
+    }
+    BitBlt(dc, 0, 0, cw, ch, mdc, 0, 0, SRCCOPY);
+}
+static HFONT title_font(int h) {                /* Anton (built in), else Segoe UI */
+    static int added;
+    if (!added) {
+        size_t n;
+        DWORD count = 0;
+        const uint8_t *d = title_font_data(&n);
+        added = AddFontMemResourceEx((void *)d, (DWORD)n, NULL, &count) ? 1 : -1;
+    }
+    return CreateFontA(h, 0, 0, 0, added > 0 ? FW_NORMAL : FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0,
+                       added > 0 ? "Anton" : "Segoe UI");
+}
+
+static void sh_items(HDC dc, int ox, int oy, double s, int centred) {
+    int sel = shell_sel();
+    HFONT f = NULL;
+    for (int i = 0; i < shell_count(); i++) {
+        const ShellItem *it = shell_item(i);
+        int lx, ly, lw, lh;
+        shell_layout(i, &lx, &ly, &lw, &lh);
+        RECT r = {ox + (int)(lx * s), oy + (int)(ly * s), ox + (int)((lx + lw) * s), oy + (int)((ly + lh) * s)};
+        if (!f) f = CreateFontA(-(int)(lh * s * 0.62), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+        COLORREF col = !it->enabled ? RGB(90, 90, 96) : i == sel ? RGB(255, 255, 255) : RGB(178, 178, 186);
+        if (i == sel && it->enabled) {
+            sh_fill(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, RGB(255, 255, 255), 22);
+            sh_fill(dc, r.left, r.top, (int)(4 * s) > 2 ? (int)(4 * s) : 2, r.bottom - r.top, RGB(200, 30, 42), 255);
+        }
+        RECT t = r;
+        if (!centred) t.left += (int)(16 * s);
+        sh_text(dc, f, it->label, t, centred, col, 2);
+    }
+    if (f) DeleteObject(f);
+}
+
+static void shell_draw_title(HDC dc) {
+    RECT cr;
+    GetClientRect(hwnd, &cr);
+    int ox, oy;
+    double s = sh_title_origin(&ox, &oy);
+    if (title_art_on()) draw_title_art(dc, cr.right, cr.bottom);
+    sh_shade(dc, ox, oy, (int)(330 * s), (int)(480 * s));
+    if (title_art_on()) {
+        int x = ox + (int)(60 * s);
+        HFONT big = title_font((int)(118 * s)), sub = title_font((int)(32 * s));
+        RECT a = {x, oy + (int)(46 * s), cr.right, oy + (int)(164 * s)};
+        sh_text(dc, big, "RESPeCt", a, 0, RGB(214, 18, 22), (int)(4 * s));
+        RECT b = {x + (int)(3 * s), oy + (int)(162 * s), cr.right, oy + (int)(194 * s)};
+        sh_text(dc, sub, "RESIDENT EVIL SURVIVOR", b, 0, RGB(206, 206, 212), (int)(2 * s));
+        DeleteObject(big);
+        DeleteObject(sub);
+        HFONT fo = CreateFontA(-(int)(12 * s), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+        RECT c = {x, cr.bottom - (int)(26 * s), cr.right, cr.bottom - (int)(12 * s)};
+        sh_text(dc, fo, "Resident Evil Survivor \xC2\xA9 CAPCOM CO., LTD. 2000. RESPeCt is an unofficial fan-made PC port.", c, 0, RGB(150, 150, 158), 1);
+        DeleteObject(fo);
+    }
+    sh_items(dc, ox, oy, s, 0);
+}
+
+static void shell_draw_pause(HDC dc) {
+    int ox, oy;
+    double s = sh_scale(&ox, &oy);
+    int dx, dy, dw, dh;
+    picture_area(&dx, &dy, &dw, &dh);
+    sh_fill(dc, dx, dy, dw, dh, RGB(0, 0, 0), 150);
+    int x0, y0, w0, h0, xn, yn, wn, hn;
+    shell_layout(0, &x0, &y0, &w0, &h0);
+    shell_layout(shell_count() - 1, &xn, &yn, &wn, &hn);
+    int px = ox + (int)((x0 - 30) * s), py = oy + (int)((y0 - 70) * s), pw = (int)((w0 + 60) * s), ph = (int)((yn + hn - y0 + 96) * s);
+    sh_fill(dc, px, py, pw, ph, RGB(14, 14, 18), 235);
+    sh_fill(dc, px, py, pw, (int)(3 * s) > 2 ? (int)(3 * s) : 2, RGB(200, 30, 42), 255);
+    HFONT f = CreateFontA(-(int)(26 * s), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
+    RECT t = {px, py + (int)(14 * s), px + pw, py + (int)(54 * s)};
+    sh_text(dc, f, "PAUSED", t, 1, RGB(255, 255, 255), 2);
+    DeleteObject(f);
+    sh_items(dc, ox, oy, s, 1);
+}
+
+static void title_snap_path(char *out, size_t n) {
+    char dir[MAX_PATH];
+    GetModuleFileNameA(NULL, dir, MAX_PATH);
+    char *sl = strrchr(dir, '\\');
+    if (sl) sl[1] = 0;
+    char sub[MAX_PATH + 8];
+    snprintf(sub, sizeof sub, "%ssaves", dir);
+    CreateDirectoryA(sub, NULL);
+    snprintf(out, n, "%s\\title-screen.sav", sub);
+}
+
+/* Each frame: the title kept to go back to (once a session, the first time
+ * its main menu is up), and what the menus can offer. */
+static void shell_tick(void) {
+    static int snap_taken;
+    static uint32_t checked;
+    if (!snap_taken && shell_title_up() && g_frame > 400) {
+        char p[MAX_PATH + 32];
+        title_snap_path(p, sizeof p);
+        ss_quiet = 1;
+        ss_request_save(p);
+        snap_taken = 1;
+    }
+    if (g_frame - checked >= 30 || shell_mode() == SH_PAUSE) {
+        checked = g_frame;
+        int any = 0;
+        for (int n = 1; n <= SAVE_SLOTS && !any; n++) {
+            char path[MAX_PATH + 32];
+            slot_path(n, path, sizeof path);
+            any = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+        }
+        shell_set_have(any, snap_taken);
+    }
+}
+
+static void shell_do(int a) {
+    switch (a) {
+    case SA_CONTINUE: pick_latest_slot(); quick_load(); break;
+    case SA_SETTINGS: shell_close(); menu_toggle(); break;
+    case SA_QUIT: quit = 1; break;
+    case SA_RESUME: shell_close(); break;
+    case SA_STATUS: shell_close(); shell_inject = 4; shell_inject_bits = PS_START; break;
+    case SA_GAME_OPTIONS: shell_close(); shell_inject = 4; shell_inject_bits = PS_SELECT; break;
+    case SA_QUICK_SAVE: shell_close(); quick_save(); break;
+    case SA_QUICK_LOAD: shell_close(); quick_load(); break;
+    case SA_TO_TITLE: {
+        char p[MAX_PATH + 32];
+        title_snap_path(p, sizeof p);
+        shell_close();
+        ss_quiet = 1;
+        ss_request_load(p);
+        break;
+    }
+    default: break;
+    }
+}
+
+/* The pause menu: the game waits in here, the last picture under it.
+ * Esc (wndproc) closes it; keys, the mouse and a controller move and choose. */
+static void shell_run(void) {
+    int was = captured;
+    set_capture(0);
+    if (wave) waveOutPause(wave);
+    static const int keys[] = {VK_UP, 'W', VK_DOWN, 'S', VK_RETURN, VK_SPACE, 'F', VK_BACK, VK_LBUTTON, VK_RBUTTON};
+    int held[sizeof keys / sizeof keys[0]];
+    for (int i = 0; i < (int)(sizeof keys / sizeof keys[0]); i++) held[i] = key_down(keys[i]);   /* (down already: not a press) */
+    uint16_t pad_was = 0xFFFF;
+    POINT last = {-1, -1};
+    int hover = -1;
+    while (shell_mode() == SH_PAUSE && !quit && !menu_open) {
+        pump();
+        if (shell_mode() != SH_PAUSE || quit || menu_open) break;
+        uint16_t padb = 0;
+        int click = 0, fg = GetForegroundWindow() == hwnd;
+        for (int i = 0; i < (int)(sizeof keys / sizeof keys[0]); i++) {
+            int d = fg && key_down(keys[i]), press = d && !held[i];
+            held[i] = d;
+            if (!press) continue;
+            switch (keys[i]) {
+            case VK_UP: case 'W': padb |= 0x10; hover = -1; break;
+            case VK_DOWN: case 'S': padb |= 0x40; hover = -1; break;
+            case VK_RETURN: case VK_SPACE: case 'F': padb |= 0x4000; break;
+            case VK_BACK: case VK_RBUTTON: shell_close(); break;
+            case VK_LBUTTON: click = 1; break;
+            }
+        }
+        {   /* the mouse over the menu */
+            POINT p;
+            GetCursorPos(&p);
+            ScreenToClient(hwnd, &p);
+            if (p.x != last.x || p.y != last.y || click) {
+                int ox, oy;
+                double s = sh_scale(&ox, &oy);
+                int h = shell_hover_at((p.x - ox) / s, (p.y - oy) / s);
+                if (last.x >= 0 || click) hover = h;
+                last = p;
+            }
+            if (click && hover < 0) click = 0;
+        }
+        if (pad_ok) {                            /* a controller: the d-pad, A chooses, B or Start goes back */
+            int fire;
+            double lx, ly;
+            uint16_t pb = pad_input(0, &fire, &lx, &ly), pp = pb & ~pad_was;
+            pad_was = pb;
+            if (pp & 0x10) { padb |= 0x10; hover = -1; }
+            if (pp & 0x40) { padb |= 0x40; hover = -1; }
+            if (pp & 0x4000) padb |= 0x4000;
+            if (pp & (0x2000 | 0x8)) shell_close();
+        }
+        if (shell_mode() != SH_PAUSE || quit) break;
+        int a = shell_input(padb, hover, click);
+        shell_input(0, hover, 0);                /* (the next press counts afresh) */
+        if (a != SA_NONE) shell_do(a);
+        if (shell_mode() != SH_PAUSE || quit || menu_open) break;
+        {
+            void ra_frame(int paused);
+            ra_frame(1);
+        }
+        if (!gpu_show(0)) {
+            RECT cr;
+            GetClientRect(hwnd, &cr);
+            HDC dc = GetDC(hwnd);
+            HDC mem = CreateCompatibleDC(dc);
+            HBITMAP bmp = CreateCompatibleBitmap(dc, cr.right > 0 ? cr.right : 1, cr.bottom > 0 ? cr.bottom : 1);
+            HGDIOBJ old = SelectObject(mem, bmp);
+            paint(mem);
+            BitBlt(dc, 0, 0, cr.right, cr.bottom, mem, 0, 0, SRCCOPY);
+            SelectObject(mem, old);
+            DeleteObject(bmp);
+            DeleteDC(mem);
+            ReleaseDC(hwnd, dc);
+        }
+        Sleep(16);
+    }
+    shell_close();
+    if (menu_open) return;                       /* (Settings: the panel takes over, then the game) */
+    suppress_keys = 1;
+    pending_dx = pending_dy = 0;
+    if (wave) waveOutRestart(wave);
+    if (was) set_capture(1);
+    next_frame.QuadPart = 0;
+    last_end.QuadPart = 0;
+}
+
 static void menu_run(void) {
     while (menu_open && !quit) {
         pump();
@@ -2770,6 +3186,8 @@ void plat_frame(void) {
         ra_frame(menu_open);
         if (ra_settings_changed()) save_settings();
     }
+    shell_tick();
+    if (shell_mode() == SH_PAUSE) shell_run();   /* the pause menu */
     if (menu_open) menu_run();
     if (quit) {
         set_capture(0);

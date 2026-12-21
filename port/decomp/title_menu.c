@@ -7,6 +7,8 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "title.h"
+int port_title_menu(void);            /* src/shell.c */
+int port_title_take(void);
 #include "libgs.h"
 
 #define PAD_MOUSE      0x200000u
@@ -285,6 +287,17 @@ void n_title_MainMenu(void) {
         T_STATE = 0;
         return;
     }
+    if (port_title_menu()) {                          /* the port's menu (src/shell.c) in the wheel's place */
+        T_FLAGS &= ~0xCu;
+        if (GCALL1(F_TEXT_SHOWN, 0)) GCALL0(F_TEXT_CLEAR);
+        s32 req = port_title_take();
+        if (req < 0) return;
+        T_IDLE = 0;
+        T_FLAGS |= 0xC;
+        T_STATE = 0;
+        T_STATE2 = req;
+        goto chosen;
+    }
     show_message();
     u32 flags = T_FLAGS;
     if (!(flags & 4)) {
@@ -304,6 +317,7 @@ void n_title_MainMenu(void) {
     if (pressed(0x800)) { wheel_right(0x80080EDCu); T_IDLE = 0; return; }
     if (pressed(0x40)) { wheel_left(0x80080EDCu); T_IDLE = 0; return; }
     if (!pressed(0x20)) return;
+chosen:;
     s32 item = T_STATE2;
     if (item == 0) {                                  /* LOAD GAME */
         T_SCREEN = 0xB;

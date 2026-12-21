@@ -144,12 +144,19 @@ Unlocks show on screen and are kept in quick saves.
 | | |
 |---|---|
 | Mouse | aim; left button fires. In menus it is a pointer: point and click, right click goes back, the wheel scrolls (see below) |
-| Esc (or F1) | settings: display, graphics, sound, keys, controller, saves, cheats, mods. The mouse is free while they're open |
+| Esc | in play: the pause menu (resume, items/files/map, quick save and load, options, settings, quit to title, quit game). Elsewhere: the settings |
+| F1 | settings: display, graphics, sound, keys, controller, saves, cheats, mods. The mouse is free while they're open |
 | F3 | the achievement list |
 | F2 | HD textures on/off (with a texture pack) |
 | F5 / F9 | quick save / quick load (F6 / F7 pick the slot) |
 | F11 or Alt+Enter | fullscreen |
 | F12 | screenshot, as the window shows it (`screenshots` folder) |
+
+**Title and pause menus:** the title screen has RESPeCt's own menu: New
+Game, Load Game, Options, Settings and Quit, plus Continue (your newest quick
+save) when you have one, over RESPeCt's own widescreen picture. Esc in play
+opens the pause menu. Esc > Game & cheats > Title screen switches back to the
+game's own menu wheel or its title picture.
 
 **Controller:** Xbox controllers work out of the box (PlayStation and others
 through Steam Input). Left stick moves, right stick aims, RT fires, LT quick

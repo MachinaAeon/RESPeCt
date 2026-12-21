@@ -6,6 +6,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "title.h"
+int port_title_enabled(void);         /* src/shell.c */
 
 #define SHOW(s)  (SP_U16(s, 0x20) |= SF_SHOWN)
 #define HIDE(s)  (SP_U16(s, 0x20) &= 0xFFFD)
@@ -94,7 +95,7 @@ void n_title_ItemUpdate(void) {
 void n_title_WheelItemUpdate(void) {
     u32 flags = T_FLAGS;
     s32 scr;
-    if (!(flags & 4)) goto hide;
+    if (!(flags & 4) || port_title_enabled()) goto hide;   /* (the port's menu stands in for the wheel: src/shell.c) */
     scr = T_SCREEN;
     if (scr == 0xB || scr == 0xD) {
         u32 s = T_CUR;
@@ -143,6 +144,7 @@ hide:
  * at (+0x24, +0x26); fades out once the menu is chosen (T_FLAGS 4). */
 void n_title_PointerUpdate(void) {
     u32 s = T_CUR;
+    if (port_title_enabled() && !(T_FLAGS & 4)) { HIDE(s); return; }   /* (PRESS START: the port's menu instead) */
     if (g_padTypeBit == PAD_MOUSE) {
         u16 x = SP_U16(s, 0x24), y = SP_U16(s, 0x26);
         SP_U16(s, 0x14) = 0xFF;

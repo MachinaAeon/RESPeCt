@@ -201,6 +201,12 @@ static const char *default_ini =
     "quick_turn = 1\n"
     "; 1 = the quick turn works with the light gun too (Move while aiming).\n"
     "quick_turn_gun = 0\n"
+    "; 1 = RESPeCt's menu on the title screen; 0 = the game's own (its wheel).\n"
+    "respect_menu = 1\n"
+    "; 1 = RESPeCt's own picture behind the title menu (16:9); 0 = the game's.\n"
+    "respect_title = 1\n"
+    "; 1 = that picture moves (rain, fire, smoke); 0 = a still one.\n"
+    "title_video = 1\n"
     "\n"
     "[mods]\n"
     "; Experimental: model/animation room arena in the extra RAM. Restart required.\n"
@@ -270,6 +276,9 @@ static void set_defaults(void) {
     g_cfg.skip_doors = 0;
     g_cfg.skip_cutscenes = 0;
     g_cfg.quick_turn = 1;
+    g_cfg.respect_title = 1;
+    g_cfg.title_video = 1;
+    g_cfg.respect_menu = 1;
     g_cfg.volume = 100;
     g_cfg.music_volume = 100;
     g_cfg.sfx_volume = 100;
@@ -389,6 +398,9 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "skip_cutscenes")) g_cfg.skip_cutscenes = i;
     else if (!strcmp(key, "quick_turn")) g_cfg.quick_turn = i;
     else if (!strcmp(key, "quick_turn_gun")) g_cfg.quick_turn_gun = i;
+    else if (!strcmp(key, "respect_menu")) g_cfg.respect_menu = i;
+    else if (!strcmp(key, "respect_title")) g_cfg.respect_title = i;
+    else if (!strcmp(key, "title_video")) g_cfg.title_video = i;
     else if (!strcmp(key, "god_mode")) g_cfg.god_mode = i;
     else if (!strcmp(key, "infinite_ammo")) g_cfg.infinite_ammo = i;
     else if (!strcmp(key, "no_reload")) g_cfg.no_reload = i;
@@ -579,6 +591,9 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "skip_cutscenes")) snprintf(out, n, "%d", g_cfg.skip_cutscenes);
     else if (!strcmp(key, "quick_turn")) snprintf(out, n, "%d", g_cfg.quick_turn);
     else if (!strcmp(key, "quick_turn_gun")) snprintf(out, n, "%d", g_cfg.quick_turn_gun);
+    else if (!strcmp(key, "respect_menu")) snprintf(out, n, "%d", g_cfg.respect_menu);
+    else if (!strcmp(key, "respect_title")) snprintf(out, n, "%d", g_cfg.respect_title);
+    else if (!strcmp(key, "title_video")) snprintf(out, n, "%d", g_cfg.title_video);
     else if (!strcmp(key, "dynamic_mod_buffers")) snprintf(out, n, "%d", g_cfg.dynamic_mod_buffers);
     else if (!strcmp(key, "mod_plugins")) snprintf(out, n, "%d", g_cfg.mod_plugins);
     else if (!strcmp(key, "god_mode")) snprintf(out, n, "%d", g_cfg.god_mode);
