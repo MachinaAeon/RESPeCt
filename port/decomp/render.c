@@ -184,6 +184,7 @@ void n_render_SortFrame(void) {
     GCALL2(0x80090D4Cu, OT(OT_SCREEN), 0);
     GCALL0(0x8008CA90u);
     GCALL0(0x80092E94u);
+    { extern void port_inv_field_frame(void); port_inv_field_frame(); }   /* (src/inv.c: the field drawn again after the inventory) */
     GCALL2(F_GS_SORT_OT, OT(OT_WORLD), OT(OT_SCREEN));
     GCALL2(F_GS_SORT_OT, OT(OT_FRONT), OT(OT_SCREEN));
     GCALL2(F_GS_SORT_OT, OT(OT_OVERLAY), OT(OT_SCREEN));

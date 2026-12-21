@@ -80,13 +80,48 @@ static int status_on(void) {
     return st != 3 && st != 4;
 }
 
+/* Leaving it (closing, or on to the game's File or Map page): the screen
+ * stays covered, run fast, until the game is through its own sliding about
+ * (closing: until it's gone; a page: a moment after it's asked for). */
+static int closing_seen, tab_frame = -100, back_frame = -1000;
+static int session;                                /* the status screen opened by Start, until the game has its request back (0x800B3D38) */
+static int status_alive(void) {
+    if (MEM_R32(0x800B3D38u) != 1) session = 0;
+    return g_cfg.respect_inventory && session && g_status_mode == 1;
+}
+static int leaving(void) {
+    if (!status_alive()) return 0;
+    if (closing_seen) return 1;                    /* (closing: until the game has its request back; the overlay's memory goes to others meanwhile) */
+    int st = MEM_R8(0x800CF668u);
+    if (st == 3 || st == 4) return 1;              /* closing */
+    if (tab == 1 || tab == 2) return 1;            /* asked for a page: the list going away */
+    if (tab >= 4 && (int)g_frame - tab_frame < 24) return 1;   /* the page coming in */
+    if (tab >= 4 && (int)g_frame - back_frame < 90) return 1;  /* (Esc on the page: on the way back to the items) */
+    return 0;
+}
+
+/* After the status screen: its last picture stays up until the field is
+ * drawn again (a few frames on), so the cover does too. */
+static int tail_frames, tail_until = -100;
+void port_inv_field_frame(void) {
+    if (tail_until > (int)g_frame && --tail_frames <= 0) tail_until = (int)g_frame + 2;   /* (and the frame it's shown in) */
+}
+
 int inv_shown(void) {
+    if (session && MEM_R32(0x800B3D38u) != 1 && g_cfg.respect_inventory && tab == 0) {   /* (just closed) */
+        session = 0;
+        tail_frames = 2;
+        tail_until = (int)g_frame + 120;
+    }
+    if ((int)g_frame < tail_until) return 1;
+    if (leaving()) return 1;
     if (!status_on()) return 0;
     return tab == 0;
 }
 
 int inv_busy(void) {
     if (!inv_shown()) return 0;
+    if (leaving()) return 1;
     if (msg_box() && !nsteps) return 0;            /* (a message of the game's: the player reads it) */
     if (nsteps || want_close) return 1;
     if ((int)g_frame - check_frame < 2) return 0;   /* (the Check picture waits for the player) */
@@ -94,14 +129,21 @@ int inv_busy(void) {
 }
 
 void port_inv_status_frame(int mode) {
-    if ((int)g_frame - g_status_frame >= 20) {       /* opened: the items, nothing asked yet */
+    static int running;                            /* (seen past its loading: a 3 or 4 after it is its closing) */
+    int gap = (int)g_frame - g_status_frame, st = MEM_R8(0x800CF668u);
+    if (!session || gap >= 20) {                   /* opened: the items, nothing asked yet */
         tab = 0;
         nsteps = 0;
         want_close = 0;
         idle_frames = 0;
+        closing_seen = 0;
+        running = 0;
     }
+    if (st == 2) running = 1;
+    if (running && (st == 3 || st == 4)) closing_seen = 1;
     g_status_frame = (int)g_frame;
     g_status_mode = mode;
+    session = 1;
 }
 
 int port_inv_sound(void) {
@@ -140,6 +182,7 @@ int port_inv_menu(int menu, int *index, int *cancel) {
         if (tab == 0) { *index = 0; return 1; }
         *index = tab;
         tab += 3;                                  /* (asked: 4 File, 5 Map, until the top menu is back) */
+        tab_frame = (int)g_frame;
         return 1;
     }
     if (nsteps && steps[0].kind == ST_MENU) {      /* a command: its place in this menu (12-byte definitions at 0x800CF064) */
@@ -934,8 +977,10 @@ const uint32_t *inv_render(int w, int h, int *dirty) {
     return cv;
 }
 
-/* The status screen is on the game's own File or Map page. */
+/* The status screen is on the game's own File or Map page (Esc: the
+ * game's back, the cover up again for the way back). */
 int inv_status_page(void) { return status_on() && tab != 0; }
+void inv_page_back(void) { if (tab >= 4) back_frame = (int)g_frame; }
 
 /* Esc (or the like) on the inventory: back from a combine, else close it. */
 void inv_back(void) {

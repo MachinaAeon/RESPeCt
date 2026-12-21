@@ -1009,7 +1009,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_ESCAPE && !menu_open && !(lp & (1 << 30))) {   /* playing: the pause menu (again: closed); otherwise the settings */
             if (shell_mode() == SH_PAUSE) shell_close();
             else if (inv_shown()) inv_back();        /* (RESPeCt's inventory: back, or close it) */
-            else if (inv_status_page()) { shell_inject = 4; shell_inject_bits = PS_SQUARE; }   /* (its File or Map page: the game's back) */
+            else if (inv_status_page()) { shell_inject = 4; shell_inject_bits = PS_SQUARE; inv_page_back(); }   /* (its File or Map page: the game's back) */
             else if (MEM_R32(0x8006C118) == 6 && shell_mode() == SH_OFF) shell_open_pause();
             else if (shell_back()) {}                /* (the title: back from New Game's difficulty) */
             else menu_toggle();
@@ -1779,7 +1779,7 @@ static void menu_build(void) {
     add_item(8, IT_BOOL, "RESPeCt title menu", &g_cfg.respect_menu, 0, 1, 1,
              "RESPeCt's own menu on the title screen (Continue, New Game, Load Game, Settings, Quit). Off: the game's own wheel.");
     add_item(8, IT_BOOL, "RESPeCt title picture", &g_cfg.respect_title, 0, 1, 1,
-             "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
+             "RESPeCt's own widescreen picture behind its title menu. Off: RESPeCt's menu over the game's original title picture.");
     add_item(8, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
              "The title picture moves (rain, fire, smoke). Off: a still picture.");
     add_item(8, IT_BOOL, "RESPeCt inventory", &g_cfg.respect_inventory, 0, 1, 1,

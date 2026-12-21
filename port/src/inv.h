@@ -16,6 +16,7 @@ typedef struct {
 void inv_input(const InvInput *in);
 void inv_back(void);            /* Esc: back from a combine, else close */
 int inv_status_page(void);      /* the game's own File or Map page is up (from the inventory's tabs) */
+void inv_page_back(void);       /* Esc on it: the way back to the items (covered) */
 uint16_t inv_game_pad(uint16_t pad);   /* what of the pad the game gets meanwhile (a message of its own waiting) */
 
 /* The screen, drawn into a w x h canvas (0xAARRGGBB, rows w apart). Returns

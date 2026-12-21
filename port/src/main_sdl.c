@@ -1593,7 +1593,7 @@ static void menu_build(void) {
     add_item(8, IT_BOOL, "RESPeCt title menu", &g_cfg.respect_menu, 0, 1, 1,
              "RESPeCt's own menu on the title screen (Continue, New Game, Load Game, Settings, Quit). Off: the game's own wheel.");
     add_item(8, IT_BOOL, "RESPeCt title picture", &g_cfg.respect_title, 0, 1, 1,
-             "RESPeCt's own widescreen picture behind its title menu. Off: the game's title picture.");
+             "RESPeCt's own widescreen picture behind its title menu. Off: RESPeCt's menu over the game's original title picture.");
     add_item(8, IT_BOOL, "Moving title picture", &g_cfg.title_video, 0, 1, 1,
              "The title picture moves (rain, fire, smoke). Off: a still picture.");
     add_item(8, IT_BOOL, "RESPeCt inventory", &g_cfg.respect_inventory, 0, 1, 1,
@@ -2769,7 +2769,7 @@ static void pump(void) {
             switch (e.key.keysym.scancode) {
             case SDL_SCANCODE_ESCAPE:                 /* playing: the pause menu; otherwise the settings (the mouse is let go there) */
                 if (inv_shown()) { inv_back(); return; } /* (RESPeCt's inventory: back, or close it) */
-                if (inv_status_page()) { shell_inject = 4; shell_inject_bits = PS_SQUARE; return; }   /* (its File or Map page: the game's back) */
+                if (inv_status_page()) { shell_inject = 4; shell_inject_bits = PS_SQUARE; inv_page_back(); return; }   /* (its File or Map page: the game's back) */
                 if (MEM_R32(0x8006C118) == 6 && shell_mode() == SH_OFF) { shell_open_pause(); return; }
                 if (shell_back()) return;                /* (the title: back from New Game's difficulty) */
                 menu_toggle(); return;
