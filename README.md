@@ -165,7 +165,8 @@ the original trilogy: condition and the weapon held on the left, the items
 in a grid. Double-click or Enter uses or equips, drag one item onto another
 (or C) combines, X checks; the wheel and the scroll bar scroll. The FILE tab
 lists the files you've found beside the chosen one's pages (Up/Down choose,
-Left/Right or the wheel turn pages). Map opens the game's own page. Esc > Mods > RESPeCt's own screens switches the
+Left/Right or the wheel turn pages). The MAP tab frames the game's own map in
+the same page (drag it about, the wheel zooms). Esc > Mods > RESPeCt's own screens switches the
 title menu, the title picture and the inventory back to the game's own.
 
 **Achievements page** (F3): two lists, RetroAchievements and Recomp

@@ -54,7 +54,8 @@ enum { ACT_ITEMS = 0, ACT_FILE = 1, ACT_MAP = 2, ACT_EQUIP = 4, ACT_USE = 5, ACT
 static int g_status_frame = -100, g_status_mode;   /* the status screen's last frame, its kind (1: Start's) */
 static int list_frame = -100, menu_frame = -100, menu_id = -1, check_frame = -100;
 static int tab;                                    /* the page wanted: 0 items, 1 files (RESPeCt's, the game's file viewer underneath), 2 the game's map */
-static int on_map, map_frame = -100;               /* the game's map chosen (and when), until its top menu is back */
+static int drop_presses;                           /* (presses kept while busy: dropped, the game's back from the map was one) */
+static int on_map, map_frame = -100, map_next;   /* (map_next: the page after the map, a tab clicked on it) */               /* the game's map chosen (and when), until its top menu is back */
 static int files_frame = -100, page_frame = -100;  /* the file viewer's last frames waiting: on its list (mode 6), on a page */
 static int file_sel, file_top, file_sel_frame;    /* the file chosen (in the list of those found), the first row shown, when */
 static int file_open = -1, page_want;              /* the file whose pages are up (-1 none), a page turn asked (+1 / -1) */
@@ -199,7 +200,7 @@ int port_inv_menu(int menu, int *index, int *cancel) {
     menu_id = menu;
     if (menu == 0) {                               /* the top menu: Item, File, Map, Exit */
         if (want_close) return 0;
-        if (on_map) { on_map = 0; tab = 0; }       /* (back from the game's map: the items) */
+        if (on_map) { on_map = 0; tab = map_next; map_next = 0; drop_presses = 1; }   /* (back from the game's map: the items, or the files) */
         *index = tab == 1 && !files_found() ? 0 : tab;   /* Item, File, Map */
         if (tab == 2) { on_map = 1; map_frame = (int)g_frame; }
         file_open = -1;
@@ -247,6 +248,7 @@ uint16_t inv_pad_latch(uint16_t pad) {
 
 uint16_t inv_game_pad(uint16_t pad) {
     if (!inv_shown()) return 0;
+    if (on_map) return pad;                        /* (the game's map, covered on its way in or out: its back gets through) */
     if (tab == 1) return 0;                        /* (the files: the viewer's name box is no message for the player) */
     if (msg_box() || (int)g_frame - check_frame < 3) {   /* (a message of its own, the Check picture: the game reads the buttons) */
         if (inject > 0) { inject--; if (inject < 3) pad |= 0x4000; }
@@ -761,6 +763,7 @@ void inv_input(const InvInput *in) {
     if (!inv_shown()) { prev = 0xFFFF; left_was = right_was = 0; held_press = 0; return; }
     held_press |= in->pad & (uint16_t)~prev;
     prev = in->pad;
+    if (drop_presses) { held_press = 0; drop_presses = 0; }
     int lclick = in->left && !left_was, lrel = !in->left && left_was, rclick = in->right && !right_was;
     left_was = in->left;
     right_was = in->right;
@@ -1274,4 +1277,104 @@ void inv_back(void) {
     if (combine_from >= 0) { combine_from = -1; snd = 3; }
     else if (tab == 1) { tab = 0; snd = 3; }
     else { want_close = 1; snd = 3; }
+}
+
+/* ---- the map: the game's own, its picture framed in RESPeCt's page ---- */
+
+/* The page's layout for a window w x h: the stage (16:9, centred), its
+ * scale, and the box the game's picture goes in (its shape: 16:9 in
+ * widescreen, else 4:3). */
+static void map_layout(int w, int h, int wide, int *ox, int *oy, int *sw, double *s, Box *pic) {
+    int sw2 = w, sh = w * 9 / 16;
+    if (sh > h) { sh = h; sw2 = h * 16 / 9; }
+    *ox = (w - sw2) / 2;
+    *oy = (h - sh) / 2;
+    *sw = sw2;
+    *s = sh / 720.0;
+    int bx = *ox + (int)(64 * *s), by = *oy + (int)(108 * *s), bw = sw2 - (int)(128 * *s), bh = (int)(540 * *s);
+    int an = wide ? 16 : 4, ad = wide ? 9 : 3;
+    int pw = bw, ph = bw * ad / an;
+    if (ph > bh) { ph = bh; pw = bh * an / ad; }
+    *pic = (Box){bx + (bw - pw) / 2, by + (bh - ph) / 2, pw, ph};
+}
+
+/* The game's map is up, in RESPeCt's page: where its picture goes. */
+int inv_map_area(int w, int h, int wide, int *x, int *y, int *pw, int *ph) {
+    if (!g_cfg.respect_inventory || !on_map || !status_on() || inv_shown() || w <= 0 || h <= 0) return 0;
+    int ox, oy, sw;
+    double s;
+    Box b;
+    map_layout(w, h, wide, &ox, &oy, &sw, &s, &b);
+    *x = b.x; *y = b.y; *pw = b.w; *ph = b.h;
+    return 1;
+}
+
+static int map_hover_tab = -1;
+static Box map_tab_box[3];
+
+/* Its canvas: everything but the picture's box (clear there: alpha 0). */
+const uint32_t *inv_map_render(int w, int h, int wide, int *hx, int *hy, int *hw, int *hh) {
+    int x0, y0, w0, h0;
+    if (!inv_map_area(w, h, wide, &x0, &y0, &w0, &h0)) return NULL;
+    fonts_init();
+    if (w != cw || h != ch || !cv || !base) {
+        free(cv);
+        free(base);
+        cv = malloc((size_t)w * (size_t)h * 4);
+        base = malloc((size_t)w * (size_t)h * 4);
+        if (!cv || !base) { free(cv); free(base); cv = base = NULL; return NULL; }
+        cw = w;
+        ch = h;
+    }
+    int ox, oy, sw;
+    double s;
+    Box pic;
+    map_layout(w, h, wide, &ox, &oy, &sw, &s, &pic);
+#define S(v) ((int)((v) * s + 0.5))
+    int si = S(1) > 1 ? S(1) : 1;
+    for (int j = 0; j < h; j++) {                  /* the backdrop (as the other pages) */
+        int d = abs(j - h / 2) * 255 / (h / 2 + 1);
+        uint32_t c = (uint32_t)(10 - d * 6 / 255) * 0x010101u + 0x000102u;
+        uint32_t *row = cv + (size_t)j * w;
+        for (int i = 0; i < w; i++) row[i] = 0xFF000000u | c;
+    }
+    static const char *tabs[3] = {"ITEM", "FILE", "MAP"};
+    int tx = ox + sw - S(48);
+    for (int t = 2; t >= 0; t--) {
+        int tw = S(118), th = S(40);
+        tx -= tw;
+        map_tab_box[t] = (Box){tx, oy + S(32), tw, th};
+        int on = t == 2;
+        rect(tx, oy + S(32), tw, th, on ? 0x2A303C : 0x0D1017, 255);
+        frame(tx, oy + S(32), tw, th, si, on ? 0xE8EBF0 : map_hover_tab == t ? 0xB0B6C2 : 0x5A6270, 255);
+        text(F_TITLE, S(22), tx + tw / 2, oy + S(39), 1, on ? 0xFFFFFF : map_hover_tab == t ? 0xD8DCE4 : 0x8A919E, 255, S(3), tabs[t]);
+        tx -= S(6);
+    }
+    text(F_TITLE, S(20), ox + S(64), oy + S(46), 0, 0x8A919E, 255, S(3), "MAP");
+    int px = ox + S(48), py = oy + S(92), pw2 = sw - S(96), ph2 = S(572);
+    panel(px, py, pw2, ph2, 1, si);
+    rect(pic.x - si, pic.y - si, pic.w + 2 * si, pic.h + 2 * si, 0x05070A, 255);
+    frame(pic.x - S(3), pic.y - S(3), pic.w + S(6), pic.h + S(6), si, 0x3A414D, 255);
+    text(F_SERIF, S(17), ox + S(48), oy + S(676), 0, 0x6A707C, 255, 0,
+         "Drag: move the map     Wheel: zoom     Left / Right, then Enter: Exit or Zoom     Esc or right-click: items     Tab: close");
+#undef S
+    for (int j = pic.y; j < pic.y + pic.h; j++) {  /* the game's picture shows through */
+        if (j < 0 || j >= h) continue;
+        uint32_t *row = cv + (size_t)j * w;
+        for (int i = pic.x < 0 ? 0 : pic.x; i < pic.x + pic.w && i < w; i++) row[i] = 0;
+    }
+    *hx = pic.x; *hy = pic.y; *hw = pic.w; *hh = pic.h;
+    return cv;
+}
+
+/* The pointer on the map's page: its tabs lit; a click on one leaves the
+ * map for it (1: the front end does the game's back, as Esc). */
+int inv_map_pointer(int x, int y, int click) {
+    map_hover_tab = -1;
+    if (!on_map || !status_on() || inv_shown()) return 0;
+    for (int t = 0; t < 2; t++) if (in_box(&map_tab_box[t], x, y)) map_hover_tab = t;
+    if (!click || map_hover_tab < 0) return 0;
+    map_next = map_hover_tab;
+    snd = 2;
+    return 1;
 }

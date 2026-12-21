@@ -635,6 +635,7 @@ static void gun_input(uint16_t b) {
 
 static void picture_area(int *x, int *y, int *w, int *h);
 static double ptr_x = 160, ptr_y = 120;      /* the menu pointer, in the game's 320x240 picture */
+static void window_size(int *w, int *h) { SDL_GetRendererOutputSize(ren, w, h); }
 static int ptr_show, menu_wheel;
 static int shell_hover_at(double x, double y);
 static int shell_title_hover(void);
@@ -697,11 +698,29 @@ static void read_input(void) {
             uint16_t mb = 0;
             picture_area(&ax, &ay, &aw, &ah);
             if (aw > 0 && ah > 0) { ptr_x += dx * 320.0 / aw; ptr_y += dy * 240.0 / ah; }
-            if (ptr_x < 0) ptr_x = 0;
-            if (ptr_x > 319) ptr_x = 319;
-            if (ptr_y < 0) ptr_y = 0;
-            if (ptr_y > 239) ptr_y = 239;
-            if (shell_mode() == SH_TITLE) ptr_show = !shell_title_leaving();   /* (the port's title menu: below; fading out, no pointer) */
+            double lx = 0, hx = 319, ly = 0, hy = 239;
+            int wcw, wch, mx0, my0, mw0, mh0;
+            window_size(&wcw, &wch);
+            int map_page = aw > 0 && ah > 0 && inv_map_area(wcw, wch, g_widescreen, &mx0, &my0, &mw0, &mh0);
+            if (map_page) {                      /* (the map in RESPeCt's page: the pointer goes out to its tabs) */
+                lx = -ax * 320.0 / aw; hx = (wcw - ax) * 320.0 / aw - 1;
+                ly = -ay * 240.0 / ah; hy = (wch - ay) * 240.0 / ah - 1;
+            }
+            if (ptr_x < lx) ptr_x = lx;
+            if (ptr_x > hx) ptr_x = hx;
+            if (ptr_y < ly) ptr_y = ly;
+            if (ptr_y > hy) ptr_y = hy;
+            static int map_left_was;
+            int map_out = map_page && (ptr_x < 0 || ptr_x > 319 || ptr_y < 0 || ptr_y > 239);
+            if (map_page) {
+                int l = key_down(VK_LBUTTON);
+                if (inv_map_pointer(ax + (int)(ptr_x * aw / 320.0), ay + (int)(ptr_y * ah / 240.0), map_out && l && !map_left_was)) {
+                    shell_inject = 4; shell_inject_bits = PS_SQUARE; inv_page_back();   /* (a tab: the game's back, then that page) */
+                }
+                map_left_was = l;
+            }
+            if (map_out) ptr_show = 1;               /* (outside the game's picture: nothing of the game's there) */
+            else if (shell_mode() == SH_TITLE) ptr_show = !shell_title_leaving();   /* (the port's title menu: below; fading out, no pointer) */
             else if (inv_shown()) ptr_show = 1;                                /* (RESPeCt's inventory: below) */
             else if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
                 b |= mb;
@@ -792,6 +811,7 @@ static void picture_area(int *x, int *y, int *w, int *h) {
     if (*h > ch) { *h = ch; *w = ch * an / ad; }
     *x = (cw - *w) / 2;
     *y = (ch - *h) / 2;
+    inv_map_area(cw, ch, g_widescreen, x, y, w, h);   /* (the game's map in RESPeCt's page: its picture in a box there) */
 }
 
 /* The picture: made on the card and copied into SDL's texture there
@@ -1328,6 +1348,25 @@ static void paint_with(void (*over)(void)) {
             if (itex) {
                 SDL_UpdateTexture(itex, NULL, c, cw2 * 4);
                 SDL_RenderCopy(ren, itex, NULL, NULL);
+            }
+        }
+    } else {                                     /* the game's map in RESPeCt's page: the page round its picture */
+        static SDL_Texture *mtex;
+        static int mw, mh;
+        int cw2, ch2, hx, hy, hw, hh;
+        SDL_GetRendererOutputSize(ren, &cw2, &ch2);
+        const uint32_t *c = inv_map_render(cw2, ch2, g_widescreen, &hx, &hy, &hw, &hh);
+        if (c) {
+            if (!mtex || mw != cw2 || mh != ch2) {
+                if (mtex) SDL_DestroyTexture(mtex);
+                mtex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, cw2, ch2);
+                if (mtex) SDL_SetTextureBlendMode(mtex, SDL_BLENDMODE_BLEND);
+                mw = cw2;
+                mh = ch2;
+            }
+            if (mtex) {
+                SDL_UpdateTexture(mtex, NULL, c, cw2 * 4);
+                SDL_RenderCopy(ren, mtex, NULL, NULL);
             }
         }
     }

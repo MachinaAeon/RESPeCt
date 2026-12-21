@@ -540,6 +540,7 @@ static void picture_area(int *x, int *y, int *w, int *h) {
     if (*h > ch) { *h = ch; *w = ch * an / ad; }
     *x = (cw - *w) / 2;
     *y = (ch - *h) / 2;
+    inv_map_area(cw, ch, g_widescreen, x, y, w, h);   /* (the game's map in RESPeCt's page: its picture in a box there) */
 }
 
 static void grab_frame(void) {
@@ -607,6 +608,7 @@ static void mods_folder(const char *dir) {
 static int key_down(int vk);
 static void draw_overlays(HDC dc);
 static double ptr_x = 160, ptr_y = 120;      /* the menu pointer, in the game's 320x240 picture */
+static void window_size(int *w, int *h) { RECT r; GetClientRect(hwnd, &r); *w = r.right; *h = r.bottom; }
 static int ptr_show, menu_wheel;
 static void menu_draw(HDC dc);
 static void shell_draw_title(HDC dc);
@@ -618,6 +620,7 @@ static void shell_do(int a);
 static int shell_inject, shell_inject_bits;     /* a button held for the game a few frames (the status screen, the options) */
 static int inv_wheel;                           /* the wheel's notches this frame, for the inventory */
 static void draw_inventory(HDC dc);
+static void draw_map_page(HDC dc);
 
 /* The picture shown by the graphics card (rgpu_present), the text and, while
  * it's open, the F1 menu drawn over it. 0: GDI shows it (paint). */
@@ -784,6 +787,7 @@ static void draw_overlays(HDC dc) {
         draw_title_art(dc, ar.right, ar.bottom);
     }
     if (inv_shown() && !menu_open) draw_inventory(dc);                 /* RESPeCt's inventory (inv.c) over everything */
+    else if (!menu_open) draw_map_page(dc);                             /* (the game's map in RESPeCt's page: round its picture) */
     if (cut_bars && !menu_open) {            /* the game's cutscenes are made for 4:3: black at the sides */
         int bw = dw / 8;
         RECT a = {dx, dy, dx + bw, dy + dh}, b2 = {dx + dw - bw, dy, dx + dw, dy + dh};
@@ -1441,11 +1445,29 @@ static void read_input(void) {
             uint16_t mb = 0;
             picture_area(&ax, &ay, &aw, &ah);
             if (aw > 0 && ah > 0) { ptr_x += dx * 320.0 / aw; ptr_y += dy * 240.0 / ah; }
-            if (ptr_x < 0) ptr_x = 0;
-            if (ptr_x > 319) ptr_x = 319;
-            if (ptr_y < 0) ptr_y = 0;
-            if (ptr_y > 239) ptr_y = 239;
-            if (shell_mode() == SH_TITLE) ptr_show = !shell_title_leaving();   /* (the port's title menu: below; fading out, no pointer) */
+            double lx = 0, hx = 319, ly = 0, hy = 239;
+            int wcw, wch, mx0, my0, mw0, mh0;
+            window_size(&wcw, &wch);
+            int map_page = aw > 0 && ah > 0 && inv_map_area(wcw, wch, g_widescreen, &mx0, &my0, &mw0, &mh0);
+            if (map_page) {                      /* (the map in RESPeCt's page: the pointer goes out to its tabs) */
+                lx = -ax * 320.0 / aw; hx = (wcw - ax) * 320.0 / aw - 1;
+                ly = -ay * 240.0 / ah; hy = (wch - ay) * 240.0 / ah - 1;
+            }
+            if (ptr_x < lx) ptr_x = lx;
+            if (ptr_x > hx) ptr_x = hx;
+            if (ptr_y < ly) ptr_y = ly;
+            if (ptr_y > hy) ptr_y = hy;
+            static int map_left_was;
+            int map_out = map_page && (ptr_x < 0 || ptr_x > 319 || ptr_y < 0 || ptr_y > 239);
+            if (map_page) {
+                int l = key_down(VK_LBUTTON);
+                if (inv_map_pointer(ax + (int)(ptr_x * aw / 320.0), ay + (int)(ptr_y * ah / 240.0), map_out && l && !map_left_was)) {
+                    shell_inject = 4; shell_inject_bits = PS_SQUARE; inv_page_back();   /* (a tab: the game's back, then that page) */
+                }
+                map_left_was = l;
+            }
+            if (map_out) ptr_show = 1;               /* (outside the game's picture: nothing of the game's there) */
+            else if (shell_mode() == SH_TITLE) ptr_show = !shell_title_leaving();   /* (the port's title menu: below; fading out, no pointer) */
             else if (inv_shown()) ptr_show = 1;                                /* (RESPeCt's inventory: below) */
             else if (menu_mouse((int)ptr_x, (int)ptr_y, key_down(VK_LBUTTON), key_down(VK_RBUTTON), menu_wheel, &mb)) {
                 b |= mb;
@@ -3103,6 +3125,31 @@ static void draw_inventory(HDC dc) {
     bi.bmiHeader.biBitCount = 32;
     bi.bmiHeader.biCompression = BI_RGB;
     SetDIBitsToDevice(dc, 0, 0, (DWORD)cr.right, (DWORD)cr.bottom, 0, 0, 0, (UINT)cr.bottom, c, &bi, DIB_RGB_COLORS);
+}
+
+/* The game's map in RESPeCt's page: the page drawn round its picture (in
+ * four strips: GDI has no clear parts). */
+static void draw_map_page(HDC dc) {
+    RECT cr;
+    GetClientRect(hwnd, &cr);
+    int hx, hy, hw, hh;
+    const uint32_t *c = inv_map_render(cr.right, cr.bottom, g_widescreen, &hx, &hy, &hw, &hh);
+    if (!c) return;
+    BITMAPINFO bi = {0};
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = cr.right;
+    bi.bmiHeader.biHeight = -cr.bottom;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    int W = cr.right, H = cr.bottom;
+    const int strip[4][4] = {{0, 0, W, hy}, {0, hy + hh, W, H - hy - hh}, {0, hy, hx, hh}, {hx + hw, hy, W - hx - hw, hh}};
+    for (int i = 0; i < 4; i++) {
+        int x = strip[i][0], y = strip[i][1], w = strip[i][2], h = strip[i][3];
+        if (w <= 0 || h <= 0) continue;
+        bi.bmiHeader.biHeight = -h;               /* (the strip's rows as a bitmap of their own: whole, from its top) */
+        SetDIBitsToDevice(dc, x, y, (DWORD)w, (DWORD)h, x, 0, 0, (UINT)h, c + (size_t)y * (size_t)W, &bi, DIB_RGB_COLORS);
+    }
 }
 
 static void menu_run(void) {

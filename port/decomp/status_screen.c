@@ -37,6 +37,7 @@
 #include "menu_mouse.h"
 #include "inv.h"                                  /* RESPeCt's inventory (src/inv.c): it drives these screens when it's on */
 #include "modfs_pc_text.h"
+extern int g_widescreen;                          /* (the port: the picture made wide, src/gte.c) */
 
 void n_status_SetView(void);
 void n_status_Init(void);
@@ -1988,7 +1989,12 @@ void n_status_MapMarker(void) {
     GCALL4(0x8002A928u, sp + 0x38, sp + 0x40, 0, 0);
     GCALL2(0x8002AA68u, sp + 0x30, sp + 0x10);
     GS(u32, sp + 0x2C) = 0x200;
-    GS(u32, sp + 0x24) = (u32)((s32)GS(s16, sp + 0x40) - 0xA0);
+    {   /* (widescreen: the point came out squeezed toward the middle, and the
+         * marker drawn round it is squeezed again: its place given unsqueezed) */
+        s32 dx = (s32)GS(s16, sp + 0x40) - 0xA0;
+        if (g_widescreen) dx = dx * 4 / 3;
+        GS(u32, sp + 0x24) = (u32)dx;
+    }
     GS(u32, sp + 0x28) = (u32)((s32)GS(s16, sp + 0x42) - 0x78);
     GCALL1(0x8002A778u, sp + 0x10);
     GCALL1(0x8002A7A8u, sp + 0x10);
