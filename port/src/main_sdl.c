@@ -1039,7 +1039,7 @@ unsigned char *port_decode_image(const void *data, size_t n, int *w, int *h);
 const uint8_t *title_art_data(size_t *n);
 static SDL_Texture *art_tex, *mark_tex;
 static int art_w, art_h, art_failed, mark_w, mark_h;
-static int title_art_on(void) { return g_cfg.respect_title && shell_mode() == SH_TITLE && !menu_open && !art_failed; }
+static int title_art_on(void) { return g_cfg.respect_title && shell_mode() == SH_TITLE && !art_failed; }   /* (behind the settings too) */
 int title_video_frame(double seconds, int bgr, const uint8_t **px, int *w, int *h);
 static void draw_title_art(void) {
     static SDL_Texture *vtex;

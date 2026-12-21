@@ -599,6 +599,8 @@ static int ptr_show, menu_wheel;
 static void menu_draw(HDC dc);
 static void shell_draw_title(HDC dc);
 static void shell_draw_pause(HDC dc);
+static int title_art_on(void);
+static void draw_title_art(HDC dc, int cw, int ch);
 static int shell_title_hover(void);
 static void shell_do(int a);
 static int shell_inject, shell_inject_bits;     /* a button held for the game a few frames (the status screen, the options) */
@@ -764,6 +766,11 @@ static void draw_overlays(HDC dc) {
     int dx, dy, dw, dh;
     picture_area(&dx, &dy, &dw, &dh);
     if (shell_mode() == SH_TITLE && !menu_open) shell_draw_title(dc);   /* the port's title menu (and its picture) */
+    else if (shell_mode() == SH_TITLE && title_art_on()) {               /* (the settings open on the title: the picture behind them) */
+        RECT ar;
+        GetClientRect(hwnd, &ar);
+        draw_title_art(dc, ar.right, ar.bottom);
+    }
     if (inv_shown() && !menu_open) draw_inventory(dc);                 /* RESPeCt's inventory (inv.c) over everything */
     if (cut_bars && !menu_open) {            /* the game's cutscenes are made for 4:3: black at the sides */
         int bw = dw / 8;
@@ -2693,7 +2700,7 @@ unsigned char *port_decode_image(const void *data, size_t n, int *w, int *h);
 const uint8_t *title_art_data(size_t *n);
 const uint8_t *title_font_data(size_t *n);
 static int art_failed;
-static int title_art_on(void) { return g_cfg.respect_title && shell_mode() == SH_TITLE && !menu_open && !art_failed; }
+static int title_art_on(void) { return g_cfg.respect_title && shell_mode() == SH_TITLE && !art_failed; }   /* (behind the settings too) */
 
 static double sh_scale(int *ox, int *oy) {      /* the 640 x 480 layout on the picture: one scale, centred */
     int dx, dy, dw, dh;
