@@ -272,6 +272,12 @@ static void fps_section(void) {
     g_buttons = b & ~(BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT);
     n_player_AimMode();
     g_buttons = b;
+
+    /* quick search (right click by default), as digital_section has it */
+    if ((g_buttons & BTN_QUICKSEARCH) && !(g_buttonsPrev & BTN_QUICKSEARCH)) {
+        D_800A8670 = 0;
+        D_800A85B8 |= 0x100;
+    }
     track_run_change();
 }
 

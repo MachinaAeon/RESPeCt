@@ -390,7 +390,19 @@ static void heal_bullet_row(void) {
     s32 listed = 0, live = 0;
     for (int i = 0; i < 0x11; i++) if (GV(s16, 0x800C39C4u + (u32)i * 2) != -1) listed++;
     for (u32 i = 0; i < 0xB4; i++) if (GV(u16, 0x800C09D8u + i * 0x44 + 0x1C) == 0x306) live++;
-    if (live > listed + 4) hud_rebuild(w[0]);
+    if (live > listed + 4) { hud_rebuild(w[0]); return; }
+
+    /* The magnum view's spent round (80096C04) walks its panel's offset
+     * list (0x800A65B8) to its end, then hands back to the view handler.
+     * If the row's first panel was made again meanwhile (a refill, or a
+     * casing in its place), the walk is over some other memory and never
+     * ends: no shot was shown or heard again until the weapon changed.
+     * Not the spent round any more, or far too long: the HUD built again. */
+    static int spent_frames;
+    if (GV(u32, 0x800C39F4) != 0x80096C04u) { spent_frames = 0; return; }
+    s16 first = GV(s16, 0x800C39C4u);
+    u32 list = first >= 0 && first < 0xB4 ? GV(u32, 0x800C09D8u + (u32)first * 0x44 + 0x38) : 0;
+    if (++spent_frames > 150 || list < 0x800A65B8u || list >= 0x800A65B8u + 0x100) { spent_frames = 0; hud_rebuild(w[0]); }
 }
 
 /* Called at the start of every player_Update. */

@@ -644,8 +644,10 @@ static void mix_sample(void) {
     }
     if (!(cnt & 0x8000)) { l = r = 0; rl = rr = 0; }       /* SPU disabled */
     if (cnt & 0x4000) {                                       /* unmuted */
-        l = l * vol_reg(0x180) >> 15;
-        r = r * vol_reg(0x182) >> 15;
+        /* (64-bit: a loud blast's voices add up past 65536, and times the
+         * main volume that overflowed 32 bits: the sign flipped, crackling) */
+        l = (int32_t)((int64_t)l * vol_reg(0x180) >> 15);
+        r = (int32_t)((int64_t)r * vol_reg(0x182) >> 15);
     } else {
         l = r = 0;
     }

@@ -465,13 +465,18 @@ static void push(Tracked t) {
 
 /* VRAM rewritten: what's left of each upload there stays (up to four
  * pieces around the rewritten area), like Beetle PSX HW's tracker. */
-static void forget(int x, int y, int w, int h) {
+static uint32_t hash_rect(int x, int y, int w, int h);
+static void forget_written(int x, int y, int w, int h, int written) {
     Tracked keep[4 * 64];
     int nk = 0;
     uint32_t k = 0;
     for (uint32_t i = 0; i < ntracked; i++) {
         Tracked t = tracked[i];
         if (!overlaps(&t, x, y, w, h)) { tracked[k++] = t; continue; }
+        /* (an upload of what was there already, a part of a texture sent
+         * again as it was: the whole upload is still there) */
+        if (written && t.x == t.ox && t.y == t.oy && t.w == t.ow && t.h == t.oh && !(x <= t.x && y <= t.y && x + w >= t.x + t.w && y + h >= t.y + t.h) &&
+            hash_rect(t.x, t.y, t.w, t.h) == t.hash) { tracked[k++] = t; continue; }
         int x2 = x + w, y2 = y + h, tx2 = t.x + t.w, ty2 = t.y + t.h;
         int my0 = y > t.y ? y : t.y, my1 = y2 < ty2 ? y2 : ty2;
         Tracked piece[4];
@@ -486,6 +491,7 @@ static void forget(int x, int y, int w, int h) {
     ntracked = k;
     for (int j = 0; j < nk; j++) push(keep[j]);
 }
+static void forget(int x, int y, int w, int h) { forget_written(x, y, w, h, 0); }
 
 static void remember(int x, int y, int w, int h, uint32_t hash) {
     push((Tracked){x, y, w, h, x, y, w, h, hash, 0});
@@ -510,7 +516,7 @@ static int recent_at, nrecent;
 void texpack_upload(int x, int y, int w, int h) {
     if (!nentries || w <= 0 || h <= 0) return;
     nclut = 0;
-    forget(x, y, w, h);
+    forget_written(x, y, w, h, !(w == 1024 && h == 512));   /* (called once the upload is in VRAM) */
     if (w == 1024 && h == 512) return;               /* all of VRAM (a save state's) */
     uint32_t hash = hash_rect(x, y, w, h);
     if (h > 1) {
@@ -923,6 +929,32 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         for (int i = (int)ntracked - 1; i >= 0; i--) {
             const Tracked *c = &tracked[i];
             if (ax >= c->x && ay >= c->y && ax + w <= c->x + c->w && ay + h <= c->y + c->h) { t = c; break; }
+        }
+    }
+    /* Or in the pieces left of one upload after a write over part of it
+     * (forget): pieces of the same upload that cover it between them,
+     * none of the area rewritten (an area across two pieces drew the
+     * original though the pack had the picture). */
+    static Tracked whole;
+    for (int pass = 0; pass < 2 && !t; pass++) {
+        int w = aw - (pass && aw > 1), h = ah - (pass && ah > 1);
+        for (int i = (int)ntracked - 1; i >= 0 && !t; i--) {
+            const Tracked *c = &tracked[i];
+            if (c->x == c->ox && c->y == c->oy && c->w == c->ow && c->h == c->oh) continue;   /* (whole: done above) */
+            if (!(ax >= c->ox && ay >= c->oy && ax + w <= c->ox + c->ow && ay + h <= c->oy + c->oh) || !overlaps(c, ax, ay, w, h)) continue;
+            long cover = 0;
+            for (uint32_t j = 0; j < ntracked; j++) {
+                const Tracked *d = &tracked[j];
+                if (d->hash != c->hash || d->ox != c->ox || d->oy != c->oy || d->ow != c->ow || d->oh != c->oh) continue;
+                int x0 = ax > d->x ? ax : d->x, y0 = ay > d->y ? ay : d->y;
+                int x1 = ax + w < d->x + d->w ? ax + w : d->x + d->w, y1 = ay + h < d->y + d->h ? ay + h : d->y + d->h;
+                if (x1 > x0 && y1 > y0) cover += (long)(x1 - x0) * (y1 - y0);
+            }
+            if (cover >= (long)w * h) {
+                whole = *c;
+                whole.x = c->ox; whole.y = c->oy; whole.w = c->ow; whole.h = c->oh;
+                t = &whole;
+            }
         }
     }
     if (!t) {

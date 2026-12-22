@@ -2991,7 +2991,7 @@ void plat_frame(void) {
         static uint32_t view0[8];
         uint32_t view[8];
         for (int i = 0; i < 8; i++) view[i] = MEM_R32(0x80065BB0u + 4u * (uint32_t)i);
-        if (game_player_in_control() && (g_input.buttons & (PS_CROSS | PS_CIRCLE | PS_SQUARE | PS_TRIANGLE))) act_frame = g_frame;
+        if (game_player_in_control() && ((g_input.buttons & (PS_CROSS | PS_CIRCLE | PS_SQUARE | PS_TRIANGLE)) || g_input.mouse_left || g_input.gun_trigger)) act_frame = g_frame;   /* (the mouse or the gun: the game's OK, which picks things up) */
         if (cutscene_frames == 1) {
             player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); cut_by_player = player_event;
             if (g_cfg.skip_cutscenes) rt_log("skip: a cutscene starts (a button %u frames before: %s)", (unsigned)(g_frame - act_frame), player_event ? "the player's, shown" : "skipped");
@@ -3038,7 +3038,7 @@ void plat_frame(void) {
             if (!cutscene_frames) msg_in_cut = bars_on = bars_count = 0;
             else if (msg) msg_in_cut = 1;
             int want = cut_bars && !msg_in_cut;
-            if (want != bars_on) { if (++bars_count >= 12) { bars_on = want; bars_count = 0; } }
+            if (want != bars_on) { if (++bars_count >= (want ? 60 : 12)) { bars_on = want; bars_count = 0; } }   /* (on only after 2 s: an item's message can come that late) */
             else bars_count = 0;
             cut_bars = bars_on;
         }
