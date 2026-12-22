@@ -66,7 +66,7 @@ int port_title_sound(void);
  * (0-0x80) and whether the save screen's fade is done. After a choice
  * here the menu stays up, fading with the game's picture, until the game's
  * next screen shows. */
-void port_title_frame(int screen, int fade, int load_done);
+void port_title_frame(int screen, int state, int fade, int load_done);
 /* The title menu's brightness, 0-255 (255 but while it fades out). */
 int shell_title_bright(void);
 /* 1 while it fades out (a choice made): no pointer, no input. */

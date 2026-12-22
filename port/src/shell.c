@@ -47,7 +47,7 @@ static ShellItem pause_items[] = {
 };
 static int title_sub;                  /* the difficulty's list is up */
 static int leaving;                    /* a choice was handed to the game: the menu fades out with the title */
-static int t_frame = -100, t_screen, t_fade = 0x80, t_done;   /* the title's last frame: when, its screen, brightness, save fade done */
+static int t_frame = -100, t_screen, t_state, t_fade = 0x80, t_done;   /* the title's last frame: when, its screen and step, brightness, save fade done */
 static int sound;                      /* a menu sound for the game to play */
 #define NTITLE ((int)(sizeof title_items / sizeof title_items[0]))
 #define NDIFF ((int)(sizeof diff_items / sizeof diff_items[0]))
@@ -64,9 +64,10 @@ int port_title_menu(void) {
     return 1;
 }
 
-void port_title_frame(int screen, int fade, int load_done) {
+void port_title_frame(int screen, int state, int fade, int load_done) {
     t_frame = (int)g_frame;
     t_screen = screen;
+    t_state = state;
     t_fade = fade;
     t_done = load_done;
 }
@@ -80,10 +81,17 @@ static int fading(void) {
     return on;
 }
 
-int shell_title_leaving(void) { return fading(); }
+/* The game's title fading in (screen 9, once it's set up) before its main
+ * menu runs, and out again after a while alone (0x12: to the demo): the
+ * port's picture and menu do, in its place; nothing can be chosen yet. */
+static int passing(void) {
+    return (int)g_frame - t_frame < 3 && (int)g_frame >= t_frame && ((t_screen == 9 && t_state > 0) || t_screen == 0x12);
+}
+
+int shell_title_leaving(void) { return fading() || passing(); }
 
 int shell_title_bright(void) {
-    if (!fading()) return 255;
+    if (!fading() && !passing()) return 255;
     int f = t_fade < 0 ? 0 : t_fade > 0x80 ? 0x80 : t_fade;
     return f * 255 / 0x80;
 }
@@ -105,7 +113,7 @@ int port_title_sound(void) {
 int shell_mode(void) {
     if (pause_open) return SH_PAUSE;
     if (g_cfg.respect_menu && (int)g_frame - title_seen < 3 && (int)g_frame >= title_seen) return SH_TITLE;
-    if (g_cfg.respect_menu && fading()) return SH_TITLE;
+    if (g_cfg.respect_menu && (fading() || passing())) return SH_TITLE;
     return SH_OFF;
 }
 
@@ -170,7 +178,7 @@ static int choose(const ShellItem *it) {
 }
 
 int shell_input(uint16_t pad, int hover, int click) {
-    if (leaving) return SA_NONE;               /* (a choice made: the menu only fades out now) */
+    if (leaving || passing()) { prev_pad = pad; return SA_NONE; }   /* (a choice made, or the title coming or going: the menu only fades now) */
     int n;
     ShellItem *it = items(&n);
     fix_sel();
