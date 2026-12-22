@@ -149,6 +149,26 @@ void rt_badjump(uint32_t pc, uint32_t target) {
     rt_fatal("jump table at %08X: target %08X not in table", pc, target);
 }
 
+/* For a crash's report: where the game was (the stage and room, its
+ * enemies, the stage program's functions, the rooms' memory). */
+static uint32_t ram32(uint32_t a) {
+    uint32_t v = 0, o = a & 0x7FFFFFu;
+    if ((a >> 24) == 0x80 && o <= RAM_SIZE - 4) memcpy(&v, g_ram + o, 4);
+    return v;
+}
+static void log_where(void) {
+    extern uint32_t g_room_win_base;
+    uint32_t fn = ram32(0x800B4BACu), en = ram32(0x800AB510u), n = ram32(0x800AF530u) & 0xFFFF, at = 0;
+    char types[128] = "";
+    for (uint32_t i = 0; i < n && i < 16; i++)
+        at += (uint32_t)snprintf(types + at, sizeof types - at, " %u", ram32((en + i * 0x8C4u + 0x315u) & ~3u) >> 8 & 0xFF);
+    rt_log("crash: module %u, stage %u (its program %u), room %u from %u, door %08X, enemies%s", ram32(0x8006C118u), ram32(0x800B4BA0u),
+           ram32(0x800A866Cu), ram32(0x800B3E20u), ram32(0x800B3F08u), ram32(0x800B3D30u), at ? types : " none");
+    rt_log("crash: stage functions at %08X: %08X %08X %08X, script table %08X, rooms' memory at %08X, heap %08X", fn, ram32(fn), ram32(fn + 4),
+           ram32(fn + 8), ram32(0x800BBB5Cu), g_room_win_base, ram32(0x800B4D78u));
+    rt_log("crash: around it %08X %08X %08X %08X %08X %08X", ram32(fn - 8), ram32(fn - 4), ram32(fn + 12), ram32(fn + 16), ram32(fn + 20), ram32(fn + 24));
+}
+
 void rt_fatal(const char *fmt, ...) {
     va_list ap;
     char msg[512];
@@ -157,6 +177,7 @@ void rt_fatal(const char *fmt, ...) {
     va_end(ap);
     fprintf(stderr, "FATAL: %s\n", msg);
     rt_log("FATAL: %s (last loop %08X)", msg, g_poll_pc);
+    log_where();
     fprintf(stderr, "  regs:");
     for (int i = 0; i < 32; i++)
         fprintf(stderr, "%s%08X", i % 8 ? " " : "\n   ", R[i]);
