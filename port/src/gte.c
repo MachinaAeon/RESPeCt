@@ -879,6 +879,10 @@ static void dmat_read(uint32_t a, DMat *d) {
 #define POSES 4096
 static GtePose poses[POSES];
 static uint32_t pose_last;
+uint32_t g_pose_name;
+double g_pose_size[2];
+uint32_t g_pose_art;
+double g_pose_zoom[2];
 const GtePose *gte_pose(uint32_t id) {
     const GtePose *p = &poses[id % POSES];
     return id && p->id == id ? p : NULL;
@@ -892,6 +896,14 @@ static uint32_t pose_keep(const uint32_t *chain, int n, const DMat *w) {
     p->n = n <= GTE_CHAIN ? n : 0;                /* (longer: it stays as it is) */
     p->w = *w;
     for (int k = 0; k < p->n; k++) { p->chain[k] = chain[k]; dmat_read(chain[k] + 4, &p->local[k]); }
+    p->art = g_pose_name ? g_pose_art : 0;
+    p->zoom[0] = g_pose_name ? g_pose_zoom[0] : 1;
+    p->zoom[1] = g_pose_name ? g_pose_zoom[1] : 1;
+    if (g_pose_name && p->n == 1) {
+        p->coord = p->chain[0] = g_pose_name;
+        for (int i = 0; i < 9; i++) if (i % 3 < 2) p->local[0].r[i] *= g_pose_size[i % 3];
+        p->w = p->local[0];
+    }
     return p->id;
 }
 static uint32_t shadow_root;                     /* the pose of the last one found */

@@ -76,9 +76,9 @@ The game runs at 30 frames a second. With the graphics card, Esc > Graphics
 > Smooth camera draws turning and walking at your screen's refresh rate
 (60, or 120, 144, 240 on faster screens): the last picture is drawn again
 for every refresh from where the camera is by then. Smooth movement, below
-it, does the same for enemies, people and doors: each part of a model is
-put between where it was and where the game has it next. Shots, smoke and
-the HUD still change 30 times a second. Both are experimental and off by
+it, does the same for enemies, people, doors, smoke and blood: each is put
+between where it was and where the game has it next. An explosion's own
+pictures still change 30 times a second. Both are experimental and off by
 default, and Smooth movement needs Steady 3D (on by default).
 
 MODS

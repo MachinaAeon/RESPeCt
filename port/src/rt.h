@@ -83,8 +83,15 @@ int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint
  * parent), and the part's place in the world. n 0: too long a chain. */
 #define GTE_CHAIN 14
 typedef struct { double r[9], t[3]; } DMat;     /* rotation in 1.0 = 4096 units, translation */
-typedef struct { uint32_t id, coord, root; int n; uint32_t chain[GTE_CHAIN]; DMat local[GTE_CHAIN], w; } GtePose;
+typedef struct { uint32_t id, coord, root; int n; uint32_t chain[GTE_CHAIN]; DMat local[GTE_CHAIN], w; uint32_t art; double zoom[2]; } GtePose;   /* art, zoom: g_pose_art, g_pose_zoom */
 const GtePose *gte_pose(uint32_t id);           /* NULL: not known (any more) */
+/* A part whose coordinate is a local variable of the game's (the effects'
+ * sprites): the name it goes by from one picture to the next (0: its
+ * coordinate's address), and its size, for smooth movement. */
+extern uint32_t g_pose_name;
+extern double g_pose_size[2];
+extern uint32_t g_pose_art;                     /* and its picture */
+extern double g_pose_zoom[2];                   /* how much larger than its picture it's drawn: its growth, whichever the picture */
 void gte_precise_frame(void);
 /* A corner gte_precise gives with a depth under GTE_VIEW_Z / 2 wasn't
  * projected (it's nearer than GTE_NEAR_Z, or behind the camera): x and y

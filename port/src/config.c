@@ -123,7 +123,7 @@ static const char *default_ini =
     "; Smooth camera: with the graphics card, turning and walking are drawn at\n"
     "; your screen's refresh rate (the game itself runs at 30 frames a second).\n"
     "smooth_camera = 0\n"
-    "; Smooth movement: the same for enemies, people and doors.\n"
+    "; Smooth movement: the same for enemies, people, doors, smoke and blood.\n"
     "smooth_motion = 0\n"
     "; HD texture pack (Beetle PSX HW format: <hash>-<hash>.png images): use it if\n"
     "; there is one. Put the pack's folder, or the .rar/.zip/.7z it came in, next to\n"

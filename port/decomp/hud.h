@@ -5,6 +5,7 @@
 
 /* A panel. Only the fields this file touches are named. */
 #define PANELS          0x800C09D8u
+void port_panel_new(int i);                       /* hud_draw.c */
 #define PANEL_COUNT     0xB4
 #define PANEL_SIZE      0x44
 #define P16(p, off)     GV(u16, (p) + (off))

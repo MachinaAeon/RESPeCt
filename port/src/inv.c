@@ -15,6 +15,7 @@
  * Drawn here into a canvas (0xAARRGGBB) that the front ends show: fonts
  * by stb_truetype (Anton, PT Serif: built in, title_art.c), the items'
  * pictures from the game's own, in its video memory. */
+#include "smooth.h"
 #include "inv.h"
 #include "config.h"
 #include "rt.h"
@@ -1607,6 +1608,18 @@ static const uint32_t *reticle_block(int pw, int ph, int *x, int *y, int *w, int
     return buf;
 }
 
+/* The game's time in refreshes (60 a second), with its fraction by now when
+ * pictures are drawn between them (smooth.c, a faster screen). */
+static double hud_time(void) {
+    static unsigned at;
+    static double since;
+    if (!g_smooth_camera && !g_smooth_motion) return g_frame;
+    double now = smooth_clock();
+    if (g_frame != at) { at = g_frame; since = now; }
+    double f = (now - since) * 60;
+    return g_frame + (f < 0 ? 0 : f > 1 ? 1 : f);
+}
+
 /* Block i of the HUD (0 the condition, 1 the weapon) for a picture pw x ph:
  * its place in the picture and its pixels (premultiplied), or NULL. */
 const uint32_t *inv_hud_block(int i, int pw, int ph, int *x, int *y, int *w, int *h) {
@@ -1646,7 +1659,7 @@ const uint32_t *inv_hud_block(int i, int pw, int ph, int *x, int *y, int *w, int
         hud_condition(&word, &col, &period);
         /* the trace: a flat line with a beat travelling along it, fading at both ends */
         double x0 = 101 - ox, x1 = 380 - ox, base = 958 - oy;
-        double t = (double)g_frame / 60.0 / period;
+        double t = hud_time() / 60.0 / period;
         double beat = (t - floor(t)) * 1.6 - 0.3;  /* (its place along the line, 0..1, with a pause off the ends) */
         static const double shape[][2] = {{-0.05, 0}, {-0.02, 3}, {0, -6}, {0.018, 36}, {0.04, -9}, {0.06, 2}, {0.08, 0}};
         int nsh = (int)(sizeof shape / sizeof shape[0]);

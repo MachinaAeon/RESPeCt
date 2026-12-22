@@ -1771,7 +1771,7 @@ static void menu_build(void) {
     add_item(3, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
              "With the graphics card: turning and walking are drawn at your screen's refresh rate, not the game's 30 frames a second.");
     add_item(3, IT_BOOL, "Smooth movement (experimental)", &g_cfg.smooth_motion, 0, 1, 1,
-             "With the graphics card and Steady 3D: enemies, people and doors move at your screen's refresh rate too, between the game's own frames. Best with Smooth camera on.");
+             "With the graphics card and Steady 3D: enemies, people, doors, smoke and blood move at your screen's refresh rate too, between the game's own frames. Best with Smooth camera on.");
     sect("Colour and textures");
     add_item(3, IT_BOOL, "Smooth textures", &g_cfg.smooth_textures, 0, 1, 1,
              "Smooth the game's own textures on 3D surfaces at 2x and higher, as the PC version draws them, instead of square texels.");

@@ -14,11 +14,11 @@
  * The world-to-screen matrix (GsWSMATRIX) is the camera.
  *
  * Smooth movement (#31): the same for what moves in the world (enemies,
- * people, doors). A model is a tree of parts, each with a matrix to its
+ * people, doors, smoke and blood). A model is a tree of parts, each with a matrix to its
  * parent; every corner is marked with its part's pose (gte.c). The next
  * picture's poses are known too, so each joint is put between the two and
- * the corners go along with their part. What has no pose in both (shots,
- * smoke, a model just come or gone, one put somewhere else) stays as it is
+ * the corners go along with their part. What has no pose in both (a
+ * shot's flash, a model just come or gone, one put somewhere else) stays as it is
  * till the next picture. */
 #ifdef _WIN32
 #include <windows.h>                              /* (before rt.h: its register names) */
@@ -337,23 +337,23 @@ static int camera_at(double f, double Rm[3][3], double T[3]) {
 
 /* ------------------------------------------------------------ what moves */
 
-typedef struct { uint32_t coord, id; } NextPose;
+/* A picture's poses, by coordinate. A coordinate used for several things
+ * in one picture (a local variable of the game's) says nothing about any
+ * of them: its id is 0. */
 #define NEXT 8192
-static NextPose next_pose[NEXT];                  /* the next picture's poses, by coordinate */
-static uint32_t next_stamp[NEXT], next_now;
-static int next_n = -1;                           /* how much of the next picture is in there */
-static unsigned next_serial;
+typedef struct { struct { uint32_t coord, id, stamp; } at[NEXT]; uint32_t now; int n; unsigned serial; } Poses;
+static Poses poses_next, poses_shown;
 
-/* The next picture's poses, from the corners drawn for it so far. */
-static void poses_ahead(void) {
-    if (next_serial != serial || next_n > rec.n || next_n < 0) {
-        next_now++;
-        next_n = 0;
-        next_serial = serial;
+/* From the corners drawn for it (so far: the next one may not be whole yet). */
+static void poses_read(Poses *t, const Frame *f, unsigned of) {
+    if (t->serial != of || t->n > f->n || !t->now) {
+        t->now++;
+        t->n = 0;
+        t->serial = of;
     }
     uint32_t last = 0;
-    for (; next_n < rec.n; next_n++) {
-        const SmoothOp *o = &rec.ops[next_n];
+    for (; t->n < f->n; t->n++) {
+        const SmoothOp *o = &f->ops[t->n];
         if (o->kind != SO_PRIM || o->p.kind != RP_TRI) continue;
         for (int k = 0; k < 3; k++) {
             uint32_t id = o->p.v[k].z > 0 ? o->p.v[k].part : 0;
@@ -362,21 +362,26 @@ static void poses_ahead(void) {
             const GtePose *p = gte_pose(id);
             if (!p) continue;
             uint32_t h = (p->coord * 0x9E3779B1u) >> 19;
-            for (int i = 0; i < 16; i++, h = (h + 1) % NEXT)
-                if (next_stamp[h] != next_now || next_pose[h].coord == p->coord) {
-                    next_stamp[h] = next_now;
-                    next_pose[h].coord = p->coord;
-                    next_pose[h].id = id;
+            for (int i = 0; i < 16; i++, h = (h + 1) % NEXT) {
+                if (t->at[h].stamp != t->now) {
+                    t->at[h].stamp = t->now;
+                    t->at[h].coord = p->coord;
+                    t->at[h].id = id;
                     break;
                 }
+                if (t->at[h].coord != p->coord) continue;
+                const GtePose *q = gte_pose(t->at[h].id);
+                if (!q || q->n != p->n || memcmp(q->local, p->local, sizeof *p->local * (size_t)p->n)) t->at[h].id = 0;
+                break;
+            }
         }
     }
 }
-static const GtePose *pose_ahead(uint32_t coord) {
+static const GtePose *pose_in(const Poses *t, uint32_t coord) {
     uint32_t h = (coord * 0x9E3779B1u) >> 19;
     for (int i = 0; i < 16; i++, h = (h + 1) % NEXT) {
-        if (next_stamp[h] != next_now) return NULL;
-        if (next_pose[h].coord == coord) return gte_pose(next_pose[h].id);
+        if (t->at[h].stamp != t->now) return NULL;
+        if (t->at[h].coord == coord) return gte_pose(t->at[h].id);
     }
     return NULL;
 }
@@ -466,14 +471,22 @@ static void dm_between(const DMat *a, const DMat *b, double f, DMat *o) {
 static int part_moved(uint32_t id, double f, DMat *m) {
     const GtePose *a = gte_pose(id);
     if (!a || !a->n) return 0;
-    const GtePose *b = pose_ahead(a->coord);
-    if (!b || b == a || b->n != a->n || memcmp(a->chain, b->chain, sizeof *a->chain * (size_t)a->n)) return 0;
+    const GtePose *b = pose_in(&poses_next, a->coord);
+    if (!b || !pose_in(&poses_shown, a->coord) || b == a || b->n != a->n || memcmp(a->chain, b->chain, sizeof *a->chain * (size_t)a->n)) return 0;
     if (!memcmp(a->local, b->local, sizeof *a->local * (size_t)a->n)) return 0;
     double dist = 0;
     for (int i = 0; i < 3; i++) dist += (b->w.t[i] - a->w.t[i]) * (b->w.t[i] - a->w.t[i]);
     if (dist > FAR_STEP * FAR_STEP) return 0;
-    DMat w, l, inv;
-    dm_between(&a->local[a->n - 1], &b->local[a->n - 1], f, &w);
+    DMat w, l, inv, bl = b->local[a->n - 1];
+    if (a->art != b->art) {                       /* a sprite's next picture: this one only grows as the effect does */
+        for (int c = 0; c < 3; c++) {
+            double la = 0, lb = 0;
+            for (int i = 0; i < 3; i++) { la += a->local[0].r[i * 3 + c] * a->local[0].r[i * 3 + c]; lb += bl.r[i * 3 + c] * bl.r[i * 3 + c]; }
+            double grow = c < 2 && a->zoom[c] > 0 && b->zoom[c] > 0 ? b->zoom[c] / a->zoom[c] : 1;
+            for (int i = 0; i < 3; i++) bl.r[i * 3 + c] *= lb > 1e-12 ? sqrt(la / lb) * grow : 1;
+        }
+    }
+    dm_between(&a->local[a->n - 1], &bl, f, &w);
     for (int k = a->n - 2; k >= 0; k--) { dm_between(&a->local[k], &b->local[k], f, &l); dm_mul(&w, &l, &w); }
     if (!dm_inv(&a->w, &inv)) return 0;
     dm_mul(&w, &inv, m);
@@ -540,10 +553,12 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
     int cam = test ? !only || !strcmp(only, "camera") : g_smooth_camera;
     int motion = test ? !only || !strcmp(only, "motion") : g_smooth_motion;
     if (!camera_at(cam ? f : 0, Rm, T)) return 0;
-    if (motion && f > 0 && rec.cam) poses_ahead();
-    else motion = 0;
+    if (motion && f > 0 && rec.cam) {
+        poses_read(&poses_shown, a, a->serial);
+        poses_read(&poses_next, &rec, a->serial);
+    } else motion = 0;
     parts_now++;
-    int nmoved = 0;
+    int nmoved = 0, nsprites = 0;
     /* view now = D view then + d */
     double D[3][3], d[3], Rt[3][3];
     for (int i = 0; i < 3; i++)
@@ -575,6 +590,8 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
                     parts[s].id = id;
                     parts[s].stamp = parts_now;
                     parts[s].moved = part_moved(id, f, &m);
+                    const GtePose *q = why ? gte_pose(id) : NULL;
+                    if (q && q->coord < 0x80000000u) nsprites += parts[s].moved ? 1001 : 1;
                     if (parts[s].moved) {         /* in the view then: to the world, along, and back */
                         for (int r = 0; r < 3; r++) {
                             for (int j = 0; j < 3; j++) { ca.r[r * 3 + j] = a->Rm[r][j]; }
@@ -610,7 +627,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
         if (np >= 3) put_tri(p, poly, pj);
         if (np == 4) { CV t[3] = {poly[0], poly[2], poly[3]}; put_tri(p, t, pj); }
     }
-    if (why) rt_log("smooth: f %.2f, %d parts moved, next picture %d ops", f, nmoved, rec.n);
+    if (why) rt_log("smooth: f %.2f, %d parts moved, effects %d (%d moved), next picture %d ops", f, nmoved, nsprites % 1000, nsprites / 1000, rec.n);
     *ops = out;
     *n = nout;
     *x = disp_x; *y = disp_y; *w = disp_w; *h = disp_h;

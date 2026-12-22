@@ -60,6 +60,7 @@ void n_hud_AllocPanel(void) {
         u32 p = panel_addr(i);
         if (P16(p, PANEL_FLAGS) & 1) {
             P16(p, PANEL_FLAGS) = 2;
+            port_panel_new((int)i);                   /* (the port's: hud_draw.c) */
             V0 = (u32)i;
             return;
         }

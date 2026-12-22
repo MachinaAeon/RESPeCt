@@ -26,6 +26,11 @@
 #include "game_stack.h"
 #include "modfs_pc_text.h"
 #include "inv.h"                                  /* (RESPeCt's HUD, src/inv.c) */
+#include <math.h>
+extern uint32_t g_pose_name;                      /* (src/gte.c) */
+extern double g_pose_size[2];
+extern uint32_t g_pose_art;
+extern double g_pose_zoom[2];
 
 void n_hud_DrawPanels(void);
 void n_hud_SetFrameA(void);
@@ -48,6 +53,29 @@ void n_hud_DrawModelSlot(void);
 #define F_APPLY_MATRIX  0x8002A5B8u
 #define IDENTITY        0x80065B90u           /* identity MATRIX */
 #define F_SET_FRAME_B   0x80093A48u
+
+/* The port's: which sprite a panel is, for smooth movement (src/smooth.c).
+ * A panel taken again is another one; so is one put somewhere else (a drop
+ * back at the ceiling): much further than it was going, or of quite
+ * another size. */
+static struct { u32 num; int seen; double x, y, z, step, w, h; } panel_was[PANEL_COUNT];
+static u32 panel_num;
+void port_panel_new(int i) { panel_was[i].seen = 0; }
+static u32 panel_name(u32 p, u32 w, u32 h) {
+    u32 i = (p - PANELS) / PANEL_SIZE;
+    if (i >= PANEL_COUNT || !w || !h) return 0;
+    double x = (s16)P16(p, 0x10) * 4.0, y = (s16)P16(p, 0x12), z = (s16)P16(p, 0x18) * 16.0;
+    double dx = x - panel_was[i].x, dy = y - panel_was[i].y, dz = z - panel_was[i].z, step = sqrt(dx * dx + dy * dy + dz * dz);
+    double kw = w / (panel_was[i].w + 1e-9), kh = h / (panel_was[i].h + 1e-9);
+    if (!panel_was[i].seen || (step > 250 && step > panel_was[i].step * 2.5) || kw > 1.7 || kw < 0.58 || kh > 1.7 || kh < 0.58) {
+        panel_was[i].num = ++panel_num & 0x3FFFFFFF;
+        if (!panel_was[i].seen) step = 0;
+    }
+    panel_was[i].seen = 1;
+    panel_was[i].x = x; panel_was[i].y = y; panel_was[i].z = z;
+    panel_was[i].step = step; panel_was[i].w = w; panel_was[i].h = h;
+    return 0x40000000u | panel_was[i].num;             /* (no address of the game's) */
+}
 
 static inline u32 tpage_of(u32 p) {
     return ((P16(p, 0xC) >> 4) & 0x3F) | ((P16(p, 0xE) & 0x1FF) << 6);
@@ -327,7 +355,13 @@ void n_hud_DrawWorldSprite(void) {
     GS(u32, obj + 0x4C) = 0;                      /* no parent */
     GS(u16, obj + 0x48) = GV(u16, 0x800A8660);
     GCALL2(0x80082760u, obj, 0);                  /* its matrix */
+    g_pose_name = panel_name(g_curPanel, P16(g_curPanel, 0x14), P16(g_curPanel, 0x16));
+    g_pose_zoom[0] = P16(g_curPanel, 0x08) ? (double)P16(g_curPanel, 0x14) / P16(g_curPanel, 0x08) : 1;
+    g_pose_zoom[1] = P16(g_curPanel, 0x0A) ? (double)P16(g_curPanel, 0x16) / P16(g_curPanel, 0x0A) : 1;
+    g_pose_size[0] = P16(g_curPanel, 0x14); g_pose_size[1] = P16(g_curPanel, 0x16);
+    g_pose_art = P16(g_curPanel, 4) | (u32)P16(g_curPanel, 6) << 8 | (u32)P16(g_curPanel, 0xC) << 16 ^ (u32)P16(g_curPanel, 8) << 20 ^ (u32)P16(g_curPanel, 0xE) << 23;
     GCALL2(0x800339E8u, obj, sp + 0x78);          /* to world */
+    g_pose_name = 0;
     GCALL1(0x8002CF14u, sp + 0x78);               /* load it */
     p = g_curPanel;
     u32 w = P16(p, 0x14), h = P16(p, 0x16);
