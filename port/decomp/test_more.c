@@ -1151,7 +1151,7 @@ void n_tl_80091938(void) {
         }
         const u32 sectors = MEM_R8(MEM_R32(0x800A89B0u) + 7);
         V0 = (u32)(s32)(s8)MEM_R8(RO_Q + 0x952) << 11;
-        gcall_ss(0x80091C58u, 0x80091F98u, sectors * V0 + 0x80108000u, (u32)(s32)(s16)R[18], (u32)(s32)(s16)MEM_R16(RO_Q + 0x950), R[7]);
+        gcall_ss(0x80091C58u, 0x80091F98u, sectors * V0 + g_room_win_base, (u32)(s32)(s16)R[18], (u32)(s32)(s16)MEM_R16(RO_Q + 0x950), R[7]);
     }
     {
         const u32 gp = (u32)(s32)(s16)R[18] * 6 + RO_GRP;

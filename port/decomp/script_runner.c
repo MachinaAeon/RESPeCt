@@ -328,9 +328,9 @@ void n_script_HoldBlock(void) {
 }
 
 /* 8008D8F4 (slot, var): script variable var (0x800BB780) stored where
- * the stage program's slot points (0x80108000 table). */
+ * the block's pointer at +0x10 points (n_script_HoldBlock's word put back). */
 void n_script_SetFromVar(void) {
-    const u32 base = 0x80108000u;
+    const u32 base = g_room_win_base;
     const u32 v = GV(u32, base + A0 * 4 + 8) & ~3u;
     const u32 dst = GV(u32, base + v + 0x10);
     GV(u32, dst) = GV(u32, 0x800BB780 + A1 * 4);

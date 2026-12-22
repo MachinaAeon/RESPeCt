@@ -306,7 +306,7 @@ void n_scenery_SetArea(void) {
             }
         }
         const u32 off = (u32)GV(u8, AREA_REC + 7) * ((u32)(s32)GV(s8, S + 2) << 11);
-        GCALL3(0x80091F98u, off + 0x80108000u, (u32)cur, (u32)(s32)GV(s16, S));
+        GCALL3(0x80091F98u, off + g_room_win_base, (u32)cur, (u32)(s32)GV(s16, S));
     }
     GV(u16, r) = GV(u16, S);
     GV(u8, r + 2) = GV(u8, S + 2);
