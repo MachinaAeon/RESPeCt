@@ -32,6 +32,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
 /* f for now, from when the last pictures were shown (seconds, any clock) */
 double smooth_fraction(double now);
 double smooth_clock(void);                        /* seconds */
+void smooth_hold(double seconds);                 /* the game holds the picture shown this much longer */
 extern double g_smooth_lead;                      /* the picture made now is seen this much later (display.c) */
 void smooth_replaying(int on);
 int render_smooth_draw(const SmoothOp *ops, int n, int y0);   /* render.c: on the card, into its own picture */

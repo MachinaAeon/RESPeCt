@@ -347,6 +347,7 @@ void n_roomscript_Branch(void) {
  * display position (clamped to the VRAM). */
 void n_shot_HitPause(void) {
     FRAME(0x38);
+    { extern void smooth_hold(double seconds); smooth_hold(2 / 60.0); }   /* (the port's: src/smooth.c) */
     GCALL1(F_VSYNC, 2);
     u32 env = sp + 0x18;
     GS(u32, sp + 0x10) = 0xF0;

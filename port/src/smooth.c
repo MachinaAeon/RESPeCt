@@ -51,11 +51,12 @@ typedef struct {
     int cam, yaw, pitch;                          /* yaw and pitch then (game units) */
     int threed, tainted;
     unsigned serial;
-    double shown;                                 /* when it was shown */
+    double shown, ready;                          /* when it was shown; when its drawing began */
 } Frame;
 
 static Frame rec, shown[2];                       /* being drawn; shown (0 newest) */
 static unsigned serial;
+static double pace;                              /* how long a picture is shown (seconds) */
 static int disp_x, disp_y, disp_w, disp_h;
 
 static const HdImg **held;
@@ -137,7 +138,7 @@ extern int g_widescreen;
 
 void smooth_prim(const RPrim *p) {
     if (!active()) return;
-    if (!rec.cam) camera_now(&rec);               /* the game's view for what it draws now */
+    if (!rec.cam) { rec.ready = smooth_clock(); camera_now(&rec); }               /* the game's view for what it draws now */
     SmoothOp *o = push();
     o->kind = SO_PRIM;
     o->p = *p;
@@ -253,16 +254,48 @@ void smooth_flip(int x, int y) {
                    (int16_t)ram16(PLAYER_YAW_A), (int16_t)ram16(CAM_PITCH_A), g_input.look_dx, g_input.look_dy);
     }
     s->shown = smooth_clock();
+    /* The game's pace: the shortest of the last few pictures' times. One
+     * held longer (a shot's hit stops the game for a moment) says nothing
+     * about the next: taken for its time, that one moved too slowly and
+     * then jumped. */
+    {
+        static double was[4];
+        static int at;
+        was[at++ & 3] = s->shown - shown[1].shown;
+        pace = was[0];
+        for (int i = 1; i < 4; i++) if (was[i] < pace) pace = was[i];
+    }
     rec.n = 0; rec.cam = 0; rec.threed = 0; rec.tainted = 0;
 }
 
+/* The way to the next picture begins when that's known: right after the
+ * swap, or a refresh late after a shot's hit. */
+static double begun(void) { return rec.ready > shown[0].shown ? rec.ready : shown[0].shown; }
+
+static unsigned hold_of;                          /* the picture a hit holds up */
+static double hold_at, hold_f, hold_end;
+
 double smooth_fraction(double now) {
-    if (!shown[0].n || !shown[1].n) return 0;
-    double period = shown[0].shown - shown[1].shown;
+    if (!shown[0].n || !shown[1].n || !rec.cam) return 0;
+    double period = pace;
     if (period < 1 / 70.0) period = 1 / 70.0;
     if (period > 1 / 14.0) period = 1 / 14.0;
-    double f = (now - shown[0].shown) / period;
+    double f = (now - begun()) / period;
+    if (hold_of == shown[0].serial && now > hold_at) f = hold_end > hold_at ? hold_f + (1 - hold_f) * (now - hold_at) / (hold_end - hold_at) : 1;
     return f < 0 ? 0 : f > 1 ? 1 : f;
+}
+
+/* The game stops for a moment (a shot's hit: mainloop.c, n_shot_HitPause):
+ * the picture shown stays that much longer, so what's left of its way is
+ * spread over it: slower, instead of there early and frozen. */
+void smooth_hold(double seconds) {
+    if (!active() || !shown[0].n || !rec.cam || hold_of == shown[0].serial) return;
+    double now = smooth_clock(), f = smooth_fraction(now);
+    hold_end = begun() + pace + seconds;
+    if (hold_end <= now) return;
+    hold_f = f;
+    hold_at = now;
+    hold_of = shown[0].serial;
 }
 
 /* ------------------------------------------------------------ the camera now */
