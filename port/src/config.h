@@ -58,7 +58,7 @@ typedef struct {
     int title_video;           /* ... moving */
     int respect_inventory;     /* the port's inventory screen (inv.c), not the game's */
     int respect_hud;           /* the port's HUD (inv.c), not the game's */
-    int respect_reticle;       /* the port's aiming reticle (inv.c): 1 Standard, 2 Focus, 3 Open; 0 the game's */
+    int respect_reticle;       /* the port's aiming reticle (inv.c), not the game's */
     int audio_mono;            /* both speakers the same */
     int respect_menu;          /* the port's menu on the title, not the game's own wheel */
     int god_mode, infinite_ammo, no_reload;

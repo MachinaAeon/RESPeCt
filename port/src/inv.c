@@ -1560,41 +1560,34 @@ int port_reticle_hide(void) {
     return 1;
 }
 
-/* How much of a point (in art/reticle/'s units: 64 across, 0 the middle) is
- * the dark edge and the light inside. The drawings' shapes: four arms from
- * 24 out to in (6 for Focus), each ending in a point, and a dot (not Open). */
-static void reticle_at(int style, double x, double y, int *edge, int *light) {
-    double ax = fabs(x), ay = fabs(y), t = ax > ay ? ay : ax, r = ax > ay ? ax : ay, in = style == 2 ? 6 : 10;
-    *edge = r <= 24 && t <= 2 && r >= in - 2 + t;     /* (the point: 2 further in at the middle) */
-    *light = r <= 23 && t <= 1 && r >= in - 1 + t;
-    if (style != 3) {
-        double d = x * x + y * y;
-        if (d <= 9) *edge = 1;
-        if (d <= 1.9 * 1.9) *light = 1;
-    }
+/* How much of a point (in art/reticle/Standard.svg's units: 64 across, 0 the
+ * middle) is the dark edge and the light inside: four arms from 24 out to 10,
+ * each ending in a point, and a dot. (Focus and Open, beside it, aren't used.) */
+static void reticle_at(double x, double y, int *edge, int *light) {
+    double ax = fabs(x), ay = fabs(y), t = ax > ay ? ay : ax, r = ax > ay ? ax : ay, d = x * x + y * y;
+    *edge = (r <= 24 && t <= 2 && r >= 8 + t) || d <= 9;     /* (the point: 2 further in at the middle) */
+    *light = (r <= 23 && t <= 1 && r >= 9 + t) || d <= 1.9 * 1.9;
 }
 
 /* Its block for a picture pw x ph: drawn at the size it's shown, sharp at
- * any resolution; made again only when the size or the style changes. */
+ * any resolution; made again only when the size changes. */
 static const uint32_t *reticle_block(int pw, int ph, int *x, int *y, int *w, int *h) {
     static uint32_t *buf;
-    static int size, made;
-    int style = g_cfg.respect_reticle;
-    if (style < 1 || style > 3 || (int)g_frame - reticle_seen > 6 || inv_shown()) return NULL;
+    static int size;
+    if (!g_cfg.respect_reticle || (int)g_frame - reticle_seen > 6 || inv_shown()) return NULL;
     int n = (int)(64 * ph / 1080.0 / 2 + 0.5) * 2;     /* (even: the middle between two pixels, as the picture's) */
     if (n < 24) n = 24;
-    if (!buf || n != size || style != made) {
+    if (!buf || n != size) {
         uint32_t *b = realloc(buf, (size_t)n * (size_t)n * 4);
         if (!b) return NULL;
         buf = b;
         size = n;
-        made = style;
         for (int j = 0; j < n; j++)
             for (int i = 0; i < n; i++) {
                 int ne = 0, nl = 0;                 /* 8 x 8 points a pixel */
                 for (int q = 0; q < 64; q++) {
                     int e, l;
-                    reticle_at(style, (i + (q % 8 + 0.5) / 8 - n / 2.0) * 64 / n, (j + (q / 8 + 0.5) / 8 - n / 2.0) * 64 / n, &e, &l);
+                    reticle_at((i + (q % 8 + 0.5) / 8 - n / 2.0) * 64 / n, (j + (q / 8 + 0.5) / 8 - n / 2.0) * 64 / n, &e, &l);
                     nl += l;
                     ne += e && !l;
                 }

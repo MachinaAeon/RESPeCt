@@ -174,8 +174,8 @@ heartbeat trace and word bottom left, the weapon held and its rounds
 beside it. Esc > Mods > RESPeCt's own screens switches the title menu, the
 title picture, the inventory and the HUD back to the game's own.
 
-**Aiming reticle:** Esc > Mods > Aiming reticle swaps the game's yellow cross
-for one of RESPeCt's own: Standard, Focus (longer arms) or Open (no dot).
+**Aiming reticle:** RESPeCt's own, a dot and four fine arms, replaces the
+game's yellow cross. Esc > Mods > RESPeCt reticle switches back.
 
 **Achievements page** (F3): two lists, RetroAchievements and Recomp
 Launcher (Left/Right or click to switch). Recomp Launcher's achievements are
