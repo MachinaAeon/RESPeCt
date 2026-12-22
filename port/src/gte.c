@@ -1031,7 +1031,9 @@ void gte_precise_stats(void) {
     st_addr = st_addr_amb = st_hash = st_hash_amb = st_miss = 0;
 }
 
+int g_precise_how;                               /* how the last corner was found (capture.c): 1 by address, 2 by value, 3 by value and unsure, 0 not */
 int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint32_t *o) {
+    g_precise_how = 0;
     if (o) *o = 0;
     /* The corner the GTE stored at this very address: its own position.
      * (Looking the word up alone mixes up corners that land on the same
@@ -1081,6 +1083,7 @@ int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint
                     }
                 }
             if (bx != ex || by != ey) st_addr_amb++;
+            g_precise_how = 1;
             *x = bx;
             *y = by;
             return 2;
@@ -1108,6 +1111,7 @@ int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint
         for (int j = 0; j < PWAYS; j++)
             if (j != best && b[j].word == word && b[j].gen && b[j].gen + 6 >= pgen && fabsf(b[j].z - b[best].z) > 16) amb = 1;
         st_hash_amb += amb;
+        g_precise_how = amb ? 3 : 2;
         *x = b[best].x;
         *y = b[best].y;
         return amb ? 1 : 2;

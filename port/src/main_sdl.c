@@ -26,6 +26,7 @@
 #include "render_gpu.h"
 #include "texpack.h"
 #include "savestate.h"
+#include "capture.h"
 #include "captions.h"
 #include "ra_popup.h"
 #include <ctype.h>
@@ -304,6 +305,16 @@ static void quick_save(void) {
     char path[1200];
     slot_path(save_slot, path, sizeof path);
     ss_request_save(path);
+}
+
+/* F8 (a build that keeps the last seconds, capture.c): save them. */
+static void capture_key(void) {
+    char path[1100];
+    if (!capture_on()) return;
+    slot_path(save_slot, path, sizeof path);     /* (makes the saves folder) */
+    char *sl = strrchr(path, '/');
+    if (sl) sl[1] = 0;
+    show_toast(capture_save(path) ? "Saved the last few seconds" : "Still saving the last one");
 }
 
 static void quick_load(void) {
@@ -2861,6 +2872,7 @@ static void pump(void) {
             case SDL_SCANCODE_F7: step_slot(1); break;
             case SDL_SCANCODE_F9: quick_load(); break;
             case SDL_SCANCODE_F12: shot_pending = 1; break;
+            case SDL_SCANCODE_F8: capture_key(); break;
             default: break;
             }
             break;

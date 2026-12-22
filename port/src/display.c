@@ -5,6 +5,7 @@
 #include "render.h"
 #include "render_gpu.h"
 #include "smooth.h"
+#include "capture.h"
 #include "rt.h"
 #include "modfs_pc_text.h"
 
@@ -337,6 +338,17 @@ static void picture_scale(const uint32_t *in, int iw, int ih, uint32_t *out, int
 
 extern int g_display_keep_gpu, g_display_kept;
 
+/* capture.c's own small copy of the picture about to be made (X, Y, W, H as
+ * rgpu_picture takes them; ow x oh its size on the screen). */
+static void capture_gpu(int X, int Y, int W, int H, int ow, int oh, float smooth) {
+    if (!capture_due(smooth_clock())) return;
+    static uint32_t px[CAP_W * CAP_H];
+    int cw = CAP_W, ch = CAP_W * oh / ow;
+    if (ch > CAP_H) { ch = CAP_H; cw = CAP_H * ow / oh; }
+    rgpu_picture(X, Y, W, H, g_gap_fill, gamma8, px, cw, ch, 1);
+    capture_picture(px, cw, ch, smooth);
+}
+
 static void display_grab_bgrx_base(uint32_t *out, int *w, int *h) {
     build_luts();
     GpuDisplay d;
@@ -397,6 +409,7 @@ static void display_grab_bgrx_base(uint32_t *out, int *w, int *h) {
                 double f = smooth_fraction(smooth_clock() + g_smooth_lead);
                 if (smooth_build(f, &ops, &n, &sx, &sy, &sw, &sh) && sx == d.x && sy == d.y && sw == d.w && sh == d.h &&
                     render_smooth_draw(ops, n, sy) && rgpu_target(1)) {
+                    capture_gpu(X, 0, W, H, ow, oh, (float)f);
                     rgpu_picture(X, 0, W, H, g_gap_fill, gamma8, keep ? NULL : out, ow, oh, g_display_smooth);
                     rgpu_target(0);
                     g_display_kept = keep;
@@ -405,6 +418,7 @@ static void display_grab_bgrx_base(uint32_t *out, int *w, int *h) {
                     return;
                 }
             }
+            capture_gpu(X, Y, W, H, ow, oh, -1);
             rgpu_picture(X, Y, W, H, g_gap_fill, gamma8, keep ? NULL : out, ow, oh, g_display_smooth);
             g_display_kept = keep;
             *w = ow;
@@ -440,6 +454,14 @@ static void display_grab_bgrx_base(uint32_t *out, int *w, int *h) {
     const float *depth = render_depth();
     if (depth && display_holes()) close_holes(out, depth, stride, s, X, Y, W, H);
     if (bare) close_cracks(out, bare, depth, stride, s, X, Y, W, H);
+    if (capture_due(smooth_clock())) {           /* (the processor's: every n-th pixel) */
+        static uint32_t px[CAP_W * CAP_H];
+        int n = 1;
+        while (*w / n > CAP_W || *h / n > CAP_H) n++;
+        int cw = *w / n, ch = *h / n;
+        for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) px[y * cw + x] = out[(size_t)y * n * *w + x * n];
+        capture_picture(px, cw, ch, -1);
+    }
 }
 
 /* The GUI and headless captures both use this final CPU/GPU presentation path. */

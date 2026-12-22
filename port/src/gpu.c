@@ -5,6 +5,7 @@
 #include "rt.h"
 #include "savestate.h"
 #include "render.h"
+#include "capture.h"
 #include "captions.h"
 #include "smooth.h"
 
@@ -201,7 +202,11 @@ typedef struct { double x, y, z, r, g, b, u, v; } NearVtx;
  * copies and pictures loaded still happen, so what the game keeps in the
  * frame buffer beside the screens stays right. */
 int g_gpu_skip;
+static uint8_t prim_how[3];                       /* capture.c: how each corner was found; a polygon cut at the near plane */
+static int prim_near;
+static uint32_t prim_near_obj;                   /* its model: any corner's that is known */
 static void emit_prim(RPrim *p) {
+    if (capture_on()) capture_prim(p, prim_how, prim_near, prim_near_obj);
     if (g_gpu_skip && g.da_x2 - g.da_x1 >= 255) return;
     render_prim(p);
 }
@@ -277,12 +282,17 @@ static void exec_poly(void) {
     RVtx v[4];
     int k = 0, ngte = 0, stored = 0, nexact = 0;
     uint32_t color = c & 0xFFFFFF, obj = 0;
+    uint8_t how[4];
+    extern int g_precise_how;
     for (int i = 0; i < nv; i++) {
         if (i > 0 && gour) color = g.cmd[k] & 0xFFFFFF;
         if (i == 0 || gour) k++;
         stored |= corner_stored(k);
         ngte += vertex_pos(k++, &v[i].x, &v[i].y, &v[i].z);
         nexact += vertex_exact;
+        how[i] = (uint8_t)g_precise_how;
+        if (i == 0) prim_near_obj = 0;
+        if (vertex_obj) prim_near_obj = vertex_obj;
         obj = i == 0 ? vertex_obj : obj == vertex_obj ? obj : 0;   /* one model, or not known */
         v[i].r = color & 0xFF;
         v[i].g = (color >> 8) & 0xFF;
@@ -301,7 +311,10 @@ static void exec_poly(void) {
     }
     for (int i = 0; i < nv; i++)
         if (v[i].z < GTE_VIEW_Z / 2) {                    /* a corner at or behind the camera */
+            memcpy(prim_how, how, 3);
+            prim_near = 1;
             if (ngte == nv && g_subpixel) near_poly(&p, v, nv, obj);
+            prim_near = 0;
             return;
         }
     if (squeeze_2d() && !stored && ngte < nv) {
@@ -346,14 +359,17 @@ static void exec_poly(void) {
     if (p.zt && nexact == nv) p.zt = 2;              /* every corner surely its own: depths fit for perspective */
     p.obj = p.zt ? obj : 0;
     p.v[0] = v[0]; p.v[1] = v[1]; p.v[2] = v[2];
+    memcpy(prim_how, how, 3);
     render_prim(&p);
     if (quad) {
+        memcpy(prim_how, how + 1, 3);
         p.v[0] = v[1]; p.v[1] = v[2]; p.v[2] = v[3];
         render_prim(&p);
     }
 }
 
 static void exec_rect(void) {
+    memset(prim_how, 0, sizeof prim_how);
     uint32_t c = g.cmd[0];
     int tex = (c >> 26) & 1;
     int size = (c >> 27) & 3;

@@ -22,6 +22,7 @@
 #include "render_gpu.h"
 #include "texpack.h"
 #include "savestate.h"
+#include "capture.h"
 #include "captions.h"
 #include "ra_popup.h"
 #include "shell.h"
@@ -201,6 +202,16 @@ static void quick_save(void) {
     char path[MAX_PATH + 32];
     slot_path(save_slot, path, sizeof path);
     ss_request_save(path);
+}
+
+/* F8 (a build that keeps the last seconds, capture.c): save them. */
+static void capture_key(void) {
+    char path[MAX_PATH + 32];
+    if (!capture_on()) return;
+    slot_path(save_slot, path, sizeof path);     /* (makes the saves folder) */
+    char *sl = strrchr(path, '\\');
+    if (sl) sl[1] = 0;
+    show_toast(capture_save(path) ? "Saved the last few seconds" : "Still saving the last one");
 }
 
 static void quick_load(void) {
@@ -1049,6 +1060,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp == VK_F9) quick_load();
         if (wp == VK_F2 && !(lp & (1 << 30))) toggle_hd_textures();
         if (wp == VK_F12 && !(lp & (1 << 30))) screenshot(hwnd);
+        if (wp == VK_F8 && !(lp & (1 << 30))) capture_key();
         break;
     case WM_MOUSEWHEEL:
         /* wheel up: previous weapon, down: next (as in most shooters) */
