@@ -70,6 +70,7 @@
 #define GF_ZT (1u << 22)
 #define GF_BIGFILL (1u << 23)
 #define GF_HD (1u << 24)
+#define GF_UNDER (1u << 25)
 
 cbuffer Params : register(b0) {
     uint S, W, H, true_color;
@@ -336,6 +337,8 @@ void tri(int x, int y) {
             if (tol < depth_tol) tol = depth_tol;
             if (behind > tol && (same_object(idv, id) || depth_any)) return;
             if (cross_tol > 0 && !semi && behind > cross_tol && behind > tol) return;
+        } else if ((fl & GF_UNDER) && (float)wz <= zs * 0.82f && !semi) {
+            return;
         } else if (far_page && (float)wz <= zs * 0.88f && !semi && id != 0xFFFFFFFFu &&
                    idv != 0xFFFFFFFFu && ((idv ^ id) & 0x1F) == 0)
             return;

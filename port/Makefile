@@ -3,6 +3,10 @@ CC ?= clang
 GEN_CFLAGS = -O1 -w -Iinclude -fno-strict-aliasing
 HOOK_CFLAGS = -fpatchable-function-entry=16 -fno-inline-functions
 SRC_CFLAGS = -O2 -g -Wall -Wextra -Wno-unused-parameter -Iinclude -Isrc -Isrc/mods -Isrc/mods/tables -Ithird_party -Ithird_party/libchdr/include -fno-strict-aliasing -Ithird_party/rcheevos/include -I$(RLA)/include -DRC_STATIC -DRESPECT_VERSION='"$(RESPECT_VERSION)"'
+# make ... CAPTURE=1: a build that keeps the last seconds (src/capture.c)
+ifdef CAPTURE
+SRC_CFLAGS += -DRESPECT_CAPTURE
+endif
 RESPECT_VERSION := $(shell git describe --tags --always 2>/dev/null || echo dev)
 # rcheevos (RetroAchievements; MIT): its runtime, client, server requests and disc hashing
 RC = third_party/rcheevos

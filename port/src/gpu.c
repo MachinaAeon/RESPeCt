@@ -248,6 +248,15 @@ static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx
     }
 }
 
+/* A hunter's model (the enemy records, 0x800AB510; type at +0x315): they
+ * wait under a bridge and jump onto it (RPrim under). */
+static int comes_from_under(uint32_t obj) {
+    if (!obj || MEM_R32(0x8006C118) != 6) return 0;
+    uint32_t e = MEM_R32(0x800AB510u), n = MEM_R32(0x800AF530u);
+    if (n > 64 || obj < e || obj >= e + n * 0x8C4u) return 0;
+    return MEM_R8(e + (obj - e) / 0x8C4u * 0x8C4u + 0x315u) == 28;
+}
+
 static void near_poly(RPrim *p, const RVtx *v, int nv, uint32_t obj) {
     extern int g_widescreen;
     double h, ofx, ofy, ws = g_widescreen ? 0.75 : 1.0;
@@ -266,6 +275,7 @@ static void near_poly(RPrim *p, const RVtx *v, int nv, uint32_t obj) {
     }
     p->zt = 2;
     p->obj = obj;
+    p->under = comes_from_under(obj);
     near_tri(p, &w[0], h, ws, ofx, ofy);
     if (nv == 4) near_tri(p, &w[1], h, ws, ofx, ofy);
 }
@@ -358,6 +368,7 @@ static void exec_poly(void) {
     for (int i = 0; i < nv; i++) if (v[i].z <= 0) p.zt = 0;
     if (p.zt && nexact == nv) p.zt = 2;              /* every corner surely its own: depths fit for perspective */
     p.obj = p.zt ? obj : 0;
+    p.under = comes_from_under(p.obj);
     p.v[0] = v[0]; p.v[1] = v[1]; p.v[2] = v[2];
     memcpy(prim_how, how, 3);
     render_prim(&p);

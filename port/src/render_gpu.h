@@ -55,6 +55,7 @@ enum {
 #define GF_ZT       (1u << 22)
 #define GF_BIGFILL  (1u << 23)
 #define GF_HD       (1u << 24)
+#define GF_UNDER    (1u << 25)                   /* hidden far behind any surface (RPrim under) */
 
 typedef struct {
     float depth_tol, cross_tol, margin_depth, depth_rel;

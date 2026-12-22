@@ -72,6 +72,7 @@
 #define GF_ZT (1u << 22)
 #define GF_BIGFILL (1u << 23)
 #define GF_HD (1u << 24)
+#define GF_UNDER (1u << 25)
 
 #define HAS(f) ((fl & (f)) != 0u)
 
@@ -350,6 +351,8 @@ void tri(int x, int y) {
             if (tol < depth_tol) tol = depth_tol;
             if (behind > tol && (same_object(idv, id) || depth_any != 0u)) return;
             if (cross_tol > 0.0 && !semi && behind > cross_tol && behind > tol) return;
+        } else if (HAS(GF_UNDER) && float(wz) <= zs * 0.82 && !semi) {
+            return;
         } else if (far_page != 0u && float(wz) <= zs * 0.88 && !semi && id != 0xFFFFFFFFu &&
                    idv != 0xFFFFFFFFu && ((idv ^ id) & 0x1Fu) == 0u)
             return;

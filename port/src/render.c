@@ -640,6 +640,12 @@ static void raster_tri(const Target *t, int band0, int band1, const RPrim *p) {
                          * too. Not translucent things (shadows, glows)
                          * or decals a little into their wall. */
                         if (g_cross_tol > 0 && !p->semi && behind > g_cross_tol && behind > tol) goto next;
+                    } else if (p->under && (float)wz <= zs * 0.82f && !p->semi) {
+                        /* A hunter waiting under the bridge it jumps onto:
+                         * the game draws the floor first, whatever is under
+                         * it. (Further behind than a claw reaching into the
+                         * floor it stands on: a fifth of the eye's height.) */
+                        goto next;
                     } else if (g_far_page && (float)wz <= zs * 0.88f && !p->semi && id != 0xFFFFFFFFu &&
                                idrow[x] != 0xFFFFFFFFu && ((idrow[x] ^ id) & 0x1F) == 0) {
                         /* Far behind a surface on the same texture page:
@@ -1001,7 +1007,7 @@ static uint32_t *gop_new(int *n) {
 static void gop_prim_common(uint32_t *w, const RPrim *p) {
     w[GO_FLAGS] = (p->textured ? GF_TEX : 0) | (p->raw ? GF_RAW : 0) | (p->semi ? GF_SEMI : 0) |
                   ((uint32_t)(p->abr & 3) << GF_ABR_SH) | ((uint32_t)(p->depth & 3) << GF_DEPTH_SH) |
-                  (p->mask_set ? GF_MSET : 0) | (p->mask_check ? GF_MCHK : 0) | (p->zt ? GF_ZT : 0);
+                  (p->mask_set ? GF_MSET : 0) | (p->mask_check ? GF_MCHK : 0) | (p->zt ? GF_ZT : 0) | (p->under ? GF_UNDER : 0);
     if (p->textured && p->hd && rgpu_hd_add(p->hd, &w[GO_HD_OFFSET])) {
         w[GO_FLAGS] |= GF_HD;
         w[GO_HD_W] = (uint32_t)p->hd->w;

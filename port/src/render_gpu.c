@@ -12,6 +12,7 @@
 #include <dxgi.h>
 
 #include "render_gpu.h"
+#include "capture.h"
 #include "texpack.h"
 #include "rt.h"
 
@@ -86,8 +87,17 @@ static void dump_add(const char *entry, const void *code, size_t size) {
     dump_len += size;
     dump_count++;
 }
+/* (a capture build with a stale render_gpu.dxbc: into the saves folder) */
+static int dxbc_stale;
 static void dump_write(void) {
     const char *path = getenv("RT_DUMP_SHADERS");
+    char own[MAX_PATH + 32];
+    if (!path && capture_on() && dxbc_stale) {
+        GetModuleFileNameA(NULL, own, MAX_PATH);
+        char *sl = strrchr(own, '\\');
+        if (sl) strcpy(sl + 1, "saves\\render_gpu.dxbc");
+        path = own;
+    }
     if (!path || !*path || !dump_count) return;
     FILE *f = fopen(path, "wb");
     if (!f) { rt_log("gpu: couldn't write %s", path); return; }
@@ -274,7 +284,8 @@ static ID3D11ComputeShader *compile(PFN_D3DCompile comp, const char *entry) {
         return NULL;
     }
     if (err) ID3D10Blob_Release(err);
-    if (getenv("RT_DUMP_SHADERS")) dump_add(entry, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code));
+    if (!built) dxbc_stale = 1;
+    if (getenv("RT_DUMP_SHADERS") || capture_on()) dump_add(entry, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code));
     ID3D11Device_CreateComputeShader(dev, ID3D10Blob_GetBufferPointer(code), ID3D10Blob_GetBufferSize(code), NULL, &cs);
     ID3D10Blob_Release(code);
     return cs;

@@ -1101,6 +1101,12 @@ int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint
     int best = -1;
     for (int i = 0; i < PWAYS; i++) {
         if (b[i].word != word || !b[i].gen || b[i].gen + 6 < pgen) continue;
+        /* Not a corner at or behind the camera (GTE_VIEW_Z): its word is
+         * where the hardware's overflow happened to put it, which can be any
+         * pixel. A shot's flash or smoke, a 2D sprite whose corner was on
+         * that pixel, took it for its own and was drawn stretched across the
+         * screen to it. Those corners are only found by their address. */
+        if (b[i].z < GTE_VIEW_Z / 2) continue;
         if (best < 0 || b[i].gen > b[best].gen) best = i;
     }
     if (best >= 0) {
@@ -1109,7 +1115,7 @@ int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint
         st_hash++;
         int amb = 0;
         for (int j = 0; j < PWAYS; j++)
-            if (j != best && b[j].word == word && b[j].gen && b[j].gen + 6 >= pgen && fabsf(b[j].z - b[best].z) > 16) amb = 1;
+            if (j != best && b[j].word == word && b[j].gen && b[j].gen + 6 >= pgen && b[j].z >= GTE_VIEW_Z / 2 && fabsf(b[j].z - b[best].z) > 16) amb = 1;
         st_hash_amb += amb;
         g_precise_how = amb ? 3 : 2;
         *x = b[best].x;

@@ -3403,11 +3403,13 @@ void plat_frame(void) {
              * come and go: the bars flickered) */
             static int msg_in_cut, bars_on, bars_count;
             if (!cutscene_frames) msg_in_cut = bars_on = bars_count = 0;
-            else if (msg) msg_in_cut = 1;
-            int want = cut_bars && !msg_in_cut;
-            if (want != bars_on) { if (++bars_count >= (want ? 60 : 12)) { bars_on = want; bars_count = 0; } }   /* (on only after 2 s: an item's message can come that late) */
+            else if (msg || (MEM_R32(0x800BBB64u) == 0 && MEM_R32(0x8006C118) == 6)) msg_in_cut = 1;   /* (an item being picked up: its message comes 50 frames later) */
+            int want = cut_bars && !msg_in_cut && !blind;   /* (skipped: the screen is black, and what's shown next isn't a cutscene) */
+            if (msg_in_cut || blind) bars_on = bars_count = 0;   /* (off at once: they'd stand over the message a moment) */
+            else if (want != bars_on) { if (++bars_count >= (want ? 60 : 12)) { bars_on = want; bars_count = 0; } }   /* (on after 1 s: a scene's message can come that late) */
             else bars_count = 0;
             cut_bars = bars_on;
+            { static int was; if (was != cut_bars) rt_log("bars: %s, %d frames into the cutscene", cut_bars ? "on" : "off", cutscene_frames); was = cut_bars; }
         }
         static int black_run;                    /* (a long skip, the screen black: a note that it's not frozen) */
         black_run = blind && cutscene_frames && skippable ? black_run + 1 : 0;
