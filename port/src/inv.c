@@ -119,6 +119,7 @@ void port_inv_field_frame(void) {
 }
 
 static int hud_seen = -100;                        /* the frame the game last drew its HUD (in its place, nothing) */
+static int reticle_seen = -100;                    /* and its reticle */
 
 /* The frame count jumped (a save state loaded: back to the title's, or on
  * by thousands): every "when" here is forgotten, else the cover after
@@ -133,7 +134,7 @@ static void frames_check(void) {
         files_frame = page_frame = -100;
         closing_seen = 0; back_frame = -1000;
         session = 0; tail_frames = 0; tail_until = -100;
-        hud_seen = -100;
+        hud_seen = reticle_seen = -100;
         nsteps = 0; want_close = 0; tab = 0;
         file_sel_frame = (int)g_frame - 1000;
     }
@@ -1551,10 +1552,73 @@ static void hud_condition(const char **word, uint32_t *col, double *period) {
 static uint32_t *hud_buf[2];
 static int hud_bw[2], hud_bh[2];
 
+/* ---- RESPeCt's aiming reticle, in place of the game's yellow cross ---- */
+
+int port_reticle_hide(void) {
+    if (!g_cfg.respect_reticle) return 0;
+    reticle_seen = (int)g_frame;
+    return 1;
+}
+
+/* How much of a point (in art/reticle/'s units: 64 across, 0 the middle) is
+ * the dark edge and the light inside. The drawings' shapes: four arms from
+ * 24 out to in (6 for Focus), each ending in a point, and a dot (not Open). */
+static void reticle_at(int style, double x, double y, int *edge, int *light) {
+    double ax = fabs(x), ay = fabs(y), t = ax > ay ? ay : ax, r = ax > ay ? ax : ay, in = style == 2 ? 6 : 10;
+    *edge = r <= 24 && t <= 2 && r >= in - 2 + t;     /* (the point: 2 further in at the middle) */
+    *light = r <= 23 && t <= 1 && r >= in - 1 + t;
+    if (style != 3) {
+        double d = x * x + y * y;
+        if (d <= 9) *edge = 1;
+        if (d <= 1.9 * 1.9) *light = 1;
+    }
+}
+
+/* Its block for a picture pw x ph: drawn at the size it's shown, sharp at
+ * any resolution; made again only when the size or the style changes. */
+static const uint32_t *reticle_block(int pw, int ph, int *x, int *y, int *w, int *h) {
+    static uint32_t *buf;
+    static int size, made;
+    int style = g_cfg.respect_reticle;
+    if (style < 1 || style > 3 || (int)g_frame - reticle_seen > 6 || inv_shown()) return NULL;
+    int n = (int)(64 * ph / 1080.0 / 2 + 0.5) * 2;     /* (even: the middle between two pixels, as the picture's) */
+    if (n < 24) n = 24;
+    if (!buf || n != size || style != made) {
+        uint32_t *b = realloc(buf, (size_t)n * (size_t)n * 4);
+        if (!b) return NULL;
+        buf = b;
+        size = n;
+        made = style;
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++) {
+                int ne = 0, nl = 0;                 /* 8 x 8 points a pixel */
+                for (int q = 0; q < 64; q++) {
+                    int e, l;
+                    reticle_at(style, (i + (q % 8 + 0.5) / 8 - n / 2.0) * 64 / n, (j + (q / 8 + 0.5) / 8 - n / 2.0) * 64 / n, &e, &l);
+                    nl += l;
+                    ne += e && !l;
+                }
+                double al = nl / 64.0, ae = ne / 64.0 * 0.78;
+                uint32_t ca = (uint32_t)((al + ae) * 255 + 0.5), cr = (uint32_t)(al * 0xF5 + ae * 5 + 0.5),
+                         cg = (uint32_t)(al * 0xF6 + ae * 8 + 0.5), cb = (uint32_t)(al * 0xEF + ae * 10 + 0.5);
+                buf[j * n + i] = ca << 24 | cr << 16 | cg << 8 | cb;
+            }
+    }
+    /* where the game's is: its sprite's corner (0x800BBB98 +4, +6), from the
+     * screen's middle; the picture is squeezed to 3/4 across in widescreen */
+    extern int g_widescreen;
+    double rx = (int16_t)MEM_R16(0x800BBB9Cu) + 8, ry = (int16_t)MEM_R16(0x800BBB9Eu) + 8;
+    *x = (int)floor(pw * (0.5 + rx / 320 * (g_widescreen ? 0.75 : 1)) + 0.5) - n / 2;
+    *y = (int)floor(ph * (0.5 + ry / 240) + 0.5) - n / 2;
+    *w = *h = n;
+    return buf;
+}
+
 /* Block i of the HUD (0 the condition, 1 the weapon) for a picture pw x ph:
  * its place in the picture and its pixels (premultiplied), or NULL. */
 const uint32_t *inv_hud_block(int i, int pw, int ph, int *x, int *y, int *w, int *h) {
     frames_check();
+    if (i == 2 && pw > 0 && ph > 0) return reticle_block(pw, ph, x, y, w, h);
     if (!g_cfg.respect_hud || i < 0 || i > 1 || pw <= 0 || ph <= 0) return NULL;
     if ((int)g_frame - hud_seen > 12 || inv_shown()) return NULL;   /* (the game draws it at its own pace: 30 a second, slower in busy rooms) */
     double s = ph / 1080.0;

@@ -19,6 +19,7 @@
  * Decompiled from the game's code; RAM-identical to the originals
  * (checked with tools/eq). */
 #include "libgs.h"
+#include "../src/inv.h"
 
 void n_render_ClearOts(void);
 void n_render_AddObject(void);
@@ -493,7 +494,7 @@ void n_rot_Step(void) {
 void n_reticle_Draw(void) {
     FRAME(0x18);
     if (GV(u32, 0x800A0CB8)) {
-        if (GV(u32, 0x800B3CE4) != 1)
+        if (GV(u32, 0x800B3CE4) != 1 && !port_reticle_hide())   /* (the port's: RESPeCt's reticle in its place, src/inv.c) */
             GCALL3(F_GS_SORT_SPRITE, 0x800BBB98u, OT(OT_OVERLAY), 0);
         GV(u32, 0x800A0CB8) = 0;
     }

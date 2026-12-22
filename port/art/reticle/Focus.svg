@@ -1,0 +1,8 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-32 -32 64 64">
+<defs><g id="arm">
+<path fill="#05080a" fill-opacity=".78" d="M-2 -24H2V-6 l-2 2 -2 -2Z"/>
+<path fill="#f5f6ef" d="M-1 -23H1V-6 l-1 1 -1 -1Z"/>
+</g></defs>
+<use xlink:href="#arm"/><use xlink:href="#arm" transform="rotate(90)"/><use xlink:href="#arm" transform="rotate(180)"/><use xlink:href="#arm" transform="rotate(270)"/>
+<circle r="3" fill="#05080a" fill-opacity=".8"/><circle r="1.9" fill="#fffef6"/>
+</svg>

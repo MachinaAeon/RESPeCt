@@ -161,6 +161,8 @@ HUD: RESPeCt's own (the condition's trace bottom left, the weapon and its
 rounds bottom right).
 Esc > Mods > RESPeCt's own screens brings back the game's title menu,
 title picture, inventory or HUD.
+Aiming reticle: Esc > Mods > Aiming reticle swaps the game's yellow cross for
+RESPeCt's Standard, Focus or Open.
 Controller (Xbox controllers; PlayStation and others through Steam Input):
   Left stick / d-pad  move and strafe (menus: move the cursor)
   Right stick         look and aim

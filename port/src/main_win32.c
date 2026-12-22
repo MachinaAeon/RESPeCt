@@ -1604,7 +1604,7 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS *ep) {
  * value, right click = previous, wheel = change. Changes apply at once and
  * are saved to resurv.ini when the panel closes. */
 
-enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND, IT_GAMETYPE };   /* IT_GAMETYPE: the game's own setting (a halfword in its memory, val = the address), Type A, B... */
+enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND, IT_GAMETYPE, IT_RETICLE };   /* IT_GAMETYPE: the game's own setting (a halfword in its memory, val = the address), Type A, B... */
 typedef struct {
     int page, type;
     const char *section;         /* the heading it's under on its page */
@@ -1843,6 +1843,8 @@ static void menu_build(void) {
              "RESPeCt's own inventory screen: the items in a grid, double-click to use or equip, drag one onto another to combine. Off: the game's own.");
     add_item(8, IT_BOOL, "RESPeCt HUD", &g_cfg.respect_hud, 0, 1, 1,
              "RESPeCt's own HUD: the condition's trace and word bottom left, the weapon and its rounds bottom right. Off: the game's own.");
+    add_item(8, IT_RETICLE, "Aiming reticle", &g_cfg.respect_reticle, 0, 3, 1,
+             "RESPeCt's own: Standard (a dot and four arms), Focus (longer arms, close to the dot), Open (no dot). Or the game's yellow cross.");
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
@@ -1934,6 +1936,11 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
             if (!strcmp(cur, g_pad_actions[k])) snprintf(out, n, "%s", g_pad_action_labels[k]);
         break;
     }
+    case IT_RETICLE: {
+        static const char *const names[4] = {"The game's", "Standard", "Focus", "Open"};
+        snprintf(out, n, "%s", names[*(int *)it->val & 3]);
+        break;
+    }
     case IT_FOV: {
         int v = *(int *)it->val;
         if (v) snprintf(out, n, "%d degrees", v);
@@ -2022,6 +2029,7 @@ static void change(int i, int dir) {
         else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
         else show_toast("Weapons can be given while you're playing");
         return;
+    case IT_RETICLE: *(int *)it->val = (*(int *)it->val + dir + 4) % 4; break;
     case IT_FOV: {
         int *v = it->val;
         /* 0 (original, 61) then 65 ... 110 */
@@ -2249,7 +2257,7 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
                 int right = msg == WM_RBUTTONDOWN;
                 if (PtInRect(&ctrl_rect[i], pt) && !right) {
                     if (it->type == IT_INT || it->type == IT_FLOAT) { menu_drag_slider(pt.x, pt.y); return 1; }
-                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE) {
+                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE || it->type == IT_RETICLE) {
                         change(i, pt.x < (ctrl_rect[i].left + ctrl_rect[i].right) / 2 ? -1 : 1);
                         return 1;
                     }
@@ -2520,7 +2528,7 @@ static void draw_control(HDC dc, const PanelFonts *F, int i, int rx, int ry, int
         SetRect(&ctrl_rect[i], tx, ty, tx + tw, ty + th);
         break;
     }
-    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: case IT_GAMETYPE: {
+    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: case IT_GAMETYPE: case IT_RETICLE: {
         shown_value(it, v, sizeof v);
         int cw = rw * 9 / 10;
         if (cw > fh * 20) cw = fh * 20;
@@ -3144,9 +3152,9 @@ static void draw_inventory(HDC dc) {
     SetDIBitsToDevice(dc, 0, 0, (DWORD)cr.right, (DWORD)cr.bottom, 0, 0, 0, (UINT)cr.bottom, c, &bi, DIB_RGB_COLORS);
 }
 
-/* RESPeCt's HUD: its two blocks over the picture (premultiplied, AlphaBlend). */
+/* RESPeCt's HUD: its blocks over the picture (premultiplied, AlphaBlend). */
 static void draw_hud(HDC dc, int dx, int dy, int dw, int dh) {
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < HUD_BLOCKS; i++) {
         int x, y, w, h;
         const uint32_t *c = inv_hud_block(i, dw, dh, &x, &y, &w, &h);
         if (!c) continue;
