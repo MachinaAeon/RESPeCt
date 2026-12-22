@@ -1614,7 +1614,9 @@ static void menu_build(void) {
     add_item(3, IT_BOOL, "Close model gaps", &g_cfg.gap_fill, 0, 1, 1,
              "Close the hair-thin gaps between models' parts and where walls meet, which flicker as things move at higher resolutions. Outlines stay as they are.");
     add_item(3, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
-             "With the graphics card, on a screen faster than 60 Hz: turning and walking are drawn at the screen's refresh rate, not the game's 30 frames a second. Enemies still move at 30.");
+             "With the graphics card, on a screen faster than 60 Hz: turning and walking are drawn at the screen's refresh rate, not the game's 30 frames a second.");
+    add_item(3, IT_BOOL, "Smooth movement (experimental)", &g_cfg.smooth_motion, 0, 1, 1,
+             "With the graphics card and Steady 3D: enemies, people and doors move at your screen's refresh rate too, between the game's own frames. Best with Smooth camera on.");
     sect("Colour and textures");
     add_item(3, IT_BOOL, "Smooth textures", &g_cfg.smooth_textures, 0, 1, 1,
              "Smooth the game's own textures on 3D surfaces at 2x and higher, as the PC version draws them, instead of square texels.");
@@ -1733,7 +1735,7 @@ static void apply_settings(void) {
     g_true_color = g_cfg.true_color;
     g_hd_textures = g_cfg.hd_textures;
     g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20;
-    { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; }
+    { extern int g_smooth_camera, g_smooth_motion; g_smooth_camera = g_cfg.smooth_camera; g_smooth_motion = g_cfg.smooth_motion; }
     rt_set_look_limit(g_cfg.look_limit);
     g_cheat_god = g_cfg.god_mode;
     g_cheat_infinite_ammo = g_cfg.infinite_ammo;
@@ -2888,7 +2890,7 @@ static void pump(void) {
  * SDL_RenderPresent; without, they're spaced by the clock. */
 static int smooth_extra(uint64_t left) {
     extern double g_smooth_lead;
-    if (!g_cfg.smooth_camera || menu_open || !render_gpu_active()) return 0;
+    if ((!g_cfg.smooth_camera && !g_cfg.smooth_motion) || menu_open || !render_gpu_active()) return 0;
     static uint32_t checked;
     static int hz;
     if (!checked || SDL_GetTicks() - checked > 2000) {
@@ -3684,6 +3686,7 @@ int main(int argc, char **argv) {
         g_depth_buffer = g_cfg.depth_buffer;
         g_gap_fill = g_cfg.gap_fill;
         g_smooth_camera = g_cfg.smooth_camera;
+        { extern int g_smooth_motion; g_smooth_motion = g_cfg.smooth_motion; }
         g_brightness = g_cfg.brightness;
         g_persp = g_cfg.perspective;
         g_smooth_tex = g_cfg.smooth_textures;

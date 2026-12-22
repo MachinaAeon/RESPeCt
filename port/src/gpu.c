@@ -153,11 +153,13 @@ static void squeeze_clip(RPrim *p) {
 /* Vertex k of the command: position (with the GTE's fractions if this word
  * is one the GTE stored), plus drawing offset. Returns 1 if it came from the GTE. */
 static int vertex_exact;                         /* the last vertex_pos found its corner by address */
-static uint32_t vertex_obj;                      /* and the model it belongs to (gte_precise) */
+static uint32_t vertex_obj, vertex_part;         /* and the model it belongs to, its part's pose (gte_precise) */
 static int vertex_pos(int k, float *x, float *y, float *z) {
     uint32_t w = g.cmd[k];
     float fx, fy, fz = 0;
-    int got = gte_precise(cmd_src[k], w, &fx, &fy, &fz, &vertex_obj);
+    int got = gte_precise(cmd_src[k], w, &fx, &fy, &fz, &vertex_part);
+    const GtePose *ps = gte_pose(vertex_part);
+    vertex_obj = ps ? ps->root : 0;
     vertex_exact = got == 2;
     *z = got ? fz : 0;
     if (g_subpixel && got) {
@@ -204,7 +206,7 @@ typedef struct { double x, y, z, r, g, b, u, v; } NearVtx;
 int g_gpu_skip;
 static uint8_t prim_how[3];                       /* capture.c: how each corner was found; a polygon cut at the near plane */
 static int prim_near;
-static uint32_t prim_near_obj;                   /* its model: any corner's that is known */
+static uint32_t prim_near_obj, prim_near_part;   /* its model, part: any corner's that is known */
 static void emit_prim(RPrim *p) {
     if (capture_on()) capture_prim(p, prim_how, prim_near, prim_near_obj);
     if (g_gpu_skip && g.da_x2 - g.da_x1 >= 255) return;
@@ -239,6 +241,7 @@ static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx
         q[i].x = (float)(out[i].x * k * ws + ofx + g.off_x);
         q[i].y = (float)(out[i].y * k + ofy + g.off_y);
         q[i].z = (float)out[i].z;
+        q[i].part = prim_near_part;
         q[i].r = (int)(out[i].r + 0.5); q[i].g = (int)(out[i].g + 0.5); q[i].b = (int)(out[i].b + 0.5);
         q[i].u = (int)(out[i].u + 0.5); q[i].v = (int)(out[i].v + 0.5);
     }
@@ -301,8 +304,9 @@ static void exec_poly(void) {
         ngte += vertex_pos(k++, &v[i].x, &v[i].y, &v[i].z);
         nexact += vertex_exact;
         how[i] = (uint8_t)g_precise_how;
-        if (i == 0) prim_near_obj = 0;
-        if (vertex_obj) prim_near_obj = vertex_obj;
+        if (i == 0) prim_near_obj = prim_near_part = 0;
+        if (vertex_obj) { prim_near_obj = vertex_obj; prim_near_part = vertex_part; }
+        v[i].part = vertex_part;
         obj = i == 0 ? vertex_obj : obj == vertex_obj ? obj : 0;   /* one model, or not known */
         v[i].r = color & 0xFF;
         v[i].g = (color >> 8) & 0xFF;

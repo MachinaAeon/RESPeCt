@@ -11,8 +11,15 @@
  *   own units), and the step it's taking (its last step, continued);
  * - 2D (the HUD, menus, text) is drawn as it was.
  *
- * The world-to-screen matrix (GsWSMATRIX) is the camera; enemies and
- * animation still move 30 times a second. */
+ * The world-to-screen matrix (GsWSMATRIX) is the camera.
+ *
+ * Smooth movement (#31): the same for what moves in the world (enemies,
+ * people, doors). A model is a tree of parts, each with a matrix to its
+ * parent; every corner is marked with its part's pose (gte.c). The next
+ * picture's poses are known too, so each joint is put between the two and
+ * the corners go along with their part. What has no pose in both (shots,
+ * smoke, a model just come or gone, one put somewhere else) stays as it is
+ * till the next picture. */
 #ifdef _WIN32
 #include <windows.h>                              /* (before rt.h: its register names) */
 #else
@@ -27,7 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-int g_smooth_camera = 0;
+int g_smooth_camera = 0, g_smooth_motion = 0;
 
 #define WS_MATRIX 0x80065BB0u                     /* GsWSMATRIX: short m[3][3], long t[3] at +20 */
 #define PLAYER_YAW_A (0x800A85C0u + 0x46)
@@ -77,7 +84,7 @@ static int active(void) {
         test = getenv("RT_SMOOTH") != NULL || getenv("RT_SMOOTH_TEST") != NULL;
         why = getenv("RT_SMOOTH_WHY") != NULL;
     }
-    return (g_smooth_camera || test) && !replaying;
+    return (g_smooth_camera || g_smooth_motion || test) && !replaying;
 }
 
 static SmoothOp *push(void) {
@@ -328,6 +335,156 @@ static int camera_at(double f, double Rm[3][3], double T[3]) {
     return 1;
 }
 
+/* ------------------------------------------------------------ what moves */
+
+typedef struct { uint32_t coord, id; } NextPose;
+#define NEXT 8192
+static NextPose next_pose[NEXT];                  /* the next picture's poses, by coordinate */
+static uint32_t next_stamp[NEXT], next_now;
+static int next_n = -1;                           /* how much of the next picture is in there */
+static unsigned next_serial;
+
+/* The next picture's poses, from the corners drawn for it so far. */
+static void poses_ahead(void) {
+    if (next_serial != serial || next_n > rec.n || next_n < 0) {
+        next_now++;
+        next_n = 0;
+        next_serial = serial;
+    }
+    uint32_t last = 0;
+    for (; next_n < rec.n; next_n++) {
+        const SmoothOp *o = &rec.ops[next_n];
+        if (o->kind != SO_PRIM || o->p.kind != RP_TRI) continue;
+        for (int k = 0; k < 3; k++) {
+            uint32_t id = o->p.v[k].z > 0 ? o->p.v[k].part : 0;
+            if (!id || id == last) continue;
+            last = id;
+            const GtePose *p = gte_pose(id);
+            if (!p) continue;
+            uint32_t h = (p->coord * 0x9E3779B1u) >> 19;
+            for (int i = 0; i < 16; i++, h = (h + 1) % NEXT)
+                if (next_stamp[h] != next_now || next_pose[h].coord == p->coord) {
+                    next_stamp[h] = next_now;
+                    next_pose[h].coord = p->coord;
+                    next_pose[h].id = id;
+                    break;
+                }
+        }
+    }
+}
+static const GtePose *pose_ahead(uint32_t coord) {
+    uint32_t h = (coord * 0x9E3779B1u) >> 19;
+    for (int i = 0; i < 16; i++, h = (h + 1) % NEXT) {
+        if (next_stamp[h] != next_now) return NULL;
+        if (next_pose[h].coord == coord) return gte_pose(next_pose[h].id);
+    }
+    return NULL;
+}
+
+static void dm_mul(const DMat *a, const DMat *b, DMat *o) {
+    DMat r;
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) r.r[i * 3 + j] = a->r[i * 3] * b->r[j] + a->r[i * 3 + 1] * b->r[3 + j] + a->r[i * 3 + 2] * b->r[6 + j];
+        r.t[i] = a->r[i * 3] * b->t[0] + a->r[i * 3 + 1] * b->t[1] + a->r[i * 3 + 2] * b->t[2] + a->t[i];
+    }
+    *o = r;
+}
+static int dm_inv(const DMat *m, DMat *o) {
+    const double *a = m->r;
+    double c0 = a[4] * a[8] - a[5] * a[7], c1 = a[5] * a[6] - a[3] * a[8], c2 = a[3] * a[7] - a[4] * a[6];
+    double det = a[0] * c0 + a[1] * c1 + a[2] * c2;
+    if (fabs(det) < 1e-9) return 0;
+    double v[9] = {c0, a[2] * a[7] - a[1] * a[8], a[1] * a[5] - a[2] * a[4],
+                   c1, a[0] * a[8] - a[2] * a[6], a[2] * a[3] - a[0] * a[5],
+                   c2, a[1] * a[6] - a[0] * a[7], a[0] * a[4] - a[1] * a[3]};
+    for (int i = 0; i < 9; i++) o->r[i] = v[i] / det;
+    for (int i = 0; i < 3; i++) o->t[i] = -(o->r[i * 3] * m->t[0] + o->r[i * 3 + 1] * m->t[1] + o->r[i * 3 + 2] * m->t[2]);
+    return 1;
+}
+
+/* A matrix's columns as a turn (a unit quaternion) and their lengths: 0 if
+ * it isn't one (a slant, a mirror). */
+static int to_turn(const double *r, double q[4], double len[3]) {
+    double m[3][3];
+    for (int c = 0; c < 3; c++) {
+        len[c] = sqrt(r[c] * r[c] + r[3 + c] * r[3 + c] + r[6 + c] * r[6 + c]);
+        if (len[c] < 1e-4) return 0;
+        for (int i = 0; i < 3; i++) m[i][c] = r[i * 3 + c] / len[c];
+    }
+    for (int c = 0; c < 3; c++) {
+        int d = (c + 1) % 3;
+        if (fabs(m[0][c] * m[0][d] + m[1][c] * m[1][d] + m[2][c] * m[2][d]) > 0.02) return 0;
+    }
+    if (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+        m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]) < 0) return 0;
+    double tr = m[0][0] + m[1][1] + m[2][2], s;
+    if (tr > 0) {
+        s = sqrt(tr + 1) * 2;
+        q[0] = s / 4; q[1] = (m[2][1] - m[1][2]) / s; q[2] = (m[0][2] - m[2][0]) / s; q[3] = (m[1][0] - m[0][1]) / s;
+    } else {
+        int i = m[1][1] > m[0][0] ? 1 : 0;
+        if (m[2][2] > m[i][i]) i = 2;
+        int j = (i + 1) % 3, k = (i + 2) % 3;
+        s = sqrt(1 + m[i][i] - m[j][j] - m[k][k]) * 2;
+        q[1 + i] = s / 4;
+        q[0] = (m[k][j] - m[j][k]) / s;
+        q[1 + j] = (m[j][i] + m[i][j]) / s;
+        q[1 + k] = (m[k][i] + m[i][k]) / s;
+    }
+    double n = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (int i = 0; i < 4; i++) q[i] /= n;
+    return 1;
+}
+
+/* f of the way from a to b, along the turn between them. */
+static void dm_between(const DMat *a, const DMat *b, double f, DMat *o) {
+    double qa[4], qb[4], la[3], lb[3];
+    for (int i = 0; i < 3; i++) o->t[i] = a->t[i] + (b->t[i] - a->t[i]) * f;
+    if (!memcmp(a->r, b->r, sizeof a->r)) { memcpy(o->r, a->r, sizeof a->r); return; }
+    if (!to_turn(a->r, qa, la) || !to_turn(b->r, qb, lb)) {
+        for (int i = 0; i < 9; i++) o->r[i] = a->r[i] + (b->r[i] - a->r[i]) * f;
+        return;
+    }
+    double d = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3], ka, kb, q[4];
+    if (d < 0) { d = -d; for (int i = 0; i < 4; i++) qb[i] = -qb[i]; }
+    if (d > 0.9999) { ka = 1 - f; kb = f; }
+    else { double t = acos(d), s = sin(t); ka = sin((1 - f) * t) / s; kb = sin(f * t) / s; }
+    double n = 0;
+    for (int i = 0; i < 4; i++) { q[i] = qa[i] * ka + qb[i] * kb; n += q[i] * q[i]; }
+    n = sqrt(n);
+    double w = q[0] / n, x = q[1] / n, y = q[2] / n, z = q[3] / n;
+    double m[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+                   2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+                   2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)};
+    for (int i = 0; i < 9; i++) o->r[i] = m[i] * (la[i % 3] + (lb[i % 3] - la[i % 3]) * f);
+}
+
+#define FAR_STEP 1000.0                           /* further in one frame: put there, not walked */
+
+/* A part's way in the world from the picture shown to f of the way to the
+ * next: 0 if it stands still (or its way isn't known). */
+static int part_moved(uint32_t id, double f, DMat *m) {
+    const GtePose *a = gte_pose(id);
+    if (!a || !a->n) return 0;
+    const GtePose *b = pose_ahead(a->coord);
+    if (!b || b == a || b->n != a->n || memcmp(a->chain, b->chain, sizeof *a->chain * (size_t)a->n)) return 0;
+    if (!memcmp(a->local, b->local, sizeof *a->local * (size_t)a->n)) return 0;
+    double dist = 0;
+    for (int i = 0; i < 3; i++) dist += (b->w.t[i] - a->w.t[i]) * (b->w.t[i] - a->w.t[i]);
+    if (dist > FAR_STEP * FAR_STEP) return 0;
+    DMat w, l, inv;
+    dm_between(&a->local[a->n - 1], &b->local[a->n - 1], f, &w);
+    for (int k = a->n - 2; k >= 0; k--) { dm_between(&a->local[k], &b->local[k], f, &l); dm_mul(&w, &l, &w); }
+    if (!dm_inv(&a->w, &inv)) return 0;
+    dm_mul(&w, &inv, m);
+    return 1;
+}
+
+/* The parts of the picture being redrawn, each worked out once. */
+#define PARTS 4096
+static struct { uint32_t id, stamp; int moved; DMat v; } parts[PARTS];
+static uint32_t parts_now;
+
 /* ------------------------------------------------------------ redrawing */
 
 static SmoothOp *out;
@@ -377,7 +534,16 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
         return 0;
     }
     double Rm[3][3], T[3];
-    if (!camera_at(f, Rm, T)) return 0;
+    static int test = -1;                         /* (tests: both, or RT_SMOOTH_ONLY=camera / motion) */
+    static const char *only;
+    if (test < 0) { test = getenv("RT_SMOOTH") != NULL || getenv("RT_SMOOTH_TEST") != NULL; only = getenv("RT_SMOOTH_ONLY"); }
+    int cam = test ? !only || !strcmp(only, "camera") : g_smooth_camera;
+    int motion = test ? !only || !strcmp(only, "motion") : g_smooth_motion;
+    if (!camera_at(cam ? f : 0, Rm, T)) return 0;
+    if (motion && f > 0 && rec.cam) poses_ahead();
+    else motion = 0;
+    parts_now++;
+    int nmoved = 0;
     /* view now = D view then + d */
     double D[3][3], d[3], Rt[3][3];
     for (int i = 0; i < 3; i++)
@@ -395,11 +561,37 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
         const float *pj = &a->proj[i * 4];
         CV c[3];
         int behind = 0;
+        uint32_t any = p->v[0].part ? p->v[0].part : p->v[1].part ? p->v[1].part : p->v[2].part;
         for (int k = 0; k < 3; k++) {
             double z = p->v[k].z, v[3];
             v[0] = (p->v[k].x - pj[0]) / pj[3] * z / pj[2];
             v[1] = (p->v[k].y - pj[1]) * z / pj[2];
             v[2] = z;
+            uint32_t id = p->v[k].part ? p->v[k].part : any;
+            if (motion && id) {
+                uint32_t s = id % PARTS;
+                if (parts[s].id != id || parts[s].stamp != parts_now) {
+                    DMat m, ca, ci;
+                    parts[s].id = id;
+                    parts[s].stamp = parts_now;
+                    parts[s].moved = part_moved(id, f, &m);
+                    if (parts[s].moved) {         /* in the view then: to the world, along, and back */
+                        for (int r = 0; r < 3; r++) {
+                            for (int j = 0; j < 3; j++) { ca.r[r * 3 + j] = a->Rm[r][j]; }
+                            ca.t[r] = a->T[r];
+                        }
+                        dm_inv(&ca, &ci);
+                        dm_mul(&ca, &m, &m);
+                        dm_mul(&m, &ci, &parts[s].v);
+                        nmoved++;
+                    }
+                }
+                if (parts[s].moved) {
+                    const DMat *m = &parts[s].v;
+                    double u[3] = {v[0], v[1], v[2]};
+                    for (int r = 0; r < 3; r++) v[r] = m->r[r * 3] * u[0] + m->r[r * 3 + 1] * u[1] + m->r[r * 3 + 2] * u[2] + m->t[r];
+                }
+            }
             for (int r = 0; r < 3; r++) c[k].p[r] = D[r][0] * v[0] + D[r][1] * v[1] + D[r][2] * v[2] + d[r];
             c[k].v = p->v[k];
             behind += c[k].p[2] < NEAR;
@@ -418,6 +610,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
         if (np >= 3) put_tri(p, poly, pj);
         if (np == 4) { CV t[3] = {poly[0], poly[2], poly[3]}; put_tri(p, t, pj); }
     }
+    if (why) rt_log("smooth: f %.2f, %d parts moved, next picture %d ops", f, nmoved, rec.n);
     *ops = out;
     *n = nout;
     *x = disp_x; *y = disp_y; *w = disp_w; *h = disp_h;

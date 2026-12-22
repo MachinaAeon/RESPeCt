@@ -1769,7 +1769,9 @@ static void menu_build(void) {
     add_item(3, IT_BOOL, "Close model gaps", &g_cfg.gap_fill, 0, 1, 1,
              "Close the hair-thin gaps between models' parts and where walls meet, which flicker as things move at higher resolutions. Outlines stay as they are.");
     add_item(3, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
-             "With the graphics card: turning and walking are drawn at your screen's refresh rate, not the game's 30 frames a second. Enemies still move at 30.");
+             "With the graphics card: turning and walking are drawn at your screen's refresh rate, not the game's 30 frames a second.");
+    add_item(3, IT_BOOL, "Smooth movement (experimental)", &g_cfg.smooth_motion, 0, 1, 1,
+             "With the graphics card and Steady 3D: enemies, people and doors move at your screen's refresh rate too, between the game's own frames. Best with Smooth camera on.");
     sect("Colour and textures");
     add_item(3, IT_BOOL, "Smooth textures", &g_cfg.smooth_textures, 0, 1, 1,
              "Smooth the game's own textures on 3D surfaces at 2x and higher, as the PC version draws them, instead of square texels.");
@@ -1885,7 +1887,7 @@ static void apply_audio(void) {
 static void apply_settings(void) {
     apply_audio();
     g_opt_fov = g_cfg.field_of_view;
-    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
+    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera, g_smooth_motion; g_smooth_camera = g_cfg.smooth_camera; g_smooth_motion = g_cfg.smooth_motion; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
     rt_set_look_limit(g_cfg.look_limit);
     g_cheat_god = g_cfg.god_mode;
     g_cheat_infinite_ammo = g_cfg.infinite_ammo;
@@ -3269,7 +3271,7 @@ static void auto_resolution(int late) {
  * (DwmFlush), so each refresh gets one. */
 static int smooth_extra(LONGLONG left) {
     extern double g_smooth_lead;
-    if (!g_cfg.smooth_camera || menu_open || !gpu_shows()) return 0;
+    if ((!g_cfg.smooth_camera && !g_cfg.smooth_motion) || menu_open || !gpu_shows()) return 0;
     static DWORD checked;
     static int hz;
     if (!checked || GetTickCount() - checked > 2000) {
@@ -3664,7 +3666,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         g_mod_player_speed = g_cfg.player_speed;
     }
         g_opt_fov = g_cfg.field_of_view;
-    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera; g_smooth_camera = g_cfg.smooth_camera; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
+    { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera, g_smooth_motion; g_smooth_camera = g_cfg.smooth_camera; g_smooth_motion = g_cfg.smooth_motion; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
         apply_audio();
         pick_latest_slot();
         extern int g_opt_scale, g_opt_threads;

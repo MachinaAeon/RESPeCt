@@ -17,6 +17,7 @@ typedef struct {
     float x, y;                /* VRAM coordinates (drawing offset applied) */
     int r, g, b, u, v;
     float z;                   /* GTE screen depth (SZ), 0 = unknown */
+    uint32_t part;             /* the model part's pose it was projected with (gte.c), 0 = not known */
 } RVtx;
 
 enum { RP_TRI, RP_RECT, RP_LINE };

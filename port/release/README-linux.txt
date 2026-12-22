@@ -32,7 +32,7 @@ NVIDIA's driver), up to 8x, and the picture goes to the screen straight
 from it. Without a card that can, resurv.log says why and the processor
 draws it (up to 4x). Esc > Display has the resolution, widescreen, field
 of view, brightness and vsync; Esc > Graphics the smooth textures, 24-bit
-colour, HD textures and the smooth camera (screens faster than 60 Hz).
+colour, HD textures, the smooth camera and smooth movement.
 
 HD TEXTURES (OPTIONAL)
 ----------------------

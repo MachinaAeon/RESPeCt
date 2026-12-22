@@ -865,10 +865,36 @@ void sxy_scratch_store(uint32_t p, uint32_t v) {
 #define GS_WS_MATRIX    0x80065BB0u              /* GsWSMATRIX: world to screen */
 #define COORD_SUPER     0x4C                     /* GsCOORDINATE2: parent */
 
-typedef struct { double r[9], t[3]; } DMat;     /* rotation in 1.0 = 4096 units, translation */
 #define SHADOWS 64
 static struct { uint32_t addr, gen, root; DMat m; } shadow[SHADOWS];
-static uint32_t shadow_root;                     /* the chain's root (the model) of the last one found */
+
+static void dmat_read(uint32_t a, DMat *d) {
+    for (int i = 0; i < 9; i++) d->r[i] = (int16_t)MEM_R16(a + 2 * i) / 4096.0;
+    for (int i = 0; i < 3; i++) d->t[i] = (int32_t)MEM_R32(a + 0x14 + 4 * i);
+}
+
+/* Where each part stood when it was drawn, for smooth movement (smooth.c):
+ * its coordinate's chain up to the model's root, each link's own matrix.
+ * Every corner is marked with its part's pose (its number, from 1). */
+#define POSES 4096
+static GtePose poses[POSES];
+static uint32_t pose_last;
+const GtePose *gte_pose(uint32_t id) {
+    const GtePose *p = &poses[id % POSES];
+    return id && p->id == id ? p : NULL;
+}
+static uint32_t pose_keep(const uint32_t *chain, int n, const DMat *w) {
+    if (!++pose_last) pose_last = 1;
+    GtePose *p = &poses[pose_last % POSES];
+    p->id = pose_last;
+    p->coord = chain[0];
+    p->root = chain[n - 1];
+    p->n = n <= GTE_CHAIN ? n : 0;                /* (longer: it stays as it is) */
+    p->w = *w;
+    for (int k = 0; k < p->n; k++) { p->chain[k] = chain[k]; dmat_read(chain[k] + 4, &p->local[k]); }
+    return p->id;
+}
+static uint32_t shadow_root;                     /* the pose of the last one found */
 static int shadow_at;
 static DMat prec;                                /* the precise matrix in the GTE */
 /* prec_rot, prec_trans (declared at the top): RT / TR hold it */
@@ -877,13 +903,8 @@ static DMat prec;                                /* the precise matrix in the GT
  * (PushMatrix / PopMatrix) part after part, so any of them can come back. */
 #define KNOWN 64
 static struct { uint32_t w[5], gen, root; double r[9]; } known_rot[KNOWN];
-static struct { uint32_t w[3], gen; double t[3]; } known_trans[KNOWN];
+static struct { uint32_t w[3], gen, root; double t[3]; } known_trans[KNOWN];
 static int known_rot_at, known_trans_at;
-
-static void dmat_read(uint32_t a, DMat *d) {
-    for (int i = 0; i < 9; i++) d->r[i] = (int16_t)MEM_R16(a + 2 * i) / 4096.0;
-    for (int i = 0; i < 3; i++) d->t[i] = (int32_t)MEM_R32(a + 0x14 + 4 * i);
-}
 
 static void dmat_mul(const DMat *a, const DMat *b, DMat *o) {
     for (int i = 0; i < 3; i++) {
@@ -908,7 +929,7 @@ static void shadow_ls(uint32_t coord, uint32_t dest) {
     shadow[shadow_at].addr = dest;
     shadow[shadow_at].gen = pgen;
     shadow[shadow_at].m = ls;
-    shadow[shadow_at].root = chain[n - 1];
+    shadow[shadow_at].root = pose_keep(chain, n, &w);
 }
 
 static const DMat *shadow_of(uint32_t a) {
@@ -946,6 +967,7 @@ void gte_call_hook(uint32_t addr) {
         for (int i = 0; i < 3; i++) known_trans[known_trans_at].w[i] = MEM_R32(a + 0x14 + 4 * i);
         known_trans[known_trans_at].gen = pgen;
         memcpy(known_trans[known_trans_at].t, d->t, sizeof d->t);
+        known_trans[known_trans_at].root = shadow_root;
     }
 }
 
@@ -976,6 +998,10 @@ static void matrix_written(int r, uint32_t v) {
             if (known_trans[k].gen && known_trans[k].gen + 2 >= pgen && !memcmp(cur, known_trans[k].w, sizeof cur)) {
                 memcpy(prec.t, known_trans[k].t, sizeof prec.t);
                 prec_trans = 1;
+                /* parts turned alike share a rotation's words: the pose is the place's */
+                if (prec_rot && known_trans[k].root != prec_obj)
+                    for (int j = 0; j < KNOWN; j++)
+                        if (known_rot[j].root == known_trans[k].root && !memcmp(known_rot[j].r, prec.r, sizeof prec.r)) prec_obj = known_trans[k].root;
                 break;
             }
         }

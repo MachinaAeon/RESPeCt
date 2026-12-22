@@ -403,7 +403,7 @@ static void display_grab_bgrx_base(uint32_t *out, int *w, int *h) {
         if (ow > 0) {
             render_sync();
             int keep = g_display_keep_gpu && rgpu_present_active();
-            if (g_smooth_camera) {                 /* the camera as it is by the time this is seen */
+            if (g_smooth_camera || g_smooth_motion) {                 /* the camera as it is by the time this is seen */
                 const SmoothOp *ops;
                 int n, sx, sy, sw, sh;
                 double f = smooth_fraction(smooth_clock() + g_smooth_lead);

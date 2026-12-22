@@ -77,7 +77,14 @@ void gpu_vblank(void);
 extern uint32_t g_gp0_src;
 extern int g_widescreen, g_subpixel;
 /* o: the model the corner belongs to (its matrices' chain), 0 if not known */
-int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint32_t *o);
+int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint32_t *o);   /* o: its part's pose (gte_pose), 0 not known */
+/* A model part's pose when it was drawn (gte.c): the chain of coordinates
+ * from the part to the model's root, each one's own matrix (to its
+ * parent), and the part's place in the world. n 0: too long a chain. */
+#define GTE_CHAIN 14
+typedef struct { double r[9], t[3]; } DMat;     /* rotation in 1.0 = 4096 units, translation */
+typedef struct { uint32_t id, coord, root; int n; uint32_t chain[GTE_CHAIN]; DMat local[GTE_CHAIN], w; } GtePose;
+const GtePose *gte_pose(uint32_t id);           /* NULL: not known (any more) */
 void gte_precise_frame(void);
 /* A corner gte_precise gives with a depth under GTE_VIEW_Z / 2 wasn't
  * projected (it's nearer than GTE_NEAR_Z, or behind the camera): x and y

@@ -5,7 +5,7 @@
 
 #include "render.h"
 
-extern int g_smooth_camera;                       /* setting */
+extern int g_smooth_camera, g_smooth_motion;      /* settings: the camera; what moves in the world */
 
 /* render.c: what's queued for the high-resolution picture */
 void smooth_prim(const RPrim *p);
