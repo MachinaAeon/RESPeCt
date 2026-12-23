@@ -130,19 +130,6 @@ Each goes into the `mods` folder and applies on the next start. RESPeCt adds
 what the disc lacks: its option screens, menus and subtitles where the
 release had none.
 
-### HD movies (optional)
-
-Esc > Mods > "Build the HD movies mod" makes the game's movies four times as
-sharp, from your own disc and on your own graphics card (it needs Vulkan). It
-goes on from where it was if stopped.
-**Wait at the title screen until it's done before you play**: it works the graphics
-card hard, and the game runs slowly meanwhile, very slowly on a laptop or a
-PC without a graphics card of its own. It takes about 15 minutes on a laptop
-with a Radeon 680M; a separate graphics card should be quicker.
-The movies go into `mods/hd-movies` and show from the next start. The work is
-done by [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), which comes in
-the release's `upscaler` folder.
-
 ### Achievements (optional)
 
 RESPeCt can earn the [RetroAchievements](https://retroachievements.org)

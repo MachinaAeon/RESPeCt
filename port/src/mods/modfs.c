@@ -318,11 +318,11 @@ static int picture_in_place(const char *up) {
     char after;
     return !(sscanf(dir, "%u-%u%c", &b, &part, &after) == 3 && after == '/');
 }
-/* A movie's picture as a JPEG (M/OPENING.STR/0042.jpg), as "Build the
- * HD movies mod" makes them: only shown, nothing a quick save holds. They don't count at
- * all, so that making them, or switching them off, leaves the saves made
- * before as they are (and so the start doesn't read 7,000 pictures). The
- * other kinds count as they always have, for the saves made with them. */
+/* A movie's picture as a JPEG (M/OPENING.STR/0042.jpg): only shown, nothing
+ * a quick save holds. They don't count at all, so that adding thousands of
+ * them, or switching them off, leaves the saves made before as they are (and
+ * the start doesn't read them all). The other kinds count as they always
+ * have, for the saves made with them. */
 static int nquiet;
 static int movie_jpeg(const char *up) {
     const char *dot = strrchr(up, '.'), *slash = strrchr(up, '/');

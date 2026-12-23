@@ -590,13 +590,3 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 stb_truetype (draws the inventory's lettering) - https://github.com/nothings/stb
 
 Public domain (or MIT, at your choice). Sean Barrett / RAD Game Tools.
-
-==================================================================
-stb_image_write (saves the HD movies' pictures) - https://github.com/nothings/stb
-
-Public domain (or MIT, at your choice). Sean Barrett / RAD Game Tools.
-
-==================================================================
-Real-ESRGAN (the "upscaler" folder, a separate program) - https://github.com/xinntao/Real-ESRGAN
-
-MIT and BSD 3-Clause; its licenses are in upscaler/LICENSES.txt.

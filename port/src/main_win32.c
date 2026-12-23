@@ -25,7 +25,6 @@
 #include "capture.h"
 #include "captions.h"
 #include "ra_popup.h"
-#include "mods/movie_upscale.h"
 #include "shell.h"
 #include "inv.h"
 #include <ctype.h>
@@ -47,14 +46,13 @@ extern int g_opt_fov;                                                       /* g
 static int cutscene_frames;                /* frames in a cutscene so far (for the hint) */
 #define SAVE_SLOTS 99
 static int save_slot = 1;                  /* 1-99: F5 saves there, F9 loads it; F6/F7 pick */
-static char toast[400];
+static char toast[192];
 static DWORD toast_until;
 
-static void show_toast_for(const char *msg, DWORD ms) {
+static void show_toast(const char *msg) {
     snprintf(toast, sizeof toast, "%s", msg);
-    toast_until = GetTickCount() + ms;
+    toast_until = GetTickCount() + 2500;
 }
-static void show_toast(const char *msg) { show_toast_for(msg, 2500); }
 
 /* F12: the window as shown (the game's picture and the captions over it),
  * as screenshots\RESPeCt_<date>_<time>.png next to the exe. The PNG is
@@ -1861,8 +1859,6 @@ static void menu_build(void) {
              "Enemy models and animations bigger than the PS1's memory takes, in the extra memory. Next start.");
     sect("Tools");
     add_item(8, IT_ACTION, "Open the mods folder", (void *)4, 0, 0, 0, "Opens the mods folder: one folder per mod.");
-    add_item(8, IT_ACTION, "Build the HD movies mod", (void *)12, 0, 0, 0,
-             "Makes the game's movies four times as sharp, from your own disc. Please wait at the title screen until it's done before you play: the game runs slowly meanwhile, very slowly on a laptop. Stopped, it goes on from there. Needs Vulkan and 2 GB free. Next start.");
     add_item(8, IT_ACTION, "Build the Spanish mod from a PAL disc", (void *)6, 0, 0, 0,
              "Have the Spanish PAL disc (SLES-02732)? Pick its .cue, .bin or .chd and its Spanish text is made into mods\\espanol, from your own disc. Next start.");
     add_item(8, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
@@ -1989,22 +1985,6 @@ static void build_language_mod(LanguageBuilder build, const char *language, cons
     show_toast(m);
 }
 
-/* Mods menu, "Build the HD movies mod": starts it, or stops it (movie_upscale.c). */
-static char playing_disc[1200];
-static void upscale_movies(void) {
-    char why[256], m[400];
-    if (movie_upscale_running()) { movie_upscale_stop(); show_toast("Stopping: what's done is kept"); return; }
-    char dir[MAX_PATH];
-    GetModuleFileNameA(NULL, dir, MAX_PATH);
-    char *sl = strrchr(dir, '\\');
-    if (sl) sl[1] = 0;
-    if (movie_upscale_start(playing_disc, dir, why, sizeof why))
-        snprintf(m, sizeof m, "Making the HD movies. Please wait at the title screen until it's done before you play: the game runs slowly meanwhile. Esc > Mods shows how far it is, and stops it");
-    else
-        snprintf(m, sizeof m, "Couldn't make the HD movies: %s", why);
-    show_toast_for(m, 10000);
-}
-
 static void change(int i, int dir) {
     MenuItem *it = &items[i];
     switch (it->type) {
@@ -2038,7 +2018,6 @@ static void change(int i, int dir) {
         } else if ((intptr_t)it->val == 8) {
             build_language_mod(pal_portuguese_build, "Portuguese", "USA, SLUS-01087", "portugues");
         }
-        else if ((intptr_t)it->val == 12) upscale_movies();
         else if ((intptr_t)it->val == 9) {
             extern int debug_menu_request(void);                /* decomp/cheats.c */
             if (debug_menu_request()) show_toast("Opening the debug menu");
@@ -2503,9 +2482,7 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 }
 
 static const char *action_word(const MenuItem *it) {
-    static char w[48];
     switch ((intptr_t)it->val) {
-    case 12: movie_upscale_label(w, sizeof w); return w;
     case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Close"; case 11: return "Quit";
     case 5: return "Write"; default: return "Build";
     }
@@ -2580,7 +2557,7 @@ static void draw_control(HDC dc, const PanelFonts *F, int i, int rx, int ry, int
     }
     case IT_ACTION: {
         const char *w = action_word(it);
-        char lab[56];
+        char lab[40];
         snprintf(lab, sizeof lab, "%s \xE2\x80\xBA", w);
         int bw = g_text_w(dc, F->bold, w) + fh * 3, cx = rx + rw - bw, cy = ry + 3, chh = rh - 6;
         g_round(dc, cx, cy, bw, chh, chh / 2, sel ? RED : RGB(90, 30, 30));
@@ -3501,8 +3478,6 @@ void plat_frame(void) {
         ra_frame(menu_open);
         if (ra_settings_changed()) save_settings();
     }
-    char news[320];
-    if (movie_upscale_news(news, sizeof news)) show_toast_for(news, 10000);
     shell_tick();
     if (shell_mode() == SH_PAUSE) shell_run();   /* the pause menu */
     if (menu_open) menu_run();
@@ -3751,7 +3726,6 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         ra_set_http(win_http, "Windows");
         ra_set_toast(show_toast);
     }
-    snprintf(playing_disc, sizeof playing_disc, "%s", disc);
     if (!rt_boot(disc)) {
         char msg[512];
         snprintf(msg, sizeof msg, "Couldn't start the game from\n%s", disc);
