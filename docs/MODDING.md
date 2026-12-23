@@ -712,6 +712,12 @@ say 1280x960. RESPeCt follows which of the stream's frames the game is
 showing, so the pictures keep the game's own timing, in step with the
 sound; a frame with no picture shows the disc's.
 
+Esc > Mods > "Build the HD movies mod" makes such pictures of every movie
+from the player's disc (`mods/hd-movies`, 1280x960 JPEGs; built from source,
+run `tools/get_upscaler.sh` and copy `port/build/upscaler/windows` or `linux`
+next to the program as `upscaler`). A movie's JPEGs leave quick saves alone:
+unlike other files, they don't tie a save to the mods it was made with.
+
 A whole movie can also be a video file, read as it plays: the PC
 version's own (`avi/Opening.avi`, by its PC name, for the stream of the
 same name) or any video as `M/OPENING.STR/video.mp4` (AVI, MPG, MP4, MKV,

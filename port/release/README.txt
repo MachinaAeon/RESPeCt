@@ -125,6 +125,19 @@ disc's .cue, .bin or .chd: the texts, the movies' subtitles and the menus'
 pictures and letters are made into mods\portugues from your own disc, and
 apply on the next start.
 
+HD MOVIES (OPTIONAL)
+--------------------
+Esc > Mods > "Build the HD movies mod" makes the game's movies four times
+as sharp, from your own disc and on your own graphics card (NVIDIA, AMD or
+Intel, with Vulkan). It runs in the background while you play or sit at the
+title screen; the button shows how far it is and stops it. Stopped, or with
+the game closed, it goes on from there the next time you press it. How long
+it takes depends on your graphics card. It needs about 2 GB of free space
+while it works. The movies go into mods\hd-movies and show from the next
+start; switch them off on the Mods page, or delete the folder. Your quick
+saves keep working either way. The work is done by Real-ESRGAN, in the
+"upscaler" folder that came with RESPeCt: keep it next to the program.
+
 ACHIEVEMENTS (OPTIONAL)
 ----------------------
 RESPeCt can earn the RetroAchievements (retroachievements.org) set made for

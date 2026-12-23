@@ -317,8 +317,20 @@ static int picture_in_place(const char *up) {
     char after;
     return !(sscanf(dir, "%u-%u%c", &b, &part, &after) == 3 && after == '/');
 }
-uint64_t modfs_signature(void) { return nused ? (mod_signature ? mod_signature : 1) : 0; }
-uint64_t modfs_signature2(void) { return nused ? (mod_signature2 ? mod_signature2 : 1) : 0; }
+/* A movie's picture as a JPEG (M/OPENING.STR/0042.jpg), as "Build the
+ * HD movies mod" makes them: only shown, nothing a quick save holds. They don't count at
+ * all, so that making them, or switching them off, leaves the saves made
+ * before as they are (and so the start doesn't read 7,000 pictures). The
+ * other kinds count as they always have, for the saves made with them. */
+static int nquiet;
+static int movie_jpeg(const char *up) {
+    const char *dot = strrchr(up, '.'), *slash = strrchr(up, '/');
+    if (strncmp(up, "M/", 2) || !dot || !slash || slash - up < 6 || strncmp(slash - 4, ".STR", 4)) return 0;
+    if (strcmp(dot, ".JPG") && strcmp(dot, ".JPEG")) return 0;
+    return slash + 1 < dot && strspn(slash + 1, "0123456789") == (size_t)(dot - slash - 1);
+}
+uint64_t modfs_signature(void) { return nused > nquiet ? (mod_signature ? mod_signature : 1) : 0; }
+uint64_t modfs_signature2(void) { return nused > nquiet ? (mod_signature2 ? mod_signature2 : 1) : 0; }
 /* savestate.c: the files' list for a quick save (16 bytes a file: its
  * name's hash, its content's), and what differs from a save's list, in
  * the log (up to 12 lines). */
@@ -417,7 +429,7 @@ static void apply(const char *mod, const char *rel, const char *path) {
     /* Keep the supplied name in state identity and manifest-source exclusion.
      * Only dispatch strips the PC installation's verified PSX_DATA wrapper. */
     mod_current = mod;
-    {   /* (a picture of a packed archive also goes into the blocks that hold
+    if (!movie_jpeg(up)) {   /* (a picture of a packed archive also goes into the blocks that hold
          * the same picture, picture_twins: packed again, so it counts whole) */
         int in_place = picture_in_place(up);
         int twins = in_place && (!strncmp(up + 9, "OBJ.DAT/", 8) || !strncmp(up + 9, "EV_OBJ.DAT/", 11) || !strncmp(up + 9, "ITEMDAT.DAT/", 12));
@@ -1171,7 +1183,7 @@ static int cmp_str(const void *a, const void *b) { return strcasecmp(*(char *con
  * Cache the final (possibly relocated) archive sizes once, after grow_all.
  * Never touch a relocated archive by its former LBA: find its named copy. */
 uint32_t modfs_static_end(void) { return room_bytes ? g_room_win_end : 0x80200000u + ((ext_used + 15u) & ~15u); }
-int modfs_dynamic_models(void) { return mod_memory_models && nused > 0; }
+int modfs_dynamic_models(void) { return mod_memory_models && nused > nquiet; }
 static Touched *memory_archive(const char *name) {
     for (int i = 0; i < ntouched; i++) if (!strcmp(touched[i].name, name)) return &touched[i];
     return touch(disc_index(name));
@@ -1315,7 +1327,7 @@ void modfs_open(void) {
         if (nused > before) nmods++;
         free(names[i]);
     }
-    if (nused) note("mods: identity %016llX (quick saves are tied to it)", (unsigned long long)modfs_signature2());
+    if (nused > nquiet) note("mods: identity %016llX (quick saves are tied to it)", (unsigned long long)modfs_signature2());
     enemies_done();
     variants_done();                             /* (before packs_done: inside packed blocks too) */
     packs_done();
@@ -1335,7 +1347,7 @@ void modfs_open(void) {
         ext_image_n = ext_used;
         note("mods: %u bytes past the game's 2 MB of RAM", ext_used);
     }
-    if (nused || nskipped) note("mods: %d files from %d mods, %d not used", nused, nmods, nskipped);
+    if (nused || nskipped) rt_log("mods: %d files from %d mods, %d not used", nused, nmods, nskipped);
 }
 
 int modfs_used(void) { return nused; }

@@ -196,6 +196,8 @@ release: $(WDBUILD)/RESPeCt.exe release/README.txt release/THIRD_PARTY_LICENSES.
 	rm -rf build/release && mkdir -p build/release/RESPeCt
 	cp $(WDBUILD)/RESPeCt.exe release/README.txt release/THIRD_PARTY_LICENSES.txt release/recomplauncher.json build/release/RESPeCt/
 	cp ../LICENSE build/release/RESPeCt/LICENSE.txt
+	../tools/get_upscaler.sh && cp -r build/upscaler/windows build/release/RESPeCt/upscaler && rm build/release/RESPeCt/upscaler/.done
+	cp release/UPSCALER_LICENSES.txt build/release/RESPeCt/upscaler/LICENSES.txt
 	cd build/release && python3 -c "import shutil; shutil.make_archive('RESPeCt-$(RESPECT_VERSION)-windows-x64', 'zip', '.', 'RESPeCt')"
 
 # The Linux download: the program, its readme and the licenses, in a .tar.gz.
@@ -206,6 +208,8 @@ release-linux: $(DBUILD)/RESPeCt release/README-linux.txt release/THIRD_PARTY_LI
 	cp release/README-linux.txt build/release-linux/RESPeCt/README.txt
 	cp release/THIRD_PARTY_LICENSES.txt release/recomplauncher.json build/release-linux/RESPeCt/
 	cp ../LICENSE build/release-linux/RESPeCt/LICENSE.txt
+	../tools/get_upscaler.sh && cp -r build/upscaler/linux build/release-linux/RESPeCt/upscaler && rm build/release-linux/RESPeCt/upscaler/.done
+	cp release/UPSCALER_LICENSES.txt build/release-linux/RESPeCt/upscaler/LICENSES.txt
 	mkdir -p build/release-linux/RESPeCt/fonts && cp release/fonts/DejaVuSans.ttf release/fonts/DejaVuSans-Bold.ttf build/release-linux/RESPeCt/fonts/
 	cd build/release-linux && tar czf RESPeCt-$(RESPECT_VERSION)-linux-x86_64.tar.gz RESPeCt
 	@if [ -e ../disc/image/survivor.bin ]; then python3 ../tools/audit_exe.py build/release-linux/RESPeCt/RESPeCt | tail -1; fi

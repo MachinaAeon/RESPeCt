@@ -159,6 +159,7 @@ static int movie_apply(const char *mod, const char *rel, const char *up, const c
     pics[npics] = (Pic){fi, (uint32_t)frame, (uint32_t)npics, strdup(path)};
     npics++;
     nused++;
+    nquiet += movie_jpeg(up);
     return 1;
 }
 
