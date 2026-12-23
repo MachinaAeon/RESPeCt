@@ -314,7 +314,7 @@
       "id": "smooth_camera",
       "label": "Smooth Camera",
       "group": "Graphics",
-      "help": "Draws turning and walking at your screen's refresh rate; enemies still move at 30. Experimental, needs the graphics card.",
+      "help": "Draws turning and walking at your screen's refresh rate. Experimental, needs the graphics card.",
       "choices": [
         {
           "label": "Off",
@@ -331,6 +331,29 @@
       ],
       "defaults": {
         "video/smooth_camera": "0"
+      }
+    },
+    {
+      "id": "smooth_movement",
+      "label": "Smooth Movement",
+      "group": "Graphics",
+      "help": "Moves enemies, people, doors and effects at your screen's refresh rate too. Best with Smooth Camera on. Experimental, needs the graphics card.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "video/smooth_motion": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "video/smooth_motion": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "video/smooth_motion": "0"
       }
     },
     {
