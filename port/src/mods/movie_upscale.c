@@ -82,9 +82,16 @@ static uint16_t code_at[1 << 16];                    /* the next 16 bits -> whic
 static uint8_t zigzag[64];
 static float cosines[8][8];
 
-static const uint8_t quant[64] = {                   /* (in the zigzag's order) */
-    2, 16, 16, 19, 16, 19, 22, 22, 22, 22, 22, 22, 26, 24, 26, 27, 27, 27, 26, 26, 26, 26, 27, 27, 27, 29, 29, 29, 34, 34, 34, 29,
-    29, 29, 27, 27, 29, 29, 32, 32, 34, 34, 37, 38, 37, 35, 35, 34, 35, 38, 38, 40, 40, 40, 48, 48, 46, 46, 56, 56, 58, 69, 69, 83};
+static const uint8_t mpeg_quant[64] = {              /* MPEG-1's default for a whole picture, as the standard lists it */
+    8, 16, 19, 22, 26, 27, 29, 34,
+    16, 16, 22, 24, 27, 29, 34, 37,
+    19, 22, 26, 27, 29, 34, 34, 38,
+    22, 22, 26, 27, 29, 34, 37, 40,
+    22, 26, 27, 29, 32, 35, 40, 48,
+    26, 27, 29, 32, 35, 40, 48, 58,
+    26, 27, 29, 34, 38, 46, 56, 69,
+    27, 29, 35, 38, 46, 56, 69, 83};
+static uint8_t quant[64];                            /* in the zigzag's order; the PS1's first is 2, not 8 */
 
 static void tables(void) {
     if (code_at[0x8000 | 0x4000]) return;
@@ -97,6 +104,7 @@ static void tables(void) {
             int y = s & 1 ? j : s - j, x = s - y;    /* odd diagonals go down, even ones up */
             if (x < 8 && y < 8) zigzag[k++] = (uint8_t)(y * 8 + x);
         }
+    for (int k = 0; k < 64; k++) quant[k] = k ? mpeg_quant[zigzag[k]] : 2;
     for (int u = 0; u < 8; u++)
         for (int x = 0; x < 8; x++) cosines[u][x] = (float)((u ? 0.5 : sqrt(0.125)) * cos((2 * x + 1) * u * 3.14159265358979 / 16));
 }
