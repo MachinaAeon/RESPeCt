@@ -298,7 +298,7 @@ static void apply_gamma(uint32_t *out, size_t n) {
     }
 }
 
-const uint32_t *modfs_movie_picture(int *w, int *h);
+const uint32_t *modfs_movie_picture(int *w, int *h, uint32_t *serial);
 
 /* A picture (BGRX) to w x h, bilinear: smaller pictures are blown up
  * smoothly, bigger ones are averaged over each output pixel's area. */
@@ -356,14 +356,34 @@ static void display_grab_bgrx_base(uint32_t *out, int *w, int *h) {
     int s = render_scale();
     const uint32_t *mp;
     int mw, mh;
-    if (d.enabled && (mp = modfs_movie_picture(&mw, &mh))) {   /* a mod's picture for this frame of a movie */
+    uint32_t serial;
+    if (d.enabled && (mp = modfs_movie_picture(&mw, &mh, &serial))) {   /* a mod's picture for this frame of a movie */
         int ow = d.w * s, oh = d.h * s;
-        if (render_on_gpu() && g_display_w > 0 && g_display_h > 0) { ow = g_display_w; oh = g_display_h; }
+        if (g_display_w > 0 && g_display_h > 0 && (render_on_gpu() || mw >= d.w * 2)) { ow = g_display_w; oh = g_display_h; }
+        /* A big one goes to the screen as it is, and what draws the window
+         * stretches it; made to size here (a small one, or one much bigger
+         * than the window), it is kept until the picture changes: doing it
+         * for every frame shown took longer than the frame. */
+        if (g_display_smooth && mw >= d.w * 2 && mw <= 2560 && mh <= 1920 && mw < ow * 2) { ow = mw; oh = mh; }
         while (ow > 2560 || oh > 1920) { ow = ow * 3 / 4; oh = oh * 3 / 4; }
-        picture_scale(mp, mw, mh, out, ow, oh);
+        static uint32_t *made, made_serial;
+        static int made_w, made_h, made_bright;
+        int as_is = ow == mw && oh == mh && g_brightness == 100;
+        if (!as_is && (!made || made_serial != serial || made_w != ow || made_h != oh || made_bright != g_brightness)) {
+            if (!made) made = malloc((size_t)2560 * 1920 * 4);
+            if (made) {
+                if (ow == mw && oh == mh) memcpy(made, mp, (size_t)ow * oh * 4);
+                else picture_scale(mp, mw, mh, made, ow, oh);
+                apply_gamma(made, (size_t)ow * oh);
+                made_serial = serial;
+                made_w = ow;
+                made_h = oh;
+                made_bright = g_brightness;
+            }
+        }
+        if (as_is || made) memcpy(out, as_is ? mp : made, (size_t)ow * oh * 4);
         *w = ow;
         *h = oh;
-        apply_gamma(out, (size_t)ow * oh);
         return;
     }
     if (d.rgb24 && d.enabled && s > 1 && g_opt_movie_upscale && d.w <= 640 && d.h <= 512) {

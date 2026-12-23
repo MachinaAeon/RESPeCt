@@ -55,6 +55,7 @@
 #include <math.h>
 #include <dirent.h>
 #include <stdio.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>

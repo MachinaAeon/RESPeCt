@@ -129,12 +129,17 @@ HD MOVIES (OPTIONAL)
 --------------------
 Esc > Mods > "Build the HD movies mod" makes the game's movies four times
 as sharp, from your own disc and on your own graphics card (NVIDIA, AMD or
-Intel, with Vulkan). It runs in the background while you play or sit at the
-title screen; the button shows how far it is and stops it. Stopped, or with
-the game closed, it goes on from there the next time you press it. How long
-it takes depends on your graphics card. It needs about 2 GB of free space
-while it works. The movies go into mods\hd-movies and show from the next
-start; switch them off on the Mods page, or delete the folder. Your quick
+Intel, with Vulkan). The button shows how far it is and stops it.
+Stopped, or with the game closed, it goes on from there the next time you
+press it.
+
+Leave the game at the title screen until it's done: it works the graphics
+card hard, and the game runs slowly meanwhile, very slowly on a laptop or a
+PC without a graphics card of its own. It takes about 15 minutes on a laptop
+with a Radeon 680M; a separate graphics card should be quicker.
+
+It needs about 2 GB of free space while it works. The movies go into
+mods\hd-movies and show from the next start; switch them off on the Mods page, or delete the folder. Your quick
 saves keep working either way. The work is done by Real-ESRGAN, in the
 "upscaler" folder that came with RESPeCt: keep it next to the program.
 

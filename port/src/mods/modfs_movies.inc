@@ -356,35 +356,104 @@ void modfs_movie_vblank(void) {
     png_write(path, rgb, w, h);
 }
 
+/* A mod's picture read and decoded (BGRX), or NULL and why not. */
+static uint32_t *pic_decode(const char *path, int *w, int *h, const char **why) {
+    long n = 0;
+    int c;
+    uint8_t *d = load(path, &n);
+    uint8_t *img = d ? stbi_load_from_memory(d, (int)n, w, h, &c, 4) : NULL;
+    free(d);
+    *why = !img ? "couldn't read it as a picture" : *w > 4096 || *h > 4096 ? "bigger than 4096x4096" : NULL;
+    size_t px = *why ? 0 : (size_t)*w * *h;
+    uint32_t *o = px ? malloc(px * 4) : NULL;
+    for (size_t i = 0; o && i < px; i++) o[i] = img[i * 4 + 2] | (uint32_t)img[i * 4 + 1] << 8 | (uint32_t)img[i * 4] << 16;
+    stbi_image_free(img);
+    if (!o && !*why) *why = "no memory for it";
+    return o;
+}
+
+/* The picture after the one shown, decoded ahead on a thread of its own: a
+ * 1280x960 JPEG takes half a frame's time or more, all at once. */
+static struct {
+    pthread_mutex_t lock;
+    pthread_cond_t wake, ready;
+    int up;                                      /* 1 the thread runs, -1 it couldn't be made */
+    int busy;                                    /* p is being decoded */
+    const Pic *p;
+    uint32_t *px;
+    int w, h;
+    const char *why;
+} ahead = {.lock = PTHREAD_MUTEX_INITIALIZER, .wake = PTHREAD_COND_INITIALIZER, .ready = PTHREAD_COND_INITIALIZER};
+
+static void *ahead_thread(void *arg) {
+    (void)arg;
+    pthread_mutex_lock(&ahead.lock);
+    for (;;) {
+        while (!ahead.busy) pthread_cond_wait(&ahead.wake, &ahead.lock);
+        const char *path = ahead.p->path, *why;
+        pthread_mutex_unlock(&ahead.lock);
+        int w = 0, h = 0;
+        uint32_t *px = pic_decode(path, &w, &h, &why);
+        pthread_mutex_lock(&ahead.lock);
+        ahead.px = px;
+        ahead.w = w;
+        ahead.h = h;
+        ahead.why = why;
+        ahead.busy = 0;
+        pthread_cond_signal(&ahead.ready);
+    }
+    return NULL;
+}
+
+/* p's picture, decoded ahead or now; then the one after it is begun. */
+static uint32_t *pic_take(const Pic *p, int *w, int *h, const char **why) {
+    uint32_t *px;
+    pthread_mutex_lock(&ahead.lock);
+    while (ahead.busy) pthread_cond_wait(&ahead.ready, &ahead.lock);
+    if (ahead.p == p) { px = ahead.px; *w = ahead.w; *h = ahead.h; *why = ahead.why; }
+    else { free(ahead.px); px = pic_decode(p->path, w, h, why); }
+    ahead.px = NULL;
+    ahead.p = NULL;
+    if (!ahead.up) {
+        pthread_t t;
+        ahead.up = pthread_create(&t, NULL, ahead_thread, NULL) ? -1 : 1;
+        if (ahead.up > 0) pthread_detach(t);
+    }
+    if (ahead.up > 0 && p + 1 < pics + npics && p[1].fi == p->fi) {
+        ahead.p = p + 1;
+        ahead.busy = 1;
+        pthread_cond_signal(&ahead.wake);
+    }
+    pthread_mutex_unlock(&ahead.lock);
+    return px;
+}
+
 /* display.c: a mod's picture for what the screen shows now (BGRX, its
- * size), or NULL. The last one stays decoded. */
-const uint32_t *modfs_movie_picture(int *w, int *h) {
+ * size), or NULL. The last one stays decoded; serial changes with the
+ * picture. */
+const uint32_t *modfs_movie_picture(int *w, int *h, uint32_t *serial) {
+    static uint32_t count;
     if (now.fi < 0 || g_frame - g_mdec_frame >= 8) return NULL;
     const Pic *p = pic_find(now.fi, now.frame);
-    if (!p) return video_picture(now.fi, now.frame, w, h);
+    if (!p) {
+        static Shown vid = {-1, 0};
+        if (vid.fi != now.fi || vid.frame != now.frame) { vid = now; count++; }
+        *serial = count;
+        return video_picture(now.fi, now.frame, w, h);
+    }
     static const Pic *have;
     static uint32_t *px;
     static int pw, ph;
     if (p != have) {
+        const char *why;
         have = p;
+        count++;
         free(px);
-        px = NULL;
-        long n = 0;
-        uint8_t *d = load(p->path, &n);
-        int c;
-        uint8_t *img = d ? stbi_load_from_memory(d, (int)n, &pw, &ph, &c, 4) : NULL;
-        free(d);
-        if (!img || pw > 4096 || ph > 4096) {
-            note("mods: %s: %s: not shown", p->path, img ? "bigger than 4096x4096" : "couldn't read it as a picture");
-            stbi_image_free(img);
-            return NULL;
-        }
-        px = malloc((size_t)pw * ph * 4);
-        for (size_t i = 0; i < (size_t)pw * ph; i++)
-            px[i] = img[i * 4 + 2] | (uint32_t)img[i * 4 + 1] << 8 | (uint32_t)img[i * 4] << 16;
-        stbi_image_free(img);
+        px = pic_take(p, &pw, &ph, &why);
+        if (!px) note("mods: %s: %s: not shown", p->path, why);
     }
     if (!px) return NULL;
+    *serial = count;
     *w = pw;
     *h = ph;
     return px;
