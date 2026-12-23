@@ -133,8 +133,8 @@ Intel, with Vulkan). The button shows how far it is and stops it.
 Stopped, or with the game closed, it goes on from there the next time you
 press it.
 
-Leave the game at the title screen until it's done: it works the graphics
-card hard, and the game runs slowly meanwhile, very slowly on a laptop or a
+Wait at the title screen until it's done before you play: it works the
+graphics card hard, and the game runs slowly meanwhile, very slowly on a laptop or a
 PC without a graphics card of its own. It takes about 15 minutes on a laptop
 with a Radeon 680M; a separate graphics card should be quicker.
 

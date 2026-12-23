@@ -1704,7 +1704,7 @@ static void menu_build(void) {
     sect("Tools");
     add_item(8, IT_ACTION, "Open the mods folder", (void *)4, 0, 0, 0, "Opens the mods folder: one folder per mod.");
     add_item(8, IT_ACTION, "Build the HD movies mod", (void *)12, 0, 0, 0,
-             "Makes the game's movies four times as sharp, from your own disc. It works the graphics card hard (Vulkan): the game runs slowly meanwhile, very slowly on a laptop, so leave it at the title screen. Stopped, it goes on from there. Needs 2 GB free. Next start.");
+             "Makes the game's movies four times as sharp, from your own disc. Please wait at the title screen until it's done before you play: the game runs slowly meanwhile, very slowly on a laptop. Stopped, it goes on from there. Needs Vulkan and 2 GB free. Next start.");
     add_item(8, IT_ACTION, "Build the Spanish mod from a PAL disc", (void *)6, 0, 0, 0,
              "Have the Spanish PAL disc (SLES-02732)? Pick its .cue, .bin or .chd and its Spanish text is made into mods/espanol, from your own disc. Next start.");
     add_item(8, IT_ACTION, "Build the French mod from a PAL disc", (void *)7, 0, 0, 0,
@@ -1864,7 +1864,7 @@ static void upscale_movies(void) {
     char why[256], m[400];
     if (movie_upscale_running()) { movie_upscale_stop(); show_toast("Stopping: what's done is kept"); return; }
     if (movie_upscale_start(playing_disc, base_dir, why, sizeof why))
-        snprintf(m, sizeof m, "Making the HD movies. The game runs slowly until it's done: leave it at the title screen. Esc > Mods shows how far it is, and stops it");
+        snprintf(m, sizeof m, "Making the HD movies. Please wait at the title screen until it's done before you play: the game runs slowly meanwhile. Esc > Mods shows how far it is, and stops it");
     else
         snprintf(m, sizeof m, "Couldn't make the HD movies: %s", why);
     show_toast_for(m, 10000);
