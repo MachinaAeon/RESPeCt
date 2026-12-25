@@ -19,7 +19,11 @@
  * picture's poses are known too, so each joint is put between the two and
  * the corners go along with their part. What has no pose in both (a
  * shot's flash, a model just come or gone, one put somewhere else) stays as it is
- * till the next picture. */
+ * till the next picture.
+ *
+ * Fades are a see-through tile over the whole screen, a shade darker (or
+ * whiter) each picture: with smooth movement its shade goes from the one to
+ * the next too. */
 #ifdef _WIN32
 #include <windows.h>                              /* (before rt.h: its register names) */
 #else
@@ -49,7 +53,7 @@ typedef struct {
     float *proj;                                  /* per op: centre x, y, projection distance, x squeeze */
     double Rm[3][3], T[3], C[3];                   /* camera: view = Rm world + T; position C */
     int cam, yaw, pitch;                          /* yaw and pitch then (game units) */
-    int threed, tainted;
+    int threed, tainted, fed;
     unsigned serial;
     double shown, ready;                          /* when it was shown; when its drawing began */
 } Frame;
@@ -59,6 +63,7 @@ static unsigned serial;
 static double pace;                              /* how long a picture is shown (seconds) */
 static int disp_x, disp_y, disp_w, disp_h;
 
+static int feeds_back(const Frame *f);
 static const HdImg **held;
 static int nheld, capheld;
 static int cmp_ptr(const void *a, const void *b) {
@@ -228,6 +233,7 @@ void smooth_flip(int x, int y) {
     }
     s->n = k;
     s->tainted = tainted;
+    s->fed = feeds_back(s);
     /* the HD images it draws from: kept while it's shown */
     nheld = 0;
     for (int i = 0; i < k; i++) {
@@ -531,6 +537,95 @@ static int part_moved(uint32_t id, double f, DMat *m) {
 static struct { uint32_t id, stamp; int moved; DMat v; } parts[PARTS];
 static uint32_t parts_now;
 
+/* ------------------------------------------------------------ fades */
+
+typedef struct { int at, abr, rgb[3]; } Cover;    /* a tile over the whole picture: its op, how it blends, its shade */
+#define COVERS 8
+#define BIG_STEP 0x40                             /* more in one picture: a flash, a cut: as it is */
+
+static int is_cover(const SmoothOp *o) {
+    const RPrim *p = &o->p;
+    if (o->kind != SO_PRIM || p->kind != RP_RECT || !p->semi || p->textured || p->abr == 0 || p->sqx1 > p->sqx0) return 0;
+    /* (abr 0, half and half, has no shade that shows nothing) */
+    int w = p->dx2 - p->dx1 + 1, h = p->dy2 - p->dy1 + 1;
+    return w >= disp_w && h >= disp_h * 9 / 10 && p->v[0].x <= p->dx1 && p->v[0].y <= p->dy1 && p->v[0].x + p->w > p->dx2 && p->v[0].y + p->h > p->dy2;
+}
+static int covers_in(const Frame *f, Cover *c) {
+    int n = 0;
+    for (int i = 0; i < f->n && n < COVERS; i++) {
+        if (!is_cover(&f->ops[i])) continue;
+        const RPrim *p = &f->ops[i].p;
+        c[n++] = (Cover){i, p->abr, {p->v[0].r, p->v[0].g, p->v[0].b}};
+    }
+    return n;
+}
+static int small_step(const int *a, const int *b) {
+    int any = 0;
+    for (int i = 0; i < 3; i++) {
+        if (abs(a[i] - b[i]) > BIG_STEP) return 0;
+        any |= a[i] != b[i];
+    }
+    return any;
+}
+
+/* What the fades are f of the way to the next picture: for the shown one's
+ * tiles their shades now; and tiles only the next one has (a fade's first
+ * step), to be put in before op `at`. */
+static struct { Cover c[COVERS]; int n; struct { int at; SmoothOp o; } add[COVERS]; int nadd; } fades;
+static int fades_at(double f) {
+    static const int none[3];
+    Cover next[COVERS];
+    int moved = 0, used[COVERS] = {0};
+    fades.nadd = 0;
+    fades.n = covers_in(&shown[0], fades.c);
+    if (f <= 0 || !rec.cam) return 0;
+    int nn = covers_in(&rec, next);
+    for (int i = 0; i < fades.n; i++) {
+        Cover *c = &fades.c[i];
+        const int *to = none;                     /* gone in the next: the last step of a fade in */
+        for (int k = 0; k < nn; k++)
+            if (!used[k] && next[k].abr == c->abr) { used[k] = 1; to = next[k].rgb; break; }
+        if (!small_step(c->rgb, to)) continue;
+        for (int j = 0; j < 3; j++) c->rgb[j] += (int)lround((to[j] - c->rgb[j]) * f);
+        moved++;
+    }
+    for (int k = 0; k < nn; k++) {
+        if (used[k] || !small_step(none, next[k].rgb)) continue;
+        SmoothOp o = rec.ops[next[k].at];
+        o.p.v[0].x += (float)(disp_x - o.p.dx1);  /* (it was made for the other buffer) */
+        o.p.v[0].y += (float)(disp_y - o.p.dy1);
+        o.p.dx2 += disp_x - o.p.dx1; o.p.dx1 = disp_x;
+        o.p.dy2 += disp_y - o.p.dy1; o.p.dy1 = disp_y;
+        o.p.v[0].r = (int)lround(next[k].rgb[0] * f);
+        o.p.v[0].g = (int)lround(next[k].rgb[1] * f);
+        o.p.v[0].b = (int)lround(next[k].rgb[2] * f);
+        int after = rec.n - 1 - next[k].at;       /* what's drawn over it, there as here */
+        fades.add[fades.nadd].at = after < shown[0].n ? shown[0].n - after : shown[0].n;
+        fades.add[fades.nadd++].o = o;
+        moved++;
+    }
+    return moved;
+}
+
+/* Made from the screen itself (the death's swirl: the picture before, grown
+ * and laid over this one): that's been drawn over since, so it can't be
+ * drawn again. A small piece of the screen (water, glass) is let be. */
+static int feeds_back(const Frame *f) {
+    for (int i = 0; i < f->n; i++) {
+        const RPrim *p = &f->ops[i].p;
+        if (f->ops[i].kind != SO_PRIM || !p->textured || p->depth != 2 || p->kind == RP_LINE) continue;
+        if (p->tx >= disp_x + disp_w || p->tx + 256 <= disp_x || p->ty >= 480) continue;
+        float x0 = p->v[0].x, y0 = p->v[0].y, x1 = x0, y1 = y0;
+        if (p->kind == RP_RECT) { x1 += (float)p->w; y1 += (float)p->h; }
+        else for (int k = 1; k < 3; k++) {
+            x0 = fminf(x0, p->v[k].x); x1 = fmaxf(x1, p->v[k].x);
+            y0 = fminf(y0, p->v[k].y); y1 = fmaxf(y1, p->v[k].y);
+        }
+        if ((x1 - x0) * (y1 - y0) > 0.4f * (float)(disp_w * disp_h)) return 1;
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------ redrawing */
 
 static SmoothOp *out;
@@ -575,16 +670,18 @@ static void put_tri(const RPrim *src, const CV *c, const float *pj) {
 
 int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w, int *h) {
     const Frame *a = &shown[0];
-    if (!a->n || !a->threed || a->tainted) {
-        if (why) rt_log("smooth: not redrawn: %d ops, %d 3D, tainted %d", a->n, a->threed, a->tainted);
-        return 0;
-    }
-    double Rm[3][3], T[3];
     static int test = -1;                         /* (tests: both, or RT_SMOOTH_ONLY=camera / motion) */
     static const char *only;
     if (test < 0) { test = getenv("RT_SMOOTH") != NULL || getenv("RT_SMOOTH_TEST") != NULL; only = getenv("RT_SMOOTH_ONLY"); }
     int cam = test ? !only || !strcmp(only, "camera") : g_smooth_camera;
     int motion = test ? !only || !strcmp(only, "motion") : g_smooth_motion;
+    if (!a->n || !a->threed || a->tainted || a->fed) {
+        if (why) rt_log("smooth: not redrawn: %d ops, %d 3D, tainted %d, made from the screen %d", a->n, a->threed, a->tainted, a->fed);
+        return 0;
+    }
+    int nfades = fades_at(motion ? f : 0);
+    if (why && nfades) rt_log("smooth: f %.2f, %d fades (%d 3D), shade %d, %d new", f, nfades, a->threed, fades.n ? fades.c[0].rgb[0] : -1, fades.nadd);
+    double Rm[3][3], T[3];
     if (!camera_at(cam ? f : 0, Rm, T)) return 0;
     if (motion && f > 0 && rec.cam) {
         poses_read(&poses_shown, a, a->serial);
@@ -599,9 +696,19 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
     mul(Rm, Rt, D);
     for (int i = 0; i < 3; i++) d[i] = T[i] - (D[i][0] * a->T[0] + D[i][1] * a->T[1] + D[i][2] * a->T[2]);
     nout = 0;
+    int ncover = 0, nadded = 0;
     for (int i = 0; i < a->n; i++) {
         const SmoothOp *o = &a->ops[i];
         const RPrim *p = &o->p;
+        while (nadded < fades.nadd && fades.add[nadded].at <= i) *emit() = fades.add[nadded++].o;
+        if (ncover < fades.n && fades.c[ncover].at == i) {
+            SmoothOp *e = emit();
+            *e = *o;
+            e->p.v[0].r = fades.c[ncover].rgb[0];
+            e->p.v[0].g = fades.c[ncover].rgb[1];
+            e->p.v[0].b = fades.c[ncover++].rgb[2];
+            continue;
+        }
         if (o->kind != SO_PRIM || p->kind != RP_TRI || !(p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0)) {
             *emit() = *o;
             continue;
@@ -660,6 +767,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
         if (np >= 3) put_tri(p, poly, pj);
         if (np == 4) { CV t[3] = {poly[0], poly[2], poly[3]}; put_tri(p, t, pj); }
     }
+    while (nadded < fades.nadd) *emit() = fades.add[nadded++].o;
     if (why) rt_log("smooth: f %.2f, %d parts moved, effects %d (%d moved), next picture %d ops", f, nmoved, nsprites % 1000, nsprites / 1000, rec.n);
     *ops = out;
     *n = nout;

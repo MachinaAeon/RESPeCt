@@ -331,6 +331,17 @@ static void exec_poly(void) {
             prim_near = 0;
             return;
         }
+    if (squeeze_2d() && ngte == 4 && tex && p.depth == 2 && v[0].x == v[2].x && v[1].x == v[3].x && v[0].y == v[1].y && v[2].y == v[3].y &&
+        fabsf(v[2].y - v[0].y) >= 0.9f * (float)(g.da_y2 - g.da_y1) &&
+        samples_screen(&p, v[0].u < v[3].u ? v[0].u : v[3].u, v[0].u > v[3].u ? v[0].u : v[3].u, v[0].v < v[3].v ? v[0].v : v[3].v, v[0].v > v[3].v ? v[0].v : v[3].v)) {
+        /* the screen laid over itself as a sprite the GTE placed (the
+         * death's swirl): the picture in it is squeezed already, and done
+         * again for every frame it shrank to a bar in the middle */
+        double h, ofx, ofy;
+        gte_projection(&h, &ofx, &ofy);
+        float mid = (float)(g.off_x + ofx);
+        for (int i = 0; i < 4; i++) v[i].x = mid + (v[i].x - mid) / 0.75f;
+    }
     if (squeeze_2d() && !stored && ngte < nv) {
         float lo = v[0].x, hi = v[0].x;
         for (int i = 1; i < nv; i++) { lo = fminf(lo, v[i].x); hi = fmaxf(hi, v[i].x); }
