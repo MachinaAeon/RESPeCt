@@ -50,7 +50,7 @@ static inline u32 flag_test(u32 bank, u32 bit) { return GCALL2(F_FLAG_TEST, bank
 static inline void flag_set(u32 bank, u32 bit) { GCALL2(F_FLAG_SET, bank, bit); }
 static inline void clut_anim(u32 x, u32 y, s32 n) { GCALL3(F_CLUT_ANIM, x, y, (u32)n); }
 static inline void sound_at(u32 sound, u32 bank) { GCALL4(F_SOUND_AT, sound, bank, 0x7F, 0x7F); }
-static inline void screen_flash(void) { GCALL4(F_PAD_RUMBLE, 0xFF, 0xFF, 0x16, 9); }
+static inline void pad_shake(void) { GCALL4(F_PAD_RUMBLE, 0xFF, 0xFF, 0x16, 9); }
 /* Has the player crossed the line (a, a + 0x10)? The line test's result. */
 static inline s32 player_line_side(u32 a, u32 b) {
     return (s32)GCALL4(F_LINE_SIDE, a, b, (u32)PLAYER_POS[0], (u32)PLAYER_POS[2]);

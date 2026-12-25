@@ -421,3 +421,40 @@ The FOV setting changes the GTE's projection distance while TEST runs
 point (the shot's flash and impact, test 8009B71C) it runs with the game's
 own projection: native.txt can name a wrapper (`~name`) that runs around the
 translated original instead of replacing it.
+
+### Smooth camera and Smooth movement
+
+The game makes 30 pictures a second and counts everything in them, so it
+isn't run faster. The picture on the screen is drawn again for every
+refresh (port/src/smooth.c), part of the way to the next one, which the
+game has already made by then: nothing is guessed. This needs the graphics
+card, and Smooth movement needs Steady 3D.
+
+- **Where a corner came from** (port/src/gte.c): each model part's
+  matrices are kept as a numbered pose (`gte_pose`), with the view it was
+  drawn from (`gte_view`), and every corner carries its part's number.
+  `GsWSMATRIX` is no use for the view when the drawing comes: as the
+  player is hit it holds the next picture's camera already, and in
+  cutscenes a picture has two views, the room's and one a picture later
+  for everybody in it. Each part goes from its own view in the one picture
+  to its own view in the next.
+- **Joints** go from the one pose to the other each about its own axis, so
+  an arm swings instead of shrinking. A model whose root goes over 1000
+  units is put there, not moved.
+- **The same triangle in both pictures** is found by its part, its
+  corners' whole-number places in the model (worked back from the screen)
+  and its texture. A face's corners that move within the part and shades
+  that change go along. What only the next picture has (an arm's other
+  side) is drawn on its way there, or it would be a hole till then. What
+  the next picture has no more goes as the game would leave it out: turned
+  away, or where the GTE would flag it (nearer than half the projection's
+  distance), so an arm that goes past the camera doesn't fill the screen.
+- **As they are till the next picture**: sprites' own pictures (smoke,
+  fire), textures the game animates, a licker's tongue (another shape each
+  picture), a hit's red flash, cuts, 2D, and pictures made from the one
+  before (a blur, the death's swirl).
+
+To check a change, carry each picture all the way (`smooth_build` with
+f = 1) and compare it with the one the game shows next: apart from the
+things above there should be nothing left to see. Half way (f = 0.5), what's
+the same in both pictures has to stay the same.

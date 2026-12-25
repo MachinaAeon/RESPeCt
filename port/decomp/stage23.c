@@ -197,9 +197,9 @@ start:
     flag_set(EVENT_FLAGS, 0x2A);
 }
 
-/* 800F403C (op): the ambush script's op, by its step (+4): 0, the flash:
+/* 800F403C (op): the ambush script's op, by its step (+4): 0, the shot:
  * unless both are broken, things 8 and 9 (event flags 0x13, 0x14, noted
- * at +0xA, +0xC) shatter with a white flash, music track 1; 1, the
+ * at +0xA, +0xC) shatter with a rumble, music track 1; 1, the
  * enemies of room ids 0x72 / 0x73 wake (action 4, health 200, a random
  * wait 150-405), the animation by whether their thing was already broken;
  * 2, done (the script on 4 bytes, returns 0). Returns 1 while running. */
@@ -219,7 +219,7 @@ void n_stage23_AmbushOp(void) {
         if (!flag_test(EVENT_FLAGS, 0x13) || !flag_test(EVENT_FLAGS, 0x14)) {
             sound_at(6, 1);
             sound_at(6, 2);
-            screen_flash();
+            pad_shake();
             for (u32 k = 0; k < 2; k++) {
                 if (k) LOOP_POLL(0x800F41D8u);
                 u32 f = 8 + k + 0xB;

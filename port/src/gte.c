@@ -887,7 +887,27 @@ const GtePose *gte_pose(uint32_t id) {
     const GtePose *p = &poses[id % POSES];
     return id && p->id == id ? p : NULL;
 }
-static uint32_t pose_keep(const uint32_t *chain, int n, const DMat *w) {
+uint32_t gte_pose_last(void) { return pose_last; }
+/* The views the parts were drawn from, by number from 1. The game may
+ * work out the next picture's camera before it hands over this one's
+ * drawing (a hit's jolt, a cutscene): what GsWSMATRIX holds by then isn't
+ * what this one was drawn with. */
+#define VIEWS 64
+static GteView views[VIEWS];
+static uint32_t view_last;
+const GteView *gte_view(uint32_t id) {
+    const GteView *v = &views[id % VIEWS];
+    return id && v->id == id ? v : NULL;
+}
+static uint32_t view_keep(const DMat *ws) {
+    double h = projection_h();
+    const GteView *l = &views[view_last % VIEWS];
+    if (view_last && l->h == h && !memcmp(&l->ws, ws, sizeof *ws)) return view_last;
+    if (!++view_last) view_last = 1;
+    views[view_last % VIEWS] = (GteView){view_last, *ws, h};
+    return view_last;
+}
+static uint32_t pose_keep(const uint32_t *chain, int n, const DMat *w, const DMat *ws) {
     if (!++pose_last) pose_last = 1;
     GtePose *p = &poses[pose_last % POSES];
     p->id = pose_last;
@@ -895,6 +915,7 @@ static uint32_t pose_keep(const uint32_t *chain, int n, const DMat *w) {
     p->root = chain[n - 1];
     p->n = n <= GTE_CHAIN ? n : 0;                /* (longer: it stays as it is) */
     p->w = *w;
+    p->view = view_keep(ws);
     for (int k = 0; k < p->n; k++) { p->chain[k] = chain[k]; dmat_read(chain[k] + 4, &p->local[k]); }
     p->art = g_pose_name ? g_pose_art : 0;
     p->zoom[0] = g_pose_name ? g_pose_zoom[0] : 1;
@@ -941,7 +962,7 @@ static void shadow_ls(uint32_t coord, uint32_t dest) {
     shadow[shadow_at].addr = dest;
     shadow[shadow_at].gen = pgen;
     shadow[shadow_at].m = ls;
-    shadow[shadow_at].root = pose_keep(chain, n, &w);
+    shadow[shadow_at].root = pose_keep(chain, n, &w, &ws);
 }
 
 static const DMat *shadow_of(uint32_t a) {

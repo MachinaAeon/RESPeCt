@@ -114,13 +114,16 @@ void n_fade_Draw(void) {
     if (g_fadeState & 4) GCALL3(0x8002BDA8u, FADE_TILE, ot, depth & 0xFFFF);
 }
 
-/* ---- the script's white-out ----
+/* ---- the cutscenes' cinema bars ----
  *
- * Two full-screen tiles per frame buffer (0x800A2910: [2][2] primitives of
- * 0x10 bytes, semi-transparent) and a draw-mode packet per buffer
- * (0x800BB1B8, 12 bytes) go into the buffer's ordering table at
- * 0x800AFCB8 (0x2000 bytes per buffer) while 0x800BB1B0 is set. Their
- * shade (0x800BB1AC, 0-0xFF) steps by 0x800BB1B4 a frame, up while
+ * ("white" in the names here: taken for a white-out at first. They're
+ * subtractive: the higher the shade, the blacker.)
+ *
+ * Two tiles per frame buffer (0x800A2910: [2][2] primitives of 0x10 bytes,
+ * semi-transparent, 320 x 24 at the top and at the bottom) and a draw-mode
+ * packet per buffer (0x800BB1B8, 12 bytes) go into the buffer's ordering
+ * table at 0x800AFCB8 (0x2000 bytes per buffer) while 0x800BB1B0 is set.
+ * Their shade (0x800BB1AC, 0-0xFF) steps by 0x800BB1B4 a frame, up while
  * 0x800BB1A8 is set, else down. */
 
 #define WHITE_PRIMS     0x800A2910u
@@ -135,7 +138,7 @@ void n_fade_Draw(void) {
 #define F_SET_SEMI_TRANS 0x80038248u
 #define F_ADD_PRIM      0x800381E8u
 
-/* 80085E14: set up the white-out (unless a stage is running a scene,
+/* 80085E14: set up the bars (unless a stage is running a scene,
  * 0x800BBB68 >= 0). */
 void n_white_Init(void) {
     FRAME(0x38);
@@ -161,7 +164,7 @@ void n_white_Init(void) {
     g_whiteStep = 8;
 }
 
-/* 80085F10: step the white-out's shade and draw it. */
+/* 80085F10: step the bars' shade and draw them. */
 void n_white_Draw(void) {
     FRAME(0x20);
     if (g_whiteUp != 0) {
@@ -183,7 +186,7 @@ void n_white_Draw(void) {
     }
 }
 
-/* 8008606C (thread): script op: white out (0 hide the HUD, 1 start, 2
+/* 8008606C (thread): script op: the bars in (0 hide the HUD, 1 start, 2
  * wait for the shade 0xF0). */
 void n_op_WhiteIn(void) {
     u32 th = A0;
@@ -203,7 +206,7 @@ void n_op_WhiteIn(void) {
     V0 = 1;
 }
 
-/* 80088678 (thread): script op: back from white (if it's on: fade down
+/* 80088678 (thread): script op: the bars out (if they're on: fade down
  * and wait for 0, then off). */
 void n_op_WhiteOut(void) {
     u32 th = A0;
@@ -253,8 +256,8 @@ void n_op_Fade(void) {
     V0 = 0;
 }
 
-/* 80086118 (thread): script op: a white flash (0 hide the HUD, 1 white
- * up fast (0xF8 a frame), 2 back down slowly (8 a frame) without waiting). */
+/* 80086118 (thread): script op: the bars at once (0 hide the HUD, 1 in,
+ * 0xF8 a frame, 2 back to 8 a frame for when they go, without waiting). */
 void n_op_WhiteFlash(void) {
     u32 th = A0;
     s16 step = GV(s16, th + 4);

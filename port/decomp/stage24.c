@@ -94,7 +94,7 @@ void n_stage24_RoomFrame(void) {
                     GCALL4(F_SOUND_AT, 6, 1, 0x7F, 0x7F);
                     GS(u32, sp + 0x10) = 0x11;
                     GCALL4(F_EN_DRAW, t, 0, 0, 0);
-                    screen_flash();
+                    pad_shake();
                 }
                 GV(s32, GS(u32, sp + 0x20) + (u32)(s32)GV(s16, TARGET_IDS + i * 2) * 0x14 + 0x10) = -0x4F7;
             }

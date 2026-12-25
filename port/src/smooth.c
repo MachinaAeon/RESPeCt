@@ -11,7 +11,12 @@
  *   own units), and the step it's taking (its last step, continued);
  * - 2D (the HUD, menus, text) is drawn as it was.
  *
- * The world-to-screen matrix (GsWSMATRIX) is the camera.
+ * The world-to-screen matrix (GsWSMATRIX) is the camera: as it was when a
+ * part was worked out (gte_view), not when the drawing comes. As the player
+ * is hit it's the next picture's by then, and in a cutscene a picture has
+ * two: the room is from where the camera was, its people from where it has
+ * gone. Each part goes its own way, from its view in the one picture to its
+ * view in the next.
  *
  * Smooth movement (#31): the same for what moves in the world (enemies,
  * people, doors, smoke and blood). A model is a tree of parts, each with a matrix to its
@@ -21,9 +26,9 @@
  * shot's flash, a model just come or gone, one put somewhere else) stays as it is
  * till the next picture.
  *
- * Fades are a see-through tile over the whole screen, a shade darker (or
- * whiter) each picture: with smooth movement its shade goes from the one to
- * the next too. */
+ * Fades (and the cinema bars) are see-through tiles, a shade darker each
+ * picture: with smooth movement their shade goes from the one to the next
+ * too. */
 #ifdef _WIN32
 #include <windows.h>                              /* (before rt.h: its register names) */
 #else
@@ -47,13 +52,18 @@ int g_smooth_camera = 0, g_smooth_motion = 0;
 static inline uint32_t ram32(uint32_t a) { uint32_t v; memcpy(&v, g_ram + (a & 0x1FFFFC), 4); return v; }
 static inline uint16_t ram16(uint32_t a) { uint16_t v; memcpy(&v, g_ram + (a & 0x1FFFFE), 2); return v; }
 
+typedef struct { double Rm[3][3], T[3], C[3], h; } Cam;   /* view = Rm world + T; position C; projection distance (0: not known) */
+
+#define FROM 4
 typedef struct {
     SmoothOp *ops;
     int n, cap;
     float *proj;                                  /* per op: centre x, y, projection distance, x squeeze */
-    double Rm[3][3], T[3], C[3];                   /* camera: view = Rm world + T; position C */
-    int cam, yaw, pitch;                          /* yaw and pitch then (game units) */
+    Cam then;                                     /* the camera when its drawing came: for corners of no known part */
+    int cam, yaw, pitch;                          /* that's known; yaw and pitch then (game units) */
     int threed, tainted, fed;
+    struct { uint32_t id; int n; } from[FROM];    /* the views its corners were drawn from (gte_view), how many each */
+    uint32_t pose_to;                             /* the last pose worked out for it (the first: after the picture before's) */
     unsigned serial;
     double shown, ready;                          /* when it was shown; when its drawing began */
 } Frame;
@@ -70,13 +80,17 @@ static int cmp_ptr(const void *a, const void *b) {
     uintptr_t x = (uintptr_t)*(const HdImg *const *)a, y = (uintptr_t)*(const HdImg *const *)b;
     return x < y ? -1 : x > y;
 }
+static const HdImg *held_next[1024];              /* the next picture's, of what's drawn of it already */
+static int nheld_next;
 int smooth_holds(const HdImg *im) {
+    for (int i = 0; i < nheld_next; i++) if (held_next[i] == im) return 1;
     return nheld && bsearch(&im, held, (size_t)nheld, sizeof *held, cmp_ptr) != NULL;
 }
 
 void smooth_reset(void) {
-    nheld = 0;
+    nheld = nheld_next = 0;
     rec.n = 0; rec.cam = 0; rec.threed = rec.tainted = 0;
+    memset(rec.from, 0, sizeof rec.from);
     shown[0].n = shown[1].n = 0;
     shown[0].cam = shown[1].cam = 0;
 }
@@ -102,21 +116,21 @@ static SmoothOp *push(void) {
     return &rec.ops[rec.n++];
 }
 
-static void camera_now(Frame *f) {
+static int camera_from(Cam *o, const DMat *ws) {
     double m[3][3], t[3];
     for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) m[r][c] = (int16_t)ram16(WS_MATRIX + (uint32_t)(r * 3 + c) * 2) / 4096.0;
-        t[r] = (int32_t)ram32(WS_MATRIX + 20 + (uint32_t)r * 4);
+        for (int c = 0; c < 3; c++) m[r][c] = ws->r[r * 3 + c];
+        t[r] = ws->t[r];
     }
     /* the camera's position: m C + t = 0 (m as it is: a touch off a pure turn) */
     double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
                  m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    if (fabs(det) < 1e-6) return;
+    if (fabs(det) < 1e-6) return 0;
     double inv[3][3] = {
         {(m[1][1] * m[2][2] - m[1][2] * m[2][1]) / det, (m[0][2] * m[2][1] - m[0][1] * m[2][2]) / det, (m[0][1] * m[1][2] - m[0][2] * m[1][1]) / det},
         {(m[1][2] * m[2][0] - m[1][0] * m[2][2]) / det, (m[0][0] * m[2][2] - m[0][2] * m[2][0]) / det, (m[0][2] * m[1][0] - m[0][0] * m[1][2]) / det},
         {(m[1][0] * m[2][1] - m[1][1] * m[2][0]) / det, (m[0][1] * m[2][0] - m[0][0] * m[2][1]) / det, (m[0][0] * m[1][1] - m[0][1] * m[1][0]) / det}};
-    for (int i = 0; i < 3; i++) f->C[i] = -(inv[i][0] * t[0] + inv[i][1] * t[1] + inv[i][2] * t[2]);
+    for (int i = 0; i < 3; i++) o->C[i] = -(inv[i][0] * t[0] + inv[i][1] * t[1] + inv[i][2] * t[2]);
     /* the turn made exact (rows of unit length, at right angles), so turns
      * between two cameras come out right however small */
     double *r0 = m[0], *r1 = m[1], r2[3];
@@ -130,11 +144,60 @@ static void camera_now(Frame *f) {
     r2[1] = r0[2] * r1[0] - r0[0] * r1[2];
     r2[2] = r0[0] * r1[1] - r0[1] * r1[0];
     if (r2[0] * m[2][0] + r2[1] * m[2][1] + r2[2] * m[2][2] < 0) for (int i = 0; i < 3; i++) r2[i] = -r2[i];
-    for (int i = 0; i < 3; i++) { f->Rm[0][i] = r0[i]; f->Rm[1][i] = r1[i]; f->Rm[2][i] = r2[i]; }
-    for (int r = 0; r < 3; r++) f->T[r] = -(f->Rm[r][0] * f->C[0] + f->Rm[r][1] * f->C[1] + f->Rm[r][2] * f->C[2]);
+    for (int i = 0; i < 3; i++) { o->Rm[0][i] = r0[i]; o->Rm[1][i] = r1[i]; o->Rm[2][i] = r2[i]; }
+    for (int r = 0; r < 3; r++) o->T[r] = -(o->Rm[r][0] * o->C[0] + o->Rm[r][1] * o->C[1] + o->Rm[r][2] * o->C[2]);
+    o->h = 0;
+    return 1;
+}
+static void camera_now(Frame *f) {
+    DMat ws;
+    for (int i = 0; i < 9; i++) ws.r[i] = (int16_t)ram16(WS_MATRIX + (uint32_t)i * 2) / 4096.0;
+    for (int i = 0; i < 3; i++) ws.t[i] = (int32_t)ram32(WS_MATRIX + 20 + (uint32_t)i * 4);
+    if (!camera_from(&f->then, &ws)) return;
     f->yaw = (int16_t)ram16(PLAYER_YAW_A);
     f->pitch = (int16_t)ram16(CAM_PITCH_A);
     f->cam = 1;
+}
+
+/* The view a triangle was drawn from: its corners' part's. */
+static uint32_t view_of(const RPrim *p) {
+    for (int k = 0; k < 3; k++) {
+        const GtePose *q = gte_pose(p->v[k].part);
+        if (q) return q->view;
+    }
+    return 0;
+}
+static void view_seen(Frame *f, uint32_t id) {
+    if (!id) return;
+    int k = 0, least = 0;
+    for (; k < FROM && f->from[k].n; k++) {
+        if (f->from[k].id == id) { f->from[k].n++; return; }
+        if (f->from[k].n < f->from[least].n) least = k;
+    }
+    if (k == FROM) k = least;
+    f->from[k].id = id;
+    f->from[k].n = 1;
+}
+static int view_in(const Frame *f, uint32_t id) {
+    for (int k = 0; k < FROM; k++) if (f->from[k].n && f->from[k].id == id) return 1;
+    return 0;
+}
+static uint32_t view_most(const Frame *f) {
+    int best = 0;
+    for (int k = 1; k < FROM; k++) if (f->from[k].n > f->from[best].n) best = k;
+    return f->from[best].n ? f->from[best].id : 0;
+}
+static const Cam *cam_of(uint32_t view) {         /* NULL: not known */
+    static struct { uint32_t id; int ok; Cam c; } cams[32];
+    int k = view % 32;
+    if (!view) return NULL;
+    if (cams[k].id != view) {
+        const GteView *v = gte_view(view);
+        cams[k].id = view;
+        cams[k].ok = v && camera_from(&cams[k].c, &v->ws);
+        if (cams[k].ok) cams[k].c.h = v->h;
+    }
+    return cams[k].ok ? &cams[k].c : NULL;
 }
 
 void gte_projection(double *h, double *ofx, double *ofy);   /* gte.c */
@@ -143,7 +206,7 @@ extern int g_widescreen;
 
 void smooth_prim(const RPrim *p) {
     if (!active()) return;
-    if (!rec.cam) { rec.ready = smooth_clock(); camera_now(&rec); }               /* the game's view for what it draws now */
+    if (!rec.cam) { rec.ready = smooth_clock(); camera_now(&rec); rec.pose_to = gte_pose_last(); }               /* the game's view for what it draws now */
     SmoothOp *o = push();
     o->kind = SO_PRIM;
     o->p = *p;
@@ -158,6 +221,10 @@ void smooth_prim(const RPrim *p) {
     pj[3] = g_widescreen ? 0.75f : 1.0f;
     if (p->kind == RP_TRI && p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0) {
         rec.threed++;
+        uint32_t view = view_of(p);
+        const GteView *v = gte_view(view);
+        view_seen(&rec, view);
+        if (v) pj[2] = (float)v->h;
     }
 }
 
@@ -248,15 +315,15 @@ void smooth_flip(int x, int y) {
     if (rotcheck < 0) rotcheck = getenv("RT_SMOOTH_ROTCHECK") != NULL;
     if (rotcheck && shown[1].cam && s->cam) {
         void smooth_rotcheck(const double a[3][3], const double b[3][3], int dyaw, int dpitch);
-        smooth_rotcheck(shown[1].Rm, s->Rm, s->yaw - shown[1].yaw, s->pitch - shown[1].pitch);
+        smooth_rotcheck(shown[1].then.Rm, s->then.Rm, s->yaw - shown[1].yaw, s->pitch - shown[1].pitch);
     }
     {
         static int cl = -1;
         if (cl < 0) cl = getenv("RT_SMOOTH_CAMLOG") != NULL;
         if (cl && s->cam)
             rt_log("smooth: shown #%u yaw %d pitch %d | matrix yaw %.1f pitch %.1f | C %.0f %.0f %.0f | now yaw %d pitch %d look %d,%d",
-                   s->serial, s->yaw, s->pitch, atan2(s->Rm[0][2], s->Rm[0][0]) * 4096 / (2 * M_PI),
-                   asin(-s->Rm[1][2]) * 4096 / (2 * M_PI), s->C[0], s->C[1], s->C[2],
+                   s->serial, s->yaw, s->pitch, atan2(s->then.Rm[0][2], s->then.Rm[0][0]) * 4096 / (2 * M_PI),
+                   asin(-s->then.Rm[1][2]) * 4096 / (2 * M_PI), s->then.C[0], s->then.C[1], s->then.C[2],
                    (int16_t)ram16(PLAYER_YAW_A), (int16_t)ram16(CAM_PITCH_A), g_input.look_dx, g_input.look_dy);
     }
     s->shown = smooth_clock();
@@ -272,6 +339,7 @@ void smooth_flip(int x, int y) {
         for (int i = 1; i < 4; i++) if (was[i] < pace) pace = was[i];
     }
     rec.n = 0; rec.cam = 0; rec.threed = 0; rec.tainted = 0;
+    memset(rec.from, 0, sizeof rec.from);
 }
 
 /* The way to the next picture begins when that's known: right after the
@@ -326,19 +394,30 @@ static void rot_y(double a, double m[3][3]) {
 
 static double g_extra_yaw, g_extra_pitch;        /* testing: game units more than the game's */
 
-/* The camera f of the way from the picture shown to the next one. The game
- * has made the next one already (its logic runs a frame ahead of what's
- * shown, and its drawing goes out right after the swap), so its camera is
- * known: the way between is the camera's real path, at the moment the game
- * itself would show it, with nothing guessed. */
-static int camera_at(double f, double Rm[3][3], double T[3]) {
-    const Frame *a = &shown[0], *b = &rec;
-    if (!a->cam) return 0;
-    if (why && !b->cam) rt_log("smooth: next camera not known yet");
-    double C[3];
-    memcpy(Rm, a->Rm, sizeof a->Rm);
+/* The camera f of the way from its place in the picture shown to its place
+ * in the next one. The game has made the next one already (its logic runs a
+ * frame ahead of what's shown, and its drawing goes out right after the
+ * swap), so that is known: the way between is the camera's real path, at
+ * the moment the game itself would show it, with nothing guessed. */
+typedef struct {
+    uint32_t va, vb;                              /* from this view to that one */
+    int cut;                                      /* that's somewhere else (a cut, a door): it stays as it is */
+    double D[3][3], d[3];                         /* view now = D view then + d */
+    double zoom;                                  /* the projection's distance now, against then */
+    DMat view;                                    /* world to view, now */
+} Way;
+#define WAYS 8
+static Way ways[WAYS];                            /* this redrawing's; the first: most corners' */
+static int nways;
+static double way_f;
+
+static void way_make(Way *w, const Cam *a, const Cam *b) {
+    double Rm[3][3], C[3], f = way_f;
+    memcpy(Rm, a->Rm, sizeof Rm);
     memcpy(C, a->C, sizeof C);
-    if (b->cam && f > 0) {
+    w->cut = 0;
+    w->zoom = 1;
+    if (b && f > 0) {
         /* the turn from one to the other, f of it (about its own axis) */
         double At[3][3], dR[3][3];
         for (int i = 0; i < 3; i++)
@@ -348,8 +427,11 @@ static int camera_at(double f, double Rm[3][3], double T[3]) {
         cosang = cosang > 1 ? 1 : cosang < -1 ? -1 : cosang;
         double ang = acos(cosang), dist = 0;
         for (int i = 0; i < 3; i++) dist += (b->C[i] - a->C[i]) * (b->C[i] - a->C[i]);
-        if (why) rt_log("smooth: camera %d->next: yaw %d->%d, turn %.2f deg, moved %.1f, f %.2f; a %.4f %.4f b %.4f %.4f", a->serial, a->yaw, b->yaw, ang * 180 / M_PI, sqrt(dist), f, a->Rm[0][0], a->Rm[0][2], b->Rm[0][0], b->Rm[0][2]);
-        if (ang < M_PI / 4 && dist < 600.0 * 600.0) {   /* (more: a cut, a door: the picture as it is) */
+        double z = a->h > 0 && b->h > 0 ? b->h / a->h : 1;
+        w->cut = !(ang < M_PI / 4 && dist < 600.0 * 600.0 && z < 1.25 && z > 0.8);
+        if (why) rt_log("smooth: camera %u->%u: turn %.2f deg, moved %.1f, f %.2f%s", w->va, w->vb, ang * 180 / M_PI, sqrt(dist), f, w->cut ? ": a cut" : "");
+        if (!w->cut) {
+            w->zoom = 1 + (z - 1) * f;
             double ax[3] = {dR[2][1] - dR[1][2], dR[0][2] - dR[2][0], dR[1][0] - dR[0][1]};
             double sn = sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
             if (sn > 1e-9 && ang > 1e-9) {
@@ -370,8 +452,12 @@ static int camera_at(double f, double Rm[3][3], double T[3]) {
         mul(rx, Rm, m);
         mul(m, ry, Rm);
     }
-    for (int r = 0; r < 3; r++) T[r] = -(Rm[r][0] * C[0] + Rm[r][1] * C[1] + Rm[r][2] * C[2]);
-    return 1;
+    double Rt[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) { w->view.r[i * 3 + j] = Rm[i][j]; Rt[i][j] = a->Rm[j][i]; }
+    for (int i = 0; i < 3; i++) w->view.t[i] = -(Rm[i][0] * C[0] + Rm[i][1] * C[1] + Rm[i][2] * C[2]);
+    mul(Rm, Rt, w->D);
+    for (int i = 0; i < 3; i++) w->d[i] = w->view.t[i] - (w->D[i][0] * a->T[0] + w->D[i][1] * a->T[1] + w->D[i][2] * a->T[2]);
 }
 
 /* ------------------------------------------------------------ what moves */
@@ -380,40 +466,59 @@ static int camera_at(double f, double Rm[3][3], double T[3]) {
  * in one picture (a local variable of the game's) says nothing about any
  * of them: its id is 0. */
 #define NEXT 8192
-typedef struct { struct { uint32_t coord, id, stamp; } at[NEXT]; uint32_t now; int n; unsigned serial; } Poses;
+typedef struct { struct { uint32_t coord, id, stamp; int unseen; } at[NEXT]; uint32_t now; int n, whole; unsigned serial; } Poses;
 static Poses poses_next, poses_shown;
 
-/* From the corners drawn for it (so far: the next one may not be whole yet). */
-static void poses_read(Poses *t, const Frame *f, unsigned of) {
+static void pose_put(Poses *t, uint32_t id, const GtePose *p, int unseen) {
+    uint32_t h = (p->coord * 0x9E3779B1u) >> 19;
+    for (int i = 0; i < 16; i++, h = (h + 1) % NEXT) {
+        if (t->at[h].stamp != t->now || (t->at[h].coord == p->coord && t->at[h].unseen && !unseen)) {
+            t->at[h].stamp = t->now;
+            t->at[h].coord = p->coord;
+            t->at[h].id = id;
+            t->at[h].unseen = unseen;
+            return;
+        }
+        if (t->at[h].coord != p->coord) continue;
+        if (unseen && !t->at[h].unseen) return;   /* (drawn: that's the one) */
+        const GtePose *q = gte_pose(t->at[h].id);
+        if (!q || q->n != p->n || memcmp(q->local, p->local, sizeof *p->local * (size_t)p->n)) t->at[h].id = 0;
+        return;
+    }
+}
+
+/* Is this pose one worked out for the picture (from: the one before its
+ * first)? A corner's part is found by its pixel at times, and a line of
+ * the HUD's starting on the pixel a zombie's forearm had a picture ago was
+ * taken for the forearm: in two places then, it stood still. */
+static int pose_of(const Frame *f, uint32_t from, uint32_t id) { return !from || (id - from - 1 < f->pose_to - from); }
+
+/* From the corners drawn for it (so far: the next one may not be whole
+ * yet), then the parts worked out for it with nothing of them to be seen. */
+static void poses_read(Poses *t, const Frame *f, unsigned of, uint32_t from) {
     if (t->serial != of || t->n > f->n || !t->now) {
         t->now++;
         t->n = 0;
         t->serial = of;
+        t->whole = -1;
     }
     uint32_t last = 0;
     for (; t->n < f->n; t->n++) {
         const SmoothOp *o = &f->ops[t->n];
-        if (o->kind != SO_PRIM || o->p.kind != RP_TRI) continue;
+        if (o->kind != SO_PRIM || o->p.kind != RP_TRI || !(o->p.v[0].z > 0 && o->p.v[1].z > 0 && o->p.v[2].z > 0)) continue;
         for (int k = 0; k < 3; k++) {
-            uint32_t id = o->p.v[k].z > 0 ? o->p.v[k].part : 0;
-            if (!id || id == last) continue;
+            uint32_t id = o->p.v[k].part;
+            if (!id || id == last || !pose_of(f, from, id)) continue;
             last = id;
             const GtePose *p = gte_pose(id);
-            if (!p) continue;
-            uint32_t h = (p->coord * 0x9E3779B1u) >> 19;
-            for (int i = 0; i < 16; i++, h = (h + 1) % NEXT) {
-                if (t->at[h].stamp != t->now) {
-                    t->at[h].stamp = t->now;
-                    t->at[h].coord = p->coord;
-                    t->at[h].id = id;
-                    break;
-                }
-                if (t->at[h].coord != p->coord) continue;
-                const GtePose *q = gte_pose(t->at[h].id);
-                if (!q || q->n != p->n || memcmp(q->local, p->local, sizeof *p->local * (size_t)p->n)) t->at[h].id = 0;
-                break;
-            }
+            if (p) pose_put(t, id, p, 0);
         }
+    }
+    if (t->whole == t->n || !from || f->pose_to - from > 2000) return;
+    t->whole = t->n;
+    for (uint32_t id = from + 1; id != f->pose_to + 1; id++) {
+        const GtePose *p = gte_pose(id);
+        if (p && p->n && p->coord >= 0x80000000u && view_in(f, p->view)) pose_put(t, id, p, 1);
     }
 }
 static const GtePose *pose_in(const Poses *t, uint32_t coord) {
@@ -423,6 +528,57 @@ static const GtePose *pose_in(const Poses *t, uint32_t coord) {
         if (t->at[h].coord == coord) return gte_pose(t->at[h].id);
     }
     return NULL;
+}
+
+/* Which view of the next picture's goes with which of this one's: what most
+ * of the parts drawn from it are drawn from there. */
+static struct { uint32_t va, vb; int n; } pairs[16];
+static int npairs, paired_n;
+static unsigned paired_serial;
+static void views_pair(void) {
+    if (paired_serial == shown[0].serial && paired_n == rec.n) return;
+    paired_serial = shown[0].serial;
+    paired_n = rec.n;
+    npairs = 0;
+    for (int i = 0; i < NEXT; i++) {
+        if (poses_shown.at[i].stamp != poses_shown.now) continue;
+        const GtePose *a = gte_pose(poses_shown.at[i].id), *b = a ? pose_in(&poses_next, a->coord) : NULL;
+        if (!b) continue;
+        int k = 0;
+        while (k < npairs && !(pairs[k].va == a->view && pairs[k].vb == b->view)) k++;
+        if (k == 16) continue;
+        if (k == npairs) { pairs[k].va = a->view; pairs[k].vb = b->view; pairs[k].n = 0; npairs++; }
+        pairs[k].n += poses_shown.at[i].unseen ? 1 : 8;
+    }
+}
+static uint32_t view_next(uint32_t va) {
+    int best = -1;
+    for (int k = 0; k < npairs; k++) if (pairs[k].va == va && (best < 0 || pairs[k].n > pairs[best].n)) best = k;
+    return best < 0 ? 0 : pairs[best].vb;
+}
+
+static const Way *way_of(uint32_t va, uint32_t vb) {
+    for (int i = 0; i < nways; i++) if (ways[i].va == va && ways[i].vb == vb) return &ways[i];
+    const Cam *a = cam_of(va), *b = cam_of(vb);
+    if (!a || !b || nways == WAYS) return &ways[0];
+    Way *w = &ways[nways++];
+    w->va = va;
+    w->vb = vb;
+    way_make(w, a, b);
+    return w;
+}
+/* known: the next picture's drawing has come (and both pictures' poses are read) */
+static void ways_start(double f, int known) {
+    const Frame *a = &shown[0], *b = &rec;
+    uint32_t va = view_most(a), vb = 0;
+    if (known) { views_pair(); vb = view_next(va); if (!vb) vb = view_most(b); }
+    const Cam *ca = cam_of(va), *cb = cam_of(vb);
+    if (!ca || (known && !cb)) { va = vb = 0; ca = &a->then; cb = known ? &b->then : NULL; }
+    way_f = f;
+    ways[0].va = va;
+    ways[0].vb = vb;
+    way_make(&ways[0], ca, cb);
+    nways = 1;
 }
 
 static void dm_mul(const DMat *a, const DMat *b, DMat *o) {
@@ -505,18 +661,15 @@ static void dm_between(const DMat *a, const DMat *b, double f, DMat *o) {
 
 #define FAR_STEP 1000.0                           /* further in one frame: put there, not walked */
 
-/* A part's way in the world from the picture shown to f of the way to the
- * next: 0 if it stands still (or its way isn't known). */
-static int part_moved(uint32_t id, double f, DMat *m) {
-    const GtePose *a = gte_pose(id);
-    if (!a || !a->n) return 0;
-    const GtePose *b = pose_in(&poses_next, a->coord);
-    if (!b || !pose_in(&poses_shown, a->coord) || b == a || b->n != a->n || memcmp(a->chain, b->chain, sizeof *a->chain * (size_t)a->n)) return 0;
-    if (!memcmp(a->local, b->local, sizeof *a->local * (size_t)a->n)) return 0;
+/* Where a part stands f of the way from the one pose to the other: 0 if
+ * its model has gone too far to have walked. (Not the part itself: the end
+ * of a plant's arm goes further than that as it strikes.) */
+static int pose_between(const GtePose *a, const GtePose *b, double f, DMat *w) {
+    const double *ra = a->local[a->n - 1].t, *rb = b->local[b->n - 1].t;
     double dist = 0;
-    for (int i = 0; i < 3; i++) dist += (b->w.t[i] - a->w.t[i]) * (b->w.t[i] - a->w.t[i]);
+    for (int i = 0; i < 3; i++) dist += (rb[i] - ra[i]) * (rb[i] - ra[i]);
     if (dist > FAR_STEP * FAR_STEP) return 0;
-    DMat w, l, inv, bl = b->local[a->n - 1];
+    DMat l, bl = b->local[a->n - 1];
     if (a->art != b->art) {                       /* a sprite's next picture: this one only grows as the effect does */
         for (int c = 0; c < 3; c++) {
             double la = 0, lb = 0;
@@ -525,37 +678,325 @@ static int part_moved(uint32_t id, double f, DMat *m) {
             for (int i = 0; i < 3; i++) bl.r[i * 3 + c] *= lb > 1e-12 ? sqrt(la / lb) * grow : 1;
         }
     }
-    dm_between(&a->local[a->n - 1], &bl, f, &w);
-    for (int k = a->n - 2; k >= 0; k--) { dm_between(&a->local[k], &b->local[k], f, &l); dm_mul(&w, &l, &w); }
-    if (!dm_inv(&a->w, &inv)) return 0;
+    dm_between(&a->local[a->n - 1], &bl, f, w);
+    for (int k = a->n - 2; k >= 0; k--) { dm_between(&a->local[k], &b->local[k], f, &l); dm_mul(w, &l, w); }
+    return 1;
+}
+
+/* A part's way in the world from the picture shown to f of the way to the
+ * next: 0 if it stands still (or its way isn't known). */
+static int part_moved(uint32_t id, double f, DMat *m) {
+    const GtePose *a = gte_pose(id);
+    if (!a || !a->n) return 0;
+    const GtePose *b = pose_in(&poses_next, a->coord);
+    if (!b || !pose_in(&poses_shown, a->coord) || b == a || b->n != a->n || memcmp(a->chain, b->chain, sizeof *a->chain * (size_t)a->n)) return 0;
+    if (!memcmp(a->local, b->local, sizeof *a->local * (size_t)a->n)) return 0;
+    DMat w, inv;
+    if (!pose_between(a, b, f, &w) || !dm_inv(&a->w, &inv)) return 0;
     dm_mul(&w, &inv, m);
     return 1;
 }
 
-/* The parts of the picture being redrawn, each worked out once. */
+/* The same for a part as the next picture has it: from there back to f of
+ * the way. 0 if its way isn't known (it stands still: 1, and m as it is). */
+static int part_coming(uint32_t id, double f, DMat *m) {
+    const GtePose *b = gte_pose(id);
+    if (!b || !b->n || pose_in(&poses_next, b->coord) == NULL) return 0;
+    const GtePose *a = pose_in(&poses_shown, b->coord);
+    if (!a || a->n != b->n || memcmp(a->chain, b->chain, sizeof *a->chain * (size_t)a->n)) return 0;
+    memset(m, 0, sizeof *m);
+    m->r[0] = m->r[4] = m->r[8] = 1;
+    if (!memcmp(a->local, b->local, sizeof *a->local * (size_t)a->n)) return 1;
+    DMat w, inv;
+    if (!pose_between(a, b, f, &w) || !dm_inv(&b->w, &inv)) return 0;
+    dm_mul(&w, &inv, m);
+    return 1;
+}
+
+/* The parts of the picture being redrawn, and of the next one's coming into
+ * it, each worked out once. */
 #define PARTS 4096
-static struct { uint32_t id, stamp; int moved; DMat v; } parts[PARTS];
+typedef struct { uint32_t id, stamp; int moved; const Way *w; DMat v; } Part;
+static Part parts[PARTS], coming[PARTS];
 static uint32_t parts_now;
+
+static void cam_matrix(const Cam *c, DMat *m) {
+    for (int r = 0; r < 3; r++) {
+        for (int j = 0; j < 3; j++) m->r[r * 3 + j] = c->Rm[r][j];
+        m->t[r] = c->T[r];
+    }
+}
+/* A part as shown: the way its view goes; v: its own movement, in the view then. */
+static const Part *part_now(uint32_t id, double f, int known, int motion) {
+    Part *p = &parts[id % PARTS];
+    if (p->id == id && p->stamp == parts_now) return p;
+    p->id = id;
+    p->stamp = parts_now;
+    p->moved = 0;
+    p->w = &ways[0];
+    const GtePose *a = gte_pose(id);
+    if (!a || !known) return p;
+    const GtePose *b = pose_in(&poses_next, a->coord);
+    uint32_t vb = b ? b->view : view_next(a->view);
+    if (vb) p->w = way_of(a->view, vb);
+    const Cam *c = cam_of(a->view);
+    DMat m, ca, ci;
+    if (!motion || !c || !part_moved(id, f, &m)) return p;
+    cam_matrix(c, &ca);
+    if (!dm_inv(&ca, &ci)) return p;
+    dm_mul(&ca, &m, &m);                          /* in the view then: to the world, along, and back */
+    dm_mul(&m, &ci, &p->v);
+    p->moved = 1;
+    return p;
+}
+/* A part as the next picture has it. v: out of its own view, back along its
+ * way, into the view now; moved 0: not known. */
+static const Part *part_to_come(uint32_t id, double f) {
+    Part *p = &coming[id % PARTS];
+    if (p->id == id && p->stamp == parts_now) return p;
+    p->id = id;
+    p->stamp = parts_now;
+    p->moved = 0;
+    const GtePose *b = gte_pose(id), *a = b ? pose_in(&poses_shown, b->coord) : NULL;
+    const Cam *c = b ? cam_of(b->view) : NULL;
+    DMat m, cb, ci;
+    if (!a || !c || !part_coming(id, f, &m)) return p;
+    p->w = way_of(a->view, b->view);
+    if (p->w->vb != b->view || p->w->cut) return p;
+    cam_matrix(c, &cb);
+    if (!dm_inv(&cb, &ci)) return p;
+    dm_mul(&m, &ci, &m);
+    dm_mul(&p->w->view, &m, &p->v);
+    p->moved = 1;
+    return p;
+}
+static void along(const DMat *m, double v[3]) {
+    double u[3] = {v[0], v[1], v[2]};
+    for (int r = 0; r < 3; r++) v[r] = m->r[r * 3] * u[0] + m->r[r * 3 + 1] * u[1] + m->r[r * 3 + 2] * u[2] + m->t[r];
+}
+
+#define BIG_STEP 0x40                             /* a shade's step in one picture: more is a flash, a cut: as it is */
+
+/* ------------------------------------------------------------ the same triangle in both pictures */
+
+/* A triangle goes by the parts its corners belong to, the corners' places
+ * in them (whole numbers, as the model has them: worked back from the
+ * screen, exact to a hundredth) and its picture. Found in both pictures:
+ *  - with its corners elsewhere in the part (a face talking, a mouth):
+ *    they go from the one place to the other;
+ *  - with other shades (light, fog): these too.
+ * Only in the next one (it was turned away or off the screen: an arm's
+ * other side, a body coming up from the edge): drawn already, on its way
+ * there; left till the next picture it showed as a hole. */
+typedef struct {
+    uint32_t coord[3];
+    int16_t v[3][3];
+    uint8_t uv[3][2], depth, flags;
+    int16_t tx, ty, cx, cy;
+} TriId;
+typedef struct { TriId id; int ok, link; uint32_t h; int next; } Tri;
+typedef struct { int tri, first; int8_t morph, shade; float dv[3][3]; } Link;   /* tri: its op in the next picture; first: news to draw after it */
+
+static Tri *tri_a, *tri_b;                        /* by op */
+static int cap_a, cap_b;
+static Link *links;                               /* by the shown picture's op */
+static int cap_links;
+static struct { int at, op, next; } *news;        /* the next one's own: its op, the shown one's op it comes after */
+static int nnews, cap_news;
+static unsigned linked_serial;
+static int linked_n;
+
+static void local_ls(const GtePose *p, const GteView *v, DMat *ls) { dm_mul(&v->ws, &p->w, ls); }
+
+#define INVS 1024
+static struct { uint32_t id; int ok; DMat inv; } invs[INVS];
+static int corner_local(const RVtx *v, const float *pj, int16_t out[3], uint32_t *coord) {
+    const GtePose *p = gte_pose(v->part);
+    if (!p || !p->n || p->coord < 0x80000000u) return 0;
+    uint32_t k = v->part % INVS;
+    if (invs[k].id != v->part) {
+        const GteView *w = gte_view(p->view);
+        DMat ls;
+        invs[k].id = v->part;
+        invs[k].ok = 0;
+        if (w) { local_ls(p, w, &ls); invs[k].ok = dm_inv(&ls, &invs[k].inv); }
+    }
+    if (!invs[k].ok) return 0;
+    double z = v->z, q[3] = {(v->x - pj[0]) / pj[3] * z / pj[2], (v->y - pj[1]) * z / pj[2], z};
+    const DMat *m = &invs[k].inv;
+    for (int i = 0; i < 3; i++) {
+        double x = m->r[i * 3] * q[0] + m->r[i * 3 + 1] * q[1] + m->r[i * 3 + 2] * q[2] + m->t[i], r = floor(x + 0.5);
+        if (fabs(x - r) > 0.1 || fabs(r) > 32767) return 0;   /* (cut at the near plane, or not by this matrix) */
+        out[i] = (int16_t)r;
+    }
+    *coord = p->coord;
+    return 1;
+}
+
+static uint32_t hash_bytes(const void *p, size_t n) {
+    const uint8_t *b = p;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h ^ h >> 15;
+}
+
+static void tris_read(const Frame *f, Tri *t) {
+    for (int i = 0; i < f->n; i++) {
+        const SmoothOp *o = &f->ops[i];
+        const RPrim *p = &o->p;
+        t[i].ok = 0;
+        t[i].link = -1;
+        if (o->kind != SO_PRIM || p->kind != RP_TRI || !(p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0)) continue;
+        TriId *d = &t[i].id;
+        memset(d, 0, sizeof *d);
+        int ok = 1;
+        for (int k = 0; k < 3 && ok; k++) ok = corner_local(&p->v[k], &f->proj[i * 4], d->v[k], &d->coord[k]);
+        if (!ok) continue;
+        d->flags = (uint8_t)(p->textured | p->semi << 1 | p->abr << 2 | p->gouraud << 4);
+        if (p->textured) {
+            for (int k = 0; k < 3; k++) { d->uv[k][0] = (uint8_t)p->v[k].u; d->uv[k][1] = (uint8_t)p->v[k].v; }
+            d->depth = (uint8_t)p->depth;
+            d->tx = (int16_t)p->tx; d->ty = (int16_t)p->ty; d->cx = (int16_t)p->clut_x; d->cy = (int16_t)p->clut_y;
+        }
+        t[i].ok = 1;
+    }
+}
+
+#define HEADS 4096
+static int heads[HEADS];
+#define MORPH 400                                 /* a corner's way in one picture, in the model's units: more is something else */
+
+/* how: 0 the very same; 1 its corners may have moved; 2 its picture may
+ * have changed (an animated texture) */
+static TriId tri_key(const TriId *d, int how) {
+    TriId k = *d;
+    if (how == 1) memset(k.v, 0, sizeof k.v);
+    if (how == 2) { memset(k.uv, 0, sizeof k.uv); k.tx = k.ty = k.cx = k.cy = 0; k.depth = 0; }
+    return k;
+}
+static void tris_match(int na, int nb, int how) {
+    memset(heads, -1, sizeof heads);
+    for (int i = nb - 1; i >= 0; i--) {           /* (backwards: a chain goes in the order drawn) */
+        Tri *t = &tri_b[i];
+        if (!t->ok || t->link >= 0 || (how == 1 && !(t->id.flags & 1))) continue;
+        TriId k = tri_key(&t->id, how);
+        t->h = hash_bytes(&k, sizeof k);
+        t->next = heads[t->h % HEADS];
+        heads[t->h % HEADS] = i;
+    }
+    for (int i = 0; i < na; i++) {
+        Tri *t = &tri_a[i];
+        if (!t->ok || t->link >= 0 || (how == 1 && !(t->id.flags & 1))) continue;
+        TriId k = tri_key(&t->id, how);
+        uint32_t h = hash_bytes(&k, sizeof k);
+        int best = -1, least = 0x7FFFFFFF;
+        for (int j = heads[h % HEADS]; j >= 0; j = tri_b[j].next) {
+            if (tri_b[j].h != h || tri_b[j].link >= 0) continue;
+            TriId q = tri_key(&tri_b[j].id, how);
+            if (memcmp(&q, &k, sizeof k)) continue;
+            int off = 0;
+            if (how == 1)
+                for (int c = 0; c < 9; c++) {
+                    int d = abs(t->id.v[c / 3][c % 3] - tri_b[j].id.v[c / 3][c % 3]);
+                    if (d > off) off = d;
+                }
+            if (off > MORPH || off >= least) continue;
+            best = j;
+            least = off;
+            if (!off) break;
+        }
+        if (best >= 0) { t->link = best; tri_b[best].link = i; }
+    }
+}
+
+/* Once for each picture shown (and again if more of the next one comes). */
+static void link_pictures(void) {
+    const Frame *a = &shown[0], *b = &rec;
+    if (linked_serial == a->serial && linked_n == b->n) return;
+    linked_serial = a->serial;
+    linked_n = b->n;
+    if (a->n > cap_a) { cap_a = a->n * 3 / 2; tri_a = realloc(tri_a, (size_t)cap_a * sizeof *tri_a); }
+    if (b->n > cap_b) { cap_b = b->n * 3 / 2; tri_b = realloc(tri_b, (size_t)cap_b * sizeof *tri_b); }
+    if (a->n > cap_links) { cap_links = a->n * 3 / 2; links = realloc(links, (size_t)cap_links * sizeof *links); }
+    tris_read(a, tri_a);
+    tris_read(b, tri_b);
+    for (int how = 0; how < 3; how++) tris_match(a->n, b->n, how);
+    for (int i = 0; i < a->n; i++) {
+        Link *l = &links[i];
+        l->tri = !tri_a[i].ok ? -2 : tri_a[i].link;   /* -2: not known; -1: gone in the next */
+        l->morph = l->shade = 0;
+        l->first = -1;
+        if (l->tri < 0) continue;
+        const RPrim *p = &a->ops[i].p, *q = &b->ops[l->tri].p;
+        int flash = 0;
+        for (int k = 0; k < 3; k++) {
+            const int16_t *va = tri_a[i].id.v[k], *vb = tri_b[l->tri].id.v[k];
+            if (memcmp(va, vb, sizeof tri_a[i].id.v[k])) l->morph = 1;
+            int dr = abs(p->v[k].r - q->v[k].r), dg = abs(p->v[k].g - q->v[k].g), db = abs(p->v[k].b - q->v[k].b);
+            if (dr | dg | db) l->shade = 1;
+            if (dr > BIG_STEP || dg > BIG_STEP || db > BIG_STEP) flash = 1;   /* (a light switched: at once, as it is) */
+        }
+        if (flash) l->shade = 0;
+        if (!l->morph) continue;
+        for (int k = 0; k < 3; k++) {             /* the way, in the view it was drawn from */
+            const GtePose *ps = gte_pose(p->v[k].part);
+            const GteView *vw = ps ? gte_view(ps->view) : NULL;
+            DMat ls;
+            if (!vw) { l->morph = 0; break; }
+            local_ls(ps, vw, &ls);
+            double d[3];
+            for (int j = 0; j < 3; j++) d[j] = tri_b[l->tri].id.v[k][j] - tri_a[i].id.v[k][j];
+            for (int j = 0; j < 3; j++) l->dv[k][j] = (float)(ls.r[j * 3] * d[0] + ls.r[j * 3 + 1] * d[1] + ls.r[j * 3 + 2] * d[2]);
+        }
+    }
+    nnews = nheld_next = 0;
+    int after = -1;
+    for (int j = 0; j < b->n; j++) {
+        const RPrim *p = &b->ops[j].p;
+        if (tri_b[j].link >= 0) { after = tri_b[j].link; continue; }
+        if (!tri_b[j].ok || p->semi || !p->zt) continue;
+        if (p->hd) {
+            int h = 0;
+            while (h < nheld_next && held_next[h] != p->hd) h++;
+            if (h == nheld_next) { if (h == 1024) continue; held_next[nheld_next++] = p->hd; }
+        }
+        if (nnews == cap_news) { cap_news = cap_news ? cap_news * 2 : 512; news = realloc(news, (size_t)cap_news * sizeof *news); }
+        news[nnews].at = after;
+        news[nnews++].op = j;
+    }
+    int first = 0;                                /* (before any known one: after the first 3D one) */
+    while (first < a->n && !(a->ops[first].kind == SO_PRIM && a->ops[first].p.kind == RP_TRI && a->ops[first].p.v[0].z > 0 && a->ops[first].p.v[1].z > 0 && a->ops[first].p.v[2].z > 0)) first++;
+    if (first == a->n) nnews = 0;
+    for (int k = nnews - 1; k >= 0; k--) {        /* (backwards: each list ends up in the order drawn) */
+        int at = news[k].at >= 0 ? news[k].at : first;
+        news[k].next = links[at].first;
+        links[at].first = k;
+    }
+}
 
 /* ------------------------------------------------------------ fades */
 
-typedef struct { int at, abr, rgb[3]; } Cover;    /* a tile over the whole picture: its op, how it blends, its shade */
+/* A see-through tile across the picture (a fade: over all of it; the cinema
+ * bars: 24 lines at the top and the bottom): its op, how it blends, where
+ * it is in the picture, its shade. */
+typedef struct { int at, abr, x, y, w, h, rgb[3]; } Cover;
 #define COVERS 8
-#define BIG_STEP 0x40                             /* more in one picture: a flash, a cut: as it is */
 
 static int is_cover(const SmoothOp *o) {
     const RPrim *p = &o->p;
     if (o->kind != SO_PRIM || p->kind != RP_RECT || !p->semi || p->textured || p->abr == 0 || p->sqx1 > p->sqx0) return 0;
     /* (abr 0, half and half, has no shade that shows nothing) */
-    int w = p->dx2 - p->dx1 + 1, h = p->dy2 - p->dy1 + 1;
-    return w >= disp_w && h >= disp_h * 9 / 10 && p->v[0].x <= p->dx1 && p->v[0].y <= p->dy1 && p->v[0].x + p->w > p->dx2 && p->v[0].y + p->h > p->dy2;
+    return p->dx2 - p->dx1 + 1 >= disp_w && p->dy2 - p->dy1 + 1 >= disp_h * 9 / 10 && p->v[0].x <= p->dx1 && p->v[0].x + p->w > p->dx2;
+}
+static int same_place(const Cover *a, const Cover *b) {
+    return a->abr == b->abr && a->x == b->x && a->y == b->y && a->w == b->w && a->h == b->h;
 }
 static int covers_in(const Frame *f, Cover *c) {
     int n = 0;
     for (int i = 0; i < f->n && n < COVERS; i++) {
         if (!is_cover(&f->ops[i])) continue;
         const RPrim *p = &f->ops[i].p;
-        c[n++] = (Cover){i, p->abr, {p->v[0].r, p->v[0].g, p->v[0].b}};
+        c[n++] = (Cover){i, p->abr, (int)p->v[0].x - p->dx1, (int)p->v[0].y - p->dy1, p->w, p->h, {p->v[0].r, p->v[0].g, p->v[0].b}};
     }
     return n;
 }
@@ -584,7 +1025,7 @@ static int fades_at(double f) {
         Cover *c = &fades.c[i];
         const int *to = none;                     /* gone in the next: the last step of a fade in */
         for (int k = 0; k < nn; k++)
-            if (!used[k] && next[k].abr == c->abr) { used[k] = 1; to = next[k].rgb; break; }
+            if (!used[k] && same_place(&next[k], c)) { used[k] = 1; to = next[k].rgb; break; }
         if (!small_step(c->rgb, to)) continue;
         for (int j = 0; j < 3; j++) c->rgb[j] += (int)lround((to[j] - c->rgb[j]) * f);
         moved++;
@@ -660,11 +1101,94 @@ static void put_tri(const RPrim *src, const CV *c, const float *pj) {
     o->kind = SO_PRIM;
     o->p = *src;
     for (int i = 0; i < 3; i++) {
-        double z = c[i].p[2];
+        double z = c[i].p[2], k = pj[2] / z;
         o->p.v[i] = c[i].v;
-        o->p.v[i].x = (float)(pj[0] + pj[3] * pj[2] * c[i].p[0] / z);
-        o->p.v[i].y = (float)(pj[1] + pj[2] * c[i].p[1] / z);
+        o->p.v[i].x = (float)(pj[0] + pj[3] * k * c[i].p[0]);
+        o->p.v[i].y = (float)(pj[1] + k * c[i].p[1]);
         o->p.v[i].z = (float)z;
+    }
+}
+
+/* A triangle by its corners in the view now, cut at the near plane. */
+static void put_cut(const RPrim *p, const CV *c, const float *pj) {
+    int behind = 0;
+    for (int k = 0; k < 3; k++) behind += c[k].p[2] < NEAR;
+    if (behind == 3) return;
+    if (!behind) { put_tri(p, c, pj); return; }
+    CV poly[4];                                   /* the part in front: one or two triangles */
+    int np = 0;
+    for (int k = 0; k < 3; k++) {
+        const CV *s = &c[k], *e = &c[(k + 1) % 3];
+        int sin_ = s->p[2] >= NEAR, ein = e->p[2] >= NEAR;
+        if (sin_) poly[np++] = *s;
+        if (sin_ != ein) poly[np++] = cv_lerp(s, e, (NEAR - s->p[2]) / (e->p[2] - s->p[2]));
+    }
+    if (np >= 3) put_tri(p, poly, pj);
+    if (np == 4) { CV t[3] = {poly[0], poly[2], poly[3]}; put_tri(p, t, pj); }
+}
+
+/* Is it turned the other way than as drawn? The game draws a side turned
+ * away from the camera in neither picture; on the way it mustn't be. */
+static int turned(const RPrim *p, const CV *c, const float *pj) {
+    double x[3], y[3];
+    for (int k = 0; k < 3; k++) {
+        if (c[k].p[2] < NEAR) return 0;
+        x[k] = pj[3] * c[k].p[0] / c[k].p[2];
+        y[k] = c[k].p[1] / c[k].p[2];
+    }
+    double now = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+    double then = ((double)p->v[1].x - p->v[0].x) * ((double)p->v[2].y - p->v[0].y) - ((double)p->v[2].x - p->v[0].x) * ((double)p->v[1].y - p->v[0].y);
+    return now * then < 0;
+}
+
+/* Would the GTE flag a corner here (nearer than half the projection's
+ * distance; off its screen of 2048 by 2048)? The game leaves a model's
+ * triangle out then: an arm that goes past the camera is gone in the next
+ * picture, and on its way there it mustn't fill the screen first. */
+static int off_limits(const double p[3], double h) {
+    return p[2] * 2 <= h || fabs(p[0]) * h >= 1024 * p[2] || fabs(p[1]) * h >= 1024 * p[2];
+}
+static int gone_by(const RVtx *v, const CV *c, const float *pj, double h) {
+    int now = 0;
+    for (int k = 0; k < 3; k++) {
+        double then[3] = {(v[k].x - pj[0]) / pj[3] * v[k].z / pj[2], (v[k].y - pj[1]) * v[k].z / pj[2], v[k].z};
+        if (off_limits(then, pj[2])) return 0;    /* (one it draws all the same) */
+        now |= off_limits(c[k].p, h);
+    }
+    return now;
+}
+
+static void to_view(const RVtx *v, const float *pj, double o[3]) {
+    double z = v->z;
+    o[0] = (v->x - pj[0]) / pj[3] * z / pj[2];
+    o[1] = (v->y - pj[1]) * z / pj[2];
+    o[2] = z;
+}
+
+/* The next picture's own triangle, as far as it has come (at: the shown
+ * one's projection, where it's put in). */
+static void put_coming(int op, double f, const float *at) {
+    const RPrim *p = &rec.ops[op].p;
+    const float *pj = &rec.proj[op * 4];
+    const Way *w = NULL;
+    CV c[3];
+    for (int k = 0; k < 3; k++) {
+        const Part *q = part_to_come(p->v[k].part, f);
+        if (!q->moved) return;
+        if (!w) w = q->w;
+        to_view(&p->v[k], pj, c[k].p);
+        along(&q->v, c[k].p);
+        c[k].v = p->v[k];
+    }
+    const Cam *a = cam_of(w->va);
+    float now[4] = {at[0], at[1], (float)((a && a->h > 0 ? a->h : at[2]) * w->zoom), at[3]};
+    if (turned(p, c, at) || gone_by(p->v, c, pj, now[2])) return;
+    int from = nout;
+    put_cut(p, c, now);
+    int dx = (int)lroundf(at[0] - pj[0]), dy = (int)lroundf(at[1] - pj[1]);   /* (it was made for the other buffer) */
+    for (int i = from; i < nout; i++) {
+        out[i].p.dx1 += dx; out[i].p.dx2 += dx;
+        out[i].p.dy1 += dy; out[i].p.dy2 += dy;
     }
 }
 
@@ -681,20 +1205,17 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
     }
     int nfades = fades_at(motion ? f : 0);
     if (why && nfades) rt_log("smooth: f %.2f, %d fades (%d 3D), shade %d, %d new", f, nfades, a->threed, fades.n ? fades.c[0].rgb[0] : -1, fades.nadd);
-    double Rm[3][3], T[3];
-    if (!camera_at(cam ? f : 0, Rm, T)) return 0;
-    if (motion && f > 0 && rec.cam) {
-        poses_read(&poses_shown, a, a->serial);
-        poses_read(&poses_next, &rec, a->serial);
+    if (!a->cam) return 0;
+    if (why && !rec.cam) rt_log("smooth: next camera not known yet");
+    int known = f > 0 && rec.cam;
+    if (known) {
+        poses_read(&poses_shown, a, a->serial, shown[1].pose_to);
+        poses_read(&poses_next, &rec, a->serial, a->pose_to);
     } else motion = 0;
+    ways_start(cam ? f : 0, known);
     parts_now++;
-    int nmoved = 0, nsprites = 0;
-    /* view now = D view then + d */
-    double D[3][3], d[3], Rt[3][3];
-    for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 3; j++) Rt[i][j] = a->Rm[j][i];
-    mul(Rm, Rt, D);
-    for (int i = 0; i < 3; i++) d[i] = T[i] - (D[i][0] * a->T[0] + D[i][1] * a->T[1] + D[i][2] * a->T[2]);
+    int linked = motion && !ways[0].cut;
+    if (linked) link_pictures();
     nout = 0;
     int ncover = 0, nadded = 0;
     for (int i = 0; i < a->n; i++) {
@@ -714,61 +1235,46 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
             continue;
         }
         const float *pj = &a->proj[i * 4];
+        const Link *l = linked ? &links[i] : NULL;
         CV c[3];
-        int behind = 0;
         uint32_t any = p->v[0].part ? p->v[0].part : p->v[1].part ? p->v[1].part : p->v[2].part;
+        const Way *w = any ? part_now(any, f, known, motion)->w : &ways[0];
         for (int k = 0; k < 3; k++) {
-            double z = p->v[k].z, v[3];
-            v[0] = (p->v[k].x - pj[0]) / pj[3] * z / pj[2];
-            v[1] = (p->v[k].y - pj[1]) * z / pj[2];
-            v[2] = z;
+            double v[3];
+            to_view(&p->v[k], pj, v);
+            if (l && l->morph) for (int r = 0; r < 3; r++) v[r] += f * l->dv[k][r];
             uint32_t id = p->v[k].part ? p->v[k].part : any;
-            if (motion && id) {
-                uint32_t s = id % PARTS;
-                if (parts[s].id != id || parts[s].stamp != parts_now) {
-                    DMat m, ca, ci;
-                    parts[s].id = id;
-                    parts[s].stamp = parts_now;
-                    parts[s].moved = part_moved(id, f, &m);
-                    const GtePose *q = why ? gte_pose(id) : NULL;
-                    if (q && q->coord < 0x80000000u) nsprites += parts[s].moved ? 1001 : 1;
-                    if (parts[s].moved) {         /* in the view then: to the world, along, and back */
-                        for (int r = 0; r < 3; r++) {
-                            for (int j = 0; j < 3; j++) { ca.r[r * 3 + j] = a->Rm[r][j]; }
-                            ca.t[r] = a->T[r];
-                        }
-                        dm_inv(&ca, &ci);
-                        dm_mul(&ca, &m, &m);
-                        dm_mul(&m, &ci, &parts[s].v);
-                        nmoved++;
-                    }
-                }
-                if (parts[s].moved) {
-                    const DMat *m = &parts[s].v;
-                    double u[3] = {v[0], v[1], v[2]};
-                    for (int r = 0; r < 3; r++) v[r] = m->r[r * 3] * u[0] + m->r[r * 3 + 1] * u[1] + m->r[r * 3 + 2] * u[2] + m->t[r];
-                }
-            }
-            for (int r = 0; r < 3; r++) c[k].p[r] = D[r][0] * v[0] + D[r][1] * v[1] + D[r][2] * v[2] + d[r];
+            const Part *q = motion && id ? part_now(id, f, known, motion) : NULL;
+            if (q && q->moved) along(&q->v, v);
+            for (int r = 0; r < 3; r++) c[k].p[r] = w->D[r][0] * v[0] + w->D[r][1] * v[1] + w->D[r][2] * v[2] + w->d[r];
             c[k].v = p->v[k];
-            behind += c[k].p[2] < NEAR;
+            if (l && l->shade) {
+                const RVtx *to = &rec.ops[l->tri].p.v[k];
+                c[k].v.r += (int)lround((to->r - c[k].v.r) * f);
+                c[k].v.g += (int)lround((to->g - c[k].v.g) * f);
+                c[k].v.b += (int)lround((to->b - c[k].v.b) * f);
+            }
         }
-        if (behind == 3) continue;
-        if (!behind) { put_tri(p, c, pj); continue; }
-        /* across the near plane: the part in front (one or two triangles) */
-        CV poly[4];
-        int np = 0;
-        for (int k = 0; k < 3; k++) {
-            const CV *s = &c[k], *e = &c[(k + 1) % 3];
-            int sin_ = s->p[2] >= NEAR, ein = e->p[2] >= NEAR;
-            if (sin_) poly[np++] = *s;
-            if (sin_ != ein) poly[np++] = cv_lerp(s, e, (NEAR - s->p[2]) / (e->p[2] - s->p[2]));
-        }
-        if (np >= 3) put_tri(p, poly, pj);
-        if (np == 4) { CV t[3] = {poly[0], poly[2], poly[3]}; put_tri(p, t, pj); }
+        float now[4] = {pj[0], pj[1], (float)(pj[2] * w->zoom), pj[3]};
+        if (!l || l->tri != -1 || !(turned(p, c, pj) || gone_by(p->v, c, pj, now[2]))) put_cut(p, c, now);
+        for (int k = l ? l->first : -1; k >= 0; k = news[k].next) put_coming(news[k].op, f, pj);
     }
     while (nadded < fades.nadd) *emit() = fades.add[nadded++].o;
-    if (why) rt_log("smooth: f %.2f, %d parts moved, effects %d (%d moved), next picture %d ops", f, nmoved, nsprites % 1000, nsprites / 1000, rec.n);
+    if (why) {
+        int moved = 0, effects = 0, on = 0;
+        for (int i = 0; i < PARTS; i++) {
+            if (parts[i].stamp != parts_now) continue;
+            const GtePose *q = gte_pose(parts[i].id);
+            moved += parts[i].moved;
+            if (q && q->coord < 0x80000000u) { effects++; on += parts[i].moved; }
+        }
+        rt_log("smooth: f %.2f, %d ways, %d parts moved, effects %d (%d moved), next picture %d ops", f, nways, moved, effects, on, rec.n);
+    }
+    if (why && linked) {
+        int known = 0, same = 0, morph = 0, shade = 0, gone = 0;
+        for (int i = 0; i < a->n; i++) { known += links[i].tri != -2; same += links[i].tri >= 0; morph += links[i].morph; shade += links[i].shade; gone += links[i].tri == -1; }
+        rt_log("smooth: triangles: %d 3D, %d known, %d in both (%d reshaped, %d reshaded), %d gone, %d new", a->threed, known, same, morph, shade, gone, nnews);
+    }
     *ops = out;
     *n = nout;
     *x = disp_x; *y = disp_y; *w = disp_w; *h = disp_h;

@@ -69,7 +69,7 @@ static void set_lights(u8 a, u8 b) {
 }
 
 /* Room 16, after the script has started: what each frame of the sequence
- * (counted by g_lightTimer2 from 0x42) does: 1 sound 4, 2 a white flash,
+ * (counted by g_lightTimer2 from 0x42) does: 1 sound 4, 2 a rumble,
  * 3 sound 3, 4 sound 5. */
 static const u8 room16_seq[0x22] = {
     1, 2, 0, 0, 0, 0, 0, 2, 0, 2, 3, 0, 3, 1, 0, 2, 0,
@@ -234,7 +234,7 @@ void n_stage17_RoomFrame(void) {
                 if (k < 0x22) {
                     switch (room16_seq[k]) {
                     case 1: sound_at(6, 4); break;
-                    case 2: screen_flash(); break;
+                    case 2: pad_shake(); break;
                     case 3: sound_at(6, 3); break;
                     case 4: sound_at(6, 5); break;
                     }

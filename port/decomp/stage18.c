@@ -101,7 +101,7 @@ void n_stage18_RoomFrame(void) {
                 GCALL1(F_ALARM_START, 0x800A8FF0u);
                 LIGHT_8 = 8;
                 flag_set(EVENT_FLAGS, 0x85);
-                screen_flash();
+                pad_shake();
                 GCALL1(F_MUSIC_STOP, 0);
                 g_musicTrack = 1;
                 GCALL1(F_MUSIC_PLAY, 1);
@@ -118,11 +118,11 @@ void n_stage18_RoomFrame(void) {
         g_alarmTimer = g_alarmTimer + 1;
         if (g_alarmTimer == 20) flag_set(EVENT_FLAGS, 0xB8);
         if (g_alarmTimer == 0x24) {
-            screen_flash();
+            pad_shake();
             sound_at(6, 4);
         }
         if (g_alarmTimer == 0x2B) {
-            screen_flash();
+            pad_shake();
             sound_at(6, 4);
             g_alarmTimer = -1;
         }
@@ -354,7 +354,7 @@ void n_stage18_OpEnemyWake(void) {
         GV(s32, st + 0x7CC) = 0xBB8;
         GV(u16, op + 4) = (u16)(GV(u16, op + 4) + 1);
         sound_at(6, 2);
-        screen_flash();
+        pad_shake();
         g_musicTrack = 0;
         GCALL1(F_MUSIC_PLAY, 0);
         g_musicSwapped = 1;

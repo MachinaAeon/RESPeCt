@@ -4,7 +4,7 @@
  *
  * Room 2 turns one of its room objects (object 2: held at height -1500,
  * spinning about x). In room 5, once event flag 0x40 is set its event
- * (0x800F3584) runs once with a white flash (flag 0x5F); once room flags
+ * (0x800F3584) runs once with a rumble (flag 0x5F); once room flags
  * 0x63 and 0x64 are both set the music stops (once) and event flag 0xA0
  * is set.
  *
@@ -40,7 +40,7 @@ void n_stage19_RoomFrame(void) {
     case 5:
         if (flag_test(EVENT_FLAGS, 0x40) && !flag_test(EVENT_FLAGS, 0x5F)) {
             GCALL0(F_ROOM5_EVENT);
-            screen_flash();
+            pad_shake();
             flag_set(EVENT_FLAGS, 0x5F);
         }
         if (g_musicStopped == 0 && flag_test(ROOM_FLAGS, 0x63) && flag_test(ROOM_FLAGS, 0x64)) {

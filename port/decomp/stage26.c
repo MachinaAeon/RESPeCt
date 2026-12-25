@@ -420,7 +420,7 @@ static void room2_machine(u32 sp, u32 list, u32 i) {
     if (flag_test(EVENT_FLAGS, forced)) {
         sound_at(6, 4);
         sound_at(6, 5);
-        screen_flash();
+        pad_shake();
         mode = 0x11;
     } else {
         sound_at(6, 4);
@@ -498,7 +498,7 @@ void n_stage26_RoomFrame(void) {
             u32 off;
             if ((GV(u8, LAMP_A + 0x2B) & 4) == 0) {
                 g_room4Lit = 1;
-                screen_flash();
+                pad_shake();
                 sound_at(6, 1);
                 GV(u8, LAMP_B + 0x2B) &= 0xFB;
                 GV(u8, LAMP_A + 0x2B) |= 4;
