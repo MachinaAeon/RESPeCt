@@ -122,7 +122,7 @@ static const char *default_ini =
     "gap_fill = 1\n"
     "; Smooth camera: with the graphics card, turning and walking are drawn at\n"
     "; your screen's refresh rate (the game itself runs at 30 frames a second).\n"
-    "smooth_camera = 0\n"
+    "smooth_camera = 1\n"
     "; Smooth movement: the same for enemies, people, doors, smoke and blood.\n"
     "smooth_motion = 0\n"
     "; HD texture pack (Beetle PSX HW format: <hash>-<hash>.png images): use it if\n"
@@ -248,7 +248,7 @@ static const char *default_ini =
     "\n"
     "[file]\n"
     "; Which RESPeCt wrote this file (settings from older ones are updated).\n"
-    "settings_version = 4\n";
+    "settings_version = 5\n";
 
 static const char *action_names[ACT_COUNT] = {
     "forward", "back", "left", "right", "sprint", "quick_search", "cross", "triangle",
@@ -278,7 +278,7 @@ static void set_defaults(void) {
     g_cfg.movie_upscaling = 1;
     g_cfg.depth_buffer = 1;
     g_cfg.gap_fill = 1;
-    g_cfg.smooth_camera = 0;
+    g_cfg.smooth_camera = 1;
     g_cfg.smooth_motion = 0;
     g_cfg.hd_textures = 1;
     g_cfg.hd_texture_memory = 1536;
@@ -526,6 +526,9 @@ void config_load(const char *path) {
         snprintf(g_cfg.keys[ACT_START][1], sizeof g_cfg.keys[0][0], "Tab");
         snprintf(g_cfg.keys[ACT_SELECT][0], sizeof g_cfg.keys[0][0], "Backspace");
     }
+    /* Before v0.6.6 Smooth camera was off, and written as 0 only because
+     * that was the default: on now, once (0 from here on is the player's). */
+    if (version < 5) g_cfg.smooth_camera = 1;
     free(buf);
     if (!had_reload) {
         /* Settings from before the reload key: R moves from quick search to
@@ -595,7 +598,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "fullscreen")) snprintf(out, n, "%d", g_cfg.fullscreen);
     else if (!strcmp(key, "resolution_scale")) snprintf(out, n, "%d", g_cfg.resolution_scale);
     else if (!strcmp(key, "graphics_card")) snprintf(out, n, "%d", g_cfg.graphics_card);
-    else if (!strcmp(key, "settings_version")) snprintf(out, n, "4");
+    else if (!strcmp(key, "settings_version")) snprintf(out, n, "5");
     else if (!strcmp(key, "widescreen")) snprintf(out, n, "%d", g_cfg.widescreen);
     else if (!strcmp(key, "subpixel")) snprintf(out, n, "%d", g_cfg.subpixel);
     else if (!strcmp(key, "smooth_scaling")) snprintf(out, n, "%d", g_cfg.smooth_scaling);

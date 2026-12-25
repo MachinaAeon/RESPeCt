@@ -1613,7 +1613,7 @@ static void menu_build(void) {
              "Keeps the back of a model from showing through its front (faces, legs), which shows at higher resolutions.");
     add_item(3, IT_BOOL, "Close model gaps", &g_cfg.gap_fill, 0, 1, 1,
              "Close the hair-thin gaps between models' parts and where walls meet, which flicker as things move at higher resolutions. Outlines stay as they are.");
-    add_item(3, IT_BOOL, "Smooth camera (experimental)", &g_cfg.smooth_camera, 0, 1, 1,
+    add_item(3, IT_BOOL, "Smooth camera", &g_cfg.smooth_camera, 0, 1, 1,
              "With the graphics card, on a screen faster than 60 Hz: turning and walking are drawn at the screen's refresh rate, not the game's 30 frames a second.");
     add_item(3, IT_BOOL, "Smooth movement (experimental)", &g_cfg.smooth_motion, 0, 1, 1,
              "With the graphics card and Steady 3D: enemies, people, doors, smoke, blood and screen fades move at your screen's refresh rate too, between the game's own frames. Best with Smooth camera on.");
