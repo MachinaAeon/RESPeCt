@@ -918,6 +918,7 @@ void n_tyrant_JointHook_A(void) {
  * player is held, restored after); room 16's check. */
 void n_tyrant_Stage2Check_A(void) {
     FRAME(0x18);
+    const u32 e = A0;
     if (g_room == 4) {
         if (ep_grabLock == 0) {
             D_800AB51C = g_tyrantSaved;
@@ -926,7 +927,7 @@ void n_tyrant_Stage2Check_A(void) {
             D_800AB51C = 0;
         }
     } else if (g_room == 0x10) {
-        GCALL0(FN_TY_STAGE2_R16);
+        GCALL1(FN_TY_STAGE2_R16, e);
     }
 }
 
