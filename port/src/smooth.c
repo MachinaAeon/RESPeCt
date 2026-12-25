@@ -13,10 +13,11 @@
  *
  * The world-to-screen matrix (GsWSMATRIX) is the camera: as it was when a
  * part was worked out (gte_view), not when the drawing comes. As the player
- * is hit it's the next picture's by then, and in a cutscene a picture has
- * two: the room is from where the camera was, its people from where it has
- * gone. Each part goes its own way, from its view in the one picture to its
- * view in the next.
+ * is hit it's the next picture's by then, and in a cutscene a picture can
+ * have two: the room and the people from where the camera was, what the
+ * scene moves itself (the subway train, the doors that fall) from where it
+ * has gone. Each part goes its own way, from its view in the one picture to
+ * its view in the next.
  *
  * Smooth movement (#31): the same for what moves in the world (enemies,
  * people, doors, smoke and blood). A model is a tree of parts, each with a matrix to its
@@ -782,8 +783,8 @@ static void along(const DMat *m, double v[3]) {
 /* A triangle goes by the parts its corners belong to, the corners' places
  * in them (whole numbers, as the model has them: worked back from the
  * screen, exact to a hundredth) and its picture. Found in both pictures:
- *  - with its corners elsewhere in the part (a face talking, a mouth):
- *    they go from the one place to the other;
+ *  - with its corners elsewhere in the part (Mr. X's coat, Ivy's vines,
+ *    the dripping YOU DIED): they go from the one place to the other;
  *  - with other shades (light, fog): these too.
  * Only in the next one (it was turned away or off the screen: an arm's
  * other side, a body coming up from the edge): drawn already, on its way

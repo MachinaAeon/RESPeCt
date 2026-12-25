@@ -435,16 +435,17 @@ card, and Smooth movement needs Steady 3D.
   drawn from (`gte_view`), and every corner carries its part's number.
   `GsWSMATRIX` is no use for the view when the drawing comes: as the
   player is hit it holds the next picture's camera already, and in
-  cutscenes a picture has two views, the room's and one a picture later
-  for everybody in it. Each part goes from its own view in the one picture
-  to its own view in the next.
+  cutscenes a picture can have two views: the room's, and one a picture
+  later for what the scene moves itself (the subway train, the doors that
+  fall). Each part goes from its own view in the one picture to its own
+  view in the next.
 - **Joints** go from the one pose to the other each about its own axis, so
   an arm swings instead of shrinking. A model whose root goes over 1000
   units is put there, not moved.
 - **The same triangle in both pictures** is found by its part, its
   corners' whole-number places in the model (worked back from the screen)
-  and its texture. A face's corners that move within the part and shades
-  that change go along. What only the next picture has (an arm's other
+  and its texture. Corners that move within a part (Mr. X's coat, Ivy's
+  vines) and shades that change go along. What only the next picture has (an arm's other
   side) is drawn on its way there, or it would be a hole till then. What
   the next picture has no more goes as the game would leave it out: turned
   away, or where the GTE would flag it (nearer than half the projection's
