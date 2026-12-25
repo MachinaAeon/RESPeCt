@@ -3080,9 +3080,18 @@ void plat_frame(void) {
         if (g > worst_game) worst_game = g;
     }
     static uint64_t last_paint;
+    /* The sound's queue is running low and the game is behind: a picture now
+     * and then isn't shown. Waiting for the screen with each one (vsync), the
+     * game could never go faster than the screen to make up for a hitch:
+     * every one took a little more off the queue, until it ran dry. */
+    static int since_skip;
+    int late = !fast && !blind && audio_dev && next_frame && ++since_skip >= 4
+        && audio_queued() < AUDIO_TARGET / 2 && t0 > next_frame && t0 - next_frame > freq / 250;
+    if (late) since_skip = 0;
     /* (a skip by a setting: only a few pictures a second, which are the
      * black: gpu.c gives the display as off, in place of the last frame standing still) */
-    if (blind ? t0 - last_paint >= freq / 8 : (!fast || t0 - last_paint >= freq / 60)) {
+    if (late) frame_wait = 0;
+    else if (blind ? t0 - last_paint >= freq / 8 : (!fast || t0 - last_paint >= freq / 60)) {
         last_paint = t0;
         grab_frame();
         uint64_t t1 = SDL_GetPerformanceCounter();

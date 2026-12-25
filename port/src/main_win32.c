@@ -364,7 +364,7 @@ static void audio_pump_to(int limit) {
     /* The device ran dry (it played everything we gave it): a gap, heard as
      * a crackle. Counted for the log. */
     static int started, underruns, after_ff, logged_frame, rebuffer;
-    if (started && audio_queued() == 0) {
+    if (started && !rebuffer && audio_queued() == 0) {   /* (once a gap: not again every frame until it's refilled) */
         underruns++;
         if (g_frame - ff_frame < 60) after_ff++;
         rebuffer = 1;
@@ -391,11 +391,13 @@ static void audio_pump_to(int limit) {
         most_batches = 0;
         logged_frame = (int)g_frame;
     }
-    /* After running dry, wait until most of the queue's worth is ready and
-     * queue it together: one gap instead of a string of crackles (with only
-     * a few blocks, the next slightly late frame ran it dry again). */
+    /* After running dry, wait until several blocks are ready and queue them
+     * together: one gap instead of a string of crackles (with only a few
+     * blocks, the next slightly late frame ran it dry again). The same
+     * number however long the queue has become: it's silent meanwhile
+     * (two thirds of the longest queue was a gap of 0.18 s). */
     if (rebuffer) {
-        if (spu_samples_available() + wfill < AUDIO_BLOCK * (audio_target * 2 / 3)) return;
+        if (spu_samples_available() + wfill < AUDIO_BLOCK * (AUDIO_TARGET * 2 / 3)) return;
         rebuffer = 0;
     }
     for (;;) {
@@ -3453,9 +3455,19 @@ void plat_frame(void) {
     /* fast-forwarding: still shown 60 times a second (wall clock), however
      * many game frames that is */
     static LARGE_INTEGER last_paint;
+    /* The sound's queue is running low and the game is behind: a picture now
+     * and then isn't shown. Where showing one waits for the screen (a driver's
+     * vsync), the game could never go faster than the screen to make up for
+     * a hitch: every one took a little more off the queue, until it ran dry. */
+    static int since_skip;
+    int late = !fast && !blind && wave && next_frame.QuadPart && ++since_skip >= 4
+        && audio_queued() < audio_target / 2
+        && t0.QuadPart - next_frame.QuadPart > qpf.QuadPart / 250;
+    if (late) since_skip = 0;
     /* (a skip by a setting: only a few pictures a second, which are the
      * black: gpu.c gives the display as off, in place of the last frame standing still) */
-    if (blind ? t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 8 : (!fast || t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 60)) {
+    if (late) {}
+    else if (blind ? t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 8 : (!fast || t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 60)) {
         last_paint = t0;
         grab_frame();
         if (!gpu_show(0)) {
