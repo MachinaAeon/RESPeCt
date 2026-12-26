@@ -66,7 +66,8 @@
     "program": [
       "RESPeCt.exe",
       "RESPeCt"
-    ]
+    ],
+    "opens": "game"
   },
   "saves": [
     "{install}/saves",
@@ -556,6 +557,9 @@
       "graphics": {
         "opengl": "4.3"
       }
+    },
+    "minimum": {
+      "storage": "About 430 MB for the game's data"
     }
   },
   "exit_codes": {
