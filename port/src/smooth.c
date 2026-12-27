@@ -1302,3 +1302,41 @@ void smooth_rotcheck(const double a[3][3], const double b[3][3], int dyaw, int d
             }
     rt_log("%s", line);
 }
+
+/* ------------------------------------------------ how many extra pictures
+ * On a screen faster than 60 Hz, pictures are made between the game's own
+ * frames (main_*.c, smooth_extra). Each costs the card about as much as a
+ * frame's own; made without a limit, they filled a busy card's time (a high
+ * resolution, a full scene), and the game then waited for it: slow cutscenes,
+ * gaps in the sound. So: only as many as leave the card a quarter of the time
+ * free, fewer at once when the game falls behind, and more again slowly. */
+static int pace_cap = 1, pace_calm, pace_hold, pace_wait = 120, pace_late, pace_n;
+static double pace_card = -1;
+
+int smooth_pace_cap(void) { return pace_cap; }
+double smooth_pace_card(void) { return pace_card; }
+
+/* Once a frame. card: the card's work in a late frame (ms; < 0: not known),
+ * made: the extra pictures made, late: this frame was finished late. */
+void smooth_pace(double card, int made, int late) {
+    const double frame = 1000.0 / 59.83;
+    if (card > 50) card = 50;                                  /* (one long hitch isn't how busy it is) */
+    if (card >= 0) pace_card = pace_card < 0 ? card : pace_card + (card - pace_card) / 8;
+    pace_late += late;
+    if (++pace_n >= 30) { pace_n = 0; pace_late = 0; }
+    if (pace_hold > 0) pace_hold--;
+    int over = pace_card > frame * 0.75 || pace_late >= 3;     /* (one late frame: a room coming in, no matter) */
+    if (over && pace_cap > 0 && made > 0) {
+        pace_cap = made / 2;
+        pace_hold = pace_wait;                                 /* and longer each time, not to go up and down for good */
+        if (pace_wait < 1920) pace_wait *= 2;
+        pace_calm = pace_late = pace_n = 0;
+        if (pace_card > 0) pace_card *= (1.0 + pace_cap) / (1.0 + made);   /* (the timings come a few frames late) */
+        return;
+    }
+    if (over || pace_hold) { pace_calm = 0; return; }
+    if (made < pace_cap) return;                               /* no use for more */
+    if (++pace_calm < 30) return;
+    pace_calm = 0;
+    if (pace_cap < 8 && (pace_card < 0 || pace_card * (made + 2) / (made + 1) < frame * 0.65)) pace_cap++;
+}

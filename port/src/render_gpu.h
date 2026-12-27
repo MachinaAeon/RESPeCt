@@ -66,6 +66,7 @@ int rgpu_init(int scale);                        /* 0: no usable card (the CPU d
 void rgpu_set_scale(int scale);
 int rgpu_target(int alt);
 void rgpu_frame_tick(void);                      /* once a frame: the card's timing (resurv.log) */
+double rgpu_last_ms(void);                       /* the card's work in the last frame timed (ms; < 0: not known) */
 void rgpu_timing(double *card_avg, double *card_max, double *present_avg, double *present_max);                        /* 1: draw into and show the smooth camera's picture (0 if it can't be made) */
 struct HdImg;
 /* Image pointers are valid until texpack_frame. Copy pixels before drawing,

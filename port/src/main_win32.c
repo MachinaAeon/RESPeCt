@@ -20,6 +20,7 @@
 #include "config.h"
 #include "render.h"
 #include "render_gpu.h"
+#include "smooth.h"
 #include "texpack.h"
 #include "savestate.h"
 #include "capture.h"
@@ -326,6 +327,8 @@ static int first_start;                        /* no resurv.ini yet as the game 
 
 /* Where a frame's time goes, on average since the last time: the game, the
  * picture (made and shown), the card's own work, and Present. */
+static unsigned log_extra_pictures(void);
+static int log_screen_hz(void);
 static void log_timing(void) {
     double ca, cm, pa, pm;
     rgpu_timing(&ca, &cm, &pa, &pm);
@@ -335,6 +338,10 @@ static void log_timing(void) {
     rt_log("timing: a frame on average: the game %.1f ms, the picture %.1f ms%s%s (%dx, %s)",
            n_frame_ms ? sum_frame_ms / n_frame_ms : 0, n_paint_ms ? sum_paint_ms / n_paint_ms : 0, card, pres,
            g_cfg.resolution_scale, g_cfg.graphics_card ? "graphics card" : "processor");
+    unsigned ex = log_extra_pictures();
+    rt_log("timing: Smooth camera %s, Smooth movement %s; screen %d Hz, %.1f extra pictures a frame (up to %d)",
+           g_cfg.smooth_camera ? "on" : "off", g_cfg.smooth_motion ? "on" : "off", log_screen_hz(),
+           n_frame_ms ? (double)ex / n_frame_ms : 0, smooth_pace_cap());
     sum_frame_ms = sum_paint_ms = 0;
     n_frame_ms = n_paint_ms = 0;
 }
@@ -3238,20 +3245,27 @@ static int in_cutscene(void) {
             MEM_R32(0x800BB19C) != 3 && (MEM_R32(0x800BBB58) || MEM_R32(0x800BBB60)));
 }
 
+static int extra_made, screen_hz;              /* extra pictures since the game's last frame; the screen's refresh rate */
+static unsigned extra_sum;
+
 /* Auto resolution: the game falling behind (most frames of the last few
  * seconds finished late) at a resolution above 1x: one step lower, with a
- * message. Never raised again by itself; F1 > Video sets it back. Only
- * while the CPU draws: with the graphics card the resolution costs the
- * CPU little, and lowering it to 1x on a fast PC helped nobody. */
+ * message. Never raised again by itself; F1 > Video sets it back. With the
+ * graphics card, by the card's own work and not by late frames (those are
+ * the CPU's as often, and lowering it to 1x on a fast PC helped nobody):
+ * only when it needs nearly all of a frame's time with no extra pictures
+ * made (smooth_pace), and to 2x at the lowest. */
 static void auto_resolution(int late) {
     static int frames, lates, quiet = 300;
-    if (!g_cfg.auto_resolution || menu_open || render_scale() <= 1 || render_gpu_active()) { frames = lates = 0; return; }
+    int card = render_gpu_active();
+    if (card) late = !extra_made && smooth_pace_card() > 1000.0 / 59.83 * 0.9;
+    if (!g_cfg.auto_resolution || menu_open || render_scale() <= (card ? 2 : 1)) { frames = lates = 0; return; }
     if (quiet > 0) { quiet--; return; }                 /* just started or changed */
     frames++;
     lates += late;
     if (frames < 120) return;
     int drop = lates * 10 >= frames * 6;
-    rt_log("auto resolution: %d of %d frames late at %dx", lates, frames, render_scale());
+    if (drop || !card) rt_log("auto resolution: %d of %d frames late at %dx", lates, frames, render_scale());
     frames = lates = 0;
     if (!drop) return;
     int s = render_scale() - 1;
@@ -3271,6 +3285,8 @@ static void auto_resolution(int late) {
  * frames, a picture for every refresh of the screen (smooth.c draws the
  * camera as it is by then). Each waits for the screen's refresh first
  * (DwmFlush), so each refresh gets one. */
+static unsigned log_extra_pictures(void) { unsigned v = extra_sum; extra_sum = 0; return v; }
+static int log_screen_hz(void) { return screen_hz; }
 static int smooth_extra(LONGLONG left) {
     extern double g_smooth_lead;
     if ((!g_cfg.smooth_camera && !g_cfg.smooth_motion) || menu_open || !gpu_shows()) return 0;
@@ -3287,7 +3303,9 @@ static int smooth_extra(LONGLONG left) {
         if (GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&mi) &&
             EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
             hz = (int)dm.dmDisplayFrequency;
+        screen_hz = hz;
     }
+    if (extra_made >= smooth_pace_cap()) return 0;   /* the card's busy enough */
     if (hz < 65) return 0;                       /* 60 Hz: the game's own refreshes are every one there is */
     LONGLONG rp = qpf.QuadPart / hz;
     if (left < rp) return 0;                     /* the game's next frame first */
@@ -3309,6 +3327,8 @@ static int smooth_extra(LONGLONG left) {
     grab_frame();
     gpu_show(0);
     g_smooth_lead = 0;
+    extra_made++;
+    extra_sum++;
     return 1;
 }
 
@@ -3518,7 +3538,12 @@ void plat_frame(void) {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     LONGLONG period = qpf.QuadPart * (263LL * 2152) / CPU_HZ;
-    auto_resolution(next_frame.QuadPart && now.QuadPart > next_frame.QuadPart + period / 8);
+    {
+        int behind = next_frame.QuadPart && now.QuadPart > next_frame.QuadPart + period / 8;
+        smooth_pace(rgpu_last_ms(), extra_made, behind);
+        auto_resolution(behind);
+        extra_made = 0;
+    }
     int q = audio_queued();
     if (wave && q > audio_target + 2) period += period / 50;
     else if (wave && q < audio_target / 2) period -= period / 20;      /* (nearly dry: refill sooner) */

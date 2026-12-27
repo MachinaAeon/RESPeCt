@@ -24,6 +24,7 @@
 #include "inv.h"
 #include "render.h"
 #include "render_gpu.h"
+#include "smooth.h"
 #include "texpack.h"
 #include "savestate.h"
 #include "capture.h"
@@ -2888,6 +2889,7 @@ static void pump(void) {
  * frames, a picture for every refresh of the screen (smooth.c draws the
  * camera as it is by then). With vsync each waits for its refresh in
  * SDL_RenderPresent; without, they're spaced by the clock. */
+static int extra_made;                          /* extra pictures since the game's last frame */
 static int smooth_extra(uint64_t left) {
     extern double g_smooth_lead;
     if ((!g_cfg.smooth_camera && !g_cfg.smooth_motion) || menu_open || !render_gpu_active()) return 0;
@@ -2899,6 +2901,7 @@ static int smooth_extra(uint64_t left) {
         int d = SDL_GetWindowDisplayIndex(win);
         hz = d >= 0 && !SDL_GetCurrentDisplayMode(d, &m) && m.refresh_rate > 1 ? m.refresh_rate : 60;
     }
+    if (extra_made >= smooth_pace_cap()) return 0;   /* the card's busy enough (smooth.c) */
     if (hz < 65) return 0;                       /* 60 Hz: the game's own pictures are every refresh there is */
     uint64_t freq = SDL_GetPerformanceFrequency(), rp = freq / (uint64_t)hz;
     if (left < rp) return 0;                     /* the game's next frame first */
@@ -2910,6 +2913,7 @@ static int smooth_extra(uint64_t left) {
     grab_frame();
     paint();
     g_smooth_lead = 0;
+    extra_made++;
     return 1;
 }
 
@@ -2942,13 +2946,15 @@ static int in_cutscene(void) {
  * step lower, with a message. */
 static void auto_resolution(int late) {
     static int frames, lates, quiet = 300;
-    if (!g_cfg.auto_resolution || render_scale() <= 1 || render_gpu_active()) { frames = lates = 0; return; }
+    int card = render_gpu_active();              /* (by the card's own work, with no extra pictures made: see main_win32.c) */
+    if (card) late = !extra_made && smooth_pace_card() > 1000.0 / 59.83 * 0.9;
+    if (!g_cfg.auto_resolution || render_scale() <= (card ? 2 : 1)) { frames = lates = 0; return; }
     if (quiet > 0) { quiet--; return; }
     frames++;
     lates += late;
     if (frames < 120) return;
     int drop = lates * 10 >= frames * 6;
-    rt_log("auto resolution: %d of %d frames late at %dx", lates, frames, render_scale());
+    if (drop || !card) rt_log("auto resolution: %d of %d frames late at %dx", lates, frames, render_scale());
     frames = lates = 0;
     if (!drop) return;
     int s = render_scale() - 1;
@@ -3165,6 +3171,8 @@ void plat_frame(void) {
     if (audio_dev && q > AUDIO_TARGET + 2) period += period / 50;
     else if (audio_dev && q < AUDIO_TARGET / 2) period -= period / 20;      /* (nearly dry: refill sooner) */
     else if (audio_dev && q < AUDIO_TARGET - 2) period -= period / 50;
+    smooth_pace(rgpu_last_ms(), extra_made, next_frame && now > next_frame + period / 8);
+    extra_made = 0;
     if (!next_frame || (now > next_frame && now - next_frame > period * 4)) next_frame = now;
     next_frame += period;
     for (;;) {

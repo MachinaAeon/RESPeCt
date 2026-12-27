@@ -446,6 +446,7 @@ static void bind_picture(void) {
 static GLuint tq[TQ_FRAMES][TQ_PAIRS * 2];
 static int tq_slot = -1, tq_n[TQ_FRAMES], tq_open[TQ_FRAMES], tq_ok = -1;
 static double tq_sum_ms, tq_max_ms;
+static double tq_last_ms = -1;
 static unsigned tq_count;
 
 static void tq_mark(int end) {
@@ -479,6 +480,7 @@ void rgpu_frame_tick(void) {
             double ms = (double)total / 1e6;
             tq_sum_ms += ms;
             tq_count++;
+            tq_last_ms = ms;
             if (ms > tq_max_ms) tq_max_ms = ms;
         }
     }
@@ -486,6 +488,7 @@ void rgpu_frame_tick(void) {
     tq_open[k] = 1;
 }
 
+double rgpu_last_ms(void) { double v = tq_last_ms; tq_last_ms = -1; return v; }
 void rgpu_timing(double *card_avg, double *card_max, double *present_avg, double *present_max) {
     *card_avg = tq_count ? tq_sum_ms / tq_count : -1;
     *card_max = tq_count ? tq_max_ms : -1;

@@ -496,6 +496,8 @@ static ID3D11Query *tq_disjoint[TQ_FRAMES], *tq_ts[TQ_FRAMES][TQ_PAIRS * 2];
 static int tq_slot = -1, tq_n[TQ_FRAMES], tq_open[TQ_FRAMES], tq_ok = -1;
 static double tq_sum_ms, tq_max_ms;
 static unsigned tq_count;
+static double tq_last_ms = -1;
+double rgpu_last_ms(void) { double v = tq_last_ms; tq_last_ms = -1; return v; }
 static double present_sum_ms, present_max_ms;
 static unsigned present_count;
 
@@ -540,6 +542,7 @@ void rgpu_frame_tick(void) {
             }
             if (ok) {
                 double ms = (double)total * 1000.0 / (double)dj.Frequency;
+                tq_last_ms = ms;
                 tq_sum_ms += ms;
                 tq_count++;
                 if (ms > tq_max_ms) tq_max_ms = ms;

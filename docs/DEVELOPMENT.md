@@ -459,3 +459,9 @@ To check a change, carry each picture all the way (`smooth_build` with
 f = 1) and compare it with the one the game shows next: apart from the
 things above there should be nothing left to see. Half way (f = 0.5), what's
 the same in both pictures has to stay the same.
+
+On a screen faster than 60 Hz, pictures are also made between the game's own
+frames (`smooth_extra`). How many is limited by the card's measured work
+(`smooth_pace` in `smooth.c`): it's kept under three quarters of a frame's time,
+and cut at once when the game falls behind.
+
