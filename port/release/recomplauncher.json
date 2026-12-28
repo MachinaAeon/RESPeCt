@@ -315,23 +315,23 @@
       "id": "smooth_camera",
       "label": "Smooth Camera",
       "group": "Graphics",
-      "help": "Draws turning and walking at your screen's refresh rate. Experimental, needs the graphics card.",
+      "help": "Draws turning and walking at your screen's refresh rate. Needs the graphics card.",
       "choices": [
-        {
-          "label": "Off",
-          "set": {
-            "video/smooth_camera": "0"
-          }
-        },
         {
           "label": "On",
           "set": {
             "video/smooth_camera": "1"
           }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "video/smooth_camera": "0"
+          }
         }
       ],
       "defaults": {
-        "video/smooth_camera": "0"
+        "video/smooth_camera": "1"
       }
     },
     {
