@@ -344,7 +344,7 @@ The bench checks all of this on recorded frames: `RT_INT_MATRIX`,
 With `graphics_card = 1` the queue render.c's worker threads run goes to the
 card instead (port/src/render_gpu.c): render_gpu.hlsl runs the same code as
 raster_tri, raster_rect and run_ops, one thread per pixel, each pixel's
-operations in the queue's order (binned to 16x16 tiles), edges in double
+operations in the queue's order (binned to 16x16 tiles, leaving out those a triangle doesn't touch: `render_bins.h`), edges in double
 precision so they come out exactly as the CPU's 64-bit integers. The
 picture shown is made there too (24-bit colour, brightness, Close model
 gaps) and at the window's size, shrunk by area. The PS1's own VRAM stays on

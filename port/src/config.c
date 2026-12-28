@@ -526,7 +526,7 @@ void config_load(const char *path) {
         snprintf(g_cfg.keys[ACT_START][1], sizeof g_cfg.keys[0][0], "Tab");
         snprintf(g_cfg.keys[ACT_SELECT][0], sizeof g_cfg.keys[0][0], "Backspace");
     }
-    /* Before v0.6.6 Smooth camera was off, and written as 0 only because
+    /* Before v0.6.5.1 Smooth camera was off, and written as 0 only because
      * that was the default: on now, once (0 from here on is the player's). */
     if (version < 5) g_cfg.smooth_camera = 1;
     free(buf);

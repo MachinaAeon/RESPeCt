@@ -12,6 +12,7 @@
 #include <dxgi.h>
 
 #include "render_gpu.h"
+#include "render_bins.h"
 #include "capture.h"
 #include "texpack.h"
 #include "rt.h"
@@ -579,9 +580,13 @@ void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, c
     size_t nt_touched = 0, nbins = 0;
     for (int k = 0; k < n; k++) {
         int r[4][4], nr = op_rects(ops + (size_t)k * GOP_WORDS, r);
+        BinEdges be;
+        bin_edges(ops + (size_t)k * GOP_WORDS, &be);
         for (int q = 0; q < nr; q++)
-            for (int ty = r[q][2] >> 4; ty <= r[q][3] >> 4; ty++)
-                for (int tx = r[q][0] >> 4; tx <= r[q][1] >> 4; tx++) {
+            for (int ty = r[q][2] >> 4; ty <= r[q][3] >> 4; ty++) {
+                int lo = r[q][0] >> 4, hi = r[q][1] >> 4;
+                bin_span(&be, ty, &lo, &hi);
+                for (int tx = lo; tx <= hi; tx++) {
                     uint32_t t = (uint32_t)(ty * TX + tx);
                     if (!tile_n[t]) {
                         if (nt_touched == touched_cap) {
@@ -593,6 +598,7 @@ void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, c
                     tile_n[t]++;
                     nbins++;
                 }
+            }
     }
     if (!nt_touched) return;
     if (nbins > binv_cap) { binv_cap = nbins * 2; binv = realloc(binv, binv_cap * 4); }
@@ -609,9 +615,14 @@ void rgpu_draw(const uint32_t *ops, int n, const uint16_t *pool, size_t npool, c
     }
     for (int k = 0; k < n; k++) {                /* in the queue's order: each tile's list is too */
         int r[4][4], nr = op_rects(ops + (size_t)k * GOP_WORDS, r);
+        BinEdges be;
+        bin_edges(ops + (size_t)k * GOP_WORDS, &be);
         for (int q = 0; q < nr; q++)
-            for (int ty = r[q][2] >> 4; ty <= r[q][3] >> 4; ty++)
-                for (int tx = r[q][0] >> 4; tx <= r[q][1] >> 4; tx++) binv[tile_at[ty * TX + tx]++] = (uint32_t)k;
+            for (int ty = r[q][2] >> 4; ty <= r[q][3] >> 4; ty++) {
+                int lo = r[q][0] >> 4, hi = r[q][1] >> 4;
+                bin_span(&be, ty, &lo, &hi);
+                for (int tx = lo; tx <= hi; tx++) binv[tile_at[ty * TX + tx]++] = (uint32_t)k;
+            }
     }
     for (size_t i = 0; i < nt_touched; i++) tile_n[touched[i]] = 0;
 
