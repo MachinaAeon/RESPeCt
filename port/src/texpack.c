@@ -640,10 +640,10 @@ static HdImg *recoloured(uint32_t hash, uint32_t pal, const RPrim *p) {
     /* the palette the live one is most like a tint of (darker, lighter,
      * coloured): per channel, the best scale and what it leaves over */
     const RecolourPal *best = NULL;
-    double best_err = 0;
+    double best_err = 0, tint[3] = {1, 1, 1};
     for (int c = 0; c < r->npal; c++) {
         const RecolourPal *cp = &r->pals[c];
-        double err = 0, total = 1;
+        double err = 0, total = 1, t[3];
         for (int sh = 0; sh <= 10; sh += 5) {
             double ol = 0, oo = 0, ll = 0;
             for (int i = 0; i < r->colors; i++) {
@@ -651,10 +651,11 @@ static HdImg *recoloured(uint32_t hash, uint32_t pal, const RPrim *p) {
                 ol += o * l; oo += o * o; ll += l * l;
             }
             err += oo > 0 ? ll - ol * ol / oo : ll;
+            t[sh / 5] = oo > 0 ? ol / oo : 1;
             total += ll;
         }
         err /= total;
-        if (!best || err < best_err) { best = cp; best_err = err; }
+        if (!best || err < best_err) { best = cp; best_err = err; memcpy(tint, t, sizeof tint); }
     }
     Entry *base = best ? find_entry(hash, best->base_key) : NULL;
     if (!base || !base->mod || !base->img.px || base->img.w % r->tw || base->img.h % r->th) return NULL;
@@ -674,6 +675,12 @@ static HdImg *recoloured(uint32_t hash, uint32_t pal, const RPrim *p) {
             int i = row[x / kx];
             uint16_t o = pal0[i], l = live[i];
             uint32_t a = src[x];
+            if (!l && !o && a >> 24) {                                     /* the image's own, past the original's outline: the tint alone */
+                uint32_t v = a & 0xFF000000u;
+                for (int k = 0; k < 3; k++) { double d = (a >> (8 * k) & 255) * tint[k] + 0.5; v |= (uint32_t)(d > 255 ? 255 : d) << (8 * k); }
+                px[(size_t)y * W + x] = v;
+                continue;
+            }
             if (!l) { px[(size_t)y * W + x] = 0; continue; }               /* see-through on the PS1 */
             if (!(a >> 24)) {                                              /* see-through in the image: */
                 px[(size_t)y * W + x] = o ? 0 : c15(l, 0) | c15(l, 5) << 8 | c15(l, 10) << 16 | 0xFFu << 24;

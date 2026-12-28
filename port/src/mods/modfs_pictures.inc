@@ -712,7 +712,12 @@ static int modfs_hd_add_banks(const uint8_t *tim, const uint8_t *img, uint32_t w
                 rgba = (r | r >> 5) | (g | g >> 5) << 8 | (b | b >> 5) << 16;
             } else if (bpp == 16) v = rd16(pix + 12 + 2 * ((size_t)ty * tw + tx));
             else v = rd16(pal + 2 * index_at(pix + 12, bpp, (size_t)ty * tw + tx));
-            px[(size_t)yy * W + xx] = rgba | (!v ? 0 : (uint32_t)p[3] << 24);
+            /* See-through where the picture is, or black on the PS1's
+             * see-through (how a picture without alpha gives it): not
+             * wherever the PS1's texel is, which cut an HD letter or edge
+             * to the original's outline. */
+            int clear = !v && (npal > 1 || near_black(p));
+            px[(size_t)yy * W + xx] = rgba | (clear ? 0 : (uint32_t)p[3] << 24);
         }
     }
     int ok = modfs_hd_register(tim, W, H, keys, images, npal);
