@@ -228,6 +228,7 @@ static s32 fps_pitch;                       /* this frame's look up/down (fps_se
 
 /* FPS mode: digital pad in port 1 and a PlayStation Mouse in port 2. */
 static s32 fps_active(void) {
+    if (D_80062DF4 == 3) return 0;           /* the title's demo: its recording is of the original controls (it couldn't shoot) */
     return g_padTypeBit == 0x80000 && (g_padState2 & PADSTATE_TYPE_MASK) == PADTYPE_MOUSE;
 }
 
@@ -502,6 +503,7 @@ void decomp_state(StateIO *io) {
 #define QT_FRAMES 8
 int port_quick_turn(void);                  /* port/src/sio.c */
 static void quick_turn_check(void) {
+    if (D_80062DF4 == 3) return;             /* the demo's recording knows no quick turn */
     /* run: the pad's run button; with the mouse and keys (fps_section)
      * sprint, the pad's Cross, which the game's buttons don't carry */
     s32 run, back;
