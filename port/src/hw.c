@@ -237,6 +237,7 @@ void hw_advance(uint32_t cycles) {
             display_frame_update();
             gte_precise_frame();
             { void gte_precise_stats(void); if (g_frame % 10 == 0) gte_precise_stats(); }
+            { void texpack_room_step(int step); texpack_room_step((int16_t)MEM_R16(0x800B3D2C)); }   /* a room change: its HD pictures in before it's seen (texpack.c) */
             plat_frame();
             { void modplug_frame(void); modplug_frame(); }   /* mods' plugins (modplug.c) */
         }

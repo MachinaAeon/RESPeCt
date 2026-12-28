@@ -289,6 +289,19 @@ static void take_in(Entry *e) {
     bytes_ready += (size_t)e->img.w * e->img.h * 4;
 }
 
+/* Main thread: whatever the loader threads have finished. */
+static void take_done(void) {
+    if (!nqueued) return;
+    LOCK();
+    Entry *d = done_list;
+    done_list = NULL;
+    UNLOCK();
+    for (; d; d = d->next_done) {
+        nqueued--;
+        take_in(d);
+    }
+}
+
 #ifdef _WIN32
 static DWORD WINAPI loader(LPVOID arg) {
 #else
@@ -344,6 +357,7 @@ static void start_loader(void) {
 
 /* now: being drawn, so ahead of the ones fetched in advance */
 static void request_at(Entry *e, int now) {
+    e->last_used = g_frame;                      /* (about to be: a new room's aren't the first thrown out for being unused so far) */
     if (e->state != E_NONE) return;
     start_loader();
     LOCK();
@@ -1033,6 +1047,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
         }
     }
     if (e->state == E_NONE) request_at(e, 1);
+    if (e->state == E_QUEUED) take_done();           /* (loaded while nothing was drawn, a black screen: texpack_frame hasn't run) */
     if (e->state == E_QUEUED) draw_wait(e);
     if (e->state != E_READY) return;
     int ppp = texels_per_word(p->depth);
@@ -1066,17 +1081,7 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
  * the memory budget (least recently drawn go first). */
 void texpack_frame(void) {
     made_trim();
-    Entry *d = NULL;
-    if (loader_started) {
-        LOCK();
-        d = done_list;
-        done_list = NULL;
-        UNLOCK();
-    }
-    for (; d; d = d->next_done) {
-        nqueued--;
-        take_in(d);
-    }
+    take_done();
     while (bytes_ready > g_hd_budget) {
         Entry *old = NULL;
         for (int i = 0; i < nentries; i++)
@@ -1102,6 +1107,22 @@ void texpack_frame(void) {
                st.lookups, st.in_upload, st.found, st.drawn, ntracked, st.loads, st.evicted, bytes_ready >> 20, st.recoloured, made_bytes >> 20);
         memset(&st, 0, sizeof st);
     }
+}
+
+/* A room change's step (room_change.c, 0x800B3D2C) each frame: as the new
+ * room is about to fade in, the screen still black, the pictures it asked
+ * for are waited for, so it isn't seen with its original textures first. */
+void texpack_room_step(int step) {
+    static int was;
+    int fade_in = step == 14 && was != 14;
+    was = step;
+    if (!fade_in || !g_hd_textures) return;
+    int ms = 0;
+    for (take_done(); nqueued > 0 && ms < 1000; ms++) {
+        nap();
+        take_done();
+    }
+    if (ms > 100) rt_log("texpack: a new room's HD textures waited for: %d ms%s", ms, nqueued ? " (not all in yet)" : "");
 }
 
 /* Waits for every requested image (testing: screenshots with no pop-in). */

@@ -204,12 +204,19 @@ typedef struct { double x, y, z, r, g, b, u, v; } NearVtx;
  * copies and pictures loaded still happen, so what the game keeps in the
  * frame buffer beside the screens stays right. */
 int g_gpu_skip;
+/* When a skip ends, the game's two screens still hold what was drawn before
+ * it (the room just left): each stays black until the game has cleared it
+ * and drawn it anew. Not for long, should something never clear it. */
+static uint8_t screen_old[2];                    /* by its top row: 0, 240 */
+static uint32_t skip_frame;
+static void screens_skipped(void) { screen_old[0] = screen_old[1] = 1; skip_frame = g_frame; }
+static int screen_is_old(int y) { return screen_old[y >= 128] && g_frame - skip_frame < 30; }
 static uint8_t prim_how[3];                       /* capture.c: how each corner was found; a polygon cut at the near plane */
 static int prim_near;
 static uint32_t prim_near_obj, prim_near_part;   /* its model, part: any corner's that is known */
 static void emit_prim(RPrim *p) {
     if (capture_on()) capture_prim(p, prim_how, prim_near, prim_near_obj);
-    if (g_gpu_skip && g.da_x2 - g.da_x1 >= 255) return;
+    if (g_gpu_skip && g.da_x2 - g.da_x1 >= 255) { screens_skipped(); return; }
     render_prim(p);
 }
 #define render_prim emit_prim
@@ -463,7 +470,10 @@ static void fill(void) {
     uint32_t c = g.cmd[0], p = g.cmd[1], s = g.cmd[2];
     int x = p & 0x3F0, y = (p >> 16) & 0x1FF;
     int w = ((s & 0x3FF) + 15) & ~15, h = (s >> 16) & 0x1FF;
-    if (g_gpu_skip && w >= 256 && h >= 200) return;      /* (a skip by a setting: a screen's clear, drawn over next frame) */
+    if (w >= 256 && h >= 200) {                          /* a screen's clear */
+        if (g_gpu_skip) { screens_skipped(); return; }   /* (a skip by a setting: drawn over next frame) */
+        screen_old[y >= 128] = 0;
+    }
     render_fill(x, y, w, h, rgb15(c));
     { int dw, dh; disp_size(&dw, &dh); caption_fill(x, y, w, h, dw, dh); }
 }
@@ -689,7 +699,8 @@ void gpu_display(GpuDisplay *d) {
     d->w = w;
     d->h = h;
     d->rgb24 = (m >> 4) & 1;
-    d->enabled = g.disp_enabled && !g_gpu_skip;      /* (a skip by a setting: a black screen) */
+    if (g_gpu_skip) screens_skipped();
+    d->enabled = g.disp_enabled && !g_gpu_skip && (d->rgb24 || !screen_is_old(d->y));      /* (a skip by a setting: a black screen) */
 }
 
 void gpu_state(StateIO *io) {
