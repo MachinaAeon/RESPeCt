@@ -15,7 +15,7 @@ struct Packed {
     uint32_t plen[3], was_len[3];
     char what[400];
 };
-static Packed packs[64];
+static Packed packs[4096];                       /* (every block there is: with 64, a mod with many items' pictures left none for the enemies') */
 static int npacks;
 
 static uint32_t archive_table(int fi) {          /* its block table's address in TEST.BIN, or 0 */
@@ -35,7 +35,12 @@ static Packed *packed_get(int fi, uint32_t block) {
         if (packs[i].fi == fi && packs[i].block == block) return &packs[i];
     Touched *test = touch(disc_index("TEST.BIN")), *t = fi >= 0 ? touch(fi) : NULL;
     uint32_t tab = archive_table(fi);
-    if (!test || !t || !tab || npacks == (int)(sizeof packs / sizeof packs[0])) return NULL;
+    if (!test || !t || !tab) return NULL;
+    if (npacks == (int)(sizeof packs / sizeof packs[0])) {
+        static int said;
+        if (!said++) note("mods: more than %d packed blocks changed: the pictures in the rest stay the disc's", npacks);
+        return NULL;
+    }
     tab -= TEST_BASE;
     uint32_t start = rd32(test->data + tab + 4 * block) * 2048, end = rd32(test->data + tab + 4 * block + 4) * 2048;
     if (end <= start || end > t->nsec * 2048) return NULL;

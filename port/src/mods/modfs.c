@@ -101,7 +101,7 @@ static void note(const char *fmt, ...) {
 
 /* Files inside an archive that grow (done once every mod is in). */
 typedef struct { int fi; uint32_t offset, size, orig, cap; uint8_t *data; char what[300]; } Grow;   /* cap: its own limit (0: its kind's) */
-static Grow grows[256];
+static Grow grows[8192];
 static int ngrows;
 static uint32_t vnext;                           /* sectors used past the end of the disc */
 uint32_t disc_image_sectors(void);               /* discimg.c */
