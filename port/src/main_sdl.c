@@ -3330,6 +3330,7 @@ static void best_pack_dir(const char *dir, int depth, int *best, char *out, size
     struct dirent *de;
     while (d && (de = readdir(d))) {
         if (de->d_name[0] == '.' || (depth == 0 && not_pack_folder(de->d_name))) continue;
+        if (!strcasecmp(de->d_name, "PICTURES")) continue;   /* the game's own pictures (extract's folder, whatever it's been renamed) or a mod's: not a pack */
         char sub[1400];
         snprintf(sub, sizeof sub, "%s/%s", dir, de->d_name);
         if (is_dir(sub)) best_pack_dir(sub, depth + 1, best, out, n);

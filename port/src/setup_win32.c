@@ -424,7 +424,8 @@ static int pack_images_in(const char *dir) {
 /* The exe's folders that hold no pack: the game's, and mods (a texture
  * mod's images go over the pack; taken for it, the pack wasn't opened). */
 static int not_pack_folder(const char *name) {
-    return !_stricmp(name, "data") || !_stricmp(name, "saves") || !_stricmp(name, "disc") || !_stricmp(name, "mods");
+    return !_stricmp(name, "data") || !_stricmp(name, "saves") || !_stricmp(name, "disc") || !_stricmp(name, "mods") ||
+           !_stricmp(name, "screenshots") || !_stricmp(name, "extract") || !_stricmp(name, "fonts");
 }
 
 /* A mod's HD add-on, "<name>-hd\\textures" (JasonHababou's HD text, one per
@@ -452,6 +453,7 @@ static void best_pack_dir(const char *dir, int depth, int *best, char *out, size
     do {
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
         if (depth == 0 && not_pack_folder(fd.cFileName)) continue;
+        if (!_stricmp(fd.cFileName, "PICTURES")) continue;   /* the game's own pictures (extract's folder, whatever it's been renamed) or a mod's: not a pack */
         char sub[MAX_PATH];
         snprintf(sub, sizeof sub, "%s\\%s", dir, fd.cFileName);
         best_pack_dir(sub, depth + 1, best, out, n);
