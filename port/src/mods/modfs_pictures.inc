@@ -512,7 +512,8 @@ static void variants_done(void) {
     nvariants = variants_now = 0;
 }
 
-static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t *before, const uint8_t *tim, uint32_t tl);
+static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t *before, const uint8_t *tim, uint32_t tl,
+                         const uint8_t *img, uint32_t w, uint32_t h);
 static int pack_picture_apply(const char *mod, const char *rel, const char *path, const char *file, unsigned a, unsigned idx, unsigned palk);
 
 static int picture_apply(const char *mod, const char *rel, const char *up, const char *path) {
@@ -606,7 +607,7 @@ static int picture_apply(const char *mod, const char *rel, const char *up, const
     hd_original_tim = before;
     int hd = !why && modfs_hd_add(tim, img, (uint32_t)w, (uint32_t)h);
     hd_original_tim = NULL;
-    int twins = !why && before && !sub && !own && packed_archive(fi) ? picture_twins(mod, rel, fi, before, tim, tl) : 0;
+    int twins = !why && before && !sub && !own && packed_archive(fi) ? picture_twins(mod, rel, fi, before, tim, tl, img, (uint32_t)w, (uint32_t)h) : 0;
     free(before);
     stbi_image_free(img);
     if (own && !why) hmd_put(data, own, tim);

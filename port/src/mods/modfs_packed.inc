@@ -88,20 +88,83 @@ static void packed_note(Packed *p, int k, const char *what) {
     if (!strstr(p->what, what)) snprintf(p->what + l, sizeof p->what - l, "%s%s", l ? ", " : "", what);
 }
 
+/* A TIM's texels as colours, its own or its first palette's (malloc'd; the size
+ * in *w, *h), to compare pictures however their palettes are laid out. */
+static uint16_t *tim_colours(const uint8_t *tim, uint32_t *w, uint32_t *h) {
+    uint32_t flag = rd32(tim + 4), bpp = (uint32_t[]){4, 8, 16, 24}[flag & 3];
+    const uint8_t *pal = tim_palette(tim, 0, NULL), *pix = tim + 8 + (flag & 8 ? rd32(tim + 8) : 0);
+    if (bpp > 16 || (bpp < 16 && !pal)) return NULL;
+    *w = rd16(pix + 8) * 16 / bpp;
+    *h = rd16(pix + 10);
+    uint16_t *c = malloc((size_t)*w * *h * 2 + 2);
+    for (size_t i = 0; c && i < (size_t)*w * *h; i++) c[i] = bpp == 16 ? rd16(pix + 12 + 2 * i) : rd16(pal + 2 * index_at(pix + 12, bpp, i));
+    return c;
+}
+
+/* Where the small picture is in the big one, the same texel for texel (at
+ * a multiple of 64): 1 and the place, else 0. */
+static int picture_within(const uint16_t *big, uint32_t bw, uint32_t bh, const uint16_t *small, uint32_t sw, uint32_t sh, uint32_t *x0, uint32_t *y0) {
+    if (sw < 64 || sh < 64 || sw > bw || sh > bh) return 0;
+    size_t i = 1;
+    while (i < (size_t)sw * sh && small[i] == small[0]) i++;
+    if (i == (size_t)sw * sh) return 0;          /* (one colour: would be anywhere) */
+    for (uint32_t y = 0; y + sh <= bh; y += 64)
+        for (uint32_t x = 0; x + sw <= bw; x += 64) {
+            uint32_t r = 0;
+            while (r < sh && !memcmp(big + (size_t)(y + r) * bw + x, small + (size_t)r * sw, (size_t)sw * 2)) r++;
+            if (r == sh) { *x0 = x; *y0 = y; return 1; }
+        }
+    return 0;
+}
+
+/* A block's picture that is a part of one a mod gives: that part of the
+ * mod's, as if given for the block. */
+static int picture_part(uint8_t *tim, uint32_t len, int keep_palette, const uint8_t *img, uint32_t w, uint32_t h, uint32_t bw, uint32_t bh,
+                        uint32_t x0, uint32_t y0, uint32_t sw, uint32_t sh) {
+    uint32_t cx = (uint32_t)((uint64_t)x0 * w / bw), cy = (uint32_t)((uint64_t)y0 * h / bh);
+    uint32_t cw = (uint32_t)((uint64_t)sw * w / bw), ch = (uint32_t)((uint64_t)sh * h / bh);
+    if (!cw || !ch) return 0;
+    uint8_t *cut = malloc((size_t)cw * ch * 4), *was = malloc(len);
+    int ok = 0;
+    if (cut && was) {
+        for (uint32_t y = 0; y < ch; y++) memcpy(cut + (size_t)y * cw * 4, img + ((size_t)(cy + y) * w + cx) * 4, (size_t)cw * 4);
+        memcpy(was, tim, len);
+        const char *how = "";
+        tim_keep_palette = keep_palette;
+        ok = !tim_from_picture(tim, cut, cw, ch, &how);
+        tim_keep_palette = 0;
+        if (ok) {
+            vram_fix_add(was, tim);
+            hd_original_tim = was;
+            modfs_hd_add(tim, cut, cw, ch);
+            hd_original_tim = NULL;
+        } else
+            memcpy(tim, was, len);
+    }
+    free(cut);
+    free(was);
+    return ok;
+}
+
 /* A packed archive's picture given by its number in the file
  * (PICTURES/OBJ.DAT/<n>.png) is one the game hardly loads from there: the
  * enemies' blocks each hold their own copy, packed, and that's the one a
  * room loads. So the changed picture also goes into every block picture
  * that was the same as the disc's, byte for byte (one a mod gave by its
- * block's folder before this isn't any more, and keeps its own). Returns
+ * block's folder before this isn't any more, and keeps its own). A block
+ * can hold only a part: the alligator's body is the left half of OBJ.DAT's
+ * picture 17, which has the head beside it; that part goes in. Returns
  * how many blocks took it. */
-static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t *before, const uint8_t *tim, uint32_t tl) {
+static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t *before, const uint8_t *tim, uint32_t tl,
+                         const uint8_t *img, uint32_t w, uint32_t h) {
     Touched *test = touch(disc_index("TEST.BIN")), *t = touch(fi);
     uint32_t tab = archive_table(fi);
     int blocks = 0;
     if (!test || !t || !tab) return 0;
     char what[400];
     snprintf(what, sizeof what, "%s/%s", mod, rel);
+    uint32_t bw = 0, bh = 0;
+    uint16_t *big = tim_colours(before, &bw, &bh);
     for (uint32_t b = 0; b < 4096; b++) {
         uint32_t s0 = rd32(test->data + tab - TEST_BASE + 4 * b), s1 = rd32(test->data + tab - TEST_BASE + 4 * b + 4);
         if (s1 < s0 || s1 > t->nsec) break;
@@ -114,8 +177,20 @@ static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t
             static uint32_t off[4096];
             int count = u ? file_pictures(u, n, off, 4096) : 0;
             for (int j = 0; j < count; j++) {
-                if (off[j] + tl > n || tim_len(u + off[j]) != tl || memcmp(u + off[j], before, tl)) continue;
-                memcpy(u + off[j], tim, tl);
+                uint8_t *own = u + off[j];
+                uint32_t ol = tim_len(own);
+                if (ol == tl && off[j] + tl <= n && !memcmp(own, before, tl)) memcpy(own, tim, tl);
+                else {
+                    uint32_t sw = 0, sh = 0, x0, y0;
+                    if (!big || ol >= tl || off[j] + ol > n) continue;
+                    uint16_t *small = tim_colours(own, &sw, &sh);
+                    int in = small && picture_within(big, bw, bh, small, sw, sh, &x0, &y0), shared = 0;
+                    free(small);
+                    if (!in) continue;
+                    for (int o = 0; o < count && !shared; o++)
+                        shared = o != j && (rd32(u + off[o] + 4) & 8) && rd32(u + off[o] + 12) == rd32(own + 12);
+                    if (!picture_part(own, ol, shared, img, w, h, bw, bh, x0, y0, sw, sh)) continue;
+                }
                 packed_note(p, k, what);
                 took = 1;
             }
@@ -126,6 +201,7 @@ static int picture_twins(const char *mod, const char *rel, int fi, const uint8_t
             npacks = keep;
         }
     }
+    free(big);
     return blocks;
 }
 
