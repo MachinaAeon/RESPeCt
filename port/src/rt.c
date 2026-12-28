@@ -302,6 +302,19 @@ int game_player_in_control(void) {
     return MEM_R32(0x8006C118) == 6 && MEM_R8(0x80062DEC) != 0;
 }
 
+/* An item to pick up within reach: walking into one starts its event (no
+ * button), the camera turning to it before the pick-up op runs. The room's
+ * items: 4 of 0x14 bytes at 0x800BBC18 (item_pickup.c). */
+int game_item_at_hand(void) {
+    for (uint32_t e = 0x800BBC18u; e < 0x800BBC18u + 4 * 0x14; e += 0x14) {
+        uint32_t o = MEM_R32(e + 4);
+        if ((int16_t)MEM_R16(e) == -1 || o < 0x80000000u || o >= 0x801FF000u || !MEM_R8(o + 0x29)) continue;
+        int32_t dx = (int32_t)(MEM_R32(o + 0x1B8) - MEM_R32(0x800A85D8u)), dz = (int32_t)(MEM_R32(o + 0x1C0) - MEM_R32(0x800A85E0u));
+        if (dx > -1200 && dx < 1200 && dz > -1200 && dz < 1200) return 1;
+    }
+    return 0;
+}
+
 /* FPS settings block read by the control code (include/c/game.h
  * PortConfig): 1 heading/pitch unit per mouse count (sensitivity is
  * applied on the PC side), pitch limit in 4096-per-turn units. */

@@ -66,6 +66,9 @@ void n_pickup_PlaceModel(void) {
     GV(s32, ITEM_MODEL + 0x1A0) = z;
 }
 
+extern u32 g_frame;
+u32 g_pickup_frame;                              /* the last frame an item was being picked up (the front ends: Skip cutscenes leaves it alone) */
+
 /* 80086BF8 (thread): script op: pick up an item (pc[1] the item, pc[3]
  * flags: 1 no quick-search target, 2 don't end with 80078EB4; pc[4] the
  * model entry's item number). Steps: 0 find the model, 1 wait, 2-3 show
@@ -74,6 +77,7 @@ void n_pickup_PlaceModel(void) {
 void n_op_PickUp(void) {
     FRAME(0x20);
     u32 th = A0;
+    g_pickup_frame = g_frame;
     s16 step = GV(s16, th + 4);
     if ((u32)(s32)step >= 7) { V0 = 1; return; }
     LOOP_POLL(0x80086C30);

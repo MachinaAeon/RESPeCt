@@ -177,6 +177,7 @@ void plat_rumble(int motor, int level);   /* the PC's controller: motor 0 small 
 
 /* platform hooks (headless or SDL) */
 int game_player_in_control(void);
+int game_item_at_hand(void);                  /* an item to pick up within reach of the player */
 void rt_set_look_limit(int degrees);
 void plat_frame(void);      /* called once per vblank */
 void plat_poll_look(void);  /* mouse motion that came in since, for FPS turning (input_take_look) */

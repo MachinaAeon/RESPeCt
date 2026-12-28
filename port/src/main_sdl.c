@@ -3008,6 +3008,8 @@ void plat_frame(void) {
          * skip: it waits for the player, who wants to see it. Unless the
          * camera then moves (GsWSMATRIX, the view): a scene the check
          * started, which is skipped from there. */
+        extern uint32_t g_pickup_frame;               /* item_pickup.c */
+        int picking = g_pickup_frame && g_frame - g_pickup_frame < 90;
         static uint32_t act_frame;
         static int player_event;
         static uint32_t view0[8];
@@ -3015,7 +3017,7 @@ void plat_frame(void) {
         for (int i = 0; i < 8; i++) view[i] = MEM_R32(0x80065BB0u + 4u * (uint32_t)i);
         if (game_player_in_control() && ((g_input.buttons & (PS_CROSS | PS_CIRCLE | PS_SQUARE | PS_TRIANGLE)) || g_input.mouse_left || g_input.gun_trigger)) act_frame = g_frame;   /* (the mouse or the gun: the game's OK, which picks things up) */
         if (cutscene_frames == 1) {
-            player_event = g_frame - act_frame < 15; memcpy(view0, view, sizeof view); cut_by_player = player_event;
+            player_event = g_frame - act_frame < 15 || game_item_at_hand(); memcpy(view0, view, sizeof view); cut_by_player = player_event;
             if (g_cfg.skip_cutscenes) rt_log("skip: a cutscene starts (a button %u frames before: %s)", (unsigned)(g_frame - act_frame), player_event ? "the player's, shown" : "skipped");
         }
         { static int was; if (was && !cutscene_frames && g_cfg.skip_cutscenes) rt_log("skip: the cutscene ends after %d frames", was); was = cutscene_frames; }
@@ -3030,9 +3032,17 @@ void plat_frame(void) {
                 int d = (int32_t)view[i] - (int32_t)view0[i];
                 if (d > 300 || d < -300) moved = 1;
             }
-            if (moved) { player_event = 0; if (g_cfg.skip_cutscenes) rt_log("skip: the camera moved: skipped from here"); }
+            /* An item being picked up turns the camera to it and back: never
+             * skipped (the screen went black for a moment, twice), so the
+             * view a scene is told by is the one after that. The turn comes
+             * first, up to 70 frames or so before the pick-up itself: only
+             * what goes on for longer without one is a scene. */
+            static int moved_for;
+            if (picking) { memcpy(view0, view, sizeof view); moved = 0; }
+            moved_for = !moved ? 0 : cutscene_frames == 1 ? 1 : moved_for + 1;
+            if (moved_for >= 90) { player_event = 0; moved_for = 0; if (g_cfg.skip_cutscenes) rt_log("skip: the camera moved: skipped from here"); }
         }
-        skippable = cutscene_frames && !player_event;
+        skippable = cutscene_frames && !player_event && !picking;
         cut_bars = g_widescreen && skippable;       /* draw_overlays: a cutscene is 4:3 */
     }
     if (cutscene_frames && (ff_held() || (g_cfg.skip_cutscenes && skippable))) fast = 1;   /* (the ones the game can't skip, with the setting) */
