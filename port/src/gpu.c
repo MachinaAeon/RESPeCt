@@ -214,7 +214,18 @@ static int screen_is_old(int y) { return screen_old[y >= 128] && g_frame - skip_
 static uint8_t prim_how[3];                       /* capture.c: how each corner was found; a polygon cut at the near plane */
 static int prim_near;
 static uint32_t prim_near_obj, prim_near_part;   /* its model, part: any corner's that is known */
+
+/* The street before the Umbrella building (stage 10): a panel hangs in the
+ * sky, its texture an 8x8 plain green stand-in. The flashbacks' pictures are
+ * loaded over it, and it shows their first bytes for a texture and a palette:
+ * near black by luck with the disc's, bright yellow with a mod's. Not drawn. */
+static int stand_in_panel(const RPrim *p) {
+    if (!p->textured || p->kind != RP_TRI || p->depth || p->tx != 960 || p->ty != 256 || p->clut_x != 960 || p->clut_y != 264) return 0;
+    for (int i = 0; i < 3; i++) if (p->v[i].u > 7 || p->v[i].v > 7) return 0;
+    return MEM_R32(0x8006C118) == 6 && MEM_R32(0x800B4BA0) == 10;
+}
 static void emit_prim(RPrim *p) {
+    if (stand_in_panel(p)) return;
     if (capture_on()) capture_prim(p, prim_how, prim_near, prim_near_obj);
     if (g_gpu_skip && g.da_x2 - g.da_x1 >= 255) { screens_skipped(); return; }
     render_prim(p);
