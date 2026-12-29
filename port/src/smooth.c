@@ -225,6 +225,7 @@ static const Cam *cam_of(uint32_t view) {         /* NULL: not known */
 
 void gte_projection(double *h, double *ofx, double *ofy);   /* gte.c */
 void gpu_draw_offset(int *x, int *y);                         /* gpu.c */
+int gpu_an_enemys(uint32_t obj);
 extern int g_widescreen;
 
 int g_smooth_skip;
@@ -849,6 +850,15 @@ static int linked_n;
 
 static void local_ls(const GtePose *p, const GteView *v, DMat *ls) { dm_mul(&v->ws, &p->w, ls); }
 
+/* A corner in the camera's space (pj: the projection it was drawn with). */
+static void to_view(const RVtx *v, const float *pj, double o[3]) {
+    if (v->z < GTE_VIEW_Z / 2) { o[0] = v->x; o[1] = v->y; o[2] = v->z - GTE_VIEW_Z; return; }
+    double z = v->z;
+    o[0] = (v->x - pj[0]) / pj[3] * z / pj[2];
+    o[1] = (v->y - pj[1]) * z / pj[2];
+    o[2] = z;
+}
+
 #define INVS 1024
 static struct { uint32_t id; int ok; DMat inv; } invs[INVS];
 static int corner_local(const RVtx *v, const float *pj, int16_t out[3], uint32_t *coord) {
@@ -863,7 +873,8 @@ static int corner_local(const RVtx *v, const float *pj, int16_t out[3], uint32_t
         if (w) { local_ls(p, w, &ls); invs[k].ok = dm_inv(&ls, &invs[k].inv); }
     }
     if (!invs[k].ok) return 0;
-    double z = v->z, q[3] = {(v->x - pj[0]) / pj[3] * z / pj[2], (v->y - pj[1]) * z / pj[2], z};
+    double q[3];
+    to_view(v, pj, q);
     const DMat *m = &invs[k].inv;
     for (int i = 0; i < 3; i++) {
         double x = m->r[i * 3] * q[0] + m->r[i * 3 + 1] * q[1] + m->r[i * 3 + 2] * q[2] + m->t[i], r = floor(x + 0.5);
@@ -887,7 +898,7 @@ static void tris_read(const Frame *f, Tri *t) {
         const RPrim *p = &o->p;
         t[i].ok = 0;
         t[i].link = -1;
-        if (o->kind != SO_PRIM || p->kind != RP_TRI || !(p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0)) continue;
+        if (o->kind != SO_PRIM || p->kind != RP_TRI || !(in_view_space(p) || (p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0))) continue;
         TriId *d = &t[i].id;
         memset(d, 0, sizeof *d);
         int ok = 1;
@@ -1006,7 +1017,8 @@ static void link_pictures(void) {
         news[nnews++].op = j;
     }
     int first = 0;                                /* (before any known one: after the first 3D one) */
-    while (first < a->n && !(a->ops[first].kind == SO_PRIM && a->ops[first].p.kind == RP_TRI && a->ops[first].p.v[0].z > 0 && a->ops[first].p.v[1].z > 0 && a->ops[first].p.v[2].z > 0)) first++;
+    while (first < a->n && !(a->ops[first].kind == SO_PRIM && a->ops[first].p.kind == RP_TRI &&
+                               (in_view_space(&a->ops[first].p) || (a->ops[first].p.v[0].z > 0 && a->ops[first].p.v[1].z > 0 && a->ops[first].p.v[2].z > 0)))) first++;
     if (first == a->n) nnews = 0;
     for (int k = nnews - 1; k >= 0; k--) {        /* (backwards: each list ends up in the order drawn) */
         int at = news[k].at >= 0 ? news[k].at : first;
@@ -1170,8 +1182,16 @@ static void put_cut(const RPrim *p, const CV *c, const float *pj) {
 
 /* Is it turned the other way than as drawn? The game draws a side turned
  * away from the camera in neither picture; on the way it mustn't be. */
+static double side_of(const double a[3], const double b[3], const double c[3]) {   /* which side the camera sees (the sign) */
+    return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+}
 static int turned(const RPrim *p, const CV *c, const float *pj) {
     double x[3], y[3];
+    if (in_view_space(p)) {
+        double v[3][3];
+        for (int k = 0; k < 3; k++) to_view(&p->v[k], pj, v[k]);
+        return side_of(c[0].p, c[1].p, c[2].p) * side_of(v[0], v[1], v[2]) < 0;
+    }
     for (int k = 0; k < 3; k++) {
         if (c[k].p[2] < NEAR) return 0;
         x[k] = pj[3] * c[k].p[0] / c[k].p[2];
@@ -1185,26 +1205,22 @@ static int turned(const RPrim *p, const CV *c, const float *pj) {
 /* Would the GTE flag a corner here (nearer than half the projection's
  * distance; off its screen of 2048 by 2048)? The game leaves a model's
  * triangle out then: an arm that goes past the camera is gone in the next
- * picture, and on its way there it mustn't fill the screen first. */
+ * picture, and on its way there it mustn't fill the screen first. Only
+ * enemies' (gpu_an_enemys): a room's walls aren't left out any more, and
+ * with this one taller than the screen vanished as the camera turned. */
 static int off_limits(const double p[3], double h) {
     return p[2] * 2 <= h || fabs(p[0]) * h >= 1024 * p[2] || fabs(p[1]) * h >= 1024 * p[2];
 }
-static int gone_by(const RVtx *v, const CV *c, const float *pj, double h) {
+static int gone_by(const RPrim *p, const CV *c, const float *pj, double h) {
+    const RVtx *v = p->v;
     int now = 0;
+    if (!gpu_an_enemys(p->obj)) return 0;
     for (int k = 0; k < 3; k++) {
         double then[3] = {(v[k].x - pj[0]) / pj[3] * v[k].z / pj[2], (v[k].y - pj[1]) * v[k].z / pj[2], v[k].z};
         if (off_limits(then, pj[2])) return 0;    /* (one it draws all the same) */
         now |= off_limits(c[k].p, h);
     }
     return now;
-}
-
-static void to_view(const RVtx *v, const float *pj, double o[3]) {
-    if (v->z < GTE_VIEW_Z / 2) { o[0] = v->x; o[1] = v->y; o[2] = v->z - GTE_VIEW_Z; return; }
-    double z = v->z;
-    o[0] = (v->x - pj[0]) / pj[3] * z / pj[2];
-    o[1] = (v->y - pj[1]) * z / pj[2];
-    o[2] = z;
 }
 
 /* The next picture's own triangle, as far as it has come (at: the shown
@@ -1224,7 +1240,7 @@ static void put_coming(int op, double f, const float *at) {
     }
     const Cam *a = cam_of(w->va);
     float now[4] = {at[0], at[1], (float)((a && a->h > 0 ? a->h : at[2]) * w->zoom), at[3]};
-    if (turned(p, c, at) || gone_by(p->v, c, pj, now[2])) return;
+    if (turned(p, c, at) || gone_by(p, c, pj, now[2])) return;
     int from = nout;
     put_cut(p, c, now);
     int dx = (int)lroundf(at[0] - pj[0]), dy = (int)lroundf(at[1] - pj[1]);   /* (it was made for the other buffer) */
@@ -1299,7 +1315,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
             }
         }
         float now[4] = {pj[0], pj[1], (float)(pj[2] * w->zoom), pj[3]};
-        if (!l || l->tri != -1 || !(turned(p, c, pj) || gone_by(p->v, c, pj, now[2]))) put_cut(p, c, now);
+        if (!l || l->tri != -1 || !(turned(p, c, pj) || gone_by(p, c, pj, now[2]))) put_cut(p, c, now);
         for (int k = l ? l->first : -1; k >= 0; k = news[k].next) put_coming(news[k].op, f, pj);
     }
     while (nadded < fades.nadd) *emit() = fades.add[nadded++].o;

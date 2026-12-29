@@ -269,7 +269,8 @@ static void near_cut(RPrim *p, const NearVtx *t, double h, double ws, double ofx
     }
 }
 
-static int an_enemys(uint32_t obj) {             /* a model of the enemy records (0x800AB510) */
+int gpu_an_enemys(uint32_t obj);
+int gpu_an_enemys(uint32_t obj) {             /* a model of the enemy records (0x800AB510) */
     if (!obj || MEM_R32(0x8006C118) != 6) return 0;
     uint32_t e = MEM_R32(0x800AB510u), n = MEM_R32(0x800AF530u);
     return n <= 64 && obj >= e && obj < e + n * 0x8C4u;
@@ -280,7 +281,7 @@ static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx
      * may come into view, so it keeps the triangle whole, and none of the
      * pieces. (Not an enemy's: an arm past the camera is gone in the next
      * picture, smooth.c's gone_by.) */
-    int whole = smooth_keeps() && !g_gpu_skip && !an_enemys(p->obj);
+    int whole = smooth_keeps() && !g_gpu_skip && !gpu_an_enemys(p->obj);
     if (whole) {
         RPrim q = *p;
         for (int i = 0; i < 3; i++) {
