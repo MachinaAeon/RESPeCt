@@ -18,6 +18,7 @@
 
 #include "rt.h"
 #include "config.h"
+#include "lang.h"
 #include "render.h"
 #include "render_gpu.h"
 #include "smooth.h"
@@ -47,11 +48,18 @@ extern int g_opt_fov;                                                       /* g
 static int cutscene_frames;                /* frames in a cutscene so far (for the hint) */
 #define SAVE_SLOTS 99
 static int save_slot = 1;                  /* 1-99: F5 saves there, F9 loads it; F6/F7 pick */
-static char toast[192];
+static char toast[400];
 static DWORD toast_until;
 
+/* RESPeCt's own words (UTF-8), in the language in use (lang.c). */
+static int draw_words(HDC dc, const char *s, RECT *r, UINT how) {
+    wchar_t w[400];
+    if (!MultiByteToWideChar(CP_UTF8, 0, tr(s), -1, w, 400)) return 0;
+    return DrawTextW(dc, w, -1, r, how);
+}
+
 static void show_toast(const char *msg) {
-    snprintf(toast, sizeof toast, "%s", msg);
+    snprintf(toast, sizeof toast, "%s", tr(msg));
     toast_until = GetTickCount() + 2500;
 }
 
@@ -167,14 +175,15 @@ static void slot_when(int n, char *out, size_t size) {
     char path[MAX_PATH + 32];
     slot_path(n, path, sizeof path);
     WIN32_FILE_ATTRIBUTE_DATA fa;
-    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &fa)) { snprintf(out, size, "empty"); return; }
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &fa)) { snprintf(out, size, "%s", tr("empty")); return; }
     FILETIME lt;
     SYSTEMTIME st;
     FileTimeToLocalFileTime(&fa.ftLastWriteTime, &lt);
     FileTimeToSystemTime(&lt, &st);
     static const char *mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     int h = st.wHour % 12;
-    snprintf(out, size, "%s %d, %d:%02d %s", mon[(st.wMonth + 11) % 12], st.wDay, h ? h : 12, st.wMinute, st.wHour < 12 ? "AM" : "PM");
+    if (lang_now() == LANG_ES) snprintf(out, size, "%d %s, %d:%02d", st.wDay, tr(mon[(st.wMonth + 11) % 12]), st.wHour, st.wMinute);
+    else snprintf(out, size, "%s %d, %d:%02d %s", mon[(st.wMonth + 11) % 12], st.wDay, h ? h : 12, st.wMinute, st.wHour < 12 ? "AM" : "PM");
 }
 
 /* Start on the slot saved to last, so F5 doesn't land on an old one. */
@@ -195,7 +204,7 @@ static void step_slot(int dir) {
     save_slot = (save_slot - 1 + dir + SAVE_SLOTS) % SAVE_SLOTS + 1;
     char w[48], m[96];
     slot_when(save_slot, w, sizeof w);
-    snprintf(m, sizeof m, "Slot %d  (%s)", save_slot, w);
+    snprintf(m, sizeof m, tr("Slot %d  (%s)"), save_slot, w);
     show_toast(m);
 }
 
@@ -220,7 +229,7 @@ static void quick_load(void) {
     slot_path(save_slot, path, sizeof path);
     if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) {
         char m[64];
-        snprintf(m, sizeof m, "Slot %d is empty", save_slot);
+        snprintf(m, sizeof m, tr("Slot %d is empty"), save_slot);
         show_toast(m);
         return;
     }
@@ -236,8 +245,8 @@ void plat_ss_done(int ok, int was_load, const char *msg) {
         if (ok && was_load) next_frame.QuadPart = 0;
         if (ok) return;
     }
-    if (ok) snprintf(m, sizeof m, "%s slot %d", was_load ? "Loaded" : "Saved to", save_slot);
-    else snprintf(m, sizeof m, "%s failed: %s", was_load ? "Loading" : "Saving", msg);
+    if (ok) snprintf(m, sizeof m, tr(was_load ? "Loaded slot %d" : "Saved to slot %d"), save_slot);
+    else snprintf(m, sizeof m, tr(was_load ? "Loading failed: %s" : "Saving failed: %s"), tr(msg));
     show_toast(m);
     if (was_load && ok) next_frame.QuadPart = 0;   /* don't race to catch up */
 }
@@ -747,7 +756,7 @@ static void draw_popup(HDC dc) {
         FillRect(dc, &br, dark);
     DeleteObject(gold); DeleteObject(bg); DeleteObject(dark);
     int tx = x + pad * 2 + bs, row = (h - 2 * pad) / 4;
-    RECT tr = {tx, y + pad, x + w - pad, y + pad + row};
+    RECT row_box = {tx, y + pad, x + w - pad, y + pad + row};
     HFONT f1 = CreateFontA(-(row * 8 / 10), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
     HFONT f2 = CreateFontA(-(row * 9 / 10), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
     HFONT f3 = CreateFontA(-(row * 8 / 10), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
@@ -755,21 +764,21 @@ static void draw_popup(HDC dc) {
     SetBkMode(dc, TRANSPARENT);
     wchar_t wbuf[300];
     SetTextColor(dc, RGB(230, 190, 90));
-    MultiByteToWideChar(CP_UTF8, 0, p->header, -1, wbuf, 300);
-    DrawTextW(dc, wbuf, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    MultiByteToWideChar(CP_UTF8, 0, tr(p->header), -1, wbuf, 300);
+    DrawTextW(dc, wbuf, -1, &row_box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     if (p->points[0]) {
         MultiByteToWideChar(CP_UTF8, 0, p->points, -1, wbuf, 300);
-        DrawTextW(dc, wbuf, -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        DrawTextW(dc, wbuf, -1, &row_box, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
     SelectObject(dc, f2);
     SetTextColor(dc, RGB(255, 255, 255));
-    OffsetRect(&tr, 0, row);
+    OffsetRect(&row_box, 0, row);
     MultiByteToWideChar(CP_UTF8, 0, p->title, -1, wbuf, 300);
-    DrawTextW(dc, wbuf, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    DrawTextW(dc, wbuf, -1, &row_box, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
     SelectObject(dc, f3);
     SetTextColor(dc, RGB(185, 185, 190));
-    RECT dr = {tr.left, tr.bottom, tr.right, tr.bottom + row * 2};
-    MultiByteToWideChar(CP_UTF8, 0, p->text, -1, wbuf, 300);
+    RECT dr = {row_box.left, row_box.bottom, row_box.right, row_box.bottom + row * 2};
+    MultiByteToWideChar(CP_UTF8, 0, tr(p->text), -1, wbuf, 300);
     DrawTextW(dc, wbuf, -1, &dr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS | DT_EDITCONTROL);
     SelectObject(dc, of);
     DeleteObject(f1); DeleteObject(f2); DeleteObject(f3);
@@ -826,10 +835,10 @@ static void draw_overlays(HDC dc) {
         extern int debug_menu_up(void);                         /* decomp/cheats.c */
         if (debug_menu_up() && !g_cfg.light_gun && !menu_open) {
             char l1[160], l2[160];
-            const char *click = g_cfg.menu_mouse ? " or left click" : "", *rclick = g_cfg.menu_mouse ? " or right click" : "";
-            snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", vk_name(bind_vk[ACT_CIRCLE][0]), click, vk_name(bind_vk[ACT_CROSS][0]), rclick);
-            snprintf(l2, sizeof l2, "Movies: %s      Any stage and room: hold %s, then the arrows",
-                     vk_name(bind_vk[ACT_START][0]), vk_name(bind_vk[ACT_R1][0]));
+            const char *click = g_cfg.menu_mouse ? tr(" or left click") : "", *rclick = g_cfg.menu_mouse ? tr(" or right click") : "";
+            snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", tr(vk_name(bind_vk[ACT_CIRCLE][0])), click, tr(vk_name(bind_vk[ACT_CROSS][0])), rclick);
+            snprintf(l2, sizeof l2, tr("Movies: %s      Any stage and room: hold %s, then the arrows"),
+                     tr(vk_name(bind_vk[ACT_START][0])), tr(vk_name(bind_vk[ACT_R1][0])));
             int fh = ch / 30 < 13 ? 13 : ch / 30;
             HFONT f = CreateFontA(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
             HGDIOBJ of = SelectObject(dc, f);
@@ -841,9 +850,9 @@ static void draw_overlays(HDC dc) {
                 RECT hr = {dx, dy + dh - fh * (5 - 2 * i), dx + dw, dy + dh - fh * (3 - 2 * i)};
                 RECT hs = {hr.left + 2, hr.top + 2, hr.right + 2, hr.bottom + 2};
                 SetTextColor(dc, RGB(0, 0, 0));
-                DrawTextA(dc, ls[i], -1, &hs, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                draw_words(dc, ls[i], &hs, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
                 SetTextColor(dc, i ? RGB(200, 200, 200) : RGB(235, 235, 235));
-                DrawTextA(dc, ls[i], -1, &hr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                draw_words(dc, ls[i], &hr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
             }
             SelectObject(dc, of);
             DeleteObject(f);
@@ -876,7 +885,7 @@ static void draw_overlays(HDC dc) {
                 HGDIOBJ of = SelectObject(dc, zf);
                 SetBkMode(dc, TRANSPARENT);
                 SetTextColor(dc, hot ? RGB(170, 255, 170) : RGB(120, 255, 120));
-                DrawTextA(dc, lab == 'O' ? "OK" : "Back", -1, &zr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                draw_words(dc, lab == 'O' ? "OK" : "Back", &zr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(dc, of);
                 DeleteObject(zf);
             }
@@ -900,9 +909,9 @@ static void draw_overlays(HDC dc) {
         RECT fr = {dx, dy + fh / 2, dx + dw - fh, dy + fh * 3};
         RECT fs = {fr.left + 2, fr.top + 2, fr.right + 2, fr.bottom + 2};
         SetTextColor(dc, RGB(0, 0, 0));
-        DrawTextA(dc, s, -1, &fs, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+        draw_words(dc, s, &fs, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
         SetTextColor(dc, RGB(235, 235, 235));
-        DrawTextA(dc, s, -1, &fr, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+        draw_words(dc, s, &fr, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
         SelectObject(dc, of);
         DeleteObject(f);
         if (g_cfg.frame_graph) {
@@ -932,7 +941,7 @@ static void draw_overlays(HDC dc) {
         const char *hint = NULL;
         if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
             static char pad_hint[48];
-            snprintf(pad_hint, sizeof pad_hint, "Hold %s to fast-forward", ff_button_label());
+            snprintf(pad_hint, sizeof pad_hint, tr("Hold %s to fast-forward"), ff_button_label());
             hint = pad_ok && *ff_button_label() ? pad_hint : "Hold Space to fast-forward";
         }
         if (hint) {
@@ -943,9 +952,9 @@ static void draw_overlays(HDC dc) {
             RECT hr = {dx, dy + dh - fh * 3, dx + dw, dy + dh - fh};
             RECT sh = {hr.left + 2, hr.top + 2, hr.right + 2, hr.bottom + 2};
             SetTextColor(dc, RGB(0, 0, 0));
-            DrawTextA(dc, hint, -1, &sh, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            draw_words(dc, hint, &sh, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             SetTextColor(dc, RGB(240, 220, 160));
-            DrawTextA(dc, hint, -1, &hr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            draw_words(dc, hint, &hr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             SelectObject(dc, of);
             DeleteObject(f);
         }
@@ -996,9 +1005,9 @@ static void draw_overlays(HDC dc) {
         RECT r = {dx + fh, dy + fh, dx + dw - fh, dy + fh * 5};   /* (a long one goes on over more lines) */
         RECT sh = {r.left + 2, r.top + 2, r.right + 2, r.bottom + 2};
         SetTextColor(dc, RGB(0, 0, 0));
-        DrawTextA(dc, toast, -1, &sh, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+        draw_words(dc, toast, &sh, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
         SetTextColor(dc, RGB(235, 235, 235));
-        DrawTextA(dc, toast, -1, &r, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+        draw_words(dc, toast, &r, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
         SelectObject(dc, of);
         DeleteObject(f);
     }
@@ -1618,7 +1627,7 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS *ep) {
  * value, right click = previous, wheel = change. Changes apply at once and
  * are saved to resurv.ini when the panel closes. */
 
-enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND, IT_GAMETYPE };   /* IT_GAMETYPE: the game's own setting (a halfword in its memory, val = the address), Type A, B... */
+enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND, IT_GAMETYPE, IT_LANG };   /* IT_GAMETYPE: the game's own setting (a halfword in its memory, val = the address), Type A, B... */
 typedef struct {
     int page, type;
     const char *section;         /* the heading it's under on its page */
@@ -1755,6 +1764,9 @@ static void menu_build(void) {
     for (int b = 0; b < PADB_COUNT; b++)
         add_item(1, IT_PADBIND, g_pad_button_labels[b], (void *)(intptr_t)b, 0, PAD_ACTION_COUNT - 1, 1,
                  "What this controller button does. Left/Right or click: choose. Saved in resurv.ini, [controller].");
+    sect("Language");
+    add_item(2, IT_LANG, "Language", &g_cfg.language, 0, LANG_COUNT - 1, 1,
+             "RESPeCt's own menus and messages. Automatic: Spanish when the game itself is (a Spanish disc, or the Spanish mod), else English.");
     sect("Window");
     add_item(2, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
     add_item(2, IT_BOOL, "Smooth scaling", &g_cfg.smooth_scaling, 0, 1, 1, "Smooth the picture when scaling it to the window.");
@@ -1946,6 +1958,7 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
         break;
     }
     case IT_ACTION: out[0] = 0; break;
+    case IT_LANG: snprintf(out, n, "%s", lang_name(*(int *)it->val)); break;
     case IT_PADBIND: {
         const char *cur = g_cfg.pad_bind[(intptr_t)it->val];
         snprintf(out, n, "%s", cur);
@@ -1981,7 +1994,7 @@ int pal_portuguese_build(const char *disc, const char *out_dir, char *why, size_
 static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
     extern char g_mods_dir[1024];
     char disc[1024] = "", out[1100], title[160], why[256], m[400];
-    snprintf(title, sizeof title, "Choose your Resident Evil Survivor (%s) disc image", disc_name);
+    snprintf(title, sizeof title, tr("Choose your Resident Evil Survivor (%s) disc image"), disc_name);
     OPENFILENAMEA of = {0};
     of.lStructSize = sizeof of;
     of.hwndOwner = hwnd;
@@ -1994,9 +2007,9 @@ static void build_language_mod(LanguageBuilder build, const char *language, cons
     CreateDirectoryA(g_mods_dir, NULL);
     snprintf(out, sizeof out, "%s\\%s", g_mods_dir, folder);
     if (build(disc, out, why, sizeof why))
-        snprintf(m, sizeof m, "%s mod made in mods\\%s: it applies on the next start", language, folder);
+        snprintf(m, sizeof m, tr("%s mod made in mods\\%s: it applies on the next start"), tr(language), folder);
     else
-        snprintf(m, sizeof m, "Couldn't make the %s mod: %s", language, why);
+        snprintf(m, sizeof m, tr("Couldn't make the %s mod: %s"), tr(language), why);
     show_toast(m);
 }
 
@@ -2041,6 +2054,7 @@ static void change(int i, int dir) {
         else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
         else show_toast("Weapons can be given while you're playing");
         return;
+    case IT_LANG: { int *v = it->val; *v = (*v + dir + LANG_COUNT) % LANG_COUNT; break; }
     case IT_FOV: {
         int *v = it->val;
         /* 0 (original, 61) then 65 ... 110 */
@@ -2275,7 +2289,7 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
                 int right = msg == WM_RBUTTONDOWN;
                 if (PtInRect(&ctrl_rect[i], pt) && !right) {
                     if (it->type == IT_INT || it->type == IT_FLOAT) { slide_drag = i; menu_drag_slider(pt.x); return 1; }
-                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE) {
+                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE || it->type == IT_LANG) {
                         change(i, pt.x < (ctrl_rect[i].left + ctrl_rect[i].right) / 2 ? -1 : 1);
                         return 1;
                     }
@@ -2320,7 +2334,7 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
             g_round(dc, x, ay, w, row, fh / 3, s == ach_src ? RGB(200, 30, 42) : RGB(31, 31, 36));
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, s == ach_src ? RGB(255, 255, 255) : RGB(170, 170, 176));
-            DrawTextA(dc, names[s], -1, &ach_src_rect[s], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            draw_words(dc, names[s], &ach_src_rect[s], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             x += w + fh / 2;
         }
         SelectObject(dc, o);
@@ -2333,9 +2347,8 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
     RECT r = {ax, ay, ax + aw, ay + row};
     if (!n) {
         SetTextColor(dc, RGB(200, 200, 200));
-        DrawTextA(dc, g_cfg.achievements ? "RetroAchievements isn't logged in yet (resurv.log says why)"
-                                         : "Achievements are off: [achievements] in resurv.ini (your RetroAchievements account)",
-                  -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        draw_words(dc, g_cfg.achievements ? "RetroAchievements isn't logged in yet (resurv.log says why)"
+                                         : "Achievements are off: [achievements] in resurv.ini (your RetroAchievements account)", &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         SelectObject(dc, of);
         return;
     }
@@ -2357,7 +2370,7 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
             SelectObject(dc, small);
             SetTextColor(dc, RGB(150, 150, 160));
             RECT sr = {ax, ey, ax + aw, ey + row};
-            draw_text_utf8(dc, sec ? sec : "", &sr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            draw_text_utf8(dc, sec ? tr(sec) : "", &sr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             ey += row;
         }
         if (ey + per > bottom) break;
@@ -2388,11 +2401,11 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
         }
         int tx = ax + bs + row / 2;
         char pts[32];
-        snprintf(pts, sizeof pts, "%u point%s", e->points, e->points == 1 ? "" : "s");
+        snprintf(pts, sizeof pts, tr(e->points == 1 ? "%u point" : "%u points"), e->points);
         RECT tr = {tx, ey, ax + aw, ey + row};
         SelectObject(dc, small);
         SetTextColor(dc, e->unlocked ? RGB(230, 190, 90) : RGB(140, 140, 145));
-        DrawTextA(dc, pts, -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        draw_words(dc, pts, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         SIZE ps;
         GetTextExtentPoint32A(dc, pts, (int)strlen(pts), &ps);
         SelectObject(dc, font);
@@ -2414,7 +2427,7 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
             DeleteObject(b1); DeleteObject(b2);
             SetTextColor(dc, RGB(255, 255, 255));
             RECT pr = {bx, ey + row, bx + bar, ey + row * 2};
-            DrawTextA(dc, e->progress, -1, &pr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            draw_words(dc, e->progress, &pr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
         ey += per;
     }
@@ -2463,7 +2476,7 @@ typedef struct { HFONT title, bold, reg, small, smallreg; } PanelFonts;
 static void g_text(HDC dc, HFONT f, const char *s, int x, int y, int w, int h, int align, COLORREF c) {
     if (!s || !*s) return;
     wchar_t ws[300];
-    MultiByteToWideChar(CP_UTF8, 0, s, -1, ws, 300);
+    MultiByteToWideChar(CP_UTF8, 0, tr(s), -1, ws, 300);
     HGDIOBJ of = SelectObject(dc, f);
     SetTextColor(dc, c);
     SetBkMode(dc, TRANSPARENT);
@@ -2475,7 +2488,7 @@ static void g_text(HDC dc, HFONT f, const char *s, int x, int y, int w, int h, i
 
 static int g_text_w(HDC dc, HFONT f, const char *s) {
     wchar_t ws[300];
-    MultiByteToWideChar(CP_UTF8, 0, s, -1, ws, 300);
+    MultiByteToWideChar(CP_UTF8, 0, tr(s), -1, ws, 300);
     HGDIOBJ of = SelectObject(dc, f);
     SIZE sz = {0, 0};
     GetTextExtentPoint32W(dc, ws, (int)wcslen(ws), &sz);
@@ -2498,17 +2511,17 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
     case IT_FLOAT: snprintf(out, n, "%.1f", *(float *)it->val); break;
     case IT_INT: snprintf(out, n, "%d%s", *(int *)it->val, pct ? "%" : !strcmp(it->label, "Look up/down limit") ? "\xC2\xB0" : ""); break;
     case IT_SCALE: { int v = *(int *)it->val; snprintf(out, n, "%dx  \xC2\xB7  %d\xC3\x97%d", v, 320 * v, 240 * v); break; }
-    case IT_GAMETYPE: { int v = (int16_t)MEM_R16((uint32_t)(uintptr_t)it->val); snprintf(out, n, "Type %c", 'A' + (v >= 0 && v <= (int)it->hi ? v : 0)); break; }
+    case IT_GAMETYPE: { int v = (int16_t)MEM_R16((uint32_t)(uintptr_t)it->val); snprintf(out, n, tr("Type %c"), 'A' + (v >= 0 && v <= (int)it->hi ? v : 0)); break; }
     case IT_FOV: { int v = *(int *)it->val; if (v) snprintf(out, n, "%d\xC2\xB0", v); else snprintf(out, n, "Original (61\xC2\xB0)"); break; }
-    case IT_SLOT: { char w[48]; slot_when(*(int *)it->val, w, sizeof w); snprintf(out, n, "Slot %d  \xC2\xB7  %s", *(int *)it->val, w); break; }
+    case IT_SLOT: { char w[48]; slot_when(*(int *)it->val, w, sizeof w); snprintf(out, n, tr("Slot %d  \xC2\xB7  %s"), *(int *)it->val, w); break; }
     default: value_text(it, out, n); break;
     }
 }
 
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
-    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Close"; case 11: return "Quit";
-    case 5: return "Write"; default: return "Build";
+    case 1: return tr("Save"); case 2: return tr("Load"); case 3: return tr("Give"); case 4: case 9: return tr("Open"); case 10: return tr("Close"); case 11: return tr("Quit");
+    case 5: return tr("Write"); default: return tr("Build");
     }
 }
 
@@ -2548,7 +2561,7 @@ static void draw_control(HDC dc, const PanelFonts *F, int i, int rx, int ry, int
         SetRect(&ctrl_rect[i], tx, ty, tx + tw, ty + th);
         break;
     }
-    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: case IT_GAMETYPE: {
+    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: case IT_GAMETYPE: case IT_LANG: {
         shown_value(it, v, sizeof v);
         int cw = rw * 9 / 10;
         if (cw > fh * 20) cw = fh * 20;
@@ -2615,7 +2628,9 @@ static void menu_draw(HDC dc) {
     g_round(dc, px, py, pw, ph, fh / 2, RGB(15, 15, 19));
     int head = fh * 3;
     g_text(dc, F.title, "SETTINGS", px + fh * 3 / 2, py, pw / 2, head, 0, white);
-    g_text(dc, F.smallreg, "Game paused  \xC2\xB7  RESPeCt " RESPECT_VERSION, px + pw / 2, py, pw / 2 - fh * 3 / 2, head, 1, grey);
+    char paused[80];
+    snprintf(paused, sizeof paused, tr("Game paused  \xC2\xB7  RESPeCt %s"), RESPECT_VERSION);
+    g_text(dc, F.smallreg, paused, px + pw / 2, py, pw / 2 - fh * 3 / 2, head, 1, grey);
     g_fill(dc, px, py + head, pw, 1, line);
 
     int sw = fh * 12, sy = py + head + fh / 2, srow = fh * 2;
@@ -2672,8 +2687,7 @@ static void menu_draw(HDC dc) {
         for (int l = menu_scroll; l < nl && l < menu_scroll + vis; l++, y += row) {
             if (lines[l] < 0) {
                 char up[64];
-                snprintf(up, sizeof up, "%s", items[-1 - lines[l]].section);
-                for (char *q = up; *q; q++) *q = (char)toupper((unsigned char)*q);
+                tr_upper(up, sizeof up, items[-1 - lines[l]].section);
                 g_text(dc, F.small, up, cx, y + row / 3, cwid, row * 2 / 3, 0, gold);
                 continue;
             }
@@ -2694,7 +2708,7 @@ static void menu_draw(HDC dc) {
         g_fill(dc, cx, hy, cwid, 1, line);
         if (items[menu_sel].page == menu_page) {
             wchar_t ws[600];
-            MultiByteToWideChar(CP_UTF8, 0, items[menu_sel].hint, -1, ws, 600);
+            MultiByteToWideChar(CP_UTF8, 0, tr(items[menu_sel].hint), -1, ws, 600);
             HGDIOBJ of = SelectObject(dc, F.smallreg);
             SetTextColor(dc, RGB(175, 175, 182));
             RECT hr = {cx, hy + fh / 2, cx + cwid, hy + help - fh / 2};
@@ -2858,7 +2872,7 @@ static void sh_shade(HDC dc, int x, int y, int w, int h) {
 /* Text with a shadow: in the box, centred or from the left (middle of the box's height). */
 static void sh_text(HDC dc, HFONT f, const char *s, RECT box, int centre, COLORREF c, int shadow) {
     wchar_t ws[200];
-    MultiByteToWideChar(CP_UTF8, 0, s, -1, ws, 200);
+    MultiByteToWideChar(CP_UTF8, 0, tr(s), -1, ws, 200);
     HGDIOBJ of = SelectObject(dc, f);
     SetBkMode(dc, TRANSPARENT);
     UINT fl = (centre ? DT_CENTER : DT_LEFT) | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
@@ -3289,7 +3303,7 @@ static void auto_resolution(int late) {
     grab_frame();
     save_settings();
     char m[160];
-    snprintf(m, sizeof m, "Resolution lowered to %dx to keep the game at full speed (Esc > Display)", s);
+    snprintf(m, sizeof m, tr("Resolution lowered to %dx to keep the game at full speed (Esc > Display)"), s);
     show_toast(m);
     quiet = 180;                                        /* (then looks again: 4x to 1x in seconds, not most of a minute) */
 }
@@ -3367,11 +3381,11 @@ void plat_frame(void) {
         int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
         char m[192] = "";
         size_t l = 0;
-        if (modfs_extracted()) l += (size_t)snprintf(m, sizeof m, "%d originals written to the extract folder. ", modfs_extracted());
+        if (modfs_extracted()) l += (size_t)snprintf(m, sizeof m, tr("%d originals written to the extract folder. "), modfs_extracted());
         if (modfs_skipped())
-            snprintf(m + l, sizeof m - l, "Mods: %d files from %d mods; %d not used (why: resurv.log)", modfs_used(), modfs_mods(), modfs_skipped());
+            snprintf(m + l, sizeof m - l, tr("Mods: %d files from %d mods; %d not used (why: resurv.log)"), modfs_used(), modfs_mods(), modfs_skipped());
         else if (modfs_used())
-            snprintf(m + l, sizeof m - l, "Mods: %d files from %d mods (details in resurv.log)", modfs_used(), modfs_mods());
+            snprintf(m + l, sizeof m - l, tr("Mods: %d files from %d mods (details in resurv.log)"), modfs_used(), modfs_mods());
         if (m[0]) show_toast(m);
     }
     /* Fast start: run the boot (disc check, logos, warnings) flat out until

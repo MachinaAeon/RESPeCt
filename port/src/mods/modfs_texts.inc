@@ -46,6 +46,17 @@ typedef struct { int kind; uint8_t *d; long n; char what[600]; } TextFile;   /* 
 static TextFile *textfiles;
 static int ntextfiles;
 
+/* The letter a code shows as in the font in use: the mods' own (CHARS.txt)
+ * and the Spanish translation's (its PAL disc's) come first. */
+int eur_disc_spanish(void);
+static const char *glyph_shown(uint16_t c) {
+    static const char *const es[] = {"Á", "á", "Í", "í", "Ó", "ó", "Ú", "ú", "¿", "¡", "Ñ", "ñ", "è", "É", "é", "º", "ª", "«", "»", "Ü", "ü"};
+    for (int i = 0; i < ncharmap; i++) if (charmap[i].code == c && charmap[i].tok[0] != '{') return charmap[i].tok;
+    if (eur_disc_spanish() && c >= 87 && c < 87 + sizeof es / sizeof es[0]) return es[c - 87];
+    return NULL;
+}
+static int decode_shown;                         /* text_decode for what's on the screen (modfs_text_utf8), not a file of the disc */
+
 /* Codes to text (until the end code), the control codes as tags. */
 static void text_decode(const uint8_t *p, uint32_t n, char *out, size_t cap, int *ended) {
     size_t o = 0;
@@ -57,6 +68,7 @@ static void text_decode(const uint8_t *p, uint32_t n, char *out, size_t cap, int
         if (c == 0xFFFF) { *ended = 1; break; }
         if (c == 0xFFFE) PUT(next == 0xFFFF ? "{n}" : "\n");
         else if (c == 0 && (next == 0xFFFE || next == 0xFFFF)) PUT("{sp}");
+        else if (decode_shown && glyph_shown(c)) PUT("%s", glyph_shown(c));
         else if (c < 144 && glyph_name[c]) PUT("%s", glyph_name[c]);
         else if (c < 0x8000) PUT("{g%u}", c);
         else if (c == 0xFF00) PUT("{more}");
@@ -328,11 +340,14 @@ static int has_word(const uint8_t *d, long n, const char *w) {
     return 0;
 }
 int modfs_french(void) { return french; }
+static int spanish_mod;                              /* the Spanish mod RESPeCt makes (its folder), or one saying it's Spanish */
+int modfs_spanish(void) { return spanish_mod; }
 int modfs_subtitles(void) { return french || subtitles; }
 static void texts_language_done(void) {
     for (int i = 0; i < ntextfiles; i++) {
         if (textfiles[i].kind != 8) continue;
         french |= has_word(textfiles[i].d, textfiles[i].n, "french");
+        spanish_mod |= has_word(textfiles[i].d, textfiles[i].n, "spanish");
         subtitles |= has_word(textfiles[i].d, textfiles[i].n, "subtitles");
         note("mods: %s: %s", textfiles[i].what, french ? "the French release's pictures, layout and subtitles" :
              subtitles ? "the voices' subtitles" : "nothing it knows: not used");
@@ -515,7 +530,9 @@ int modfs_text_utf8(uint32_t addr, char *out, size_t cap) {
     }
     char raw[1600];
     int ended;
+    decode_shown = 1;
     text_decode(buf, n, raw, sizeof raw, &ended);
+    decode_shown = 0;
     size_t o = 0;
     for (const char *q = raw; *q && o + 1 < cap;) {
         if (*q == '{') {

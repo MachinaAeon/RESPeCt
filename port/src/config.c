@@ -2,6 +2,7 @@
  * written if there isn't one. Simple "key = value" lines in [sections];
  * ';' or '#' start a comment. */
 #include "config.h"
+#include "lang.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -217,6 +218,9 @@ static const char *default_ini =
     "respect_hud = 1\n"
     "; 1 = RESPeCt's own aiming reticle; 0 = the game's.\n"
     "respect_reticle = 1\n"
+    "; RESPeCt's own menus and messages: auto (Spanish when the game is, else\n"
+    "; English), english or spanish.\n"
+    "language = auto\n"
     "\n"
     "[mods]\n"
     "; Experimental: model/animation room arena in the extra RAM. Restart required.\n"
@@ -292,6 +296,7 @@ static void set_defaults(void) {
     g_cfg.respect_inventory = 1;
     g_cfg.respect_hud = 1;
     g_cfg.respect_reticle = 1;
+    g_cfg.language = LANG_AUTO;
     g_cfg.respect_menu = 1;
     g_cfg.volume = 100;
     g_cfg.music_volume = 100;
@@ -420,6 +425,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "respect_inventory")) g_cfg.respect_inventory = i;
     else if (!strcmp(key, "respect_hud")) g_cfg.respect_hud = i;
     else if (!strcmp(key, "respect_reticle")) g_cfg.respect_reticle = i != 0;
+    else if (!strcmp(key, "language")) g_cfg.language = lang_from_key(trim(val));
     else if (!strcmp(key, "mono")) g_cfg.audio_mono = i;
     else if (!strcmp(key, "god_mode")) g_cfg.god_mode = i;
     else if (!strcmp(key, "infinite_ammo")) g_cfg.infinite_ammo = i;
@@ -622,6 +628,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "respect_inventory")) snprintf(out, n, "%d", g_cfg.respect_inventory);
     else if (!strcmp(key, "respect_hud")) snprintf(out, n, "%d", g_cfg.respect_hud);
     else if (!strcmp(key, "respect_reticle")) snprintf(out, n, "%d", g_cfg.respect_reticle);
+    else if (!strcmp(key, "language")) snprintf(out, n, "%s", g_lang_keys[g_cfg.language]);
     else if (!strcmp(key, "mono")) snprintf(out, n, "%d", g_cfg.audio_mono);
     else if (!strcmp(key, "dynamic_mod_buffers")) snprintf(out, n, "%d", g_cfg.dynamic_mod_buffers);
     else if (!strcmp(key, "mod_plugins")) snprintf(out, n, "%d", g_cfg.mod_plugins);

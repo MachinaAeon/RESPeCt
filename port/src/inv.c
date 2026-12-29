@@ -17,6 +17,7 @@
  * pictures from the game's own, in its video memory. */
 #include "smooth.h"
 #include "inv.h"
+#include "lang.h"
 #include "config.h"
 #include "rt.h"
 #include "render.h"                               /* (RPrim: a page's HD picture looked up as if drawn, texpack.c) */
@@ -340,7 +341,7 @@ static void read_items(void) {
             it->weapon = (f & 0x10) != 0;
             it->counted = (f & 0x70) != 0;
             uint32_t txt = MEM_R32(NAME_TAB + (uint32_t)it->id * 4u);
-            if (txt >= 0x80000000u && txt < 0x80200000u) modfs_text_utf8(txt, it->name, sizeof it->name);
+            if (txt >= 0x80000000u && txt < 0x80000000u + RAM_SIZE) modfs_text_utf8(txt, it->name, sizeof it->name);
             for (char *q = it->name; *q; q++) if (*q == '\n') *q = ' ';
         }
     }
@@ -521,6 +522,7 @@ static int next_cp(const char **s) {
 }
 static int text_w(int face, int px, const char *s) {
     if (!faces_ok[face]) return 0;
+    s = tr(s);
     int w = 0;
     while (*s) { int c = next_cp(&s); const Glyph *g = glyph(face, px, c); if (g) w += g->adv; }
     return w;
@@ -528,6 +530,7 @@ static int text_w(int face, int px, const char *s) {
 /* Text with its top at y; align 0 left, 1 centre, 2 right of x. Letter spacing sp. */
 static int text(int face, int px, int x, int y, int align, uint32_t col, unsigned a, int sp, const char *s) {
     if (!faces_ok[face] || !*s) return 0;
+    s = tr(s);
     int w = text_w(face, px, s);
     for (const char *q = s; *q; ) { next_cp(&q); w += sp; }
     if (align == 1) x -= w / 2;
@@ -594,7 +597,7 @@ static int para(int face, int px, int x, int y, int w, int lh, uint32_t col, con
 static void msg_text(char *out, size_t n) {
     out[0] = 0;
     uint32_t msg = MEM_R32(MSG_SHOWN);
-    if (msg < 0x80000000u || msg >= 0x80200000u) return;
+    if (msg < 0x80000000u || msg >= 0x80000000u + RAM_SIZE) return;
     char t[1200];
     modfs_text_utf8(msg, t, sizeof t);
     int page = msg_page(msg);
@@ -620,13 +623,13 @@ static void read_files(void) {
         uint32_t t = MEM_R32(FILE_NAMES + (uint32_t)id * 4u);
         char *n = file_name[nfiles];
         n[0] = 0;
-        if (t >= 0x80000000u && t < 0x80200000u) {
+        if (t >= 0x80000000u && t < 0x80000000u + RAM_SIZE) {
             t = modfs_screen_text(t, 11);
-            if (t >= 0x80000000u && t < 0x80200000u) modfs_text_utf8(t, n, sizeof file_name[0]);
+            if (t >= 0x80000000u && t < 0x80000000u + RAM_SIZE) modfs_text_utf8(t, n, sizeof file_name[0]);
         }
         for (char *c = n; *c; c++) if (*c == '\f' || *c == '\n') *c = ' ';
         for (char *c = n; *c; ) if (c[0] == ' ' && (c == n || c[1] == ' ' || !c[1])) memmove(c, c + 1, strlen(c)); else c++;
-        if (!n[0]) snprintf(n, sizeof file_name[0], "File %d", nfiles + 1);
+        if (!n[0]) snprintf(n, sizeof file_name[0], tr("File %d"), nfiles + 1);
         nfiles++;
     }
     if (file_sel >= nfiles) file_sel = nfiles > 0 ? nfiles - 1 : 0;
@@ -1040,7 +1043,7 @@ static void render_files(int ox, int oy, int sw, double s, int si) {
     arrow_box[0].w = arrow_box[1].w = 0;
     if (showing && page_count > 0) {
         char pg[32];
-        snprintf(pg, sizeof pg, "PAGE %d / %d", page_is, page_count);
+        snprintf(pg, sizeof pg, tr("PAGE %d / %d"), page_is, page_count);
         text(F_TITLE, S(22), gx + gw / 2, by + S(12), 1, 0xE8EBF0, 255, S(3), pg);
         for (int a = 0; a < 2; a++) {
             int en = a == 0 ? page_is > 1 : page_is < page_count;
@@ -1182,23 +1185,23 @@ static void render_page(int w, int h) {
         if (combine_from >= 0) {
             const char *a = "";
             for (int i = 0; i < nitems; i++) if (items[i].place == combine_from) a = items[i].name;
-            snprintf(nm, sizeof nm, "Combine %s with\xE2\x80\xA6", a);
+            snprintf(nm, sizeof nm, tr("Combine %s with\xE2\x80\xA6"), a);
         } else snprintf(nm, sizeof nm, "%s", cur->name);
         char f[96];
         fit(F_SERIF_BOLD, S(30), nm, bwid - S(560), f, sizeof f);
         text(F_SERIF_BOLD, S(30), bx + S(24), by + S(18), 0, 0xFFFFFF, 255, 0, f);
         char info[96] = "";
         if (combine_from >= 0) snprintf(info, sizeof info, "Choose the second item, or press back to stop.");
-        else if (cur->weapon && cur->count >= 0) snprintf(info, sizeof info, "%d round%s loaded%s", cur->count, cur->count == 1 ? "" : "s", cur->slot == held ? " \xC2\xB7 equipped" : "");
-        else if (cur->weapon) snprintf(info, sizeof info, "Unlimited%s", cur->slot == held ? " \xC2\xB7 equipped" : "");
-        else if (cur->counted && cur->count > 0) snprintf(info, sizeof info, "%d left", cur->count);
+        else if (cur->weapon && cur->count >= 0) snprintf(info, sizeof info, tr(cur->count == 1 ? "%d round loaded%s" : "%d rounds loaded%s"), cur->count, cur->slot == held ? tr(" \xC2\xB7 equipped") : "");
+        else if (cur->weapon) snprintf(info, sizeof info, tr("Unlimited%s"), cur->slot == held ? tr(" \xC2\xB7 equipped") : "");
+        else if (cur->counted && cur->count > 0) snprintf(info, sizeof info, tr("%d left"), cur->count);
         else if (cur->group == 2) snprintf(info, sizeof info, "Key item");
         else if (cur->group == 0) snprintf(info, sizeof info, "Recovery");
         text(F_SERIF, S(21), bx + S(24), by + S(66), 0, 0x9AA1AE, 255, 0, info);
         int x = bx + bwid - S(24);
         for (int b = nbtn - 1; b >= 0; b--) {
             const char *n = act_name(btn_act[b]);
-            int w2 = text_w(F_TITLE, S(22), n) + S(3) * (int)strlen(n) + S(36);
+            int w2 = text_w(F_TITLE, S(22), n) + S(3) * (int)strlen(tr(n)) + S(36);
             x -= w2;
             btn_box[b] = (Box){x, by + S(36), w2, S(48)};
             int on = b == 0, hv = hover_btn == b;

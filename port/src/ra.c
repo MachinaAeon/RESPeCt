@@ -16,6 +16,7 @@
 #endif
 #include "rt.h"
 #include "config.h"
+#include "lang.h"
 #include "rc_client.h"
 #include "rc_hash.h"
 #include "ra_popup.h"
@@ -49,7 +50,10 @@ static void say(const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(m, sizeof m, fmt, ap);
     va_end(ap);
-    rt_log("achievements: %s", m);
+    rt_log("achievements: %s", m);           /* (the log: in English) */
+    va_start(ap, fmt);
+    vsnprintf(m, sizeof m, tr(fmt), ap);
+    va_end(ap);
     if (toast) toast(m);
 }
 
@@ -140,7 +144,7 @@ int rl_list(RaEntry *out, int max, char *summary, size_t n) {
         if (rl_has(rl_entries[i].id)) { got++; pts += rl_entries[i].points; }
     }
     if (summary && n)
-        snprintf(summary, n, rl_ach_connected() ? "%d of %d achievements, %d of %d points" : "%d of %d, %d of %d points (earned when started from Recomp Launcher)",
+        snprintf(summary, n, tr(rl_ach_connected() ? "%d of %d achievements, %d of %d points" : "%d of %d, %d of %d points (earned when started from Recomp Launcher)"),
                  got, RL_N, pts, all);
     return k;
 }
@@ -347,7 +351,7 @@ static void popup(const char *header, const char *title, const char *text, unsig
     snprintf(s->p.header, sizeof s->p.header, "%s", header);
     snprintf(s->p.title, sizeof s->p.title, "%s", title ? title : "");
     snprintf(s->p.text, sizeof s->p.text, "%s", text ? text : "");
-    if (points) snprintf(s->p.points, sizeof s->p.points, "%u point%s", points, points == 1 ? "" : "s");
+    if (points) snprintf(s->p.points, sizeof s->p.points, tr(points == 1 ? "%u point" : "%u points"), points);
     s->p.serial = ++serials;
     snprintf(s->url, sizeof s->url, "%s", badge_url ? badge_url : "");
     s->fetched = !s->url[0];
@@ -513,7 +517,7 @@ int ra_list(RaEntry *out, int max, char *summary, size_t n) {
     if (summary && n) {
         rc_client_user_game_summary_t s;
         rc_client_get_user_game_summary(client, &s);
-        snprintf(summary, n, "%u of %u achievements, %u of %u points (casual mode)", s.num_unlocked_achievements,
+        snprintf(summary, n, tr("%u of %u achievements, %u of %u points (casual mode)"), s.num_unlocked_achievements,
                  s.num_promoted_achievements, s.points_unlocked, s.points_available);
     }
     return k;
@@ -582,7 +586,7 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
     else {
         char url[256] = "", text[128];
         if (g) rc_client_game_get_image_url(g, url, sizeof url);
-        snprintf(text, sizeof text, "%u of %u achievements unlocked (casual mode)", s.num_unlocked_achievements, s.num_promoted_achievements);
+        snprintf(text, sizeof text, tr("%u of %u achievements unlocked (casual mode)"), s.num_unlocked_achievements, s.num_promoted_achievements);
         rt_log("achievements: %s, %s", g ? g->title : "the game", text);
         popup("RetroAchievements", g ? g->title : "Resident Evil: Survivor", text, 0, url);
     }

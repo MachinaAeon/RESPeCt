@@ -167,6 +167,7 @@ enum { BY_CODE, BY_POINTER, BY_OBJECT, BY_PLACE };   /* how the disc's own is fo
  * where the USA font has German and French ones, a few of them in the small
  * font too. Known by its TEST.BIN. */
 static int spanish;
+int eur_disc_spanish(void) { return on && spanish; }
 /* This release writes the options' small words in the menus' font; the USA
  * one has a font of small capitals for them (ASCII - 0x20). */
 static uint8_t small_code(uint8_t g) {

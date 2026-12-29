@@ -1332,7 +1332,10 @@ void modfs_open(void) {
             for (int k = 0; k < 8; k++) digest[k] = (uint8_t)(mod_file_sum >> (k * 8));
             mod_signature2 = mod_hash(mod_signature2, digest, sizeof digest);
         }
-        if (nused > before) nmods++;
+        if (nused > before) {
+            nmods++;
+            if (!strncasecmp(names[i], "espanol", 7)) spanish_mod = 1;
+        }
         free(names[i]);
     }
     if (nused > nquiet) note("mods: identity %016llX (quick saves are tied to it)", (unsigned long long)modfs_signature2());

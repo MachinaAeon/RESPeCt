@@ -20,6 +20,7 @@
 
 #include "rt.h"
 #include "config.h"
+#include "lang.h"
 #include "shell.h"
 #include "inv.h"
 #include "render.h"
@@ -71,7 +72,7 @@ static int any_key_pressed, suppress_keys, menu_open;
 static long pending_dx, pending_dy;
 
 static void show_toast(const char *msg) {
-    snprintf(toast, sizeof toast, "%s", msg);
+    snprintf(toast, sizeof toast, "%s", tr(msg));
     toast_until = SDL_GetTicks() + 2500;
     rt_log("message: %s", msg);
 }
@@ -278,10 +279,12 @@ static void slot_when(int n, char *out, size_t size) {
     char path[1200];
     struct stat st;
     slot_path(n, path, sizeof path);
-    if (stat(path, &st)) { snprintf(out, size, "empty"); return; }
+    if (stat(path, &st)) { snprintf(out, size, "%s", tr("empty")); return; }
     struct tm tm;
     localtime_r(&st.st_mtime, &tm);
-    strftime(out, size, "%b %d, %H:%M", &tm);
+    static const char *mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    if (lang_now() == LANG_ES) snprintf(out, size, "%d %s, %d:%02d", tm.tm_mday, tr(mon[tm.tm_mon % 12]), tm.tm_hour, tm.tm_min);
+    else strftime(out, size, "%b %d, %H:%M", &tm);
 }
 
 static void pick_latest_slot(void) {
@@ -298,7 +301,7 @@ static void step_slot(int dir) {
     save_slot = (save_slot - 1 + dir + SAVE_SLOTS) % SAVE_SLOTS + 1;
     char w[48], m[96];
     slot_when(save_slot, w, sizeof w);
-    snprintf(m, sizeof m, "Slot %d  (%s)", save_slot, w);
+    snprintf(m, sizeof m, tr("Slot %d  (%s)"), save_slot, w);
     show_toast(m);
 }
 
@@ -324,7 +327,7 @@ static void quick_load(void) {
     slot_path(save_slot, path, sizeof path);
     if (stat(path, &st)) {
         char m[64];
-        snprintf(m, sizeof m, "Slot %d is empty", save_slot);
+        snprintf(m, sizeof m, tr("Slot %d is empty"), save_slot);
         show_toast(m);
         return;
     }
@@ -340,8 +343,8 @@ void plat_ss_done(int ok, int was_load, const char *msg) {
         if (ok && was_load) next_frame = 0;
         if (ok) return;
     }
-    if (ok) snprintf(m, sizeof m, "%s slot %d", was_load ? "Loaded" : "Saved to", save_slot);
-    else snprintf(m, sizeof m, "%s failed: %s", was_load ? "Loading" : "Saving", msg);
+    if (ok) snprintf(m, sizeof m, tr(was_load ? "Loaded slot %d" : "Saved to slot %d"), save_slot);
+    else snprintf(m, sizeof m, tr(was_load ? "Loading failed: %s" : "Saving failed: %s"), tr(msg));
     show_toast(m);
     if (was_load && ok) next_frame = 0;
 }
@@ -886,6 +889,7 @@ static TTF_Font *font(int px) {
 static void text_at(const char *s, int px, SDL_Rect box, int centre, SDL_Color col, int wrap) {
     TTF_Font *f = font(px);
     if (!f || !*s) return;
+    s = tr(s);
     SDL_Color black = {0, 0, 0, 255};
     for (int pass = 0; pass < 2; pass++) {
         SDL_Surface *surf = wrap ? TTF_RenderUTF8_Blended_Wrapped(f, s, pass ? col : black, (uint32_t)box.w)
@@ -942,10 +946,10 @@ static void draw_overlays(void) {
         extern int debug_menu_up(void);                         /* decomp/cheats.c */
         if (debug_menu_up() && !g_cfg.light_gun && !menu_open) {
             char l1[160], l2[160];
-            const char *click = g_cfg.menu_mouse ? " or left click" : "", *rclick = g_cfg.menu_mouse ? " or right click" : "";
-            snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", vk_name(bind_vk[ACT_CIRCLE][0]), click, vk_name(bind_vk[ACT_CROSS][0]), rclick);
-            snprintf(l2, sizeof l2, "Movies: %s      Any stage and room: hold %s, then the arrows",
-                     vk_name(bind_vk[ACT_START][0]), vk_name(bind_vk[ACT_R1][0]));
+            const char *click = g_cfg.menu_mouse ? tr(" or left click") : "", *rclick = g_cfg.menu_mouse ? tr(" or right click") : "";
+            snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", tr(vk_name(bind_vk[ACT_CIRCLE][0])), click, tr(vk_name(bind_vk[ACT_CROSS][0])), rclick);
+            snprintf(l2, sizeof l2, tr("Movies: %s      Any stage and room: hold %s, then the arrows"),
+                     tr(vk_name(bind_vk[ACT_START][0])), tr(vk_name(bind_vk[ACT_R1][0])));
             int fh = ch / 30 < 13 ? 13 : ch / 30;
             SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);          /* (over the picture's own "PUSH A B button") */
             SDL_RenderFillRect(ren, &(SDL_Rect){dx, dy + dh - fh * 5 - fh / 2, dw, fh * 5 + fh / 2});
@@ -1023,7 +1027,7 @@ static void draw_overlays(void) {
     }
     if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
         char hint[64];
-        if (pad_ok && *ff_button_label()) snprintf(hint, sizeof hint, "Hold %s to fast-forward", ff_button_label());
+        if (pad_ok && *ff_button_label()) snprintf(hint, sizeof hint, tr("Hold %s to fast-forward"), ff_button_label());
         else snprintf(hint, sizeof hint, "Hold Space to fast-forward");
         int fh = ch / 26 < 14 ? 14 : ch / 26;
         text_at(hint, fh, (SDL_Rect){dx, dy + dh - fh * 3, dw, fh * 2}, 1, (SDL_Color){240, 220, 160, 255}, 0);
@@ -1179,7 +1183,7 @@ static void sh_items(int ox, int oy, double s, int centred) {
             SDL_Rect t = {r.x + (int)(16 * s), r.y, r.w, r.h};
             TTF_Font *f = font(px);
             int tw = 0, th = px;
-            if (f) TTF_SizeUTF8(f, it->label, &tw, &th);
+            if (f) TTF_SizeUTF8(f, tr(it->label), &tw, &th);
             t.y = r.y + (r.h - th) / 2;
             text_at(it->label, px, t, 0, col, 0);
         }
@@ -1205,7 +1209,7 @@ static void text_big(const char *str, int x, int y, int h, SDL_Color col, int sh
 static int text_big_f(TTF_Font *f, const char *str, int x, int y, int h, SDL_Color col, int shadow) {
     int drawn = 0;
     if (!f) return 0;
-    SDL_Surface *surf = TTF_RenderUTF8_Blended(f, str, (SDL_Color){255, 255, 255, 255});
+    SDL_Surface *surf = TTF_RenderUTF8_Blended(f, tr(str), (SDL_Color){255, 255, 255, 255});
     if (!surf) return 0;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
     if (t) {
@@ -1449,7 +1453,7 @@ static void toggle_hd_textures(void) {
 /* ------------------------------------------------------------ settings panel
  * F1 (or L3 + R3 on a controller): the Windows version's settings, page
  * for page; the game pauses while it's open. */
-enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND, IT_GAMETYPE };   /* IT_GAMETYPE: the game's own setting (a halfword in its memory, val = the address), Type A, B... */
+enum { IT_FLOAT, IT_INT, IT_BOOL, IT_SCALE, IT_KEY, IT_SLOT, IT_ACTION, IT_FOV, IT_PADBIND, IT_GAMETYPE, IT_LANG };   /* IT_GAMETYPE: the game's own setting (a halfword in its memory, val = the address), Type A, B... */
 typedef struct {
     int page, type;
     const char *section;         /* the heading it's under on its page */
@@ -1585,6 +1589,9 @@ static void menu_build(void) {
     for (int b = 0; b < PADB_COUNT; b++)
         add_item(1, IT_PADBIND, g_pad_button_labels[b], (void *)(intptr_t)b, 0, PAD_ACTION_COUNT - 1, 1,
                  "What this controller button does. Left/Right or click: choose. Saved in resurv.ini, [controller].");
+    sect("Language");
+    add_item(2, IT_LANG, "Language", &g_cfg.language, 0, LANG_COUNT - 1, 1,
+             "RESPeCt's own menus and messages. Automatic: Spanish when the game itself is (a Spanish disc, or the Spanish mod), else English.");
     sect("Window");
     add_item(2, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
     add_item(2, IT_BOOL, "Vsync", &g_cfg.vsync, 0, 1, 1,
@@ -1778,6 +1785,7 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
         break;
     }
     case IT_ACTION: out[0] = 0; break;
+    case IT_LANG: snprintf(out, n, "%s", lang_name(*(int *)it->val)); break;
     case IT_PADBIND: {
         const char *cur = g_cfg.pad_bind[(intptr_t)it->val];
         snprintf(out, n, "%s", cur);
@@ -1833,7 +1841,7 @@ int pal_portuguese_build(const char *disc, const char *out_dir, char *why, size_
 static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
     extern char g_mods_dir[1024];
     char disc[1024], out[1100], title[160], why[256], m[400];
-    snprintf(title, sizeof title, "Choose your Resident Evil Survivor (%s) disc image", disc_name);
+    snprintf(title, sizeof title, tr("Choose your Resident Evil Survivor (%s) disc image"), disc_name);
     if (fullscreen) toggle_fullscreen();         /* (the dialog over the game) */
     int r = pick_file(title, disc, sizeof disc);
     if (r < 0) {
@@ -1844,9 +1852,9 @@ static void build_language_mod(LanguageBuilder build, const char *language, cons
     mkdir(g_mods_dir, 0755);
     snprintf(out, sizeof out, "%s/%s", g_mods_dir, folder);
     if (build(disc, out, why, sizeof why))
-        snprintf(m, sizeof m, "%s mod made in mods/%s: it applies on the next start", language, folder);
+        snprintf(m, sizeof m, tr("%s mod made in mods/%s: it applies on the next start"), tr(language), folder);
     else
-        snprintf(m, sizeof m, "Couldn't make the %s mod: %s", language, why);
+        snprintf(m, sizeof m, tr("Couldn't make the %s mod: %s"), tr(language), why);
     show_toast(m);
 }
 
@@ -1900,6 +1908,7 @@ static void change(int i, int dir) {
         else show_toast("Weapons can be given while you're playing");
         return;
     }
+    case IT_LANG: { int *v = it->val; *v = (*v + dir + LANG_COUNT) % LANG_COUNT; break; }
     case IT_FOV: {
         int *v = it->val, cur = *v ? *v : 60;
         cur += dir * 5;
@@ -2144,7 +2153,7 @@ static void menu_event(const SDL_Event *e) {
                 int right = e->button.button == SDL_BUTTON_RIGHT;
                 if (in_rect(&ctrl_rect[i], x, y) && !right) {
                     if (it->type == IT_INT || it->type == IT_FLOAT) { slide_drag = i; menu_drag_slider(x); return; }
-                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE) {   /* arrows: the left half goes down */
+                    if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE || it->type == IT_LANG) {   /* arrows: the left half goes down */
                         change(i, x < ctrl_rect[i].x + ctrl_rect[i].w / 2 ? -1 : 1);
                         return;
                     }
@@ -2173,6 +2182,7 @@ static void fill(SDL_Rect r, int cr, int cg, int cb) {
 static void line_in(const char *s, int px, SDL_Rect box, int align, SDL_Color col) {
     TTF_Font *f = font(px);
     if (!f || !*s) return;
+    s = tr(s);
     SDL_Surface *surf = TTF_RenderUTF8_Blended(f, s, col);
     if (!surf) return;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
@@ -2262,7 +2272,7 @@ static void draw_ach_list(SDL_Rect area, int fh, int row) {
         } else fill(br, 40, 40, 46);
         int tx = area.x + bs + row / 2, tw = area.w - (tx - area.x);
         char t[160], pts[32];
-        snprintf(pts, sizeof pts, "%u point%s", e->points, e->points == 1 ? "" : "s");
+        snprintf(pts, sizeof pts, tr(e->points == 1 ? "%u point" : "%u points"), e->points);
         int pw = 0, ph = 0;
         if (font(f)) TTF_SizeUTF8(font(f), pts, &pw, &ph);
         fit_text(font(fh), e->title, tw - pw - row, t, sizeof t, NULL);
@@ -2324,6 +2334,7 @@ static void fill_round(SDL_Rect r, int rad, int cr, int cg, int cb, int ca) {
 static void line_reg(const char *s, int px, SDL_Rect box, int align, SDL_Color col) {
     TTF_Font *f = font_regular(px) ? font_regular(px) : font(px);
     if (!f || !*s) return;
+    s = tr(s);
     char cut[300];
     fit_text(f, s, box.w, cut, sizeof cut, NULL);
     SDL_Surface *sf = TTF_RenderUTF8_Blended(f, cut, col);
@@ -2337,7 +2348,7 @@ static void line_reg(const char *s, int px, SDL_Rect box, int align, SDL_Color c
 
 static int text_w(TTF_Font *f, const char *s) {
     int w = 0, h = 0;
-    if (f && *s) TTF_SizeUTF8(f, s, &w, &h);
+    if (f && *s) TTF_SizeUTF8(f, tr(s), &w, &h);
     return w;
 }
 
@@ -2358,17 +2369,17 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
     case IT_FLOAT: snprintf(out, n, "%.1f", *(float *)it->val); break;
     case IT_INT: snprintf(out, n, "%d%s", *(int *)it->val, pct ? "%" : !strcmp(it->label, "Look up/down limit") ? "\xC2\xB0" : ""); break;
     case IT_SCALE: { int v = *(int *)it->val; snprintf(out, n, "%dx  \xC2\xB7  %d\xC3\x97%d", v, 320 * v, 240 * v); break; }
-    case IT_GAMETYPE: { int v = (int16_t)MEM_R16((uint32_t)(uintptr_t)it->val); snprintf(out, n, "Type %c", 'A' + (v >= 0 && v <= (int)it->hi ? v : 0)); break; }
+    case IT_GAMETYPE: { int v = (int16_t)MEM_R16((uint32_t)(uintptr_t)it->val); snprintf(out, n, tr("Type %c"), 'A' + (v >= 0 && v <= (int)it->hi ? v : 0)); break; }
     case IT_FOV: { int v = *(int *)it->val; if (v) snprintf(out, n, "%d\xC2\xB0", v); else snprintf(out, n, "Original (61\xC2\xB0)"); break; }
-    case IT_SLOT: { char w[48]; slot_when(*(int *)it->val, w, sizeof w); snprintf(out, n, "Slot %d  \xC2\xB7  %s", *(int *)it->val, w); break; }
+    case IT_SLOT: { char w[48]; slot_when(*(int *)it->val, w, sizeof w); snprintf(out, n, tr("Slot %d  \xC2\xB7  %s"), *(int *)it->val, w); break; }
     default: value_text(it, out, n); break;
     }
 }
 
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
-    case 1: return "Save"; case 2: return "Load"; case 3: return "Give"; case 4: case 9: return "Open"; case 10: return "Close"; case 11: return "Quit";
-    case 5: return "Write"; default: return "Build";
+    case 1: return tr("Save"); case 2: return tr("Load"); case 3: return tr("Give"); case 4: case 9: return tr("Open"); case 10: return tr("Close"); case 11: return tr("Quit");
+    case 5: return tr("Write"); default: return tr("Build");
     }
 }
 
@@ -2408,7 +2419,7 @@ static void draw_control(int i, SDL_Rect r, int fh, int sel) {
         ctrl_rect[i] = t;
         break;
     }
-    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: case IT_GAMETYPE: {   /* a choice between arrows */
+    case IT_SCALE: case IT_FOV: case IT_SLOT: case IT_PADBIND: case IT_GAMETYPE: case IT_LANG: {   /* a choice between arrows */
         shown_value(it, v, sizeof v);
         int cw = r.w * 9 / 10;
         if (cw > fh * 20) cw = fh * 20;
@@ -2470,7 +2481,9 @@ static void menu_draw(void) {
     int head = fh * 3;
     if (font(fh * 6 / 5)) TTF_SetFontStyle(font(fh * 6 / 5), TTF_STYLE_NORMAL);
     line_in("SETTINGS", fh * 6 / 5, (SDL_Rect){px + fh * 3 / 2, py, pw / 2, head}, 0, white);
-    line_reg("Game paused  \xC2\xB7  RESPeCt " RESPECT_VERSION, fh * 4 / 5, (SDL_Rect){px + pw / 2, py, pw / 2 - fh * 3 / 2, head}, 1, grey);
+    char paused[80];
+    snprintf(paused, sizeof paused, tr("Game paused  \xC2\xB7  RESPeCt %s"), RESPECT_VERSION);
+    line_reg(paused, fh * 4 / 5, (SDL_Rect){px + pw / 2, py, pw / 2 - fh * 3 / 2, head}, 1, grey);
     fill_a((SDL_Rect){px, py + head, pw, 1}, 255, 255, 255, 24);
 
     /* the sidebar */
@@ -2531,8 +2544,7 @@ static void menu_draw(void) {
             if (lines[l] < 0) {
                 const MenuItem *it = &items[-1 - lines[l]];
                 char up[64];
-                snprintf(up, sizeof up, "%s", it->section);
-                for (char *q = up; *q; q++) *q = (char)toupper((unsigned char)*q);
+                tr_upper(up, sizeof up, it->section);
                 line_in(up, fh * 4 / 5, (SDL_Rect){cx, y + row / 3, cwid, row * 2 / 3}, 0, gold);
                 continue;
             }
@@ -2555,7 +2567,7 @@ static void menu_draw(void) {
         fill_a((SDL_Rect){cx, hy, cwid, 1}, 255, 255, 255, 24);
         if (items[menu_sel].page == menu_page) {
             TTF_Font *f = font_regular(fh * 9 / 10) ? font_regular(fh * 9 / 10) : font(fh * 9 / 10);
-            SDL_Surface *sf = f ? TTF_RenderUTF8_Blended_Wrapped(f, items[menu_sel].hint, (SDL_Color){175, 175, 182, 255}, (uint32_t)cwid) : NULL;
+            SDL_Surface *sf = f ? TTF_RenderUTF8_Blended_Wrapped(f, tr(items[menu_sel].hint), (SDL_Color){175, 175, 182, 255}, (uint32_t)cwid) : NULL;
             if (sf) {
                 SDL_Texture *t = SDL_CreateTextureFromSurface(ren, sf);
                 int h = sf->h < help - fh ? sf->h : help - fh;
@@ -2824,7 +2836,7 @@ static void draw_popup(void) {
     line_in(title, f2, (SDL_Rect){tx, y + pad + row, tw, row}, 0, (SDL_Color){255, 255, 255, 255});
     {   /* the description: two lines, cut with an ellipsis */
         TTF_Font *f = font_regular(f3) ? font_regular(f3) : font(f3);
-        const char *rest = p->text;
+        const char *rest = tr(p->text);
         for (int l = 0; l < 2 && f && *rest; l++) {
             char ln[300];
             rest = fit_text(f, rest, tw, ln, sizeof ln, l == 1 ? NULL : &rest);
@@ -2981,7 +2993,7 @@ static void auto_resolution(int late) {
     grab_frame();
     save_settings();
     char m[160];
-    snprintf(m, sizeof m, "Resolution lowered to %dx to keep the game at full speed (resolution_scale in resurv.ini)", s);
+    snprintf(m, sizeof m, tr("Resolution lowered to %dx to keep the game at full speed (resolution_scale in resurv.ini)"), s);
     show_toast(m);
     quiet = 180;                                        /* (then looks again: 4x to 1x in seconds, not most of a minute) */
 }
@@ -2992,11 +3004,11 @@ void plat_frame(void) {
         int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
         char m[192] = "";
         size_t l = 0;
-        if (modfs_extracted()) l += (size_t)snprintf(m, sizeof m, "%d originals written to the extract folder. ", modfs_extracted());
+        if (modfs_extracted()) l += (size_t)snprintf(m, sizeof m, tr("%d originals written to the extract folder. "), modfs_extracted());
         if (modfs_skipped())
-            snprintf(m + l, sizeof m - l, "Mods: %d files from %d mods; %d not used (why: resurv.log)", modfs_used(), modfs_mods(), modfs_skipped());
+            snprintf(m + l, sizeof m - l, tr("Mods: %d files from %d mods; %d not used (why: resurv.log)"), modfs_used(), modfs_mods(), modfs_skipped());
         else if (modfs_used())
-            snprintf(m + l, sizeof m - l, "Mods: %d files from %d mods (details in resurv.log)", modfs_used(), modfs_mods());
+            snprintf(m + l, sizeof m - l, tr("Mods: %d files from %d mods (details in resurv.log)"), modfs_used(), modfs_mods());
         if (m[0]) show_toast(m);
     }
     pad_update();
