@@ -557,8 +557,10 @@ static inline void copy_matrix(u32 dst, u32 src) {
  * lw (R[18]), recomputing the chain up from the first coordinate
  * computed this frame or the root, each workm kept and flagged; s1 the
  * depth, s0 the chain pointer, as the original has them. */
+void port_heads_hide(void);                          /* gore.c */
 static void lw_chain(u32 c, u32 poll_up, u32 poll_down) {
     u32 dirty = 100;
+    port_heads_hide();
     R[17] = 0;
     for (;;) {
         GV(u32, GS_CHAIN + (R[17] << 2)) = c;

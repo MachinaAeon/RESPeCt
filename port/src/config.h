@@ -60,6 +60,7 @@ typedef struct {
     int respect_inventory;     /* the port's inventory screen (inv.c), not the game's */
     int respect_hud;           /* the port's HUD (inv.c), not the game's */
     int language;              /* of the port's own menus: lang.h */
+    int exploding_heads;       /* decomp/gore.c */
     int respect_reticle;       /* the port's aiming reticle (inv.c), not the game's */
     int audio_mono;            /* both speakers the same */
     int respect_menu;          /* the port's menu on the title, not the game's own wheel */

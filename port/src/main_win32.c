@@ -1838,6 +1838,7 @@ static void menu_build(void) {
              "Cuts cutscenes the game lets you skip at once, as pressing Start does; the others pass without being shown.");
     add_item(7, IT_BOOL, "Quick turn", &g_cfg.quick_turn, 0, 1, 1, "Sprint pressed while stepping back (or both together) turns you around, as in Resident Evil 3. Sprint held first doesn't.");
     add_item(7, IT_BOOL, "Quick turn with the light gun", &g_cfg.quick_turn_gun, 0, 1, 1, "The same with the light gun (its Move while aiming keys).");
+    add_item(7, IT_BOOL, "Exploding heads", &g_cfg.exploding_heads, 0, 1, 1, "A zombie's head bursts when a shot at it kills. Off: heads stay on, as the game was sold.");
     sect("Leave the game");
     add_item(QUIT_PAGE, IT_ACTION, "Quit to title", (void *)11, 0, 0, 0, "Leave the game and go back to the title screen. Anything not saved is lost.");
     add_item(QUIT_PAGE, IT_ACTION, "Close RESPeCt", (void *)10, 0, 0, 0, "Close the game. Anything not saved is lost.");
@@ -1917,6 +1918,7 @@ static void apply_settings(void) {
     { extern int g_opt_movie_upscale; g_opt_movie_upscale = g_cfg.movie_upscaling; g_depth_buffer = g_cfg.depth_buffer; g_gap_fill = g_cfg.gap_fill; { extern int g_smooth_camera, g_smooth_motion; g_smooth_camera = g_cfg.smooth_camera; g_smooth_motion = g_cfg.smooth_motion; } { extern int g_brightness, g_persp, g_smooth_tex, g_true_color; g_brightness = g_cfg.brightness; g_persp = g_cfg.perspective; g_smooth_tex = g_cfg.smooth_textures; g_true_color = g_cfg.true_color; } g_hd_textures = g_cfg.hd_textures; g_hd_budget = (size_t)g_cfg.hd_texture_memory << 20; }
     rt_set_look_limit(g_cfg.look_limit);
     g_cheat_god = g_cfg.god_mode;
+    { extern int g_exploding_heads; g_exploding_heads = g_cfg.exploding_heads; }
     g_cheat_infinite_ammo = g_cfg.infinite_ammo;
     g_cheat_no_reload = g_cfg.no_reload;
     {   /* the modifiers and the debug menu (decomp/cheats.c) */
@@ -3760,6 +3762,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         load_bindings();
         rt_set_look_limit(g_cfg.look_limit);
         g_cheat_god = g_cfg.god_mode;
+        { extern int g_exploding_heads; g_exploding_heads = g_cfg.exploding_heads; }
         g_cheat_infinite_ammo = g_cfg.infinite_ammo;
         g_cheat_no_reload = g_cfg.no_reload;
     {   /* the modifiers and the debug menu (decomp/cheats.c) */

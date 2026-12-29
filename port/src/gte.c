@@ -947,8 +947,10 @@ static void dmat_mul(const DMat *a, const DMat *b, DMat *o) {
     }
 }
 
+void port_heads_hide(void);
 /* GsGetLs / GsGetLws: local to screen = world to screen x root ... x coord. */
 static void shadow_ls(uint32_t coord, uint32_t dest) {
+    port_heads_hide();                              /* (decomp/gore.c: before the coordinates are read) */
     uint32_t chain[100];
     int n = 0;
     for (uint32_t c = coord; c && n < 100; c = MEM_R32(c + COORD_SUPER)) chain[n++] = c;

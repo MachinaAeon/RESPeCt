@@ -24,6 +24,8 @@
  * with tools/eq). */
 #include "enemprog.h"
 #include "poll.h"
+void port_head_burst(u32 e, u32 part, u32 w);   /* gore.c */
+int port_head_gone(u32 e, u32 w);
 
 /* ---- the zombie's work block ---- */
 #define ZW                GV(u32, 0x80105FBC)
@@ -791,6 +793,7 @@ void n_zombie_ApplyDamage(void) {
             zombie_call(n_zombie_Sound, e, 0xE, 0);
             zombie_call(n_zombie_VoiceAt, e, 6, 1);
             EN_HP(e) = -1;
+            port_head_burst(e, part, ZW);       /* (the port's setting: gore.c) */
             break;
         }
         u32 dmg = sp + 0x10;
@@ -800,6 +803,7 @@ void n_zombie_ApplyDamage(void) {
         EN_HIT_DMG(e, k) = (s16)d;
         if (EN_BODY_KIND(e, part) == 1 && (r & 0xFFFF) == 0) {
             EN_HP(e) = -1;
+            if ((s16)d > 0) port_head_burst(e, part, ZW);
             zombie_call(n_zombie_VoiceAt, e, 6, 1);
             break;
         }
@@ -810,7 +814,10 @@ void n_zombie_ApplyDamage(void) {
             LOOP_POLL(0x80102390u);
             continue;
         }
-        if (EN_BODY_KIND(e, part) == 1) EN_HP(e) = -1;
+        if (EN_BODY_KIND(e, part) == 1) {
+            EN_HP(e) = -1;
+            if ((s16)d > 0) port_head_burst(e, part, ZW);
+        }
         zombie_call(n_zombie_VoiceAt, e, 6, 1);
         break;
     }
@@ -1452,6 +1459,7 @@ void n_zombie_UpdateLostHead(void) {
     FRAME(0x18);
     u32 e = A0;
     if (ZW_HEAD_OFF == 0) return;
+    if (port_head_gone(e, ZW)) return;
     if (ZW_HEAD_OFF == 1) GV(u8, e + 3) = 0;
     if (ZW_HEAD_OFF != 0) {
         GV(u8, GV(u32, e + 0x1DC) + 0xD) = 0;

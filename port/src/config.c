@@ -206,6 +206,8 @@ static const char *default_ini =
     "quick_turn = 1\n"
     "; 1 = the quick turn works with the light gun too (Move while aiming).\n"
     "quick_turn_gun = 0\n"
+    "; 1 = a zombie's head bursts when a shot at it kills; 0 = as the game was sold.\n"
+    "exploding_heads = 0\n"
     "; 1 = RESPeCt's menu on the title screen; 0 = the game's own (its wheel).\n"
     "respect_menu = 1\n"
     "; 1 = RESPeCt's own picture behind the title menu (16:9); 0 = the game's.\n"
@@ -419,6 +421,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "skip_cutscenes")) g_cfg.skip_cutscenes = i;
     else if (!strcmp(key, "quick_turn")) g_cfg.quick_turn = i;
     else if (!strcmp(key, "quick_turn_gun")) g_cfg.quick_turn_gun = i;
+    else if (!strcmp(key, "exploding_heads")) g_cfg.exploding_heads = i != 0;
     else if (!strcmp(key, "respect_menu")) g_cfg.respect_menu = i;
     else if (!strcmp(key, "respect_title")) g_cfg.respect_title = i;
     else if (!strcmp(key, "title_video")) g_cfg.title_video = i;
@@ -622,6 +625,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "skip_cutscenes")) snprintf(out, n, "%d", g_cfg.skip_cutscenes);
     else if (!strcmp(key, "quick_turn")) snprintf(out, n, "%d", g_cfg.quick_turn);
     else if (!strcmp(key, "quick_turn_gun")) snprintf(out, n, "%d", g_cfg.quick_turn_gun);
+    else if (!strcmp(key, "exploding_heads")) snprintf(out, n, "%d", g_cfg.exploding_heads);
     else if (!strcmp(key, "respect_menu")) snprintf(out, n, "%d", g_cfg.respect_menu);
     else if (!strcmp(key, "respect_title")) snprintf(out, n, "%d", g_cfg.respect_title);
     else if (!strcmp(key, "title_video")) snprintf(out, n, "%d", g_cfg.title_video);
