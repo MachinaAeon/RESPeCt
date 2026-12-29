@@ -3587,6 +3587,7 @@ void plat_frame(void) {
     if (quit) {
         set_capture(0);
         rumble_apply();                          /* (quit: still) */
+        if (n_frame_ms > 60) log_timing();       /* (a short session's, too) */
         ExitProcess(0);
     }
     read_input();

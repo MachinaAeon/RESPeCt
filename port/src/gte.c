@@ -425,9 +425,16 @@ static void rtp(int i, int last) {
      *  - one beyond that is placed by its exact view position (the matrix
      *    product, kept whole above), and so is one far off the screen's
      *    top or side, which overflows the position's sum the same way.
+     *  - one far away and far to the side (or above): the GTE holds its place
+     *    in the camera's space in 16 bits, and past 32767 that's an error
+     *    too. In 4:3 that's 40 degrees off for the furthest things, about
+     *    the screen's edge; a wide view shows more, and the end of a long
+     *    tunnel vanished at the picture's sides. Its true place, then, for
+     *    the whole pixels too (what the game tests).
      * Only what this corner raised is forgiven. */
     {
         uint32_t mine = G.flag & ~flag_in, forgive = (1u << 17) | (1u << 16) | (1u << 15);
+        const uint32_t far_off = sf_shift == 12 ? (1u << 24) | (1u << 23) : 0;
         double z = (double)m[2] / 4096.0;
         if (whole_context()) {
             push_view[0] = (double)m[0] / 4096.0; push_view[1] = (double)m[1] / 4096.0; push_view[2] = z;
@@ -438,14 +445,18 @@ static void rtp(int i, int last) {
                 fz = (float)(GTE_VIEW_Z + (z < -60000 ? -60000 : z));
                 push_near = 1;
                 G.flag = flag_in | (mine & ~(0x7F87E000u | (1u << 12)));
-            } else if (mine & forgive) {
-                if (mine & (1u << 17)) {
+            } else if (mine & (forgive | far_off)) {
+                if (mine & (1u << 17 | far_off)) {
                     double k = projection_h() / z;
                     fx = (float)(push_view[0] * k * (g_widescreen ? 0.75 : 1.0) + G.ofx / 65536.0);
                     fy = (float)(push_view[1] * k + G.ofy / 65536.0);
                     if (z < 65535) fz = (float)z;
                 }
-                G.flag = flag_in | (mine & ~forgive);
+                if (mine & far_off) {
+                    x = ((int64_t)n * (m[0] >> 12)) * (g_widescreen ? 3 : 4) / 4 + G.ofx;
+                    y = (int64_t)n * (m[1] >> 12) + G.ofy;
+                }
+                G.flag = flag_in | (mine & ~(forgive | far_off));
             }
         }
     }

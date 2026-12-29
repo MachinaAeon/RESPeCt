@@ -124,7 +124,7 @@ void n_gs_GetTimInfo(void);
 #define PACKETS_LEN     0x17700u                 /* one of the two packet areas (PACKET_AREA, libgs.h) */
 #define PACKETS_KEEP    0xC000u
 #define SPILL_AT        (0x80000000u + RAM_SPILL)
-#define SPILL_LEN       0x40000u
+#define SPILL_LEN       0x100000u
 u32 port_packet_base;                            /* the area this picture is drawn in (gs_SetWorkBase, gte_math.c) */
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static int spill_free(void) {                    /* (a mod's memory can reach there: modfs.c, modmem.c) */
@@ -152,7 +152,7 @@ static s32 past_edge(int down) {
     int spilled = port_packet_base == SPILL_AT || port_packet_base == SPILL_AT + SPILL_LEN;
     if (!own && !spilled) return 0;              /* (the inventory's model) */
     if (own) return at < PACKETS_LEN - PACKETS_KEEP ? (down ? 48 : 96) : 0;   /* (a mod has the spill: what there's room for) */
-    if (at > SPILL_LEN / 2) return 0;
+    if (at > SPILL_LEN * 3 / 4) return 0;
     if (frame != g_frame) {
         double now[3], dot = 0, a = 0, b = 0;
         for (int i = 0; i < 3; i++) {

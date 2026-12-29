@@ -25,9 +25,9 @@ extern Cpu g_cpu;
 #define RAM_SIZE     0x800000
 #define RAM_GAME     0x200000
 #define SCRATCH_SIZE 0x400
-/* Its last 512 KB: drawing that doesn't fit in the game's own packet areas
+/* Its last 2 MB: drawing that doesn't fit in the game's own packet areas
  * (decomp/gs_drivers.c), when no mod has that memory. */
-#define RAM_SPILL    0x780000
+#define RAM_SPILL    0x600000
 extern uint8_t g_ram[RAM_SIZE];
 extern uint8_t g_scratch[SCRATCH_SIZE];
 
