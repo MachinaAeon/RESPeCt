@@ -2,6 +2,8 @@
  * ones between the game's own frames, and when in a frame its own is made.
  * Only arithmetic, so it can be tried on any screen and PC there is:
  * tools/tests/pace_test.c. */
+#include <math.h>
+#include <stdio.h>
 #include "smooth.h"
 
 #define FRAME (1000.0 / 59.83)                    /* a frame of the game's, ms */
@@ -42,17 +44,17 @@ void smooth_pace(double card, int made, double late) {
         fewer(made / 2, 1920);
         return;
     }
-    /* One extra a frame, and the PC can't fit it into every frame (the game's
-     * own work comes every second one): now two pictures, now one, is a
-     * stutter. Better none, and each of the game's evenly (smooth_phase). */
-    if (pace_cap == 1) {
+    /* None in one frame and some in the next (the game's own work comes every
+     * second one, and there's no time left in those) is a stutter. Better
+     * none at all, and each of the game's evenly (smooth_phase). */
+    if (pace_cap > 0) {
         even_made += made > 0;
-        if (++even_n >= 120) {
+        if (++even_n >= 60) {
             int most = even_made * 10 >= even_n * 8;
             even_n = even_made = 0;
             if (!most) { fewer(0, 1920); return; }
         }
-    } else even_n = even_made = 0;
+    }
     if (pace_cap > 0 && ++pace_long >= 1200) { pace_long = 0; pace_wait = 120; }   /* it went well for 20 s: what came before is forgotten */
     if (over || pace_hold) { pace_calm = 0; return; }
     if (made < pace_cap) return;                               /* no use for more */
@@ -81,4 +83,28 @@ double smooth_phase(double work) {
  * then cost ms to make. */
 int smooth_extra_fits(double left, double to_refresh, double cost) {
     return to_refresh + cost < left + FRAME / 16;
+}
+
+/* ------------------------------------------------ for the log
+ * How evenly pictures come: told of each as it's made (ms, any clock). */
+static double ev_last, ev_sum, ev_gap[4096];
+static int ev_n, ev_long;
+void smooth_even(double now) {
+    double g = now - ev_last;
+    ev_last = now;
+    if (g <= 0 || g > 250) return;                /* (a pause, the settings, a room coming in) */
+    ev_sum += g;
+    ev_long += g > FRAME * 1.5;
+    ev_gap[ev_n++ & 4095] = g;
+}
+/* "58.9 pictures a second, 0.4 ms off even, 3 long waits" since the last call */
+void smooth_even_text(char *out, size_t n) {
+    int k = ev_n < 4096 ? ev_n : 4096;
+    double mean = ev_n ? ev_sum / ev_n : 0, off = 0;
+    for (int i = 0; i < k; i++) off += fabs(ev_gap[i] - mean);
+    if (!ev_n) snprintf(out, n, "no pictures");
+    else snprintf(out, n, "%.1f pictures a second, %.1f ms off even on average, %d of %d more than %.0f ms after the last",
+                  1000 / mean, off / k, ev_long, ev_n, FRAME * 1.5);
+    ev_n = ev_long = 0;
+    ev_sum = 0;
 }

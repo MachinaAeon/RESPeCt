@@ -37,6 +37,8 @@ void smooth_hold(double seconds);                 /* the game holds the picture 
 void smooth_pace(double card, int made, double late);
 double smooth_phase(double work);
 int smooth_extra_fits(double left, double to_refresh, double cost);
+void smooth_even(double now);                     /* a picture's made now (ms): how evenly they come, for the log */
+void smooth_even_text(char *out, size_t n);
 int smooth_pace_cap(void);
 double smooth_pace_card(void);                   /* the card's work a frame, smoothed (ms; < 0: not known) */
 extern double g_smooth_lead;                      /* the picture made now is seen this much later (display.c) */

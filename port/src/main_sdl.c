@@ -2898,6 +2898,7 @@ static void pump(void) {
  * camera as it is by then). With vsync each waits for its refresh in
  * SDL_RenderPresent; without, they're spaced by the clock. */
 static int screen_hz;
+static unsigned extra_sum;                      /* extra pictures, this log period */
 static int extra_made;                          /* extra pictures since the game's last frame */
 static int smooth_extra(uint64_t left) {
     extern double g_smooth_lead;
@@ -2920,6 +2921,8 @@ static int smooth_extra(uint64_t left) {
     uint64_t now = SDL_GetPerformanceCounter();
     if (!g_cfg.vsync && now - last < rp) return 0;
     last = now;
+    smooth_even((double)now * 1000.0 / (double)freq);
+    extra_sum++;
     g_smooth_lead = 1.0 / hz;                    /* seen at the next refresh */
     grab_frame();
     paint();
@@ -3109,7 +3112,7 @@ void plat_frame(void) {
         sum_game += g;
         if (g > worst_game) worst_game = g;
     }
-    int behind_now = t0 > next_frame && t0 - next_frame > freq / 250;
+    int behind_now = last_end > next_frame && last_end - next_frame > freq / 250;   /* (this frame began late, not: the game took a while in it) */
     uint64_t phase_wait = 0;
     if (last_end && !fast && !blind && !menu_open && (g_cfg.smooth_camera || g_cfg.smooth_motion) && render_gpu_active() &&
         (!smooth_pace_cap() || screen_hz < 65) && (!g_cfg.vsync || screen_hz >= 65)) {
@@ -3137,6 +3140,7 @@ void plat_frame(void) {
     if (late) frame_wait = 0;
     else if (blind ? t0 - last_paint >= freq / 8 : (!fast || t0 - last_paint >= freq / 60)) {
         last_paint = t0;
+        if (!fast) smooth_even((double)t0 * 1000.0 / (double)freq);
         grab_frame();
         uint64_t t1 = SDL_GetPerformanceCounter();
         paint();
@@ -3158,6 +3162,11 @@ void plat_frame(void) {
                "waiting for the screen %.1f ms (%dx, %s, vsync %s)",
                sum_game * ms / nt, worst_game * ms, sum_grab * ms / nt, sum_show * ms / nt, sum_wait * ms / nt, render_scale(),
                fast ? "fast-forward" : "normal speed", g_cfg.vsync ? "on" : "off");
+        char even[160];
+        smooth_even_text(even, sizeof even);
+        rt_log("timing: %s; Smooth camera %s, Smooth movement %s; screen %d Hz, %.1f extra pictures a frame (up to %d)", even,
+               g_cfg.smooth_camera ? "on" : "off", g_cfg.smooth_motion ? "on" : "off", screen_hz, (double)extra_sum / nt, smooth_pace_cap());
+        extra_sum = 0;
         sum_game = sum_grab = sum_show = sum_wait = worst_game = 0;
         nt = 0;
     }

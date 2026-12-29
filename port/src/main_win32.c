@@ -344,6 +344,9 @@ static void log_timing(void) {
            g_cfg.smooth_camera ? "on" : "off", g_cfg.smooth_motion ? "on" : "off", log_screen_hz(),
            n_frame_ms ? (double)ex / n_frame_ms : 0, smooth_pace_cap(), late_frames, n_frame_ms);
     late_frames = 0;
+    char even[160];
+    smooth_even_text(even, sizeof even);
+    rt_log("timing: %s", even);
     sum_frame_ms = sum_paint_ms = 0;
     n_frame_ms = n_paint_ms = 0;
 }
@@ -3342,6 +3345,7 @@ static int smooth_extra(LONGLONG left) {
         if (now.QuadPart - last.QuadPart < rp) return 0;
     }
     QueryPerformanceCounter(&last);
+    smooth_even((double)last.QuadPart * ms);
     g_smooth_lead = 1.0 / hz;                     /* seen at the next refresh */
     grab_frame();
     gpu_show(0);
@@ -3494,7 +3498,7 @@ void plat_frame(void) {
     }
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
-    int behind_now = t0.QuadPart - next_frame.QuadPart > qpf.QuadPart / 250;
+    int behind_now = last_end.QuadPart - next_frame.QuadPart > qpf.QuadPart / 250;   /* (this frame began late, not: the game took a while in it) */
     {   /* how long the game took since the last frame (for the log) */
         if (last_end.QuadPart) {
             double ms = (double)(t0.QuadPart - last_end.QuadPart) * 1000.0 / (double)qpf.QuadPart;
@@ -3534,6 +3538,7 @@ void plat_frame(void) {
     if (late) {}
     else if (blind ? t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 8 : (!fast || t0.QuadPart - last_paint.QuadPart >= qpf.QuadPart / 60)) {
         last_paint = t0;
+        if (!fast) smooth_even((double)t0.QuadPart * 1000.0 / (double)qpf.QuadPart);
         grab_frame();
         if (!gpu_show(0)) {
             HDC dc = GetDC(hwnd);
@@ -3589,6 +3594,7 @@ void plat_frame(void) {
         smooth_pace(rgpu_last_ms(), extra_made, (double)over * 1000.0 / (double)qpf.QuadPart);
         auto_resolution(over > period / 8);
         late_frames += over > period / 8;
+        if (n_paint_ms >= 3600) log_timing();    /* about once a minute, whether anything's wrong or not */
         extra_made = 0;
     }
     int q = audio_queued();
