@@ -28,7 +28,8 @@
 #include "enemprog.h"
 #include "poll.h"
 void port_head_burst(u32 e, u32 part, u32 w);   /* gore.c */
-int port_head_gone(u32 e, u32 w);
+void port_gone_update(u32 e, u32 w);
+int port_arm_off(u32 e, u32 part, int whole);
 
 /* ---- the zombie's work block ---- */
 #define ZW                GV(u32, 0x800FDFBC)
@@ -771,10 +772,10 @@ void n_zombie_LoseLimbs_A(void) {
             continue;
         }
         if (piece > 0) {
-            if (zombie_DropLimbCall(e, part, (u32)piece, table) != 0)
+            if (zombie_DropLimbCall(e, part, (u32)piece, table) != 0 || port_arm_off(e, part, 0))
                 GV(s16, EN_BODY(e, part) + 0x396) = 0x140;
         } else {
-            if (zombie_DropLimbCall(e, part, (u32)(-1 - piece), table) != 0)
+            if (zombie_DropLimbCall(e, part, (u32)(-1 - piece), table) != 0 || (kind != 0 && port_arm_off(e, part, 1)))
                 EN_BODY_KIND(e, part) = -1;
         }
         zombie_call(n_zombie_Sound_A, e, 0xE, 0);
@@ -1461,8 +1462,7 @@ void n_zombie_ZoneTrack_A(void) {
 void n_zombie_UpdateLostHead_A(void) {
     FRAME(0x18);
     u32 e = A0;
-    if (ZW_HEAD_OFF == 0) return;
-    if (port_head_gone(e, ZW)) return;
+    if (ZW_HEAD_OFF == 0 || ZW_HEAD_OFF >= 0x100) return;   /* (0x100 on: the port's, gore.c) */
     if (ZW_HEAD_OFF == 1) GV(u8, e + 3) = 0;
     if (ZW_HEAD_OFF != 0) {
         GV(u8, GV(u32, e + 0x1DC) + 0xD) = 0;
@@ -1558,6 +1558,7 @@ void n_zombie_Update_A(void) {
         gcall(FN_EN_HIT_POST, e, 0, 0, 0);
     }
     zombie_call(n_zombie_UpdateLostHead_A, e, 0, 0);
+    port_gone_update(e, ZW);                         /* (gore.c) */
     zombie_call(n_zombie_ZoneCheck_A, e, 0, 0);
     zombie_call(n_zombie_ZoneTrack_A, e, 0, 0);
     zombie_call(n_zombie_GrabCooldown_A, e, 0, 0);
