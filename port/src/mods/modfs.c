@@ -1335,6 +1335,7 @@ void modfs_open(void) {
         if (nused > before) {
             nmods++;
             if (!strncasecmp(names[i], "espanol", 7)) spanish_mod = 1;
+            if (!strncasecmp(names[i], "portugues", 9)) portuguese_mod = 1;
         }
         free(names[i]);
     }

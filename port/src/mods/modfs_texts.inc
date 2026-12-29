@@ -342,12 +342,15 @@ static int has_word(const uint8_t *d, long n, const char *w) {
 int modfs_french(void) { return french; }
 static int spanish_mod;                              /* the Spanish mod RESPeCt makes (its folder), or one saying it's Spanish */
 int modfs_spanish(void) { return spanish_mod; }
+static int portuguese_mod;
+int modfs_portuguese(void) { return portuguese_mod; }
 int modfs_subtitles(void) { return french || subtitles; }
 static void texts_language_done(void) {
     for (int i = 0; i < ntextfiles; i++) {
         if (textfiles[i].kind != 8) continue;
         french |= has_word(textfiles[i].d, textfiles[i].n, "french");
         spanish_mod |= has_word(textfiles[i].d, textfiles[i].n, "spanish");
+        portuguese_mod |= has_word(textfiles[i].d, textfiles[i].n, "portuguese");
         subtitles |= has_word(textfiles[i].d, textfiles[i].n, "subtitles");
         note("mods: %s: %s", textfiles[i].what, french ? "the French release's pictures, layout and subtitles" :
              subtitles ? "the voices' subtitles" : "nothing it knows: not used");

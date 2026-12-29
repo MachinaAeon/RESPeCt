@@ -182,7 +182,7 @@ static void slot_when(int n, char *out, size_t size) {
     FileTimeToSystemTime(&lt, &st);
     static const char *mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     int h = st.wHour % 12;
-    if (lang_now() == LANG_ES) snprintf(out, size, "%d %s, %d:%02d", st.wDay, tr(mon[(st.wMonth + 11) % 12]), st.wHour, st.wMinute);
+    if (lang_now() != LANG_EN) snprintf(out, size, "%d %s, %d:%02d", st.wDay, tr(mon[(st.wMonth + 11) % 12]), st.wHour, st.wMinute);
     else snprintf(out, size, "%s %d, %d:%02d %s", mon[(st.wMonth + 11) % 12], st.wDay, h ? h : 12, st.wMinute, st.wHour < 12 ? "AM" : "PM");
 }
 
@@ -1766,7 +1766,7 @@ static void menu_build(void) {
                  "What this controller button does. Left/Right or click: choose. Saved in resurv.ini, [controller].");
     sect("Language");
     add_item(2, IT_LANG, "Language", &g_cfg.language, 0, LANG_COUNT - 1, 1,
-             "RESPeCt's own menus and messages. Automatic: Spanish when the game itself is (a Spanish disc, or the Spanish mod), else English.");
+             "RESPeCt's own menus and messages. Automatic: the game's own language (its disc's, or a language mod's), else English.");
     sect("Window");
     add_item(2, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
     add_item(2, IT_BOOL, "Smooth scaling", &g_cfg.smooth_scaling, 0, 1, 1, "Smooth the picture when scaling it to the window.");

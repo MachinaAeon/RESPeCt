@@ -1,9 +1,9 @@
 /* RESPeCt's own menus and messages, translated.
  *
  * The program's words are in English where they're used; tr() gives them in
- * the language in use, from a table a language (lang_es.inc: UTF-8). What
+ * the language in use, from a table a language (lang_es.inc, _fr, _pt: UTF-8). What
  * isn't in it stays English. The language follows the game's own text
- * (a disc with the Spanish translation, or the Spanish mod) unless
+ * (a disc with the Spanish translation, or a language mod) unless
  * "language" in resurv.ini (Display > Language) says which. */
 #include "lang.h"
 
@@ -14,18 +14,28 @@
 #include "config.h"
 #include "disc_eur.h"
 
-int modfs_spanish(void);                             /* mods/modfs.c: the Spanish mod is in use */
+int modfs_spanish(void);                             /* mods/modfs_texts.inc: that language's mod is in use */
+int modfs_french(void);
+int modfs_portuguese(void);
 
-const char *const g_lang_keys[LANG_COUNT] = {"auto", "english", "spanish"};
+const char *const g_lang_keys[LANG_COUNT] = {"auto", "english", "spanish", "french", "portuguese"};
 
 typedef struct { const char *en, *to; } Word;
 static const Word es[] = {
 #include "lang_es.inc"
 };
-#define NES ((int)(sizeof es / sizeof es[0]))
+static const Word fr[] = {
+#include "lang_fr.inc"
+};
+static const Word pt[] = {
+#include "lang_pt.inc"
+};
+#define N(t) ((int)(sizeof t / sizeof t[0]))
 #define SLOTS 2048                                   /* (a power of two, well over the words) */
-_Static_assert(sizeof es / sizeof es[0] < SLOTS / 2, "lang.c: SLOTS too small");
-static uint16_t slot[SLOTS];                         /* a word's place + 1 */
+_Static_assert(N(es) < SLOTS / 2 && N(fr) < SLOTS / 2 && N(pt) < SLOTS / 2, "lang.c: SLOTS too small");
+static struct { const Word *w; int n; int ready; uint16_t slot[SLOTS]; } table[LANG_COUNT] = {   /* slot: a word's place + 1 */
+    [LANG_ES] = {es, N(es), 0, {0}}, [LANG_FR] = {fr, N(fr), 0, {0}}, [LANG_PT] = {pt, N(pt), 0, {0}},
+};
 
 static uint32_t hash(const char *s) {
     uint32_t h = 2166136261u;
@@ -39,25 +49,29 @@ int lang_from_key(const char *key) {
 }
 int lang_now(void) {
     if (g_cfg.language != LANG_AUTO) return g_cfg.language;
-    return eur_disc_spanish() || modfs_spanish() ? LANG_ES : LANG_EN;
+    return modfs_french() ? LANG_FR : modfs_portuguese() ? LANG_PT : modfs_spanish() || eur_disc_spanish() ? LANG_ES : LANG_EN;
 }
 const char *lang_name(int lang) {
-    return lang == LANG_EN ? "English" : lang == LANG_ES ? "Espa\xC3\xB1ol" : "Automatic";
+    static const char *const names[LANG_COUNT] = {"Automatic", "English", "Español", "Français", "Português"};
+    return names[lang >= 0 && lang < LANG_COUNT ? lang : 0];
 }
 
 const char *tr(const char *s) {
-    static int ready;
-    if (!s || !*s || lang_now() != LANG_ES) return s;
-    if (!ready) {
-        for (int i = 0; i < NES; i++) {
-            uint32_t h = hash(es[i].en) & (SLOTS - 1);
+    if (!s || !*s) return s;
+    int l = lang_now();
+    const Word *w = table[l].w;
+    uint16_t *slot = table[l].slot;
+    if (!w) return s;
+    if (!table[l].ready) {
+        for (int i = 0; i < table[l].n; i++) {
+            uint32_t h = hash(w[i].en) & (SLOTS - 1);
             while (slot[h]) h = (h + 1) & (SLOTS - 1);
             slot[h] = (uint16_t)(i + 1);
         }
-        ready = 1;
+        table[l].ready = 1;
     }
     for (uint32_t h = hash(s) & (SLOTS - 1); slot[h]; h = (h + 1) & (SLOTS - 1))
-        if (!strcmp(es[slot[h] - 1].en, s)) return es[slot[h] - 1].to;
+        if (!strcmp(w[slot[h] - 1].en, s)) return w[slot[h] - 1].to;
     return s;
 }
 

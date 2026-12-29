@@ -155,8 +155,8 @@
 {"Strafe (hold, light gun)", "Paso lateral (mantener, pistola de luz)"},
 /* Display */
 {"Language", "Idioma"},
-{"RESPeCt's own menus and messages. Automatic: Spanish when the game itself is (a Spanish disc, or the Spanish mod), else English.",
- "Los menús y mensajes propios de RESPeCt. Automático: en español si el juego lo está (un disco en español o el mod en español); si no, en inglés."},
+{"RESPeCt's own menus and messages. Automatic: the game's own language (its disc's, or a language mod's), else English.",
+ "Los menús y mensajes propios de RESPeCt. Automático: el idioma del propio juego (el del disco o el de un mod de idioma); si no, inglés."},
 {"Automatic", "Automático"},
 {"Window", "Ventana"},
 {"Fullscreen", "Pantalla completa"},

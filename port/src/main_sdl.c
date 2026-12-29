@@ -283,7 +283,7 @@ static void slot_when(int n, char *out, size_t size) {
     struct tm tm;
     localtime_r(&st.st_mtime, &tm);
     static const char *mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    if (lang_now() == LANG_ES) snprintf(out, size, "%d %s, %d:%02d", tm.tm_mday, tr(mon[tm.tm_mon % 12]), tm.tm_hour, tm.tm_min);
+    if (lang_now() != LANG_EN) snprintf(out, size, "%d %s, %d:%02d", tm.tm_mday, tr(mon[tm.tm_mon % 12]), tm.tm_hour, tm.tm_min);
     else strftime(out, size, "%b %d, %H:%M", &tm);
 }
 
@@ -1591,7 +1591,7 @@ static void menu_build(void) {
                  "What this controller button does. Left/Right or click: choose. Saved in resurv.ini, [controller].");
     sect("Language");
     add_item(2, IT_LANG, "Language", &g_cfg.language, 0, LANG_COUNT - 1, 1,
-             "RESPeCt's own menus and messages. Automatic: Spanish when the game itself is (a Spanish disc, or the Spanish mod), else English.");
+             "RESPeCt's own menus and messages. Automatic: the game's own language (its disc's, or a language mod's), else English.");
     sect("Window");
     add_item(2, IT_BOOL, "Fullscreen", &g_cfg.fullscreen, 0, 1, 1, "F11 or Alt+Enter also switches.");
     add_item(2, IT_BOOL, "Vsync", &g_cfg.vsync, 0, 1, 1,
