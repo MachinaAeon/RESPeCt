@@ -188,6 +188,23 @@ static int text_apply(const char *mod, const char *rel, const char *up, const ch
     return 1;
 }
 
+/* The European disc's texts that are longer than the USA ones (disc_eur.c): first, so mods go over them. */
+static void texts_european(void) {
+    const char *eur_disc_texts(size_t *n);
+    size_t n = 0;
+    const char *t = eur_disc_texts(&n);
+    TextFile *f = t ? realloc(textfiles, (size_t)(ntextfiles + 1) * sizeof *textfiles) : NULL;
+    if (!f) return;
+    textfiles = f;
+    f = &textfiles[ntextfiles];
+    if (!(f->d = malloc(n + 1))) return;
+    memcpy(f->d, t, n + 1);
+    f->kind = 6;
+    f->n = (long)n;
+    snprintf(f->what, sizeof f->what, "the disc's own texts");
+    ntextfiles++;
+}
+
 /* The rooms' texts: ROOMENV.DAT's table of blocks (0 if not found). */
 static uint32_t roomenv_blocks(Touched *test, Touched *t, uint32_t *v) {
     uint32_t nb = 0, tab = ROOMENV_TABLE - TEST_BASE;
@@ -243,6 +260,7 @@ static int game_texts(const uint8_t *test, uint32_t *off, int max) {
         off[n++] = o;
         while (o < GAME_TEXTS_END && rd16(test + o) != 0xFFFF) o += 2;
         o = (o + 2 + 3) & ~3u;
+        while (o + 4 <= GAME_TEXTS_END && !rd32(test + o)) o += 4;   /* (a European text shorter than the USA one) */
     }
     return n;
 }

@@ -24,7 +24,7 @@
 
 int disc_image_open(const char *path, char *err, size_t n);
 int disc_verify(char *err, size_t n);
-int cd_read_sector_raw(uint32_t lba, uint8_t out[2352]);
+int disc_copy_sector(uint32_t lba, uint8_t out[2352]);
 uint32_t disc_expected_sectors(void);
 
 #define TITLE "RESPeCt"
@@ -280,7 +280,7 @@ static int install(HWND owner, const char *dir, char *out, size_t n, char *why, 
     uint8_t s[2352];
     int ok = 1, last = -1;
     for (uint32_t lba = 0; lba < total && ok; lba++) {
-        ok = cd_read_sector_raw(lba, s) && fwrite(s, 1, 2352, f) == 2352;
+        ok = disc_copy_sector(lba, s) && fwrite(s, 1, 2352, f) == 2352;
         int pct = (int)((unsigned long long)lba * 100 / total);
         if (pct != last) {
             last = pct;

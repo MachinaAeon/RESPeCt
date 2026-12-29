@@ -1277,8 +1277,15 @@ static int mod_switched_off(const char *name) {
     return off;
 }
 
+static void ext_keep(void) {
+    if (!ext_used) return;                       /* (kept for the saves loaded later) */
+    ext_image = malloc(ext_used);
+    if (ext_image) memcpy(ext_image, g_ram + RAM_GAME, ext_used);
+    ext_image_n = ext_used;
+}
 void modfs_open(void) {
-    if (!g_mods_dir[0]) return;
+    texts_european();
+    if (!g_mods_dir[0]) { texts_done(); ext_keep(); return; }
     char *names[256];
     int n = 0;
     char path[1100];
@@ -1342,10 +1349,8 @@ void modfs_open(void) {
     movie_done();
     memory_prepare();
     room_window_place();
-    if (ext_used) {                              /* (kept for the saves loaded later) */
-        ext_image = malloc(ext_used);
-        if (ext_image) memcpy(ext_image, g_ram + RAM_GAME, ext_used);
-        ext_image_n = ext_used;
+    ext_keep();
+    if (ext_used) {
         note("mods: %u bytes past the game's 2 MB of RAM", ext_used);
     }
     if (nused || nskipped) rt_log("mods: %d files from %d mods, %d not used", nused, nmods, nskipped);

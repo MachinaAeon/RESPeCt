@@ -18,6 +18,7 @@
 #include "libchdr/chd.h"
 
 #include "disc_ids.h"
+#include "disc_eur.h"
 
 static FILE *raw;
 static uint32_t nsectors;
@@ -145,7 +146,7 @@ static int open_chd(const char *path, char *err, size_t n) {
     return 1;
 }
 
-int disc_image_open(const char *path, char *err, size_t n) {
+static int image_open(const char *path, char *err, size_t n) {
     close_image();
     if (ends_with(path, ".cue")) return open_cue(path, err, n);
     if (ends_with(path, ".chd")) return open_chd(path, err, n);
@@ -157,10 +158,10 @@ int disc_image_open(const char *path, char *err, size_t n) {
     return open_raw(path, err, n);
 }
 
-uint32_t disc_image_sectors(void) { return nsectors; }
-uint32_t disc_expected_sectors(void) { return DISC_SECTORS; }
+uint32_t disc_image_sectors(void) { return eur_disc_on() ? DISC_SECTORS : nsectors; }
+uint32_t disc_expected_sectors(void) { return eur_disc_on() ? nsectors : DISC_SECTORS; }   /* (to install) */
 
-static int read_disc_sector(uint32_t lba, uint8_t out[2352]) {
+static int read_image_sector(uint32_t lba, uint8_t out[2352]) {
     if (lba >= nsectors) { memset(out, 0, 2352); return 0; }
     if (raw) {
         seek_to(raw, (int64_t)lba * 2352);
@@ -177,6 +178,30 @@ static int read_disc_sector(uint32_t lba, uint8_t out[2352]) {
     }
     memset(out, 0, 2352);
     return 0;
+}
+
+static int read_disc_sector(uint32_t lba, uint8_t out[2352]) {
+    return eur_disc_on() ? eur_disc_sector_at(lba, out) : read_image_sector(lba, out);
+}
+int disc_copy_sector(uint32_t lba, uint8_t out[2352]) { return read_image_sector(lba, out); }   /* the image's own (installing it) */
+
+/* SYSTEM.CNF names the release's boot file: the European one is laid out
+ * as the USA one (disc_eur.c), unless it can't be (eur_err: why). */
+static char eur_err[400];
+static int find_path(const char *name, uint32_t *lba, uint32_t *size);
+int disc_image_open(const char *path, char *err, size_t n) {
+    eur_disc_close();
+    eur_err[0] = 0;
+    if (!image_open(path, err, n)) return 0;
+    uint32_t lba, size;
+    uint8_t s[2352];
+    if (find_path("SYSTEM.CNF", &lba, &size) && read_image_sector(lba, s)) {
+        char cnf[129] = {0};
+        memcpy(cnf, s + 24, size < 128 ? size : 128);
+        if (strstr(cnf, "SLES_027.32") && !eur_disc_layout(read_image_sector, "SLES_027.32", eur_err, sizeof eur_err) && !eur_err[0])
+            snprintf(eur_err, sizeof eur_err, "the European disc couldn't be read");
+    }
+    return 1;
 }
 
 /* A sector as the game sees it: the disc's, or a mod's (modfs.c). */
@@ -232,6 +257,8 @@ static int find_path(const char *name, uint32_t *lba, uint32_t *size) {
 int disc_verify(char *err, size_t n) {
     uint32_t lba, size;
     uint8_t s[2352];
+    if (eur_disc_on()) return 1;                 /* (its programs were checked as they were laid out) */
+    if (eur_err[0]) { snprintf(err, n, "%s", eur_err); return 0; }
     if (!find_path("SYSTEM.CNF", &lba, &size) || !read_disc_sector(lba, s)) {
         snprintf(err, n, "it isn't a PlayStation disc image");
         return 0;
@@ -241,9 +268,9 @@ int disc_verify(char *err, size_t n) {
     for (char *p = cnf; *p; p++) *p = (char)toupper((unsigned char)*p);
     if (!strstr(cnf, "SLUS_010.87")) {
         if (strstr(cnf, "SLES_027") || strstr(cnf, "SLES_02"))
-            snprintf(err, n, "it's the European release of the game; this port needs the USA release (SLUS-01087)");
+            snprintf(err, n, "it's a European release this port can't play yet; it needs the USA (SLUS-01087) or English European (SLES-02732) one");
         else if (strstr(cnf, "SLPS_"))
-            snprintf(err, n, "it's the Japanese release (Biohazard Gun Survivor); this port needs the USA release (SLUS-01087)");
+            snprintf(err, n, "it's the Japanese release (Biohazard Gun Survivor); this port needs the USA (SLUS-01087) or European (SLES-02732) one");
         else
             snprintf(err, n, "it's a different PlayStation game; this port needs Resident Evil Survivor (USA, SLUS-01087)");
         return 0;

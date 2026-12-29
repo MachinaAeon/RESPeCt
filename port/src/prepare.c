@@ -28,7 +28,7 @@
 
 int disc_image_open(const char *path, char *err, size_t n);
 int disc_verify(char *err, size_t n);
-int cd_read_sector_raw(uint32_t lba, uint8_t out[2352]);
+int disc_copy_sector(uint32_t lba, uint8_t out[2352]);
 uint32_t disc_expected_sectors(void);
 
 enum {                               /* exit codes (recomplauncher.json) */
@@ -142,7 +142,7 @@ int prepare_main(const char *base, int argc, char **argv,
         uint8_t s[2352];
         int ok = 1, last = -1;
         for (uint32_t lba = 0; lba < total && ok; lba++) {
-            ok = cd_read_sector_raw(lba, s) && fwrite(s, 1, sizeof s, f) == sizeof s;
+            ok = disc_copy_sector(lba, s) && fwrite(s, 1, sizeof s, f) == sizeof s;
             int pct = (int)((unsigned long long)lba * 100 / total);
             if (pct != last) { last = pct; prepare_progress(pct / 100.0, "Installing the game's data"); }
         }
