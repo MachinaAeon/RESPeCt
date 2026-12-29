@@ -393,6 +393,31 @@ void n_gs_DivMidpointF(void) {
     V0 = v;
 }
 
+/* The two packet areas (libgs.h PACKET_AREA) lie one after the other, and
+ * the second ends where the stage's program begins: a frame with too many
+ * polygons would write over the stage's functions, and the game would call
+ * a polygon (#30). The game never looks. Here, with less than a big block's
+ * room left, the rest of the model isn't drawn, and the log says so. A
+ * normal frame leaves half of the area free. */
+#define PACKETS_LEN     0x17700u
+#define PACKETS_KEEP    0x6000u
+u32 port_packet_base;                            /* the area this frame draws in (gs_SetWorkBase, gte_math.c) */
+void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static int packets_full(void) {
+    const u32 pk = g_packetArea, last = PACKET_AREA + 2 * PACKETS_LEN;   /* (the stage's program) */
+    if (MEM_R32(0x8006C118u) != 6 || pk >= last + 0x5000u) return 0;
+    if (port_packet_base == PACKET_AREA || port_packet_base == PACKET_AREA + PACKETS_LEN) {
+        if (pk < port_packet_base + PACKETS_LEN - PACKETS_KEEP) return 0;
+    } else if (pk < last - 0x2400u) return 0;    /* (the inventory's and the options' areas, below the same end) */
+    static u32 told;
+    if (told < 20) {
+        told++;
+        rt_log("drawing: the packet area is full (%08X, from %08X; stage %u room %u): part of a model left out",
+               pk, port_packet_base, MEM_R32(0x800A866Cu), MEM_R32(0x800B3F08u));
+    }
+    return 1;
+}
+
 /* 800333D8 (unit list, ordering table, args): sort a model's units: for
  * each unit in the list (+0 next, -1 ends; +4 its block: a count and
  * that many words copied to args+0x14.., then a count of primitive
@@ -433,6 +458,7 @@ void n_gs_SortUnit(void) {
                 u32 q = MEM_R32(args);
                 u32 fn = MEM_R32(q);
                 MEM_W32(args, q + 4);
+                if (packets_full()) return;
                 u32 r = gcall(fn, args, R[5], R[6], R[7]);
                 j++;
                 MEM_W32(args, r);

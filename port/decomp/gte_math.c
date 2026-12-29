@@ -689,7 +689,11 @@ void n_gs_DrawOt(void) {
 void n_gs_GetActiveBuff(void) { V0 = (u32)(s32)(s16)GV(u16, 0x80065A94u); }
 
 /* 8002E208 GsSetWorkBase(p): the packet pointer. */
-void n_gs_SetWorkBase(void) { GV(u32, 0x80065C08u) = A0; }
+void n_gs_SetWorkBase(void) {
+    extern u32 port_packet_base;                 /* (gs_drivers.c: packets_full) */
+    port_packet_base = A0;
+    GV(u32, 0x80065C08u) = A0;
+}
 
 /* 8002A5B8 ApplyMatrix(m, v, out): out = m x v (a short vector, long
  * results). Returns out. */

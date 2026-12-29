@@ -167,6 +167,7 @@ static void log_where(void) {
     rt_log("crash: stage functions at %08X: %08X %08X %08X, script table %08X, rooms' memory at %08X, heap %08X", fn, ram32(fn), ram32(fn + 4),
            ram32(fn + 8), ram32(0x800BBB5Cu), g_room_win_base, ram32(0x800B4D78u));
     rt_log("crash: around it %08X %08X %08X %08X %08X %08X", ram32(fn - 8), ram32(fn - 4), ram32(fn + 12), ram32(fn + 16), ram32(fn + 20), ram32(fn + 24));
+    rt_log("crash: drawing at %08X, buffer %u (the areas: 800C3E50, 800DB550, the end 800F2C50)", ram32(0x80065C08u), ram32(0x80062D1Cu) & 0xFF);
 }
 
 void rt_fatal(const char *fmt, ...) {
