@@ -25,6 +25,9 @@ extern Cpu g_cpu;
 #define RAM_SIZE     0x800000
 #define RAM_GAME     0x200000
 #define SCRATCH_SIZE 0x400
+/* Its last 512 KB: drawing that doesn't fit in the game's own packet areas
+ * (decomp/gs_drivers.c), when no mod has that memory. */
+#define RAM_SPILL    0x780000
 extern uint8_t g_ram[RAM_SIZE];
 extern uint8_t g_scratch[SCRATCH_SIZE];
 
@@ -43,7 +46,10 @@ void mem_slow_w8(uint32_t a, uint32_t v);
 /* Projected points copied by the game's code (gte.c, "precision"): a RAM
  * word holding one has its mark set; a load of it and a store of the same
  * value carry the point's exact position along. */
-extern uint8_t g_sxy_mark[RAM_GAME / 4];
+#define SXY_WORDS ((RAM_GAME + RAM_SIZE - RAM_SPILL) / 4)
+extern uint8_t g_sxy_mark[SXY_WORDS];
+/* A RAM word's place in the marks (in bytes): the game's memory, then the spill; ~0: neither. */
+static inline uint32_t sxy_place(uint32_t p) { return p < RAM_GAME ? p & 0x1FFFFC : p >= RAM_SPILL ? (p & 0x7FFFFC) - RAM_SPILL + RAM_GAME : ~0u; }
 extern uint32_t g_sxy_filter[8];          /* hashes of the points just read */
 static inline int sxy_maybe(uint32_t v) { uint32_t h = (v * 0x9E3779B1u) >> 24; return (g_sxy_filter[h >> 5] >> (h & 31)) & 1; }
 void sxy_load(uint32_t p, uint32_t v);
@@ -56,7 +62,8 @@ static inline uint32_t MEM_R32(uint32_t a) {
     if (IS_RAM(p)) {
         uint32_t v;
         memcpy(&v, g_ram + (p & 0x7FFFFC), 4);
-        if (p < RAM_GAME && g_sxy_mark[(p & 0x1FFFFC) >> 2]) sxy_load(p & 0x1FFFFC, v);
+        uint32_t s = sxy_place(p);
+        if (s != ~0u && g_sxy_mark[s >> 2]) sxy_load(s, v);
         return v;
     }
     return mem_slow_r32(a);
@@ -82,7 +89,8 @@ static inline void MEM_W32(uint32_t a, uint32_t v) {
     WATCH(a, v, 4);
     uint32_t p = RAM_PHYS(a);
     if (IS_RAM(p)) {
-        if (p < RAM_GAME && (g_sxy_mark[(p & 0x1FFFFC) >> 2] || sxy_maybe(v))) sxy_store(p & 0x1FFFFC, v);
+        uint32_t s = sxy_place(p);
+        if (s != ~0u && (g_sxy_mark[s >> 2] || sxy_maybe(v))) sxy_store(s, v);
         memcpy(g_ram + (p & 0x7FFFFC), &v, 4);
         return;
     }

@@ -157,13 +157,31 @@ void aout_frame(double game, double picture, double rest, double whole) {
 
 double aout_speed(void) { return speed_was; }
 
+/* The start, a save state loaded, a skipped scene: the sound breaks off
+ * there whatever the PC. Nothing's counted till a moment after. */
+static uint32_t quiet_from;
+static int quiet = 1;
+void aout_quiet(void) { quiet = 1; quiet_from = g_frame; }
+
 int aout_report(unsigned *device) {
-    static uint32_t since;
+    static uint32_t since, last;
+    AoutStats st;
+    if (g_frame < last || g_frame > last + 60) aout_quiet();
+    last = g_frame;
+    if (quiet) {
+        if (g_frame - quiet_from < 90) return 0;
+        quiet = 0;
+        aout_stats(&st);
+        *device = 0;
+        memset(stops, 0, sizeof stops);
+        sum_whole = 0;
+        frames = late = 0;
+        since = g_frame;
+    }
     if (g_frame - since < 600) return 0;
     since = g_frame;
     unsigned device_gaps = *device;
     *device = 0;
-    AoutStats st;
     aout_stats(&st);
     speed_was = frames ? frames * FRAME_MS / sum_whole : 1;
     int gaps = st.gaps || device_gaps;

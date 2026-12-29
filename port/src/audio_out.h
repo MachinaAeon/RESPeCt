@@ -19,5 +19,6 @@ void aout_stats(AoutStats *st);                  /* since the last time */
 void aout_frame(double game, double picture, double rest, double whole);
 void aout_waited(const char *what, double ms);   /* the game stood still for this (HD textures) */
 int aout_report(unsigned *device_gaps);          /* every frame, with the device's own gaps (counted from 0 again after a log period); 1: a period with gaps ended, 2: the device's among them */
+void aout_quiet(void);                           /* a skip by a setting: a gap at its end isn't trouble */
 double aout_speed(void);                         /* the game's speed in what was last logged, 1: full */
 #endif

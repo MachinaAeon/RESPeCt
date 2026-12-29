@@ -3590,6 +3590,7 @@ void plat_frame(void) {
         ExitProcess(0);
     }
     read_input();
+    if (blind) aout_quiet();
     if (fast) {
         /* Fast-forwarding (Space held at a door, in a cutscene): the sound
          * still goes out, as much of it as keeps the device playing, the

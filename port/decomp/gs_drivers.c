@@ -20,6 +20,7 @@
  * Decompiled from the game's code; RAM-identical to the originals (checked
  * with tools/eq). */
 #include "libgs.h"
+#include <math.h>
 #include "poll.h"
 void n_gs_DivF3(void);
 void n_gs_Midpoint3S(void);
@@ -120,17 +121,57 @@ void n_gs_GetTimInfo(void);
 
 #define g_packetArea    GV(u32, 0x80065C08)
 
+#define PACKETS_LEN     0x17700u                 /* one of the two packet areas (PACKET_AREA, libgs.h) */
+#define PACKETS_KEEP    0xC000u
+#define SPILL_AT        (0x80000000u + RAM_SPILL)
+#define SPILL_LEN       0x40000u
+u32 port_packet_base;                            /* the area this picture is drawn in (gs_SetWorkBase, gte_math.c) */
+void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static int spill_free(void) {                    /* (a mod's memory can reach there: modfs.c, modmem.c) */
+    int modmem_active(void);
+    uint32_t modfs_static_end(void);
+    return !modmem_active() && modfs_static_end() <= SPILL_AT;
+}
+
 /* The drivers leave out what's off the screen. Smooth camera (src/smooth.c)
- * draws the picture again turned a little further, and there was nothing
- * past the edge: a piece of a wall missing at the side till the next
- * picture. With it on, what's within `most` pixels of the screen is drawn
- * too (96: a turn of 20 degrees or so from one picture to the next), unless
- * the picture has a lot in it already (the packet area: packets_full). */
-extern u32 port_packet_base;
-extern int g_smooth_camera;
-static s32 past_edge(s32 most) {
-    if (!g_smooth_camera || (port_packet_base != PACKET_AREA && port_packet_base != PACKET_AREA + 0x17700u)) return 0;
-    return g_packetArea - port_packet_base < 0xC000u ? most : 0;
+ * draws the picture again turned further, up to where the next one is, and
+ * there was nothing past the edge: a piece of a wall missing at the side
+ * till then. With it on, what's near the screen is drawn too: as far as the
+ * camera turned since the last picture and a third more, 200 pixels at
+ * least. */
+extern int g_smooth_camera, g_widescreen;
+uint16_t gte_proj_dist(void);
+double port_edge_turn[2];                        /* how far a turn this picture, and the one before, can take (radians; for the log) */
+static s32 past_edge(int down) {
+    static uint32_t frame;
+    static double look[3], turn, reach = 200;
+    extern unsigned g_frame;
+    if (!g_smooth_camera || MEM_R32(0x8006C118u) != 6) return 0;
+    const u32 at = g_packetArea - port_packet_base;
+    int own = port_packet_base == PACKET_AREA || port_packet_base == PACKET_AREA + PACKETS_LEN;
+    int spilled = port_packet_base == SPILL_AT || port_packet_base == SPILL_AT + SPILL_LEN;
+    if (!own && !spilled) return 0;              /* (the inventory's model) */
+    if (own) return at < PACKETS_LEN - PACKETS_KEEP ? (down ? 48 : 96) : 0;   /* (a mod has the spill: what there's room for) */
+    if (at > SPILL_LEN / 2) return 0;
+    if (frame != g_frame) {
+        double now[3], dot = 0, a = 0, b = 0;
+        for (int i = 0; i < 3; i++) {
+            now[i] = GV(s16, 0x80065BB0u + 12 + (u32)i * 2);      /* GsWSMATRIX: where the camera looks */
+            dot += now[i] * look[i]; a += now[i] * now[i]; b += look[i] * look[i];
+        }
+        double t = a > 0 && b > 0 ? dot / sqrt(a * b) : 1;
+        t = t >= 1 ? 0 : t <= -1 ? M_PI : acos(t);
+        if (t > M_PI / 4) t = 0;                 /* (a cut) */
+        turn = t > turn * 0.6 ? t : turn * 0.6;
+        for (int i = 0; i < 3; i++) look[i] = now[i];
+        double half = 160.0 / (gte_proj_dist() * (g_widescreen ? 0.75 : 1.0)), to = atan(half) + turn * 4 / 3;
+        reach = to < 1.45 ? 160 * tan(to) / half - 160 : 800;
+        reach = reach < 200 ? 200 : reach > 800 ? 800 : reach;
+        port_edge_turn[1] = port_edge_turn[0];
+        port_edge_turn[0] = atan((160 + reach) / 160 * half) - atan(half);
+        frame = g_frame;
+    }
+    return (s32)(down ? reach / 2 : reach);
 }
 
 #define GTE_RTPS  0x0180001u
@@ -407,21 +448,29 @@ void n_gs_DivMidpointF(void) {
 }
 
 /* The two packet areas (libgs.h PACKET_AREA) lie one after the other, and
- * the second ends where the stage's program begins: a frame with too many
+ * the second ends where the stage's program begins: a picture with too many
  * polygons would write over the stage's functions, and the game would call
- * a polygon (#30). The game never looks. Here, with less than a big block's
- * room left, the rest of the model isn't drawn, and the log says so. A
- * normal frame leaves half of the area free. */
-#define PACKETS_LEN     0x17700u
-#define PACKETS_KEEP    0x6000u
-u32 port_packet_base;                            /* the area this frame draws in (gs_SetWorkBase, gte_math.c) */
-void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+ * a polygon (#30). The game never looks. Here, half full, the rest of the
+ * picture goes on in the PS1's missing memory (RAM_SPILL), with room for
+ * several times as much; if a mod has that memory, the rest of the model is
+ * left out, and the log says so. A normal picture stays in the first half.
+ * 1: no room (stop). */
 static int packets_full(void) {
     const u32 pk = g_packetArea, last = PACKET_AREA + 2 * PACKETS_LEN;   /* (the stage's program) */
-    if (MEM_R32(0x8006C118u) != 6 || pk >= last + 0x5000u) return 0;
+    if (MEM_R32(0x8006C118u) != 6) return 0;
     if (port_packet_base == PACKET_AREA || port_packet_base == PACKET_AREA + PACKETS_LEN) {
-        if (pk < port_packet_base + PACKETS_LEN - PACKETS_KEEP) return 0;
-    } else if (pk < last - 0x2400u) return 0;    /* (the inventory's and the options' areas, below the same end) */
+        /* (with Smooth camera's margin, from the start: one room's model can
+         * then be more than half an area by itself) */
+        if (!g_smooth_camera && pk < port_packet_base + PACKETS_LEN - PACKETS_KEEP) return 0;
+        if (spill_free()) {
+            port_packet_base = SPILL_AT + (port_packet_base == PACKET_AREA ? 0 : SPILL_LEN);
+            g_packetArea = port_packet_base;
+            return 0;
+        }
+        if (pk < port_packet_base + PACKETS_LEN - 0x6000u) return 0;
+    } else if (port_packet_base == SPILL_AT || port_packet_base == SPILL_AT + SPILL_LEN) {
+        if (pk < port_packet_base + SPILL_LEN - 0x18000u) return 0;
+    } else if (pk < last - 0x2400u || pk >= last + 0x5000u) return 0;    /* (the inventory's and the options' areas, below the same end) */
     static u32 told;
     if (told < 20) {
         told++;
@@ -429,6 +478,10 @@ static int packets_full(void) {
                pk, port_packet_base, MEM_R32(0x800A866Cu), MEM_R32(0x800B3F08u));
     }
     return 1;
+}
+/* A quick save doesn't keep the spill: a list that led there just ends. */
+void port_spill_forget(void) {
+    for (u32 a = SPILL_AT; spill_free() && a < SPILL_AT + 2 * SPILL_LEN; a += 4) GV(u32, a) = 0x00FFFFFFu;
 }
 
 /* 800333D8 (unit list, ordering table, args): sort a model's units: for
@@ -472,6 +525,7 @@ void n_gs_SortUnit(void) {
                 u32 fn = MEM_R32(q);
                 MEM_W32(args, q + 4);
                 if (packets_full()) return;
+                MEM_W32(args + 0x10, g_packetArea);      /* (moved: packets_full) */
                 u32 r = gcall(fn, args, R[5], R[6], R[7]);
                 j++;
                 MEM_W32(args, r);
@@ -1846,8 +1900,8 @@ void n_gs_DriverGT3Div(void) {
     const u32 w = c + 0x20;
     R[16] = w;
     MEM_W32(w, GV(u32, 0x80062F50u));
-    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -2060,8 +2114,8 @@ void n_gs_DriverFT3Div(void) {
     const u32 w = c + 0x20;
     R[16] = w;
     MEM_W32(w, GV(u32, 0x80062F50u));
-    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -2485,8 +2539,8 @@ void n_gs_DriverG4Div(void) {
     const u32 verts = MEM_R32(c + 0x18);
     R[20] = verts;
     MEM_W32(w, GV(u32, 0x80062F50u));
-    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -2771,8 +2825,8 @@ static void water_tri_driver(const WaterTri *k) {
     MEM_W32(w, GV(u32, 0x80062F50u));
     const u32 verts = MEM_R32(c + 0x18);
     R[23] = verts;
-    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -2917,8 +2971,8 @@ static void quad_ft4_driver(const QuadDrv *k) {
     const u32 w = c + 0x20;
     R[16] = w;
     MEM_W32(w, GV(u32, 0x80062F50u));
-    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -3055,8 +3109,8 @@ static void quad_gt4_driver(const QuadDrv *k) {
     const u32 w = c + 0x20;
     R[16] = w;
     MEM_W32(w, GV(u32, 0x80062F50u));
-    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -3205,8 +3259,8 @@ void n_gs_WaterFT4Fog(void) {
     MEM_W32(w, GV(u32, 0x80062F50u));
     const u32 verts = MEM_R32(c + 0x18);
     R[22] = verts;
-    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -3336,8 +3390,8 @@ void n_gs_WaterGT4Fog(void) {
     const u32 w = c + 0x30, fl = c + 0x20;
     MEM_W32(w, GV(u32, 0x80062F50u));
     const u32 verts = MEM_R32(c + 0x18);
-    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -3506,8 +3560,8 @@ void n_gs_WaterFT3Fog(void) {
     MEM_W32(w, GV(u32, 0x80062F50u));
     const u32 verts = MEM_R32(c + 0x18);
     R[23] = verts;
-    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -3630,8 +3684,8 @@ void n_gs_WaterGT3Fog(void) {
     MEM_W32(w, GV(u32, 0x80062F50u));
     const u32 verts = MEM_R32(c + 0x18);
     R[23] = verts;
-    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x30, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x32, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -3846,8 +3900,8 @@ void n_gs_DriverF4Div(void) {
     const u32 verts = MEM_R32(c + 0x18);
     const u32 w = c + 0x20;
     MEM_W32(w, GV(u32, 0x80062F50u));
-    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + 0x34, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + 0x36, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));
@@ -4770,8 +4824,8 @@ static u32 drv_setup(u32 c, u32 nslot, u32 hx, u32 words, u32 code, int hdr_dept
     MEM_W32(c, blk + 4);
     const u32 first = MEM_R32(blk + 4);
     MEM_W32(w, hdr_depth ? first >> 24 : GV(u32, 0x80062F50u));
-    MEM_W16(w + hx, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(96)));
-    MEM_W16(w + hx + 2, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(48)));
+    MEM_W16(w + hx, (u16)((s32)GV(u32, 0x80065B18u) / 2 + past_edge(0)));
+    MEM_W16(w + hx + 2, (u16)((s32)GV(u32, 0x80065B1Cu) / 2 + past_edge(1)));
     MEM_W16(w + 0x22, GV(u16, 0x80060D42u));
     MEM_W32(w + 0x1C, GV(u32, 0x80060D3Cu));
     MEM_W16(w + 0x20, GV(u16, 0x80060D40u));

@@ -351,12 +351,14 @@ static void set_ir0(int64_t v) {
  * smaller H, scaled the same way for any H it sets while TEST is loaded. */
 int g_opt_fov;
 int g_fov_hold;                          /* game code that needs the game's own H */
+uint16_t gte_proj_dist(void);                   /* gs_drivers.c: the margin past the screen's edge */
 static uint16_t projection_h(void) {
     if (!g_opt_fov || g_fov_hold || MEM_R32(0x8006C118) != 6) return G.h;
     double want = 160.0 / tan(g_opt_fov * 3.14159265358979 / 360.0);
     double h = G.h * (want / 270.0);
     return (uint16_t)(h < 16 ? 16 : h > 65535 ? 65535 : h);
 }
+uint16_t gte_proj_dist(void) { return projection_h(); }
 
 /* The projection (smooth.c): distance (the field of view's), centre. */
 void gte_projection(double *h, double *ofx, double *ofy) {
@@ -753,11 +755,11 @@ static void precise_record(int16_t sx, int16_t sy, float fx, float fy, float fz,
  * a corner the GTE projected (gpu.c uses this to tell 3D from 2D in
  * widescreen). Packet words the game's own code writes never match, even
  * where 3D sat in an earlier frame. */
-static uint32_t sxy_word[0x80000], sxy_gen[0x80000];
-static float sxy_px[0x80000], sxy_py[0x80000], sxy_pz[0x80000];   /* that corner's exact position, depth */
-static uint32_t sxy_po[0x80000];                                   /* and model */
+static uint32_t sxy_word[SXY_WORDS], sxy_gen[SXY_WORDS];
+static float sxy_px[SXY_WORDS], sxy_py[SXY_WORDS], sxy_pz[SXY_WORDS];   /* that corner's exact position, depth */
+static uint32_t sxy_po[SXY_WORDS];                                   /* and model */
 
-uint8_t g_sxy_mark[RAM_GAME / 4];
+uint8_t g_sxy_mark[SXY_WORDS];
 uint32_t g_sxy_filter[8];
 static int g_sxy_moving;
 
@@ -1062,8 +1064,8 @@ void gte_swc2(uint32_t addr, int reg) {
 }
 
 int gte_stored_sxy(uint32_t addr, uint32_t word) {
-    if (!addr || (addr & 0x1FFFFFFF) >= RAM_GAME) return 0;
-    uint32_t i = (addr & 0x1FFFFF) >> 2;
+    if (!addr || !IS_RAM(RAM_PHYS(addr)) || sxy_place(RAM_PHYS(addr)) == ~0u) return 0;
+    uint32_t i = sxy_place(RAM_PHYS(addr)) >> 2;
     return sxy_gen[i] && sxy_gen[i] + 8 >= pgen && sxy_word[i] == word;
 }
 
@@ -1101,8 +1103,8 @@ int gte_precise(uint32_t addr, uint32_t word, float *x, float *y, float *z, uint
      * pixel, which small, distant models are full of.) */
     static int old = -1;
     if (old < 0) old = getenv("RT_PRECISE_OLD") != NULL;
-    if (!old && addr && (addr & 0x1FFFFFFF) < RAM_GAME) {
-        uint32_t i = (addr & 0x1FFFFF) >> 2;
+    if (!old && addr && IS_RAM(RAM_PHYS(addr)) && sxy_place(RAM_PHYS(addr)) != ~0u) {
+        uint32_t i = sxy_place(RAM_PHYS(addr)) >> 2;
         if (sxy_gen[i] && sxy_gen[i] + 6 >= pgen && sxy_word[i] == word) {
             static int stat = -1;
             if (stat < 0) stat = getenv("RT_PRECISE_STAT") != NULL;

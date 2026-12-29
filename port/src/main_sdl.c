@@ -3215,6 +3215,7 @@ void plat_frame(void) {
         exit(0);
     }
     read_input();
+    if (blind) aout_quiet();
     if (fast) {
         audio_pump_to(AUDIO_TARGET);
         int16_t junk[1024 * 2];
