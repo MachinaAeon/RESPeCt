@@ -232,7 +232,7 @@ static void emit_prim(RPrim *p) {
 }
 #define render_prim emit_prim
 
-static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx, double ofy) {
+static void near_cut(RPrim *p, const NearVtx *t, double h, double ws, double ofx, double ofy) {
     NearVtx in[3], out[5];
     int n = 0;
     memcpy(in, t, sizeof in);
@@ -267,6 +267,39 @@ static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx
         p->v[0] = q[0]; p->v[1] = q[i]; p->v[2] = q[i + 1];
         render_prim(p);
     }
+}
+
+static int an_enemys(uint32_t obj) {             /* a model of the enemy records (0x800AB510) */
+    if (!obj || MEM_R32(0x8006C118) != 6) return 0;
+    uint32_t e = MEM_R32(0x800AB510u), n = MEM_R32(0x800AF530u);
+    return n <= 64 && obj >= e && obj < e + n * 0x8C4u;
+}
+
+static void near_tri(RPrim *p, const NearVtx *t, double h, double ws, double ofx, double ofy) {
+    /* Smooth camera turns the picture: what's beside the camera or behind it
+     * may come into view, so it keeps the triangle whole, and none of the
+     * pieces. (Not an enemy's: an arm past the camera is gone in the next
+     * picture, smooth.c's gone_by.) */
+    int whole = smooth_keeps() && !g_gpu_skip && !an_enemys(p->obj);
+    if (whole) {
+        RPrim q = *p;
+        for (int i = 0; i < 3; i++) {
+            q.v[i].x = (float)t[i].x; q.v[i].y = (float)t[i].y; q.v[i].z = (float)(GTE_VIEW_Z + (t[i].z < -60000 ? -60000 : t[i].z));
+            if (t[i].z > 49000) q.v[i].z = (float)(GTE_VIEW_Z + 49000);
+            q.v[i].part = prim_near_part;
+            q.v[i].r = (int)(t[i].r + 0.5); q.v[i].g = (int)(t[i].g + 0.5); q.v[i].b = (int)(t[i].b + 0.5);
+            q.v[i].u = (int)(t[i].u + 0.5); q.v[i].v = (int)(t[i].v + 0.5);
+        }
+        /* (Its place in the drawing order means nothing: the game's depth
+         * for what's beside or behind the camera is 0, so it comes last and
+         * would lie over the floor in front of it. Hidden, then, wherever
+         * something drawn is nearer: the same as a hunter under a bridge.) */
+        q.under = 1;
+        if (!stand_in_panel(&q)) render_prim_unseen(&q);
+        g_smooth_skip = 1;
+    }
+    near_cut(p, t, h, ws, ofx, ofy);
+    if (whole) g_smooth_skip = 0;
 }
 
 /* A hunter's model (the enemy records, 0x800AB510; type at +0x315): they

@@ -44,6 +44,7 @@ void render_init(int scale, int threads);
 int render_scale(void);
 void render_set_scale(int scale);                    /* change it while running */
 void render_prim(const RPrim *p);
+void render_prim_unseen(const RPrim *p);         /* kept for the smooth camera, not drawn */
 void render_fill(int x, int y, int w, int h, uint16_t color);
 void render_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int mask_check);
 void render_before_write(int x, int y, int w, int h); /* CPU is about to write this g_vram area */

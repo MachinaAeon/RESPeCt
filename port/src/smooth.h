@@ -9,6 +9,8 @@ extern int g_smooth_camera, g_smooth_motion;      /* settings: the camera; what 
 
 /* render.c: what's queued for the high-resolution picture */
 void smooth_prim(const RPrim *p);
+int smooth_keeps(void);                          /* the camera's: pictures are kept to be drawn again */
+extern int g_smooth_skip;                        /* set: what's drawn isn't kept (it's kept another way) */
 void smooth_fill(int x, int y, int w, int h, uint16_t color);
 void smooth_zclear(int x, int y, int w, int h);
 void smooth_taint(int x, int y, int w, int h);    /* uploaded or copied into: not redrawn */

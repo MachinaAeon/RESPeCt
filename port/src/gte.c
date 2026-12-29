@@ -401,7 +401,9 @@ static void rtp(int i, int last) {
     double pv[3];
     float fz = (float)G.sz[3];
     uint32_t fo = 0;
-    if (sf_shift == 12 && precise_view(m, v.x, v.y, v.z, pv) && pv[2] >= 1.0) {
+    int exact = sf_shift == 12 && precise_view(m, v.x, v.y, v.z, pv);
+    if (exact) fo = prec_obj;                /* (one beside the camera too: depths decide within a model) */
+    if (exact && pv[2] >= 1.0) {
         /* the corner from the model's matrix in full precision (below) */
         double k = projection_h() / pv[2];
         fx = (float)(pv[0] * k * (g_widescreen ? 0.75 : 1.0) + G.ofx / 65536.0);
@@ -409,7 +411,6 @@ static void rtp(int i, int last) {
         static int whole_z = -1;                 /* RT_INT_Z: SZ's whole units, for comparisons */
         if (whole_z < 0) whole_z = getenv("RT_INT_Z") != NULL;
         if (!whole_z && pv[2] < 65535) fz = (float)pv[2];
-        fo = prec_obj;
     }
     /* A corner in front of the camera but closer than half the projection
      * distance overflows the hardware's division, and one behind the camera
@@ -437,7 +438,13 @@ static void rtp(int i, int last) {
         const uint32_t far_off = sf_shift == 12 ? (1u << 24) | (1u << 23) : 0;
         double z = (double)m[2] / 4096.0;
         if (whole_context()) {
-            push_view[0] = (double)m[0] / 4096.0; push_view[1] = (double)m[1] / 4096.0; push_view[2] = z;
+            /* (from the model's matrix in full precision too, or a corner
+             * beside the camera and its neighbour's in front of it part:
+             * a gap down a wall when the picture is turned) */
+            push_view[0] = exact ? pv[0] : (double)m[0] / 4096.0;
+            push_view[1] = exact ? pv[1] : (double)m[1] / 4096.0;
+            push_view[2] = exact ? pv[2] : z;
+            if (exact) z = pv[2];
             push_view_ok = 1;
             if (z < GTE_NEAR_Z) {
                 fx = (float)push_view[0];
@@ -463,7 +470,12 @@ static void rtp(int i, int last) {
     push_sxy((int32_t)(x >> 16), (int32_t)(y >> 16), fx, fy, fz, fo);
     if (last) {
         int64_t d = (int64_t)n * G.dqa + G.dqb;
+        /* (the fog's sum overflows for a corner beside the camera, or a
+         * little in front of it, and that too had the game drop the polygon:
+         * forgiven with the rest) */
+        const uint32_t before = G.flag;
         chk_mac(0, d);
+        if (whole_context()) G.flag = before;
         G.mac[0] = (int32_t)d;
         set_ir0(d >> 12);
     }
@@ -534,8 +546,10 @@ void gte_command(uint32_t cmd) {
     case 0x01: rtp(0, 1); break;                                     /* RTPS */
     case 0x30:                                                       /* RTPT */
         rtp(0, 0); rtp(1, 0); rtp(2, 1);
-        /* (all three at or behind the camera: nothing of it to draw) */
-        if (sxy_near[0] && sxy_near[1] && sxy_near[2]) G.flag |= 1u << 17;
+        /* (all three at or behind the camera: nothing of it to draw; Smooth
+         * camera may turn to it, though: gpu.c, near_tri) */
+        extern int g_smooth_camera;
+        if (!g_smooth_camera && sxy_near[0] && sxy_near[1] && sxy_near[2]) G.flag |= 1u << 17;
         break;
     case 0x06: {                                                     /* NCLIP */
         int64_t v = (int64_t)G.sx[0] * G.sy[1] + (int64_t)G.sx[1] * G.sy[2] + (int64_t)G.sx[2] * G.sy[0] -

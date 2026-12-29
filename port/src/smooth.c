@@ -62,6 +62,7 @@ typedef struct {
     float *proj;                                  /* per op: centre x, y, projection distance, x squeeze */
     Cam then;                                     /* the camera when its drawing came: for corners of no known part */
     int cam, yaw, pitch;                          /* that's known; yaw and pitch then (game units) */
+    double side, up;                              /* how far it can be turned: what's drawn past its edges (gs_drivers.c: past_edge) */
     int threed, tainted, fed;
     struct { uint32_t id; int n; } from[FROM];    /* the views its corners were drawn from (gte_view), how many each */
     uint32_t pose_to;                             /* the last pose worked out for it (the first: after the picture before's) */
@@ -108,12 +109,11 @@ void smooth_reset(void) {
 static int replaying, why;                       /* RT_SMOOTH_WHY: say why a picture isn't redrawn */
 void smooth_replaying(int on) { replaying = on; }
 
-/* For the log: extra pictures between two far apart, where the game may not
- * have drawn enough past the edge (gs_drivers.c: past_edge). */
+/* For the log: extra pictures not turned all the way (way_make). */
 static unsigned far_turns;
 static double far_most;
 void smooth_log_turns(void) {
-    if (far_turns) rt_log("smooth: %u extra pictures turned further than was drawn past the edge (a turn of up to %.0f degrees at once): the sides may show gaps", far_turns, far_most * 180 / M_PI);
+    if (far_turns) rt_log("smooth: %u extra pictures in quick turns (up to %.0f degrees at once) held at what was drawn past the edge", far_turns, far_most * 180 / M_PI);
     far_turns = 0;
     far_most = 0;
 }
@@ -176,6 +176,9 @@ static void camera_now(Frame *f) {
     if (!camera_from(&f->then, &ws)) return;
     f->yaw = (int16_t)ram16(PLAYER_YAW_A);
     f->pitch = (int16_t)ram16(CAM_PITCH_A);
+    extern double port_edge_turn[2];
+    f->side = port_edge_turn[0];
+    f->up = port_edge_turn[1];
     f->cam = 1;
 }
 
@@ -224,8 +227,16 @@ void gte_projection(double *h, double *ofx, double *ofy);   /* gte.c */
 void gpu_draw_offset(int *x, int *y);                         /* gpu.c */
 extern int g_widescreen;
 
+int g_smooth_skip;
+int smooth_keeps(void) { return g_smooth_camera && active(); }
+
+/* A triangle with a corner at or behind the camera is kept whole (gpu.c,
+ * near_tri): its corners as they are in the camera's space, the depth with
+ * GTE_VIEW_Z added. Cut at the near plane once it's turned (put_cut). */
+static int in_view_space(const RPrim *p) { return p->kind == RP_TRI && p->v[0].z < GTE_VIEW_Z / 2; }
+
 void smooth_prim(const RPrim *p) {
-    if (!active()) return;
+    if (!active() || g_smooth_skip) return;
     if (!rec.cam) { rec.ready = smooth_clock(); camera_now(&rec); rec.pose_to = gte_pose_last(); }               /* the game's view for what it draws now */
     SmoothOp *o = push();
     o->kind = SO_PRIM;
@@ -239,7 +250,7 @@ void smooth_prim(const RPrim *p) {
     pj[1] = (float)(dy + ofy);
     pj[2] = (float)h;
     pj[3] = g_widescreen ? 0.75f : 1.0f;
-    if (p->kind == RP_TRI && p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0) {
+    if (in_view_space(p) || (p->kind == RP_TRI && p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0)) {
         rec.threed++;
         uint32_t view = view_of(p);
         const GteView *v = gte_view(view);
@@ -430,7 +441,7 @@ typedef struct {
 #define WAYS 8
 static Way ways[WAYS];                            /* this redrawing's; the first: most corners' */
 static int nways;
-static double way_f;
+static double way_f, way_side, way_up;            /* (and how far the picture can be turned) */
 
 static void way_make(Way *w, const Cam *a, const Cam *b) {
     double Rm[3][3], C[3], f = way_f;
@@ -450,8 +461,15 @@ static void way_make(Way *w, const Cam *a, const Cam *b) {
         for (int i = 0; i < 3; i++) dist += (b->C[i] - a->C[i]) * (b->C[i] - a->C[i]);
         double z = a->h > 0 && b->h > 0 ? b->h / a->h : 1;
         w->cut = !(ang < M_PI / 4 && dist < 600.0 * 600.0 && z < 1.25 && z > 0.8);
-        extern double port_edge_turn[2];         /* (decomp/gs_drivers.c) */
-        if (!w->cut && ang * f > port_edge_turn[1] && port_edge_turn[1] > 0) { far_turns++; if (ang > far_most) far_most = ang; }
+        /* No further than what was drawn past the edges: a flick's first
+         * picture has less there than the turn that comes. It waits there
+         * for the next one (a moment of a turn too quick to follow), where
+         * the sides had holes. */
+        double turn = ang * f, side = fabs(atan2(dR[2][0], dR[2][2])), up = fabs(asin(dR[2][1] > 1 ? 1 : dR[2][1] < -1 ? -1 : dR[2][1]));
+        double least = 1;
+        if (side * f > way_side) least = way_side / (side * f);
+        if (up * f > way_up && way_up / (up * f) < least) least = way_up / (up * f);
+        if (!w->cut && least < 1) { turn *= least; far_turns++; if (ang > far_most) far_most = ang; }
         if (why) rt_log("smooth: camera %u->%u: turn %.2f deg, moved %.1f, f %.2f%s", w->va, w->vb, ang * 180 / M_PI, sqrt(dist), f, w->cut ? ": a cut" : "");
         if (!w->cut) {
             w->zoom = 1 + (z - 1) * f;
@@ -459,7 +477,7 @@ static void way_make(Way *w, const Cam *a, const Cam *b) {
             double sn = sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
             if (sn > 1e-9 && ang > 1e-9) {
                 for (int i = 0; i < 3; i++) ax[i] /= sn;
-                double t = ang * f, c = cos(t), s = sin(t), k = 1 - c, x = ax[0], y = ax[1], z = ax[2];
+                double t = turn, c = cos(t), s = sin(t), k = 1 - c, x = ax[0], y = ax[1], z = ax[2];
                 double r[3][3] = {{c + x * x * k, x * y * k - z * s, x * z * k + y * s},
                                   {y * x * k + z * s, c + y * y * k, y * z * k - x * s},
                                   {z * x * k - y * s, z * y * k + x * s, c + z * z * k}};
@@ -1017,7 +1035,7 @@ static int same_place(const Cover *a, const Cover *b) {
 static int covers_in(const Frame *f, Cover *c) {
     int n = 0;
     for (int i = 0; i < f->n && n < COVERS; i++) {
-        if (!is_cover(&f->ops[i])) continue;
+        if (!is_cover(&f->ops[i]) || in_view_space(&f->ops[i].p)) continue;
         const RPrim *p = &f->ops[i].p;
         c[n++] = (Cover){i, p->abr, (int)p->v[0].x - p->dx1, (int)p->v[0].y - p->dy1, p->w, p->h, {p->v[0].r, p->v[0].g, p->v[0].b}};
     }
@@ -1077,7 +1095,7 @@ static int fades_at(double f) {
 static int feeds_back(const Frame *f) {
     for (int i = 0; i < f->n; i++) {
         const RPrim *p = &f->ops[i].p;
-        if (f->ops[i].kind != SO_PRIM || !p->textured || p->depth != 2 || p->kind == RP_LINE) continue;
+        if (f->ops[i].kind != SO_PRIM || !p->textured || p->depth != 2 || p->kind == RP_LINE || in_view_space(p)) continue;
         if (p->tx >= disp_x + disp_w || p->tx + 256 <= disp_x || p->ty >= 480) continue;
         float x0 = p->v[0].x, y0 = p->v[0].y, x1 = x0, y1 = y0;
         if (p->kind == RP_RECT) { x1 += (float)p->w; y1 += (float)p->h; }
@@ -1182,6 +1200,7 @@ static int gone_by(const RVtx *v, const CV *c, const float *pj, double h) {
 }
 
 static void to_view(const RVtx *v, const float *pj, double o[3]) {
+    if (v->z < GTE_VIEW_Z / 2) { o[0] = v->x; o[1] = v->y; o[2] = v->z - GTE_VIEW_Z; return; }
     double z = v->z;
     o[0] = (v->x - pj[0]) / pj[3] * z / pj[2];
     o[1] = (v->y - pj[1]) * z / pj[2];
@@ -1235,6 +1254,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
         poses_read(&poses_shown, a, a->serial, shown[1].pose_to);
         poses_read(&poses_next, &rec, a->serial, a->pose_to);
     } else motion = 0;
+    way_side = a->side; way_up = a->up;
     ways_start(cam ? f : 0, known);
     parts_now++;
     int linked = motion && !ways[0].cut;
@@ -1253,7 +1273,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
             e->p.v[0].b = fades.c[ncover++].rgb[2];
             continue;
         }
-        if (o->kind != SO_PRIM || p->kind != RP_TRI || !(p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0)) {
+        if (o->kind != SO_PRIM || p->kind != RP_TRI || !(in_view_space(p) || (p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0))) {
             *emit() = *o;
             continue;
         }

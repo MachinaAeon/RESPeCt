@@ -1524,6 +1524,52 @@ static void prim_box(const RPrim *p, int *x, int *y, int *w, int *h) {
     *w = (int)ceilf(x1) - *x; *h = (int)ceilf(y1) - *y;
 }
 
+/* A textured shape's HD picture: found by the texels it draws. */
+static void attach_hd(RPrim *prim, const RPrim *p, RPrim *drawn, int area[4]) {
+    /* the texels drawn: a triangle's largest u and v aren't (see
+     * raster_tri), so they don't count when finding the upload */
+    RPrim q = *p;
+    if (q.kind == RP_TRI) {
+        int um = 0, vm = 0, un = 255, vn = 255;
+        for (int i = 0; i < 3; i++) {
+            um = q.v[i].u > um ? q.v[i].u : um; un = q.v[i].u < un ? q.v[i].u : un;
+            vm = q.v[i].v > vm ? q.v[i].v : vm; vn = q.v[i].v < vn ? q.v[i].v : vn;
+        }
+        for (int i = 0; i < 3; i++) {
+            if (um > un && q.v[i].u == um) q.v[i].u--;
+            if (vm > vn && q.v[i].v == vm) q.v[i].v--;
+        }
+    }
+    int ax, ay, aw, ah;
+    tex_area(&q, &ax, &ay, &aw, &ah);
+    if (aw == 1024 || ah == 512) {           /* past the edge of VRAM: what's left of it */
+        int sh = q.depth == 0 ? 2 : q.depth == 1 ? 1 : 0, un = 255, um = 0, vn = 255, vm = 0;
+        int n = q.kind == RP_RECT ? 1 : 3;
+        for (int i = 0; i < n; i++) {
+            un = q.v[i].u < un ? q.v[i].u : un; um = q.v[i].u > um ? q.v[i].u : um;
+            vn = q.v[i].v < vn ? q.v[i].v : vn; vm = q.v[i].v > vm ? q.v[i].v : vm;
+        }
+        if (q.kind == RP_RECT) { um = un + q.w - 1; vm = vn + q.h - 1; }
+        if (!q.twmx && !q.twmy && un >= 0 && vn >= 0 && um <= 255 && vm <= 255) {
+            ax = q.tx + (un >> sh); aw = (q.tx + (um >> sh) > 1023 ? 1023 : q.tx + (um >> sh)) - ax + 1;
+            ay = q.ty + vn; ah = (q.ty + vm > 511 ? 511 : q.ty + vm) - ay + 1;
+        }
+    }
+    texpack_attach(prim, ax, ay, aw, ah);
+    *drawn = q;
+    area[0] = ax; area[1] = ay; area[2] = aw; area[3] = ah;
+}
+
+/* A triangle for Smooth camera only (gpu.c, near_tri): nothing of it is in
+ * the picture as the game sees it. */
+void render_prim_unseen(const RPrim *p) {
+    if (S <= 1) return;
+    RPrim o = *p, q;
+    int a[4];
+    if (p->textured) attach_hd(&o, p, &q, a);
+    smooth_prim(&o);
+}
+
 void render_prim(const RPrim *p) {
     int hi_ok = 0;                                   /* may draw from the high-resolution picture (hi_view) */
     {
@@ -1583,36 +1629,10 @@ void render_prim(const RPrim *p) {
         o->op = OP_PRIM;
         o->prim = *p;
         if (p->textured) {
-            /* the texels drawn: a triangle's largest u and v aren't (see
-             * raster_tri), so they don't count when finding the upload */
-            RPrim q = *p;
-            if (q.kind == RP_TRI) {
-                int um = 0, vm = 0, un = 255, vn = 255;
-                for (int i = 0; i < 3; i++) {
-                    um = q.v[i].u > um ? q.v[i].u : um; un = q.v[i].u < un ? q.v[i].u : un;
-                    vm = q.v[i].v > vm ? q.v[i].v : vm; vn = q.v[i].v < vn ? q.v[i].v : vn;
-                }
-                for (int i = 0; i < 3; i++) {
-                    if (um > un && q.v[i].u == um) q.v[i].u--;
-                    if (vm > vn && q.v[i].v == vm) q.v[i].v--;
-                }
-            }
-            int ax, ay, aw, ah;
-            tex_area(&q, &ax, &ay, &aw, &ah);
-            if (aw == 1024 || ah == 512) {           /* past the edge of VRAM: what's left of it */
-                int sh = q.depth == 0 ? 2 : q.depth == 1 ? 1 : 0, un = 255, um = 0, vn = 255, vm = 0;
-                int n = q.kind == RP_RECT ? 1 : 3;
-                for (int i = 0; i < n; i++) {
-                    un = q.v[i].u < un ? q.v[i].u : un; um = q.v[i].u > um ? q.v[i].u : um;
-                    vn = q.v[i].v < vn ? q.v[i].v : vn; vm = q.v[i].v > vm ? q.v[i].v : vm;
-                }
-                if (q.kind == RP_RECT) { um = un + q.w - 1; vm = vn + q.h - 1; }
-                if (!q.twmx && !q.twmy && un >= 0 && vn >= 0 && um <= 255 && vm <= 255) {
-                    ax = q.tx + (un >> sh); aw = (q.tx + (um >> sh) > 1023 ? 1023 : q.tx + (um >> sh)) - ax + 1;
-                    ay = q.ty + vn; ah = (q.ty + vm > 511 ? 511 : q.ty + vm) - ay + 1;
-                }
-            }
-            texpack_attach(&o->prim, ax, ay, aw, ah);
+            RPrim q;
+            int area[4];
+            attach_hd(&o->prim, p, &q, area);
+            const int ax = area[0], ay = area[1], aw = area[2], ah = area[3];
             if (!o->prim.hd && q.depth == 2 && hi_ok && hi_all(ax, ay, aw, ah)) {
                 const HdImg *im = hi_view(ax, ay, aw, ah);
                 if (im) {

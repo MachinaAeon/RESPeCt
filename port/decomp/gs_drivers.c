@@ -137,16 +137,18 @@ static int spill_free(void) {                    /* (a mod's memory can reach th
  * draws the picture again turned further, up to where the next one is, and
  * there was nothing past the edge: a piece of a wall missing at the side
  * till then. With it on, what's near the screen is drawn too: as far as the
- * camera turned since the last picture and a third more, 200 pixels at
- * least. */
+ * camera turned since the last picture and a third more, 30 degrees at
+ * least. How far that is goes with the picture (port_edge_turn): it's never
+ * turned further. */
 extern int g_smooth_camera, g_widescreen;
 uint16_t gte_proj_dist(void);
-double port_edge_turn[2];                        /* how far a turn this picture, and the one before, can take (radians; for the log) */
+double port_edge_turn[2];                        /* how far this picture can be turned to a side, and up or down (radians) */
 static s32 past_edge(int down) {
     static uint32_t frame;
-    static double look[3], turn, reach = 200;
+    static double look[3], turn, reach;
     extern unsigned g_frame;
     if (!g_smooth_camera || MEM_R32(0x8006C118u) != 6) return 0;
+    if (frame != g_frame) { port_edge_turn[0] = 0.22; port_edge_turn[1] = 0.14; }   /* (till it's known: with the small margin) */
     const u32 at = g_packetArea - port_packet_base;
     int own = port_packet_base == PACKET_AREA || port_packet_base == PACKET_AREA + PACKETS_LEN;
     int spilled = port_packet_base == SPILL_AT || port_packet_base == SPILL_AT + SPILL_LEN;
@@ -164,11 +166,11 @@ static s32 past_edge(int down) {
         if (t > M_PI / 4) t = 0;                 /* (a cut) */
         turn = t > turn * 0.6 ? t : turn * 0.6;
         for (int i = 0; i < 3; i++) look[i] = now[i];
-        double half = 160.0 / (gte_proj_dist() * (g_widescreen ? 0.75 : 1.0)), to = atan(half) + turn * 4 / 3;
+        double half = 160.0 / (gte_proj_dist() * (g_widescreen ? 0.75 : 1.0)), up = 120.0 / gte_proj_dist(), to = atan(half) + (turn * 4 / 3 > M_PI / 6 ? turn * 4 / 3 : M_PI / 6);
         reach = to < 1.45 ? 160 * tan(to) / half - 160 : 800;
-        reach = reach < 200 ? 200 : reach > 800 ? 800 : reach;
-        port_edge_turn[1] = port_edge_turn[0];
+        if (reach > 800) reach = 800;
         port_edge_turn[0] = atan((160 + reach) / 160 * half) - atan(half);
+        port_edge_turn[1] = atan((120 + reach / 2) / 120 * up) - atan(up);
         frame = g_frame;
     }
     return (s32)(down ? reach / 2 : reach);

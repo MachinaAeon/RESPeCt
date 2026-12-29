@@ -904,10 +904,12 @@ static void text_at(const char *s, int px, SDL_Rect box, int centre, SDL_Color c
     }
 }
 
-/* The frame rate for the corner (Display > Show frame rate): frames in
- * the last half second, and the longest of them. */
+/* The frame rate for the corner (Display > Show frame rate): pictures in
+ * the last half second, those between the game's frames (smooth_extra)
+ * included, the game's own frames, and the longest of them. */
 #define FPS_RING 120
-static double fps_now, fps_worst_ms;
+static double fps_now, fps_shown, fps_worst_ms;
+static int fps_extra;                            /* extra pictures so far in this half second */
 static float fps_ring[FPS_RING];                 /* the last frames' times, ms */
 static int fps_ring_at;
 static void fps_frame(uint64_t t, uint64_t freq) {
@@ -923,8 +925,9 @@ static void fps_frame(uint64_t t, uint64_t freq) {
     n++;
     if (t - from >= freq / 2) {
         fps_now = (double)n * (double)freq / (double)(t - from);
+        fps_shown = (double)(n + fps_extra) * (double)freq / (double)(t - from);
         fps_worst_ms = (double)worst * 1000.0 / (double)freq;
-        from = t; n = 0; worst = 0;
+        from = t; n = 0; worst = 0; fps_extra = 0;
     }
 }
 
@@ -997,8 +1000,9 @@ static void draw_overlays(void) {
         }
     }
     if (g_cfg.show_fps && fps_now > 0) {
-        char s[48];
-        snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);
+        char s[80];
+        if (fps_shown > fps_now + 1) snprintf(s, sizeof s, "%.0f fps  (%s %.0f, %.1f ms)", fps_shown, tr("game"), fps_now, fps_worst_ms);
+        else snprintf(s, sizeof s, "%.0f fps  %.1f ms", fps_now, fps_worst_ms);
         int fh = ch / 36 < 12 ? 12 : ch / 36;
         text_at(s, fh, (SDL_Rect){dx + dw - fh * 11, dy + fh / 2, fh * 11, fh * 2}, 0, (SDL_Color){235, 235, 235, 255}, 0);
         if (g_cfg.frame_graph) {
@@ -1611,7 +1615,7 @@ static void menu_build(void) {
     add_item(2, IT_INT, "Brightness (%)", &g_cfg.brightness, 50, 200, 5,
              "100 is as the PlayStation shows it. Higher lifts the dark parts of the picture.");
     add_item(2, IT_BOOL, "Show frame rate", &g_cfg.show_fps, 0, 1, 1,
-             "The frame rate in the corner of the picture, with the slowest frame of the last half second. 60 is full speed.");
+             "Pictures a second in the corner, Smooth camera's extra ones included. In brackets, the game's own speed: 60 is full speed, with the slowest frame of the last half second.");
     add_item(2, IT_BOOL, "Frame-time graph", &g_cfg.frame_graph, 0, 1, 1,
              "With the frame rate: how long each of the last two seconds' frames took. The line is full speed; bars above it are slow frames.");
     sect("3D");
@@ -2948,6 +2952,7 @@ static int smooth_extra(uint64_t left) {
         cost += ((c < 0 ? 0 : c > 20 ? 20 : c) - cost) / 8;
     }
     extra_made++;
+    fps_extra++;
     return 1;
 }
 
