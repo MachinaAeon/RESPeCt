@@ -445,12 +445,14 @@ static void move_step(u32 rot) {
     s32 *st = gp(step), *ad = gp(adjust);
 
     GCALL0(F_MOVE_PRE);
+    GCALL3(F_ROT_STEP, rot, step, g_playerMoveSpeed);
     {   /* the port's modifier (settings, Game & cheats): the player's speed,
          * percent. Only the step: the speed itself stays as it is for the
-         * enemies that listen for running. */
+         * enemies that listen for running, and the game's sums hold no more
+         * than 256 of it (twice the run went backwards). */
         extern int g_mod_player_speed;
-        GCALL3(F_ROT_STEP, rot, step, g_mod_player_speed == 100 ? g_playerMoveSpeed
-                                                                 : g_playerMoveSpeed * g_mod_player_speed / 100);
+        if (g_mod_player_speed != 100)
+            for (int k = 0; k < 3; k++) st[k] = st[k] * g_mod_player_speed / 100;
     }
 
     const s16 *tbl = gp(D_800B4DE4);
@@ -514,6 +516,7 @@ static void quick_turn_check(void) {
         else run = (g_buttons & BTN_RUN) != 0;
         back = (g_buttons & BTN_DOWN) || (g_playerMoveFlags & MOVE_BACK);   /* (the analog stick sets only the flag) */
     }
+    if (gk ? (gk & GK_UP) != 0 : (g_buttons & BTN_UP) != 0) back = 0;   /* (forward pressed with it, going from one to the other) */
     if (run && !qt_held && back && !qt_left && port_quick_turn() && D_80062DEC && !(g_playerMoveFlags & MOVE_AIM)) qt_left = QT_FRAMES;
     qt_held = run;
 }
