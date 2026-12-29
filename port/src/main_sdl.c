@@ -3182,6 +3182,8 @@ void plat_frame(void) {
         smooth_even_text(even, sizeof even);
         rt_log("timing: %s; Smooth camera %s, Smooth movement %s; screen %d Hz, %.1f extra pictures a frame (up to %d)", even,
                g_cfg.smooth_camera ? "on" : "off", g_cfg.smooth_motion ? "on" : "off", screen_hz, (double)extra_sum / nt, smooth_pace_cap());
+        smooth_log_turns();
+        texpack_log_pops();
         extra_sum = 0;
         sum_game = sum_grab = sum_show = sum_wait = worst_game = 0;
         nt = 0;

@@ -27,7 +27,8 @@ void texpack_add_recolour(uint32_t hash, int colors, int tw, int th, const uint8
 void texpack_upload(int x, int y, int w, int h);          /* VRAM written by the CPU */
 void texpack_fill(int x, int y, int w, int h);
 void texpack_copy(int sx, int sy, int dx, int dy, int w, int h);
-void texpack_frame(void);                                 /* nothing queued for drawing */
+void texpack_frame(void);
+void texpack_log_pops(void);                     /* what came in late since the last time, if anything did */                                 /* nothing queued for drawing */
 void texpack_wait(void);
 void texpack_reload(void);
 extern int g_hd_textures;                                 /* setting */

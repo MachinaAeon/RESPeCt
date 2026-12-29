@@ -91,6 +91,7 @@ typedef struct Entry {
      * coloured ones, a few palettes at a time */
     int indexed;
     struct { uint32_t pal; unsigned used; HdImg img; } col[4];
+    unsigned late;                               /* seen without its HD picture since this frame (0: no) */
 } Entry;
 
 #define PAL_INDEX 0xFFFFFFFFu                /* the key's palette for an index image */
@@ -873,6 +874,17 @@ static void nap(void) {                      /* a millisecond */
 #endif
 }
 
+/* For the log: pictures seen with the original texture first, the longest
+ * wait for one, and HD pictures dropped to make room for others (they may
+ * have to be loaded again). */
+static unsigned pops, pop_most, pop_dropped;
+static char pop_name[64];
+void texpack_log_pops(void) {
+    if (pops) rt_log("texpack: %u textures were seen before their HD picture was in; the longest for %u frames (%s)", pops, pop_most, pop_name);
+    if (pop_dropped) rt_log("texpack: %u HD pictures dropped to make room for others (the limit: %zu MB)", pop_dropped, g_hd_budget >> 20);
+    pops = pop_most = pop_dropped = 0;
+}
+
 /* Being drawn and not loaded yet: games often draw a still picture once
  * (a text on a black screen) and keep it on screen, so drawing the original
  * this time would keep it for good. When it's the only picture coming, wait
@@ -1052,7 +1064,16 @@ void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah) {
     if (e->state == E_NONE) request_at(e, 1);
     if (e->state == E_QUEUED) take_done();           /* (loaded while nothing was drawn, a black screen: texpack_frame hasn't run) */
     if (e->state == E_QUEUED) draw_wait(e);
+    if (e->state == E_QUEUED && !e->late) e->late = g_frame;
     if (e->state != E_READY) return;
+    if (e->late) {
+        unsigned n = g_frame - e->late;
+        e->late = 0;
+        if (n && n < 600) {                      /* (longer: it was off the screen in between) */
+            pops++;
+            if (n > pop_most) { pop_most = n; snprintf(pop_name, sizeof pop_name, "%s", e->name); }
+        }
+    }
     int ppp = texels_per_word(p->depth);
     int tw = t->ow * ppp, th = t->oh;
     if (e->img.w % tw || e->img.h % th) {
@@ -1100,6 +1121,7 @@ void texpack_frame(void) {
         old->state = E_NONE;
         old->filled = 0;
         st.evicted++;
+        pop_dropped++;
     }
     static unsigned last;
     static int stats = -1;

@@ -387,6 +387,8 @@ static void log_timing(void) {
     char even[160];
     smooth_even_text(even, sizeof even);
     rt_log("timing: %s", even);
+    smooth_log_turns();
+    texpack_log_pops();
     sum_frame_ms = sum_paint_ms = 0;
     n_frame_ms = n_paint_ms = 0;
 }

@@ -108,6 +108,16 @@ void smooth_reset(void) {
 static int replaying, why;                       /* RT_SMOOTH_WHY: say why a picture isn't redrawn */
 void smooth_replaying(int on) { replaying = on; }
 
+/* For the log: extra pictures between two far apart, where the game may not
+ * have drawn enough past the edge (gs_drivers.c: past_edge). */
+static unsigned far_turns;
+static double far_most;
+void smooth_log_turns(void) {
+    if (far_turns) rt_log("smooth: %u extra pictures in turns of more than 15 degrees at once (the most: %.0f): the sides may show gaps", far_turns, far_most * 180 / M_PI);
+    far_turns = 0;
+    far_most = 0;
+}
+
 static int active(void) {
     static int test = -1;
     if (test < 0) {
@@ -440,6 +450,7 @@ static void way_make(Way *w, const Cam *a, const Cam *b) {
         for (int i = 0; i < 3; i++) dist += (b->C[i] - a->C[i]) * (b->C[i] - a->C[i]);
         double z = a->h > 0 && b->h > 0 ? b->h / a->h : 1;
         w->cut = !(ang < M_PI / 4 && dist < 600.0 * 600.0 && z < 1.25 && z > 0.8);
+        if (!w->cut && ang > 15 * M_PI / 180) { far_turns++; if (ang > far_most) far_most = ang; }
         if (why) rt_log("smooth: camera %u->%u: turn %.2f deg, moved %.1f, f %.2f%s", w->va, w->vb, ang * 180 / M_PI, sqrt(dist), f, w->cut ? ": a cut" : "");
         if (!w->cut) {
             w->zoom = 1 + (z - 1) * f;
