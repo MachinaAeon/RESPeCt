@@ -241,7 +241,7 @@ $(WDBUILD)/rc/%.o: $(RC)/src/%.c
 
 # What shows the version is made again with each commit and when the
 # version changes
-VERSIONED_O = $(DBUILD)/src/ra.o $(WDBUILD)/src/ra.o $(BUILD)/src/ra.o $(WBUILD)/src/ra.o $(WDBUILD)/src/main_win32.o $(WBUILD)/src/main_win32.o $(DBUILD)/src/main_sdl.o
+VERSIONED_O = $(DBUILD)/src/ra.o $(DBUILD)/src/logbook.o $(WDBUILD)/src/ra.o $(WDBUILD)/src/logbook.o $(BUILD)/src/ra.o $(BUILD)/src/logbook.o $(WBUILD)/src/ra.o $(WBUILD)/src/logbook.o $(WDBUILD)/src/main_win32.o $(WBUILD)/src/main_win32.o $(DBUILD)/src/main_sdl.o
 $(VERSIONED_O): $(wildcard ../.git/HEAD ../.git/index) $(VERSION_STAMP)
 
 # the title picture is built into the program (src/title_art.c)
