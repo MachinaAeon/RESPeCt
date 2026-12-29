@@ -3828,7 +3828,7 @@ int main(int argc, char **argv) {
     if (!find_disc(arg, disc, sizeof disc)) {
         char msg[1600];
         snprintf(msg, sizeof msg,
-                 "This needs your copy of Resident Evil Survivor (USA).\n\n"
+                 "This needs your copy of Resident Evil Survivor (USA or European).\n\n"
                  "Put your disc image (a .bin/.cue pair or a .chd) in this folder:\n%s\n\n"
                  "or start the program with its path: ./RESPeCt /path/to/disc.cue%s",
                  base_dir, arg ? "\n\n(The one given can't be used: resurv.log says why.)" : "");

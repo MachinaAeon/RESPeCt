@@ -3,7 +3,7 @@
  * The player puts their copy of the game next to the exe (or in a folder
  * there): a .bin/.cue pair, a .chd, a .ccd/.img, or the .zip those came
  * in (unpacked for the moment into a "disc" folder). Each one found is
- * checked (src/discimg.c: it must be the USA release, an exact copy); the
+ * checked (src/discimg.c: it must be the USA release or the English European one, an exact copy); the
  * first good one is copied to data\disc.bin, which the game plays from from
  * then on, so the player's own image can be deleted. If none is good, the
  * player is told what was found and why it can't be used, and can look
@@ -255,7 +255,7 @@ static int pick_file(HWND owner, char *path, size_t n) {
     of.lpstrFilter = "Disc images (*.cue, *.bin, *.chd, *.img, *.ccd, *.zip)\0*.cue;*.bin;*.chd;*.img;*.ccd;*.zip\0All files\0*.*\0";
     of.lpstrFile = path;
     of.nMaxFile = (DWORD)n;
-    of.lpstrTitle = "Choose your Resident Evil Survivor (USA) disc image";
+    of.lpstrTitle = "Choose your Resident Evil Survivor disc image (USA or European)";
     of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     return GetOpenFileNameA(&of);
 }
@@ -334,12 +334,12 @@ int setup_find_disc(HWND owner, const char *arg, const char *ini, char *path, si
         if (found[0])
             snprintf(msg, sizeof msg,
                      "Found %s, but it can't be used: %s.\n\n"
-                     "This folder needs a copy of Resident Evil Survivor (USA):\n%s\n\n"
+                     "This folder needs a copy of Resident Evil Survivor (USA or European):\n%s\n\n"
                      "Yes: look again    No: choose the file yourself    Cancel: quit",
                      found, why, dir);
         else
             snprintf(msg, sizeof msg,
-                     "Welcome! This needs your copy of Resident Evil Survivor (USA).\n\n"
+                     "Welcome! This needs your copy of Resident Evil Survivor (USA or European).\n\n"
                      "Put your disc image into this folder (it's opening now):\n%s\n\n"
                      "A .bin/.cue pair, a .chd, or the .zip they came in all work.\n"
                      "Then click Yes.\n\n"

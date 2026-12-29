@@ -73,10 +73,11 @@ void prepare_progress(double f, const char *text) {
 }
 
 static int code_for(const char *why) {
-    if (strstr(why, "European")) return PREP_EUROPE;
-    if (strstr(why, "Japanese")) return PREP_JAPAN;
+    /* (discimg.c's words; most name the releases it does take too) */
+    if (strstr(why, "the Japanese release")) return PREP_JAPAN;
+    if (strstr(why, "a European release")) return PREP_EUROPE;
     if (strstr(why, "different PlayStation game") || strstr(why, "isn't a PlayStation disc")) return PREP_OTHER_GAME;
-    if (strstr(why, "incomplete") || strstr(why, "exact copy") || strstr(why, "read to the end")) return PREP_BAD_COPY;
+    if (strstr(why, "incomplete") || strstr(why, "exact copy") || strstr(why, "read to the end") || strstr(why, "good copy")) return PREP_BAD_COPY;
     return PREP_UNREADABLE;
 }
 

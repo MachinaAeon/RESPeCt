@@ -1,11 +1,12 @@
 # RESPeCt
 
 **RESPeCt** is a free, unofficial PC version of *Resident Evil Survivor*
-(PlayStation, USA, `SLUS-01087`), native on Windows and Linux. It's built
+(PlayStation, USA `SLUS-01087` or Europe `SLES-02732`), native on Windows and
+Linux. It's built
 on a decompilation of the game, not an emulator. It adds full
 mouse-and-keyboard aiming, widescreen and high resolutions up to 8x (drawn on
 your graphics card or CPU), controller support, HD texture pack support, mod
-support, French, Spanish and Portuguese text, RetroAchievements, and quick
+support, English, French, Spanish and Portuguese text and menus, RetroAchievements, and quick
 saves.
 
 It contains **no code or data from the game**. You supply your own copy of
@@ -14,8 +15,8 @@ the disc, and RESPeCt installs what it needs from it.
 ## Playing
 
 1. Download `RESPeCt-<version>-windows-x64.zip` from [Releases](../../releases) and unzip it anywhere.
-2. Put your disc image of *Resident Evil Survivor* (USA) in the same folder
-   as `RESPeCt.exe`. Any of these work:
+2. Put your disc image of *Resident Evil Survivor* (USA or European) in the
+   same folder as `RESPeCt.exe`. Any of these work:
    - a `.bin` and `.cue` pair
    - a `.chd`
    - the `.zip` they came in
@@ -23,9 +24,12 @@ the disc, and RESPeCt installs what it needs from it.
    the game's data into a `data` folder, about 430 MB. After that you can
    delete your disc image.
 
-The image must be an exact copy of the USA release. The European and
-Japanese releases can't be used. `.iso` files can't be used either, because
-they leave out the music and voices. If something's wrong, RESPeCt tells you
+The image must be an exact copy of the USA release (`SLUS-01087`) or the
+English European one (`SLES-02732`, also with Tío Victor's Spanish
+translation applied). The European disc plays at the USA release's full 60 Hz,
+and mods, HD textures and quick saves work with it. The other European
+releases and the Japanese one can't be used. `.iso` files can't be used
+either, because they leave out the music and voices. If something's wrong, RESPeCt tells you
 what it found.
 
 Everything RESPeCt writes stays in its own folder: settings, saves, the
@@ -116,6 +120,8 @@ gets every original, named the way a mod names it. See
 
 ### Languages (optional)
 
+If your European disc (`SLES-02732`) has Tío Victor's Spanish translation on
+it, just play it: the game and RESPeCt's menus are in Spanish. Otherwise,
 RESPeCt builds French, Spanish and Portuguese versions as mods, from your own
 discs; nothing of them comes with it. In **Esc › Mods**:
 
@@ -129,6 +135,10 @@ discs; nothing of them comes with it. In **Esc › Mods**:
 Each goes into the `mods` folder and applies on the next start. RESPeCt adds
 what the disc lacks: its option screens, menus and subtitles where the
 release had none.
+
+RESPeCt's own menus and messages follow the game's language: Spanish, French
+or Brazilian Portuguese. **Esc › Display › Language** (`language`) picks one
+yourself.
 
 ### Achievements (optional)
 
@@ -205,6 +215,13 @@ widescreen a cutscene shows 4:3, with black at the sides. **Quick turn**
 stepping back, as in Resident Evil 3 (keyboard: S, then Shift); Shift held
 first doesn't, so a step back in a fight stays a step back.
 `quick_turn_gun` does the same with the light gun's Move while aiming keys.
+
+**Exploding heads and lost arms:** Esc > Game & cheats has two settings, both
+off by default. With **Exploding heads** (`exploding_heads`), a zombie's head
+bursts when a shot at it kills. With **Zombies lose arms** (`arms_off`),
+shooting an arm can take it off at the elbow or the shoulder. That one is code
+Capcom left unused in the game, with its own odds and damage: each whole arm
+gone has the zombie take 35% more.
 
 **Modifiers and the debug menu:** Esc > Game & cheats has four sliders, all
 at 100 (the game as Capcom made it) until you move them: **Enemy health**,

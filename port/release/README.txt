@@ -1,15 +1,15 @@
 RESPeCt - Resident Evil Survivor PC port
 ========================================
 
-RESPeCt is a fan-made PC version of Resident Evil Survivor (PlayStation,
-USA) with mouse aiming, widescreen and high resolutions. It's free, and it
+RESPeCt is a fan-made PC version of Resident Evil Survivor (PlayStation)
+with mouse aiming, widescreen and high resolutions. It's free, and it
 contains nothing from the game: it plays your own copy of the disc.
 
 SETTING UP
 ----------
 1. Unzip this folder anywhere you like.
-2. Put your disc image of Resident Evil Survivor (USA, SLUS-01087) in the
-   same folder as RESPeCt.exe. Any of these work:
+2. Put your disc image of Resident Evil Survivor (USA, SLUS-01087, or
+   Europe, SLES-02732) in the same folder as RESPeCt.exe. Any of these work:
      - the .bin and .cue files
      - a .chd file
      - the .zip they came in
@@ -18,9 +18,14 @@ SETTING UP
    one time only). After that your disc image isn't needed: you can delete
    it, and the game starts straight away from then on.
 
-The disc image must be an exact copy of the USA release. The European and
-Japanese releases, and .iso files (which leave out the music and voices),
-can't be used; the game tells you if that's what it found.
+The disc image must be an exact copy of the USA release or the English
+European one (SLES-02732, also with Tío Victor's Spanish translation
+applied: the game and RESPeCt's menus are then in Spanish). The other
+European releases, the Japanese one, and .iso files (which leave out the
+music and voices) can't be used; the game tells you if that's what it found.
+
+RESPeCt's own menus follow the game's language (Spanish, French, Brazilian
+Portuguese); Esc > Display > Language picks one yourself.
 
 HD TEXTURES (OPTIONAL)
 ----------------------
@@ -173,6 +178,9 @@ Controller (Xbox controllers; PlayStation and others through Steam Input):
   and doors.
   Esc > Game has Skip door transitions and Skip cutscenes, which do that by
   themselves (the cutscenes the game lets you skip are cut at once), and
+  Exploding heads and Zombies lose arms (Esc > Game & cheats, off by
+  default): a zombie's head bursts when a shot at it kills; shooting an
+  arm can take it off, with code Capcom left unused in the game.
   Quick turn: sprint while stepping back turns you around, as in
   Resident Evil 3 (keyboard: S + Shift).
   L3 + R3 opens the settings: LB / RB pages, d-pad choose and change,

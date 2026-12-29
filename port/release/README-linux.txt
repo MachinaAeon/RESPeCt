@@ -1,8 +1,8 @@
 RESPeCt - Resident Evil Survivor PC port, for Linux
 ===================================================
 
-RESPeCt is a fan-made PC version of Resident Evil Survivor (PlayStation,
-USA) with mouse aiming, widescreen and high resolutions. It's free, and it
+RESPeCt is a fan-made PC version of Resident Evil Survivor (PlayStation)
+with mouse aiming, widescreen and high resolutions. It's free, and it
 contains nothing from the game: it plays your own copy of the disc. This is
 the native Linux version (x86-64).
 
@@ -17,11 +17,13 @@ SETTING UP
    The text uses the DejaVu Sans font in the fonts folder; a font.ttf of
    your own next to the program is used instead if you put one there.
 2. Unpack this folder anywhere you like.
-3. Put your disc image of Resident Evil Survivor (USA, SLUS-01087) in the
-   same folder (the .bin and .cue, or a .chd), then run ./RESPeCt, or give
-   its path: ./RESPeCt /path/to/survivor.cue
+3. Put your disc image of Resident Evil Survivor (USA, SLUS-01087, or
+   Europe, SLES-02732) in the same folder (the .bin and .cue, or a .chd),
+   then run ./RESPeCt, or give its path: ./RESPeCt /path/to/survivor.cue
 
-The disc image must be an exact copy of the USA release. resurv.ini,
+The disc image must be an exact copy of the USA release or the English
+European one (SLES-02732, also with Tío Victor's Spanish translation
+applied: the game and RESPeCt's menus are then in Spanish). resurv.ini,
 resurv.log, saves/, mods/ and screenshots/ are made next to the program.
 The Windows version's resurv.ini, quick saves and mods work here too.
 
@@ -111,6 +113,9 @@ opens the settings. Keys and controller buttons can be changed in the
 settings (Keys and Controller pages).
 Esc > Game has Skip door transitions and Skip cutscenes, which skip them
 by themselves (the cutscenes the game lets you skip are cut at once), and
+Exploding heads and Zombies lose arms (Esc > Game & cheats, off by
+default): a zombie's head bursts when a shot at it kills; shooting an
+arm can take it off, with code Capcom left unused in the game.
 Quick turn: sprint while stepping back turns you around, as in Resident
 Evil 3 (keyboard: S + Shift).
 Light gun: Esc > Controls > Light gun plays as the European release did with

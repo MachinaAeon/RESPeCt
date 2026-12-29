@@ -6,7 +6,7 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your disc image of Resident Evil Survivor, USA release (SLUS-01087): pick the .cue file with its .bin beside it, or a .chd. The European and Japanese releases and .iso files can't be used.",
+      "label": "Your disc image of Resident Evil Survivor, the USA release (SLUS-01087) or the English European one (SLES-02732): pick the .cue file with its .bin beside it, or a .chd. The other releases and .iso files can't be used.",
       "formats": [
         {
           "type": "file",
@@ -19,7 +19,8 @@
       ],
       "check": {
         "ids": [
-          "SLUS-01087"
+          "SLUS-01087",
+          "SLES-02732"
         ]
       },
       "dumps": [
@@ -564,11 +565,11 @@
   },
   "exit_codes": {
     "2": "The game isn't installed yet: set it up again with your disc image.",
-    "3": "That's the European release. RESPeCt needs the USA release (SLUS-01087).",
-    "4": "That's the Japanese release (Biohazard Gun Survivor). RESPeCt needs the USA release (SLUS-01087).",
-    "5": "That's a different PlayStation game. RESPeCt needs Resident Evil Survivor, USA release (SLUS-01087).",
+    "3": "That's a European release RESPeCt can't play. It needs the USA release (SLUS-01087) or the English European one (SLES-02732).",
+    "4": "That's the Japanese release (Biohazard Gun Survivor). RESPeCt needs the USA release (SLUS-01087) or the English European one (SLES-02732).",
+    "5": "That's a different PlayStation game. RESPeCt needs Resident Evil Survivor, the USA release (SLUS-01087) or the English European one (SLES-02732).",
     "6": "That file can't be read as a CD image. Pick the .cue (with its .bin) or a .chd; .iso files leave out the music and voices.",
-    "7": "That disc image isn't an exact copy of the USA disc (a Redump dump is needed), or it's incomplete.",
+    "7": "That disc image isn't an exact copy of the disc (a Redump dump is needed), or it's incomplete.",
     "8": "The game's data couldn't be written: is the drive full? It needs about 430 MB.",
     "9": "The HD texture pack couldn't be unpacked (the game is installed and plays without it). Pick the pack's own .rar, .zip or .7z; on Windows 10 a .rar needs unpacking into the game's folder with 7-Zip instead. Its log line says more."
   },

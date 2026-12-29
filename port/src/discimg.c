@@ -272,7 +272,7 @@ int disc_verify(char *err, size_t n) {
         else if (strstr(cnf, "SLPS_"))
             snprintf(err, n, "it's the Japanese release (Biohazard Gun Survivor); this port needs the USA (SLUS-01087) or European (SLES-02732) one");
         else
-            snprintf(err, n, "it's a different PlayStation game; this port needs Resident Evil Survivor (USA, SLUS-01087)");
+            snprintf(err, n, "it's a different PlayStation game; this port needs Resident Evil Survivor (USA, SLUS-01087, or European, SLES-02732)");
         return 0;
     }
     if (nsectors < DISC_SECTORS) {
