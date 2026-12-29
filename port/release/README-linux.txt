@@ -23,7 +23,9 @@ SETTING UP
 
 The disc image must be an exact copy of the USA release or the English
 European one (SLES-02732, also with Tío Victor's Spanish translation
-applied: the game and RESPeCt's menus are then in Spanish). resurv.ini,
+applied: the game and RESPeCt's menus are then in Spanish). So far the
+European one has only been tested with the translation applied; the
+untouched English disc should work too. resurv.ini,
 resurv.log, saves/, mods/ and screenshots/ are made next to the program.
 The Windows version's resurv.ini, quick saves and mods work here too.
 
