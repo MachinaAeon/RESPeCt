@@ -235,10 +235,15 @@ void plat_frame(void) {
             if (sscanf(q, "%u:%x=%x", &pf, &pa, &pv) == 3 && pf == g_frame) MEM_W16(pa, pv);
         if (getenv("RT_PCLOG") && g_frame % 50 == 0) rt_log("pc %08X ra %08X", g_poll_pc, R[31]);
         /* RT_DOOR_AT=frame:n: take the room's door n then, as the door script
-         * does once it opens (room_change.c, n_op_Door) */
+         * does once it opens (room_change.c, n_op_Door): the first frame from
+         * then on that the player's been in control for a while, as only then can they */
         const char *dr = getenv("RT_DOOR_AT");
         unsigned dfr; int dn;
-        if (dr && sscanf(dr, "%u:%d", &dfr, &dn) == 2 && dfr == g_frame) {
+        static int door_taken, free_for;             /* (a room's opening scene can start a moment after) */
+        free_for = MEM_R32(0x8006C118) == 6 && MEM_R8(0x80062DEC) && MEM_R32(0x800BB19C) == 1 ? free_for + 1 : 0;
+        if (dr && !door_taken && sscanf(dr, "%u:%d", &dfr, &dn) == 2 && dfr <= g_frame && free_for > 90 && !MEM_R16(0x800B3D2C) && MEM_R32(0x800B3D30) >= 0x80000000u && (int16_t)MEM_R16(0x800B3D36) > 0) {
+            door_taken = 1;
+            dn %= (int16_t)MEM_R16(0x800B3D36);  /* (the room's own) */
             uint32_t door = MEM_R32(0x800B3D30) + (uint32_t)dn * 0x18;
             uint16_t c = (uint16_t)MEM_R16(door + 2);
             MEM_W16(0x800B3D2C, 1);

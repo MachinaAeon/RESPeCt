@@ -21,6 +21,7 @@
  * with tools/eq). */
 #include "libgs.h"
 #include <math.h>
+#include <stdlib.h>
 #include "poll.h"
 void n_gs_DivF3(void);
 void n_gs_Midpoint3S(void);
@@ -452,18 +453,18 @@ void n_gs_DivMidpointF(void) {
 /* The two packet areas (libgs.h PACKET_AREA) lie one after the other, and
  * the second ends where the stage's program begins: a picture with too many
  * polygons would write over the stage's functions, and the game would call
- * a polygon (#30). The game never looks. Here, half full, the rest of the
- * picture goes on in the PS1's missing memory (RAM_SPILL), with room for
- * several times as much; if a mod has that memory, the rest of the model is
- * left out, and the log says so. A normal picture stays in the first half.
- * 1: no room (stop). */
+ * a polygon (#30). The game never looks. Here every picture in a room is
+ * drawn in the PS1's missing memory (RAM_SPILL), with room for ten times as
+ * much: waiting till an area is half full wasn't enough, one model can be
+ * more than what's left. If a mod has that memory, the rest of a model is
+ * left out near the end, and the log says so. 1: no room (stop). */
 static int packets_full(void) {
     const u32 pk = g_packetArea, last = PACKET_AREA + 2 * PACKETS_LEN;   /* (the stage's program) */
     if (MEM_R32(0x8006C118u) != 6) return 0;
     if (port_packet_base == PACKET_AREA || port_packet_base == PACKET_AREA + PACKETS_LEN) {
-        /* (with Smooth camera's margin, from the start: one room's model can
-         * then be more than half an area by itself) */
-        if (!g_smooth_camera && pk < port_packet_base + PACKETS_LEN - PACKETS_KEEP) return 0;
+        static int own = -1;                     /* RT_OWN_PACKETS: as long as there's room, to compare the memory with the original's */
+        if (own < 0) own = getenv("RT_OWN_PACKETS") != NULL;
+        if (own && !g_smooth_camera && pk < port_packet_base + PACKETS_LEN - PACKETS_KEEP) return 0;
         if (spill_free()) {
             port_packet_base = SPILL_AT + (port_packet_base == PACKET_AREA ? 0 : SPILL_LEN);
             g_packetArea = port_packet_base;

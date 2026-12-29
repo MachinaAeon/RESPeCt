@@ -5,6 +5,7 @@
  * is a new one every start, and the player has started again by the time
  * they send it). */
 #define _GNU_SOURCE
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -60,15 +61,43 @@ static int same_text(const char *a, const char *b, size_t n) {
     }
     return 1;
 }
+#ifdef _WIN32
+static char *strcasestr(const char *s, const char *w) {
+    size_t n = strlen(w);
+    for (; *s; s++) if (!_strnicmp(s, w, n)) return (char *)s;
+    return NULL;
+}
+#endif
+static char name[2][80];                         /* the achievements account's: as written in the settings, as shown */
+void log_hide_name(int k, const char *s) { snprintf(name[k], sizeof name[k], "%s", s ? s : ""); }
 void log_private(char *s) {
-    if (!home_n) return;
-    for (char *p = s; *p; p++) {
+    for (int k = 0; k < 2; k++) {
+        size_t n = strlen(name[k]);
+        for (char *p = s; n >= 2 && (p = strcasestr(p, name[k])) != NULL;) {
+            size_t rest = strlen(p + n);
+            if ((p > s && isalnum((unsigned char)p[-1])) || isalnum((unsigned char)p[n])) { p++; continue; }   /* (a part of a word) */
+            if ((size_t)(p - s) + 9 + rest + 1 > LOG_LINE) break;
+            memmove(p + 9, p + n, rest + 1);
+            memcpy(p, "(account)", 9);
+            p += 9;
+        }
+    }
+    for (char *p = s; home_n && *p; p++) {
         if (!same_text(p, home, home_n)) continue;
         char after = p[home_n];
         if (after && after != '/' && after != '\\' && after != '"' && after != ' ' && after != '\n') continue;   /* (another's: bob, bobby) */
         *p = '~';
         memmove(p + 1, p + home_n, strlen(p + home_n) + 1);
     }
+    static const char *const homes[] = {"\\Users\\", "/Users/", "/home/", "\\home\\"};   /* (another account's, or by Wine's name) */
+    for (size_t i = 0; i < sizeof homes / sizeof *homes; i++)
+        for (char *p = s; (p = strcasestr(p, homes[i])) != NULL;) {
+            p += strlen(homes[i]);
+            size_t n = strcspn(p, "\\/\"");
+            if (n < 1 || !strncmp(p, "Public", 6)) continue;
+            *p = '~';
+            memmove(p + 1, p + n, strlen(p + n) + 1);
+        }
 }
 
 static void clock_text(char *out, size_t n, const char *how) {

@@ -9,6 +9,8 @@ void log_crash(void *exception);                 /* Windows: an EXCEPTION_POINTE
 void log_frame(void);                            /* a frame of the game's */
 void log_beat(void);                             /* it's still running (its menus) */
 void log_spot(const char *why);                  /* the room, and where the player stands */
-void log_private(char *line);                    /* no user's name in the paths */
+#define LOG_LINE 2048                            /* the longest line */
+void log_private(char *line);                    /* no user's name in the paths, nor the account's */
+void log_hide_name(int k, const char *name);     /* the account's name: 0 as in the settings, 1 as it's shown */
 void config_log(int all);                        /* config.c: the settings that aren't the default, or what changed since */
 #endif

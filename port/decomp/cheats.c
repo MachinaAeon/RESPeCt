@@ -47,6 +47,8 @@ int mods_changed(void);
  * debug_menu_request: 1 if the title screen is up to take it (the
  * platform layer's button); debug_menu_title_frame: from title_Frame,
  * every frame of the title; debug_menu_mode: from kernel_ModeLoad. */
+int debug_menu_up(void);
+void rt_log(const char *fmt, ...);
 static int debug_asked, debug_go, debug_used;
 static uint32_t title_seen;
 extern uint32_t g_frame;
@@ -75,7 +77,29 @@ void debug_menu_title_frame(void) {
     GV(u32, 0x800805BC) = 1;
     debug_go = 1;
 }
+/* The stage and room picked in it: the finished game's start goes over them
+ * with its own (test_InitState: stage 7 room 4, the opening), so whatever
+ * was picked, a new game began. Kept as the game's part (mode 1) is loaded
+ * from it, for the one start. */
+static int pick_stage = -1, pick_room;
+int debug_menu_start(int32_t *stage, int32_t *room) {
+    /* Rooms the finished disc has no, or not all, of (stage 4 room 0 is the
+     * menu's own "mountain path"), or that need the one before (stage 3
+     * room 1): the game writes over its own memory. The nearest there is. */
+    static const int8_t broken[][3] = {{3, 1, 0}, {4, 0, 1}, {8, 4, 3}, {12, 11, 10}, {15, 0, 1}};
+    if (pick_stage < 0) return 0;
+    for (unsigned i = 0; i < sizeof broken / sizeof *broken; i++)
+        if (pick_stage == broken[i][0] && pick_room == broken[i][1]) {
+            rt_log("debug menu: stage %d room %d isn't whole on the disc: room %d", pick_stage, pick_room, broken[i][2]);
+            pick_room = broken[i][2];
+        }
+    *stage = pick_stage;
+    *room = pick_room;
+    pick_stage = -1;
+    return 1;
+}
 u32 debug_menu_mode(u32 mode) {
+    if (mode == 1 && debug_menu_up()) { pick_stage = GV(s32, 0x80062DB8); pick_room = GV(s32, 0x80062D9C); }
     if (!debug_go) return mode;
     debug_go = 0;
     if (mode != 5) return mode;

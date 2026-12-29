@@ -69,6 +69,20 @@ void n_test_InitState(void) {
         }
     }
     GV(u32, 0x800A8614) = 0;
+    {   /* the debug menu's choice (cheats.c), with the part of the big rooms
+         * to start in, as Capcom's room warp had it (debug_room.c): without
+         * it a room's scenery is nowhere, and the game wrote zeros over the
+         * whole memory */
+        extern int debug_menu_start(int32_t *stage, int32_t *room);
+        static const u32 parts[5] = {0, 0xC, 0x11, 0x12, 0x13};
+        int32_t st, rm;
+        if (GAME_TYPE == 0 && debug_menu_start(&st, &rm)) {
+            START_STAGE = st;
+            START_ROOM = rm;
+            if (st == 5) GV(u32, 0x800A8614) = 2;
+            if (st == 1 && rm >= 0 && rm < 5) GV(u32, 0x800A8614) = parts[rm];
+        }
+    }
     GV(u32, 0x800B3D44) = 0;
     GV(s32, 0x800B3D4C) = -1;
     GV(u32, 0x800B3CB8) = 0;

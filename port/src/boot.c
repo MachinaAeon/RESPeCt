@@ -20,7 +20,7 @@ int g_opt_scale = 1, g_opt_threads = 0;
 void rt_log(const char *fmt, ...) {
     va_list ap;
     FILE *f = logf ? logf : stderr;
-    char s[2048];                            /* (written in one go: other threads write here too) */
+    char s[LOG_LINE];                          /* (written in one go: other threads write here too) */
     va_start(ap, fmt);
     vsnprintf(s, sizeof s, fmt, ap);
     va_end(ap);

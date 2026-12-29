@@ -15,6 +15,7 @@
 #include <pthread.h>
 #endif
 #include "rt.h"
+#include "logbook.h"
 #include "config.h"
 #include "lang.h"
 #include "rc_client.h"
@@ -559,7 +560,10 @@ static void event_handler(const rc_client_event_t *e, rc_client_t *c) {
     }
 }
 
-static void log_message(const char *message, const rc_client_t *c) { (void)c; rt_log("rcheevos: %s", message); }
+static void log_message(const char *message, const rc_client_t *c) {
+    (void)c;
+    rt_log("rcheevos: %s", strstr(message, "logged in successfully") ? "logged in successfully" : message);   /* (without the name: log_hide_name) */
+}
 
 /* ------------------------------------------------------------ start */
 /* For tests (resurv_headless, RT_RA_HASH): the disc's hash in the log. */
@@ -624,6 +628,7 @@ static void logged_in(int result, const char *error, rc_client_t *c, void *ud) {
         settings_changed = 1;
     }
     if (g_cfg.ra_password[0]) { g_cfg.ra_password[0] = 0; settings_changed = 1; }   /* the token from now on */
+    log_hide_name(1, u ? u->display_name : NULL);
     say("RetroAchievements: logged in as %s", u && u->display_name ? u->display_name : g_cfg.ra_user);
     load_game();
 }
@@ -636,6 +641,7 @@ static void start(void) {
         say("Achievements are on, but resurv.ini has no RetroAchievements account yet (ra_user, ra_password)");
         return;
     }
+    log_hide_name(0, g_cfg.ra_user);
     lock_init();
     client = rc_client_create(read_memory, server_call);
     if (!client) return;

@@ -334,7 +334,7 @@ static void audio_init(void) {
             WAVEOUTCAPSA caps;
             if (waveOutGetDevCapsA(d, &caps, sizeof caps) != MMSYSERR_NOERROR) continue;
             r = waveOutOpen(&dev, d, &f, 0, 0, CALLBACK_NULL);
-            if (r == MMSYSERR_NOERROR) rt_log("audio: playing on device %u, %s", (unsigned)d, caps.szPname);
+            if (r == MMSYSERR_NOERROR) rt_log("audio: playing on device %u, %s", (unsigned)d, strstr(caps.szPname, "'s ") || strstr(caps.szPname, "\x92s ") ? "named after someone" : caps.szPname);
             else {
                 dev = NULL;
                 if (!logged) { waveOutGetErrorTextA(r, why, sizeof why); rt_log("audio: device %u (%s) didn't open (error %u: %s)", (unsigned)d, caps.szPname, (unsigned)r, why); }
