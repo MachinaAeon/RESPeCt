@@ -31,6 +31,7 @@ typedef struct {
 int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w, int *h);
 /* f for now, from when the last pictures were shown (seconds, any clock) */
 double smooth_fraction(double now);
+void smooth_stale(int on);                        /* the room's textures are being replaced: don't redraw what's shown */
 double smooth_clock(void);                        /* seconds */
 void smooth_hold(double seconds);                 /* the game holds the picture shown this much longer */
 /* How many pictures between two of the game's frames there's time for, and when each is made (smooth_pace.c) */

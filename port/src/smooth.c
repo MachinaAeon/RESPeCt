@@ -88,12 +88,21 @@ int smooth_holds(const HdImg *im) {
     return nheld && bsearch(&im, held, (size_t)nheld, sizeof *held, cmp_ptr) != NULL;
 }
 
+/* The game loads a document's pictures and palettes over the room's as one is
+ * picked up, with the room still shown (its last picture comes up during it),
+ * and the room's back at the end (item_pickup.c). A picture can't be drawn
+ * again from them meanwhile (it was a jumble): each stays as the game drew it,
+ * until the first one drawn after. */
+static int stale;                                 /* 2: during it, 1: until the next picture */
+void smooth_stale(int on) { stale = on ? 2 : stale ? 1 : 0; }
+
 void smooth_reset(void) {
     nheld = nheld_next = 0;
     rec.n = 0; rec.cam = 0; rec.threed = rec.tainted = 0;
     memset(rec.from, 0, sizeof rec.from);
     shown[0].n = shown[1].n = 0;
     shown[0].cam = shown[1].cam = 0;
+    stale = 0;
 }
 
 static int replaying, why;                       /* RT_SMOOTH_WHY: say why a picture isn't redrawn */
@@ -312,6 +321,7 @@ void smooth_flip(int x, int y) {
     }
     qsort(held, (size_t)nheld, sizeof *held, cmp_ptr);
     s->serial = ++serial;
+    if (stale == 1) stale = 0;
     static int rotcheck = -1;
     if (rotcheck < 0) rotcheck = getenv("RT_SMOOTH_ROTCHECK") != NULL;
     if (rotcheck && shown[1].cam && s->cam) {
@@ -1200,7 +1210,7 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
     if (test < 0) { test = getenv("RT_SMOOTH") != NULL || getenv("RT_SMOOTH_TEST") != NULL; only = getenv("RT_SMOOTH_ONLY"); }
     int cam = test ? !only || !strcmp(only, "camera") : g_smooth_camera;
     int motion = test ? !only || !strcmp(only, "motion") : g_smooth_motion;
-    if (!a->n || !a->threed || a->tainted || a->fed) {
+    if (!a->n || !a->threed || a->tainted || a->fed || stale) {
         if (why) rt_log("smooth: not redrawn: %d ops, %d 3D, tainted %d, made from the screen %d", a->n, a->threed, a->tainted, a->fed);
         return 0;
     }

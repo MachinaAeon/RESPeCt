@@ -27,6 +27,7 @@
 void n_pickup_PlaceModel(void);
 void n_op_PickUp(void);
 void n_pickup_Step(void);
+void smooth_stale(int on);
 
 #define PICKUP_MODELS   0x800BBC18u   /* 4 x 0x14 bytes */
 #define ITEM_MODEL      0x800B56F8u   /* the shown model (an object record) */
@@ -422,6 +423,7 @@ void n_pickup_Step(void) {
         g_buttonsPrev = 0;
         g_buttons = 0;
         GV(u32, 0x800B3D38) = 3;
+        smooth_stale(1);                              /* (the port's: src/smooth.c) */
         GS(u32, sp + 0x10) = g_dataBuf + 0xEA60;
         GCALL4(F_FILE_LOAD, 0x8006C4E4u, 0x80058558u, 0x800A261Cu, 0x14);
         u32 buf = g_dataBuf;
@@ -429,6 +431,7 @@ void n_pickup_Step(void) {
         GCALL2(0x8001304Cu, 1, 0x800C3F58u);
         GCALL1(0x8001306Cu, 1);
         GCALL0(0x800735F4u);
+        smooth_stale(0);
         D_80062DEC = 1;
         GV(u32, 0x800B3D38) = 0;
         if (D_800A866C != 2) { V0 = 1; return; }
