@@ -185,7 +185,7 @@ $(WDBUILD)/respect_res.o: res/respect.rc res/respect.manifest res/respect.ico re
 	$(WINDRES) --target=x86_64-w64-mingw32 -I res -DRESPECT_VERSION_STR='\"$(RESPECT_VERSION)\"' -DRESPECT_VERSION_NUMS=$(VERSION_NUMS) -i res/respect.rc -o $@
 
 $(WDBUILD)/RESPeCt.exe: $(WDSRC_O) $(WDDECOMP_O) $(WDMETA_O) $(WDBUILD)/src/main_win32.o $(WDBUILD)/chdr.o $(WDBUILD)/respect_res.o $(RC_SRCS:$(RC)/src/%.c=$(WDBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(WDBUILD)/rla/%.o)
-	$(WIN_CC) -fuse-ld=lld -s -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -lmsimg32 -l:libwinpthread.a
+	$(WIN_CC) -fuse-ld=lld -s -Wl,-Map,$(WDBUILD)/RESPeCt.map -mwindows -static-libgcc -Wl,--stack,8388608 -o $@ $^ -lgdi32 -luser32 -lwinmm -lcomdlg32 -lshell32 -lwinhttp -lmsimg32 -l:libwinpthread.a
 .PHONY: dist windist
 
 # The download: the exe, the player's readme and the licenses, in a zip.

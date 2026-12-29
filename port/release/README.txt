@@ -207,6 +207,15 @@ FILES IT MAKES
 data\ (the installed game data), resurv.ini (settings), resurv.log (a log, helpful for bug reports),
 memcard1.mcd (memory card), saves\ (quick saves).
 
+SOMETHING WRONG?
+----------------
+Press F12 when you see it: that saves a screenshot, and notes the room and
+where you're standing in resurv.log. Then close the game and send
+resurv.log with your report (github.com/MachinaAeon/RESPeCt/issues). It has
+your PC's parts, your changed settings, and any crash or freeze; it leaves
+out your PC user name and passwords. After a crash, starting the game again
+is fine: the last run's end is kept in the new log.
+
 CREDITS
 -------
 Graphics card renderer (up to 8x), steadier 3D, smooth textures, 24-bit

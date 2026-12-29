@@ -2,6 +2,9 @@
  * written if there isn't one. Simple "key = value" lines in [sections];
  * ';' or '#' start a comment. */
 #include "config.h"
+#include "logbook.h"
+
+void rt_log(const char *fmt, ...);
 #include "lang.h"
 
 #include <ctype.h>
@@ -665,6 +668,44 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     return 1;
 }
 
+/* For the log: the settings that aren't the default (all), or those changed
+ * since the last time. (Not the account's, nor where files are.) */
+#define SETTINGS 200
+void config_log(int all) {
+    static char was[SETTINGS][48];
+    static int known;
+    char section[32] = "", text[1500] = "";
+    const char *p = default_ini;
+    size_t l = 0;
+    if (!all && !known) return;
+    for (int i = 0; *p;) {
+        const char *e = strchr(p, '\n');
+        size_t len = e ? (size_t)(e - p) : strlen(p);
+        char line[256], val[128];
+        if (len >= sizeof line) len = sizeof line - 1;
+        memcpy(line, p, len);
+        line[len] = 0;
+        p += len + (e ? 1 : 0);
+        char *eq = strchr(line, '=');
+        if (line[0] == '[') { snprintf(section, sizeof section, "%.*s", (int)strcspn(line + 1, "]"), line + 1); continue; }
+        if (line[0] == ';' || !eq) continue;
+        *eq = 0;
+        char *key = trim(line), *def = trim(eq + 1);
+        if (!strncmp(key, "ra_", 3) || !strcmp(key, "recomp_launcher_unlocked") || !strcmp(key, "texture_pack") || !strcmp(key, "settings_version")) continue;
+        if (!format_value(section, key, val, sizeof val) || i >= SETTINGS) continue;
+        val[sizeof was[0] - 1] = 0;
+        char *end;
+        double d = strtod(def, &end);
+        int number = end != def && !*end;
+        int same = all ? (number ? atof(val) == d : !strcasecmp(val, def)) : !strcmp(val, was[i]);
+        snprintf(was[i++], sizeof was[0], "%s", val);
+        if (!same && l < sizeof text) l += (size_t)snprintf(text + l, sizeof text - l, "%s%s = %s", l ? "; " : "", key, *val ? val : "nothing");
+    }
+    known = 1;
+    if (all) rt_log("settings: %s", l ? text : "all as they come");
+    else if (l) rt_log("settings: changed to %s", text);
+}
+
 /* Write the settings: the default file's layout and comments with the
  * current values. extra is appended as-is (e.g. the disc path section). */
 int config_save(const char *path, const char *extra) {
@@ -704,5 +745,6 @@ int config_save(const char *path, const char *extra) {
     }
     if (extra && *extra) fprintf(f, "\n%s", extra);
     fclose(f);
+    config_log(0);
     return 1;
 }

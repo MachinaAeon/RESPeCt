@@ -355,6 +355,8 @@ static int init_device(int scale) {
     D3D_FEATURE_LEVEL want = D3D_FEATURE_LEVEL_11_0, got;
     HRESULT hr = create((IDXGIAdapter *)best, best ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, NULL, 0, &want, 1,
                         D3D11_SDK_VERSION, &dev, &got, &ctx);
+    LARGE_INTEGER drv = {0};
+    if (best) IDXGIAdapter1_CheckInterfaceSupport(best, &IID_IDXGIDevice, &drv);
     if (best) IDXGIAdapter1_Release(best);
     if (FAILED(hr)) { rt_log("gpu: no Direct3D 11 device (%08lX)", (unsigned long)hr); return 0; }
     D3D11_FEATURE_DATA_DOUBLES dbl = {0};
@@ -404,7 +406,8 @@ static int init_device(int scale) {
         unsigned long long q = (unsigned long long)best_mem / 4, most = 512ull << 20, least = 128ull << 20;
         hd_max = (UINT)((q > most ? most : q < least ? least : q) / 4);
     }
-    rt_log("gpu: drawing on %s (%u MB), %dx", name, (unsigned)(best_mem >> 20), S);
+    rt_log("gpu: drawing on %s (%u MB), driver %u.%u.%u.%u, %dx", name, (unsigned)(best_mem >> 20), HIWORD(drv.HighPart), LOWORD(drv.HighPart),
+           HIWORD(drv.LowPart), LOWORD(drv.LowPart), S);
     return 1;
 }
 

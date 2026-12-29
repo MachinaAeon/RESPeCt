@@ -1,6 +1,7 @@
 /* Runtime core: CPU state, calls through pointers and into overlays,
  * arithmetic helpers, COP0, and the time/interrupt poll. */
 #include "rt.h"
+#include "logbook.h"
 #include "render.h"
 #include "savestate.h"
 
@@ -179,6 +180,8 @@ void rt_fatal(const char *fmt, ...) {
     fprintf(stderr, "FATAL: %s\n", msg);
     rt_log("FATAL: %s (last loop %08X)", msg, g_poll_pc);
     log_where();
+    log_went_wrong();
+    log_spot("crash");
     fprintf(stderr, "  regs:");
     for (int i = 0; i < 32; i++)
         fprintf(stderr, "%s%08X", i % 8 ? " " : "\n   ", R[i]);

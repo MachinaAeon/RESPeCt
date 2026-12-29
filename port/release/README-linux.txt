@@ -130,6 +130,15 @@ the original can't do; hold Left Alt (the Strafe key) and left and right
 strafe. Right button walks can be turned off, so the right button does what
 the Keys page binds it to.
 
+SOMETHING WRONG?
+----------------
+Press F12 when you see it: that saves a screenshot, and notes the room and
+where you're standing in resurv.log. Then close the game and send
+resurv.log with your report (github.com/MachinaAeon/RESPeCt/issues). It has
+your PC's parts, your changed settings, and any crash or freeze; it leaves
+out your PC user name and passwords. After a crash, starting the game again
+is fine: the last run's end is kept in the new log.
+
 CREDITS
 -------
 Graphics card renderer (up to 8x), steadier 3D, smooth textures, 24-bit

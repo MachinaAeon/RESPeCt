@@ -19,6 +19,7 @@
 #include <curl/curl.h>
 
 #include "rt.h"
+#include "logbook.h"
 #include "config.h"
 #include "lang.h"
 #include "shell.h"
@@ -1443,6 +1444,7 @@ static void screenshot(void) {
     int ok = !SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch) && !SDL_SaveBMP(s, path);
     SDL_FreeSurface(s);
     rt_log("screenshot: %s %s", path, ok ? "saved" : "couldn't be written");
+    log_spot("screenshot");                      /* (and to mark something seen, in a report) */
     show_toast(ok ? "Screenshot saved in the screenshots folder" : "Couldn't save the screenshot");
 }
 
@@ -2738,6 +2740,7 @@ static void shell_run(void) {
  * panel over it. */
 static void menu_run(void) {
     while (menu_open && !quit) {
+        log_beat();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE)) quit = 1;
@@ -2861,6 +2864,7 @@ static void draw_popup(void) {
 
 /* ------------------------------------------------------------ events */
 static void pump(void) {
+    log_beat();
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
@@ -3007,7 +3011,21 @@ static void auto_resolution(int late) {
     quiet = 180;                                        /* (then looks again: 4x to 1x in seconds, not most of a minute) */
 }
 
+/* The window and the screen it's on, when they change. */
+static void log_display(void) {
+    static int ww, wh, full = -1, n;
+    if (n++ % 120) return;
+    int w, h, d = SDL_GetWindowDisplayIndex(win);
+    SDL_DisplayMode m;
+    SDL_GetRendererOutputSize(ren, &w, &h);
+    if ((w == ww && h == wh && full == g_cfg.fullscreen) || d < 0 || SDL_GetCurrentDisplayMode(d, &m)) return;
+    ww = w; wh = h; full = g_cfg.fullscreen;
+    rt_log("display: the picture %dx%d, %s; the screen %dx%d at %d Hz, %d connected", w, h, full ? "fullscreen" : "in a window", m.w, m.h, m.refresh_rate, SDL_GetNumVideoDisplays());
+}
+
 void plat_frame(void) {
+    log_frame();
+    log_display();
     if (g_frame == 1 || g_frame % 300 == 0) rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
     if (g_frame == 120) {
         int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
@@ -3741,8 +3759,7 @@ int main(int argc, char **argv) {
     }
     char logpath[1200];
     snprintf(logpath, sizeof logpath, "%sresurv.log", base_dir);
-    FILE *lf = fopen(logpath, "w");
-    rt_set_log(lf ? lf : stderr);
+    log_open(logpath);
     snprintf(ini_path, sizeof ini_path, "%sresurv.ini", base_dir);
     int fresh = access(ini_path, F_OK) != 0;
     config_load(ini_path);
@@ -3764,6 +3781,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (fresh) save_settings();                 /* (4x as on Windows: the processor's auto resolution lowers it if need be) */
+    config_log(1);
     load_bindings();
     rt_set_look_limit(g_cfg.look_limit);
     g_cheat_god = g_cfg.god_mode;
@@ -3876,6 +3894,7 @@ int main(int argc, char **argv) {
         ra_set_http(curl_http, "Linux");
         ra_set_toast(show_toast);
     }
+    log_watch(NULL);
     if (!rt_boot(disc)) {
         char msg[1400];
         snprintf(msg, sizeof msg, "Couldn't start the game from\n%s", disc);

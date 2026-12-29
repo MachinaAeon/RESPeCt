@@ -162,7 +162,7 @@ Unlocks show on screen and are kept in quick saves.
 | F2 | HD textures on/off (with a texture pack) |
 | F5 / F9 | quick save / quick load (F6 / F7 pick the slot) |
 | F11 or Alt+Enter | fullscreen |
-| F12 | screenshot, as the window shows it (`screenshots` folder) |
+| F12 | screenshot, as the window shows it (`screenshots` folder); also notes the room and where you stand in `resurv.log`, for reports |
 
 **Title and pause menus:** the title screen has RESPeCt's own menu: New
 Game (then Normal or Easy), Load Game, Settings and Quit, plus Continue

@@ -17,6 +17,7 @@
 #include <winhttp.h>
 
 #include "rt.h"
+#include "logbook.h"
 #include "config.h"
 #include "lang.h"
 #include "render.h"
@@ -88,6 +89,7 @@ static void screenshot(HWND h) {
     ClientToScreen(h, &o);
     int w = r.right, ht = r.bottom;
     rt_log("screenshot: F12, window %dx%d", w, ht);
+    log_spot("screenshot");                      /* (and to mark something seen, in a report) */
     if (w <= 0 || ht <= 0) { show_toast("Couldn't take the screenshot: the window has no size"); return; }
     BITMAPINFO bi = {0};
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
@@ -1113,6 +1115,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 static void pump(void) {
+    log_beat();
     MSG m;
     while (PeekMessage(&m, NULL, 0, 0, PM_REMOVE)) {
         TranslateMessage(&m);
@@ -1278,6 +1281,12 @@ static void rumble_apply(void) {
 static void pad_update(void) {
     pad_ok = GetForegroundWindow() == hwnd && pad_poll(&pad_st);
     if (!pad_ok) memset(&pad_st, 0, sizeof pad_st);
+    static int said;
+    if (GetForegroundWindow() == hwnd && said != pad_ok) {
+        said = pad_ok;
+        if (pad_ok) rt_log("controller: connected (XInput %d)", pad_slot + 1);
+        else rt_log("controller: gone");
+    }
     rumble_apply();
 }
 
@@ -1618,6 +1627,7 @@ static LONG WINAPI crash_handler(EXCEPTION_POINTERS *ep) {
     rt_log("CRASH: exception %08lX at %p (exe+%llX), game frame %u, last loop %08X",
            ep->ExceptionRecord->ExceptionCode, (void *)at,
            (unsigned long long)(at - (uintptr_t)base), g_frame, g_poll_pc);
+    log_crash(ep);
     char text[256];
     snprintf(text, sizeof text, "The game crashed (exception %08lX).\nDetails are in resurv.log.",
              ep->ExceptionRecord->ExceptionCode);
@@ -3386,7 +3396,31 @@ static int smooth_extra(LONGLONG left) {
     return 1;
 }
 
+/* The window and the screen it's on, when they change. */
+static void log_display(void) {
+    static RECT was;
+    static DWORD at;
+    static int full = -1;
+    if (at && GetTickCount() - at < 2000) return;
+    at = GetTickCount();
+    RECT r;
+    GetClientRect(hwnd, &r);
+    if (IsIconic(hwnd) || (EqualRect(&r, &was) && full == g_cfg.fullscreen)) return;
+    was = r;
+    full = g_cfg.fullscreen;
+    MONITORINFOEXA mi;
+    mi.cbSize = sizeof mi;
+    DEVMODEA dm;
+    memset(&dm, 0, sizeof dm);
+    dm.dmSize = sizeof dm;
+    if (!GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&mi) || !EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm)) return;
+    rt_log("display: the picture %ldx%ld, %s; the screen %lux%lu at %lu Hz, %d connected", r.right, r.bottom, full ? "fullscreen" : "in a window",
+           dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency, GetSystemMetrics(SM_CMONITORS));
+}
+
 void plat_frame(void) {
+    log_frame();
+    log_display();
     if (g_frame == 1 || g_frame % 300 == 0)
         rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
     if (g_frame == 120) {                        /* mods in use (modfs.c): say so once */
@@ -3593,6 +3627,7 @@ void plat_frame(void) {
         set_capture(0);
         rumble_apply();                          /* (quit: still) */
         if (n_frame_ms > 60) log_timing();       /* (a short session's, too) */
+        log_close();
         ExitProcess(0);
     }
     read_input();
@@ -3755,8 +3790,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     GetModuleFileNameA(NULL, logpath, MAX_PATH);
     char *slash = strrchr(logpath, '\\');
     if (slash) strcpy(slash + 1, "resurv.log");
-    FILE *lf = fopen(logpath, "w");
-    rt_set_log(lf ? lf : stderr);
+    log_open(logpath);
 
     {
         char ini[MAX_PATH];
@@ -3777,6 +3811,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
             rt_log("settings: first start, %d threads: resolution %dx", n, g_cfg.resolution_scale);
             save_settings();
         }
+        config_log(1);
         load_bindings();
         rt_set_look_limit(g_cfg.look_limit);
         g_cheat_god = g_cfg.god_mode;
@@ -3851,6 +3886,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         ra_set_http(win_http, "Windows");
         ra_set_toast(show_toast);
     }
+    log_watch(hwnd);
     if (!rt_boot(disc)) {
         char msg[512];
         snprintf(msg, sizeof msg, "Couldn't start the game from\n%s", disc);

@@ -2,11 +2,13 @@
  * call its entry point, as the boot stub SLUS_010.87 does. */
 #include "render.h"
 #include "rt.h"
+#include "logbook.h"
 
 #ifndef _WIN32
 #include <unistd.h>
 #endif
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -18,11 +20,12 @@ int g_opt_scale = 1, g_opt_threads = 0;
 void rt_log(const char *fmt, ...) {
     va_list ap;
     FILE *f = logf ? logf : stderr;
-    fprintf(f, "[%6u] ", g_frame);
+    char s[2048];                            /* (written in one go: other threads write here too) */
     va_start(ap, fmt);
-    vfprintf(f, fmt, ap);
+    vsnprintf(s, sizeof s, fmt, ap);
     va_end(ap);
-    fputc('\n', f);
+    if (logf) log_private(s);
+    fprintf(f, "[%6u] %s\n", g_frame, s);
     fflush(f);
 }
 
