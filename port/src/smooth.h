@@ -33,8 +33,10 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
 double smooth_fraction(double now);
 double smooth_clock(void);                        /* seconds */
 void smooth_hold(double seconds);                 /* the game holds the picture shown this much longer */
-/* How many pictures between two of the game's frames the card has time for (smooth.c). */
-void smooth_pace(double card, int made, int late);
+/* How many pictures between two of the game's frames there's time for, and when each is made (smooth_pace.c) */
+void smooth_pace(double card, int made, double late);
+double smooth_phase(double work);
+int smooth_extra_fits(double left, double to_refresh, double cost);
 int smooth_pace_cap(void);
 double smooth_pace_card(void);                   /* the card's work a frame, smoothed (ms; < 0: not known) */
 extern double g_smooth_lead;                      /* the picture made now is seen this much later (display.c) */

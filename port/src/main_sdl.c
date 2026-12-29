@@ -1475,6 +1475,7 @@ static SDL_Rect item_rect[MAX_ITEMS], ctrl_rect[MAX_ITEMS], tab_rect[NPAGES];
 static int menu_scroll;                         /* the first line shown of a long page */
 static int menu_follow = 1;                     /* the page scrolls to the chosen setting (not after the wheel or the bar) */
 static SDL_Rect sb_track, sb_thumb;             /* the page's scroll bar (w 0: none) */
+static int slide_drag = -1;                    /* the slider being dragged: only that one moves, whatever the mouse passes over */
 static int sb_drag = -1, sb_range, sb_vis;      /* dragging its thumb (where it was grabbed); lines it scrolls over, lines shown */
 static void menu_toggle(void);
 
@@ -2013,13 +2014,13 @@ static void to_renderer(int *x, int *y) {
     if (wh > 0) *y = *y * rh / wh;
 }
 
-/* A slider dragged or clicked: the value under x, in steps. 1: one was. */
+/* A slider dragged or clicked: the value under x, in steps. */
 static void apply_settings(void);
-static int menu_drag_slider(int x, int y) {
+static void menu_drag_slider(int x) {
     MenuItem *it = &items[menu_sel];
-    if (it->type != IT_INT && it->type != IT_FLOAT) return 0;
+    if (it->type != IT_INT && it->type != IT_FLOAT) return;
     SDL_Rect r = ctrl_rect[menu_sel];
-    if (r.w <= 0 || y < r.y - r.h || y > r.y + r.h * 2) return 0;
+    if (r.w <= 0) return;
     double f = (double)(x - r.x) / (double)(r.w > 1 ? r.w : 1);
     if (f < 0) f = 0;
     if (f > 1) f = 1;
@@ -2028,7 +2029,6 @@ static int menu_drag_slider(int x, int y) {
     if (it->type == IT_FLOAT) *(float *)it->val = (float)v;
     else *(int *)it->val = (int)v;
     apply_settings();
-    return 1;
 }
 
 /* Events while the panel is open. */
@@ -2112,9 +2112,16 @@ static void menu_event(const SDL_Event *e) {
             menu_follow = 0;
             break;
         }
+        if (slide_drag >= 0) {
+            if ((e->motion.state & SDL_BUTTON_LMASK) && slide_drag < nitems && items[slide_drag].page == menu_page) {
+                menu_sel = slide_drag;
+                menu_drag_slider(x);
+                break;
+            }
+            slide_drag = -1;
+        }
         for (int i = 0; i < nitems; i++)
             if (items[i].page == menu_page && in_rect(&item_rect[i], x, y)) menu_sel = i;
-        if ((e->motion.state & SDL_BUTTON_LMASK) && menu_drag_slider(x, y)) {}
         break;
     }
     case SDL_MOUSEBUTTONDOWN: {
@@ -2136,12 +2143,13 @@ static void menu_event(const SDL_Event *e) {
                 MenuItem *it = &items[i];
                 int right = e->button.button == SDL_BUTTON_RIGHT;
                 if (in_rect(&ctrl_rect[i], x, y) && !right) {
-                    if (it->type == IT_INT || it->type == IT_FLOAT) { menu_drag_slider(x, y); return; }
+                    if (it->type == IT_INT || it->type == IT_FLOAT) { slide_drag = i; menu_drag_slider(x); return; }
                     if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE) {   /* arrows: the left half goes down */
                         change(i, x < ctrl_rect[i].x + ctrl_rect[i].w / 2 ? -1 : 1);
                         return;
                     }
                 }
+                if ((it->type == IT_INT || it->type == IT_FLOAT) && !right) return;   /* (a slider's name: only selects it) */
                 change(i, right ? -1 : 1);
                 return;
             }
@@ -2889,22 +2897,25 @@ static void pump(void) {
  * frames, a picture for every refresh of the screen (smooth.c draws the
  * camera as it is by then). With vsync each waits for its refresh in
  * SDL_RenderPresent; without, they're spaced by the clock. */
+static int screen_hz;
 static int extra_made;                          /* extra pictures since the game's last frame */
 static int smooth_extra(uint64_t left) {
     extern double g_smooth_lead;
     if ((!g_cfg.smooth_camera && !g_cfg.smooth_motion) || menu_open || !render_gpu_active()) return 0;
     static uint32_t checked;
-    static int hz;
+    int hz = screen_hz;
     if (!checked || SDL_GetTicks() - checked > 2000) {
         checked = SDL_GetTicks();
         SDL_DisplayMode m;
         int d = SDL_GetWindowDisplayIndex(win);
         hz = d >= 0 && !SDL_GetCurrentDisplayMode(d, &m) && m.refresh_rate > 1 ? m.refresh_rate : 60;
+        screen_hz = hz;
     }
     if (extra_made >= smooth_pace_cap()) return 0;   /* the card's busy enough (smooth.c) */
     if (hz < 65) return 0;                       /* 60 Hz: the game's own pictures are every refresh there is */
     uint64_t freq = SDL_GetPerformanceFrequency(), rp = freq / (uint64_t)hz;
-    if (left < rp) return 0;                     /* the game's next frame first */
+    static double cost = 1;                      /* what making one takes (ms), without the wait for the screen */
+    if ((double)left < (double)rp + cost * (double)freq / 1000.0) return 0;   /* the game's next frame first */
     static uint64_t last;
     uint64_t now = SDL_GetPerformanceCounter();
     if (!g_cfg.vsync && now - last < rp) return 0;
@@ -2913,6 +2924,10 @@ static int smooth_extra(uint64_t left) {
     grab_frame();
     paint();
     g_smooth_lead = 0;
+    {
+        double c = ((double)(SDL_GetPerformanceCounter() - now) - (double)present_wait) * 1000.0 / (double)freq;
+        cost += ((c < 0 ? 0 : c > 20 ? 20 : c) - cost) / 8;
+    }
     extra_made++;
     return 1;
 }
@@ -3085,7 +3100,6 @@ void plat_frame(void) {
     { extern int g_gpu_skip; g_gpu_skip = blind; }                          /* gpu.c */
     audio_silent = blind || inv_busy();          /* and not heard: scraps of every sound in it, run together, are no good to anyone (the inventory's quick work too) */
     uint64_t freq = SDL_GetPerformanceFrequency(), t0 = SDL_GetPerformanceCounter();
-    fps_frame(t0, freq);
     /* timing, every 10 s in the log: the game (and its drawing) between
      * frames, making the picture, showing it */
     static uint64_t last_end, sum_game, sum_grab, sum_show, sum_wait, worst_game, frame_wait;
@@ -3095,6 +3109,20 @@ void plat_frame(void) {
         sum_game += g;
         if (g > worst_game) worst_game = g;
     }
+    int behind_now = t0 > next_frame && t0 - next_frame > freq / 250;
+    uint64_t phase_wait = 0;
+    if (last_end && !fast && !blind && !menu_open && (g_cfg.smooth_camera || g_cfg.smooth_motion) && render_gpu_active() &&
+        (!smooth_pace_cap() || screen_hz < 65) && (!g_cfg.vsync || screen_hz >= 65)) {
+        /* the picture at the same moment of every frame (smooth_pace.c); with
+         * vsync on a 60 Hz screen, the screen sees to that */
+        uint64_t was = t0, at = last_end + (uint64_t)(smooth_phase((double)(t0 - last_end) * 1000.0 / (double)freq) * (double)freq / 1000.0);
+        while (t0 < at) {
+            if (at - t0 > freq / 500) SDL_Delay(1);
+            t0 = SDL_GetPerformanceCounter();
+        }
+        phase_wait = t0 - was;
+    }
+    fps_frame(t0, freq);
     static uint64_t last_paint;
     /* The sound's queue is running low and the game is behind: a picture now
      * and then isn't shown. Waiting for the screen with each one (vsync), the
@@ -3102,7 +3130,7 @@ void plat_frame(void) {
      * every one took a little more off the queue, until it ran dry. */
     static int since_skip;
     int late = !fast && !blind && audio_dev && next_frame && ++since_skip >= 4
-        && audio_queued() < AUDIO_TARGET / 2 && t0 > next_frame && t0 - next_frame > freq / 250;
+        && audio_queued() < AUDIO_TARGET / 2 && behind_now;
     if (late) since_skip = 0;
     /* (a skip by a setting: only a few pictures a second, which are the
      * black: gpu.c gives the display as off, in place of the last frame standing still) */
@@ -3174,14 +3202,15 @@ void plat_frame(void) {
     uint64_t period = freq * (263ULL * 2152) / CPU_HZ;
     {   /* too slow: this frame's own work (the game, the picture, showing it) took most of a frame */
         uint64_t work = last_end ? now - last_end : 0;
-        work = work > frame_wait ? work - frame_wait : 0;
+        work = work > frame_wait + phase_wait ? work - frame_wait - phase_wait : 0;
         auto_resolution(work > period * 95 / 100);
     }
     int q = audio_queued();
     if (audio_dev && q > AUDIO_TARGET + 2) period += period / 50;
     else if (audio_dev && q < AUDIO_TARGET / 2) period -= period / 20;      /* (nearly dry: refill sooner) */
     else if (audio_dev && q < AUDIO_TARGET - 2) period -= period / 50;
-    smooth_pace(rgpu_last_ms(), extra_made, next_frame && now > next_frame + period / 8);
+    /* (next_frame: still when this one began, so its end is a period on) */
+    smooth_pace(rgpu_last_ms(), extra_made, next_frame ? ((double)now - (double)next_frame - (double)period) * 1000.0 / (double)freq : 0);
     extra_made = 0;
     if (!next_frame || (now > next_frame && now - next_frame > period * 4)) next_frame = now;
     next_frame += period;

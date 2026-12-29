@@ -318,6 +318,7 @@ static int audio_queued(void) {
 static double slow_frame_ms, slow_paint_ms;   /* worst this log period */
 static double sum_frame_ms, sum_paint_ms;     /* and the average's sums */
 static unsigned n_frame_ms, n_paint_ms;
+static unsigned late_frames;                   /* finished after their time, this log period */
 static unsigned most_batches;                  /* most drawing batches in one frame, this log period */
 extern unsigned g_sync_count, g_sync_ops;
 static LARGE_INTEGER last_end;                 /* end of the last plat_frame */
@@ -339,9 +340,10 @@ static void log_timing(void) {
            n_frame_ms ? sum_frame_ms / n_frame_ms : 0, n_paint_ms ? sum_paint_ms / n_paint_ms : 0, card, pres,
            g_cfg.resolution_scale, g_cfg.graphics_card ? "graphics card" : "processor");
     unsigned ex = log_extra_pictures();
-    rt_log("timing: Smooth camera %s, Smooth movement %s; screen %d Hz, %.1f extra pictures a frame (up to %d)",
+    rt_log("timing: Smooth camera %s, Smooth movement %s; screen %d Hz, %.1f extra pictures a frame (up to %d); %u of %u frames late",
            g_cfg.smooth_camera ? "on" : "off", g_cfg.smooth_motion ? "on" : "off", log_screen_hz(),
-           n_frame_ms ? (double)ex / n_frame_ms : 0, smooth_pace_cap());
+           n_frame_ms ? (double)ex / n_frame_ms : 0, smooth_pace_cap(), late_frames, n_frame_ms);
+    late_frames = 0;
     sum_frame_ms = sum_paint_ms = 0;
     n_frame_ms = n_paint_ms = 0;
 }
@@ -1639,6 +1641,7 @@ static RECT item_rect[MAX_ITEMS], ctrl_rect[MAX_ITEMS], tab_rect[NPAGES];
 static int menu_scroll;                         /* the first line shown of a long page */
 static int menu_follow = 1;                     /* the page scrolls to the chosen setting (not after the wheel or the bar) */
 static RECT sb_track, sb_thumb;                 /* the page's scroll bar (empty: none) */
+static int slide_drag = -1;                    /* the slider being dragged: only that one moves, whatever the mouse passes over */
 static int sb_drag = -1, sb_range, sb_vis;      /* dragging its thumb (where it was grabbed); lines it scrolls over, lines shown */
 
 static const char *action_labels[ACT_COUNT] = {
@@ -2160,12 +2163,12 @@ static void menu_set_page(int p) {
 }
 
 /* A slider dragged or clicked: the value under x, in steps. */
-static void menu_drag_slider(int x, int y) {
+static void menu_drag_slider(int x) {
     MenuItem *it = &items[menu_sel];
     if (it->type != IT_INT && it->type != IT_FLOAT) return;
     RECT r = ctrl_rect[menu_sel];
-    int w = r.right - r.left, h = r.bottom - r.top;
-    if (w <= 0 || y < r.top - h * 3 || y > r.bottom + h * 3) return;
+    int w = r.right - r.left;
+    if (w <= 0) return;
     double f = (double)(x - r.left) / (double)w;
     if (f < 0) f = 0;
     if (f > 1) f = 1;
@@ -2239,9 +2242,16 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
             menu_follow = 0;
             return 1;
         }
+        if (slide_drag >= 0) {
+            if ((wp & MK_LBUTTON) && slide_drag < nitems && items[slide_drag].page == menu_page) {
+                menu_sel = slide_drag;
+                menu_drag_slider(pt.x);
+                return 1;
+            }
+            slide_drag = -1;
+        }
         for (int i = 0; i < nitems; i++)
             if (items[i].page == menu_page && PtInRect(&item_rect[i], pt)) menu_sel = i;
-        if (wp & MK_LBUTTON) menu_drag_slider(pt.x, pt.y);
         return 1;
     case WM_LBUTTONDOWN: case WM_RBUTTONDOWN:
         for (int p = 0; p < NPAGES; p++)
@@ -2261,12 +2271,13 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
                 MenuItem *it = &items[i];
                 int right = msg == WM_RBUTTONDOWN;
                 if (PtInRect(&ctrl_rect[i], pt) && !right) {
-                    if (it->type == IT_INT || it->type == IT_FLOAT) { menu_drag_slider(pt.x, pt.y); return 1; }
+                    if (it->type == IT_INT || it->type == IT_FLOAT) { slide_drag = i; menu_drag_slider(pt.x); return 1; }
                     if (it->type == IT_SCALE || it->type == IT_SLOT || it->type == IT_FOV || it->type == IT_PADBIND || it->type == IT_GAMETYPE) {
                         change(i, pt.x < (ctrl_rect[i].left + ctrl_rect[i].right) / 2 ? -1 : 1);
                         return 1;
                     }
                 }
+                if ((it->type == IT_INT || it->type == IT_FLOAT) && !right) return 1;   /* (a slider's name: only selects it) */
                 change(i, right ? -1 : 1);
                 return 1;
             }
@@ -2277,6 +2288,7 @@ static int menu_message(UINT msg, WPARAM wp, LPARAM lp) {
         menu_follow = 0;
         return 1;
     case WM_LBUTTONUP:
+        slide_drag = -1;
         if (sb_drag >= 0) { sb_drag = -1; ReleaseCapture(); }
         return 1;
     }
@@ -3308,7 +3320,16 @@ static int smooth_extra(LONGLONG left) {
     if (extra_made >= smooth_pace_cap()) return 0;   /* the card's busy enough */
     if (hz < 65) return 0;                       /* 60 Hz: the game's own refreshes are every one there is */
     LONGLONG rp = qpf.QuadPart / hz;
-    if (left < rp) return 0;                     /* the game's next frame first */
+    /* Only one that's done before the game's next frame: the wait for the
+     * refresh and the picture itself (as long as they've been taking). */
+    static LARGE_INTEGER last;
+    static double cost = 1;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    double ms = 1000.0 / (double)qpf.QuadPart, to = (double)rp * ms;
+    LONGLONG since = now.QuadPart - last.QuadPart;
+    if (last.QuadPart && since < qpf.QuadPart / 5) to = (double)(rp - since % rp) * ms;
+    if (!smooth_extra_fits((double)left * ms, to, cost)) return 0;   /* the game's next frame first */
     static HRESULT(WINAPI * flush)(void);
     static int loaded;
     if (!loaded) {
@@ -3316,8 +3337,6 @@ static int smooth_extra(LONGLONG left) {
         HMODULE m = LoadLibraryA("dwmapi.dll");
         if (m) flush = (HRESULT(WINAPI *)(void))(void *)GetProcAddress(m, "DwmFlush");
     }
-    static LARGE_INTEGER last;
-    LARGE_INTEGER now;
     if (!flush || FAILED(flush())) {             /* no compositor to wait for: by the clock */
         QueryPerformanceCounter(&now);
         if (now.QuadPart - last.QuadPart < rp) return 0;
@@ -3327,6 +3346,11 @@ static int smooth_extra(LONGLONG left) {
     grab_frame();
     gpu_show(0);
     g_smooth_lead = 0;
+    QueryPerformanceCounter(&now);
+    {
+        double c = (double)(now.QuadPart - last.QuadPart) * ms;
+        cost += ((c > 20 ? 20 : c) - cost) / 8;
+    }
     extra_made++;
     extra_sum++;
     return 1;
@@ -3470,7 +3494,7 @@ void plat_frame(void) {
     }
     LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
-    fps_frame(t0.QuadPart, qpf.QuadPart);
+    int behind_now = t0.QuadPart - next_frame.QuadPart > qpf.QuadPart / 250;
     {   /* how long the game took since the last frame (for the log) */
         if (last_end.QuadPart) {
             double ms = (double)(t0.QuadPart - last_end.QuadPart) * 1000.0 / (double)qpf.QuadPart;
@@ -3478,6 +3502,17 @@ void plat_frame(void) {
             sum_frame_ms += ms;
             n_frame_ms++;
         }
+        if (last_end.QuadPart && !fast && !blind && !menu_open && (g_cfg.smooth_camera || g_cfg.smooth_motion) && gpu_shows() &&
+            (!smooth_pace_cap() || screen_hz < 65)) {
+            /* the picture at the same moment of every frame (smooth_pace.c) */
+            LONGLONG at = last_end.QuadPart + (LONGLONG)(smooth_phase((double)(t0.QuadPart - last_end.QuadPart) * 1000.0 / (double)qpf.QuadPart) *
+                                                         (double)qpf.QuadPart / 1000.0);
+            while (t0.QuadPart < at) {
+                if (at - t0.QuadPart > qpf.QuadPart / 500) Sleep(1);
+                QueryPerformanceCounter(&t0);
+            }
+        }
+        fps_frame(t0.QuadPart, qpf.QuadPart);
         rgpu_frame_tick();
         if (g_sync_count > most_batches) most_batches = g_sync_count;
         g_sync_count = g_sync_ops = 0;
@@ -3492,7 +3527,7 @@ void plat_frame(void) {
     static int since_skip;
     int late = !fast && !blind && wave && next_frame.QuadPart && ++since_skip >= 4
         && audio_queued() < audio_target / 2
-        && t0.QuadPart - next_frame.QuadPart > qpf.QuadPart / 250;
+        && behind_now;
     if (late) since_skip = 0;
     /* (a skip by a setting: only a few pictures a second, which are the
      * black: gpu.c gives the display as off, in place of the last frame standing still) */
@@ -3549,9 +3584,11 @@ void plat_frame(void) {
     QueryPerformanceCounter(&now);
     LONGLONG period = qpf.QuadPart * (263LL * 2152) / CPU_HZ;
     {
-        int behind = next_frame.QuadPart && now.QuadPart > next_frame.QuadPart + period / 8;
-        smooth_pace(rgpu_last_ms(), extra_made, behind);
-        auto_resolution(behind);
+        /* (next_frame: still when this one began, so its end is a period on) */
+        LONGLONG over = next_frame.QuadPart ? now.QuadPart - next_frame.QuadPart - period : 0;
+        smooth_pace(rgpu_last_ms(), extra_made, (double)over * 1000.0 / (double)qpf.QuadPart);
+        auto_resolution(over > period / 8);
+        late_frames += over > period / 8;
         extra_made = 0;
     }
     int q = audio_queued();
