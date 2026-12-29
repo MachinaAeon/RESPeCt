@@ -320,6 +320,9 @@ int pal_spanish_build(const char *disc_path, const char *out_dir, char *why, siz
     for (size_t i = 0; i < sizeof data_files / sizeof *data_files; i++) {
         uint32_t n;
         uint8_t *b = pal_disc_read(&d, data_files[i], &n);
+        /* the title screen's pictures: four sets; the PAL release shows the
+         * second (the translated words are there), the USA one the last */
+        if (b && !strcmp(data_files[i], "TITTIM.BIN") && n >= 0xD7000 + 0x34800) memcpy(b + 0xD7000, b + 0x6D800, 0x34800);
         if (b) put_letters(data_files[i], b, n, letters);
         int ok_layout = !b || strcmp(data_files[i], "OPTTIM.BIN") || usa_layout(&b, &n);
         snprintf(path, sizeof path, "%s/%s", out_dir, data_files[i]);

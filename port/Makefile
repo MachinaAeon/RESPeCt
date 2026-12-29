@@ -249,3 +249,4 @@ $(BUILD)/src/title_art.o $(WBUILD)/src/title_art.o $(DBUILD)/src/title_art.o $(W
 # RESPeCt's HUD's pictures and lettering (src/hud_art.c)
 $(BUILD)/src/hud_art.o $(WBUILD)/src/hud_art.o $(DBUILD)/src/hud_art.o $(WDBUILD)/src/hud_art.o: $(wildcard art/hud/*.png) art/Inter-Light.otf
 $(BUILD)/src/disc_eur.o $(WBUILD)/src/disc_eur.o $(DBUILD)/src/disc_eur.o $(WDBUILD)/src/disc_eur.o: res/sles02732.bin src/mods/modfs_lzss.inc   # built in (.incbin)
+$(BUILD)/src/mods/pal_bundle.o $(DBUILD)/src/mods/pal_bundle.o: res/portugues.bin res/espanol.bin   # built in (.incbin)

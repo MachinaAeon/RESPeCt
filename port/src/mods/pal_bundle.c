@@ -37,6 +37,13 @@ static uint8_t *load_file(const char *path, uint32_t *n) {
     return d;
 }
 
+#ifndef _WIN32                                       /* (elsewhere: built in, as respect.rc has them) */
+__asm__(".section .rodata\n.balign 16\n"
+        "respect_bundle2:\n.incbin \"res/portugues.bin\"\nrespect_bundle2_end:\n.balign 16\n"
+        "respect_bundle3:\n.incbin \"res/espanol.bin\"\nrespect_bundle3_end:\n.previous\n");
+extern const uint8_t respect_bundle2[], respect_bundle2_end[], respect_bundle3[], respect_bundle3_end[];
+#endif
+
 /* The bundle unpacked (malloc'd), or NULL. */
 static uint8_t *bundle_load(int resource, const char *env, uint32_t *n) {
     uint32_t sn = 0;
@@ -49,7 +56,10 @@ static uint8_t *bundle_load(int resource, const char *env, uint32_t *n) {
         if (g) { src = LockResource(g); sn = SizeofResource(NULL, r); }
     }
 #else
-    (void)resource;
+    if (!src) {
+        src = resource == 2 ? respect_bundle2 : respect_bundle3;
+        sn = (uint32_t)(resource == 2 ? respect_bundle2_end - respect_bundle2 : respect_bundle3_end - respect_bundle3);
+    }
 #endif
     uint8_t *out = NULL;
     if (src && sn > 8 && !memcmp(src, "RBN1", 4)) {

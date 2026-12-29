@@ -13,6 +13,10 @@ int port_title_sound(void);
 enum { TITLE_LOAD = 0x200, TITLE_NORMAL = 0x1000, TITLE_EASY = 0x1001 };
 #include "libgs.h"
 
+int modfs_spanish(void);                        /* (the port's) */
+int eur_disc_spanish(void);
+static int spanish_words(void) { return modfs_spanish() || eur_disc_spanish(); }   /* the title's words are the Spanish translation's */
+
 #define PAD_MOUSE      0x200000u
 #define PAD_DUALSHOCK  0x400000u
 #define PAD_DIGITAL    0x80000u
@@ -229,7 +233,7 @@ void n_title_MenuBuild(void) {
                 SP_U16(s, 8) = 0xE;
                 SP_U16(s, 4) = (u16)(u + 0x1C);
                 SP_U16(s, 0x24) = cy;
-                SP_U16(s, 0x10) = modfs_french() ? (i ? 0xE00 : 0x580) : (i ? 0xD80 : 0x600);   /* (wider apart round the French words) */
+                SP_U16(s, 0x10) = modfs_french() ? (i ? 0xE00 : 0x580) : spanish_words() ? (i ? 0xE80 : 0x500) : (i ? 0xD80 : 0x600);   /* (wider apart round the French and Spanish words) */
                 SP_U16(s, 0x12) = 0x790;
                 SP_U16(s, 0x18) = 0;
                 GV(u32, s + 0x34) = 0x8006F7D0u;
@@ -250,7 +254,7 @@ void n_title_MenuBuild(void) {
                 SP_U16(s, 8) = 8;
                 SP_U16(s, 6) = (u16)(vv + 0xD0);
                 SP_U16(s, 0x24) = cy;
-                SP_U16(s, 0x10) = modfs_french() ? (i ? 0xE30 : 0x5B0) : (i ? 0xDB0 : 0x630);
+                SP_U16(s, 0x10) = modfs_french() ? (i ? 0xE30 : 0x5B0) : spanish_words() ? (i ? 0xEB0 : 0x530) : (i ? 0xDB0 : 0x630);
                 SP_U16(s, 0x12) = 0x710;
                 SP_U16(s, 0x18) = 0;
                 GV(u32, s + 0x34) = 0x8006E4B0u;

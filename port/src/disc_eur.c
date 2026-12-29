@@ -405,6 +405,9 @@ done:
 #define PAD_EUR 38u
 #define PAD_USA 46u
 #define FONT_HEAD 64u
+#define TITLE_EUR 0x6D800u
+#define TITLE_USA 0xD7000u
+#define TITLE_SET 0x34800u
 #define FONT_TEXELS 16128u                       /* 256x126, 4-bit */
 static void menus_pictures(void) {
     static const uint32_t fonts[] = {0xD3130u, 0x19C930u, 0x266130u}, packed[] = {0x12B84u, 0xA09FCu, 0xD57D8u, 0x10A1FCu};
@@ -451,6 +454,9 @@ static void menus_pictures(void) {
             if (at) memcpy(to + at + 9 * 320, keep, sizeof keep);
         }
         const uint8_t *font = o + fonts[0];
+        /* the title screen's pictures: four sets, this release showing the
+         * second (a translation's menu words are there), the USA one the last */
+        if (t && disc_files[ti].size >= TITLE_USA + TITLE_SET) memcpy(t + TITLE_USA, t + TITLE_EUR, TITLE_SET);
         for (int k = 1; k < 3; k++) memcpy(o + fonts[k], font, FONT_TEXELS);
         for (size_t k = 0; t && k < sizeof packed / sizeof *packed; k++) {
             uint32_t n = 0, used = 0, pn = 0, at = packed[k], end;

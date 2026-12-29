@@ -196,6 +196,9 @@ def put_letters(name, b, letters):
         for o in OPTTIM_FONTS[1:]:
             b[o + ES_ROWS.start:o + ES_ROWS.stop] = letters
     elif name == "TITTIM.BIN":
+        # the title screen's pictures: four sets; the PAL release shows the
+        # second (the translated words are there), the USA one the last
+        b[0xD7000:0xD7000 + 0x34800] = b[0x6D800:0x6D800 + 0x34800]
         for at in TITTIM_FONTS:
             r = lz_unpack(b, at, FONT_TIM)
             if not r:
