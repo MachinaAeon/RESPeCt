@@ -3,6 +3,7 @@
 become the USA release's (SLUS-01087), for port/src/disc_eur.c.
 
     python3 tools/eur_layout.py <USA disc .bin> <European disc .bin>
+    python3 tools/eur_layout.py <USA disc .bin> <Japanese disc .bin>   (port/res/slps02553.bin)
 
 The two releases' programs are lined up (instructions compared without the
 addresses in them), and what's written is only places, lengths and the
@@ -11,11 +12,12 @@ addresses in them, and where each text and table of the menus is on each,
 found by the instructions and pointers that use it. Nothing of the game.
 
 Which words are code comes from port/meta/meta.c's tables. The European
-disc may have a fan translation: its texts are never written here."""
+disc may have a fan translation: its texts are never written here. The
+Japanese release (SLPS-02553) has some code of its own: the USA code it
+doesn't share is left out (blank in memory: the port's C is what runs)."""
 import bisect, collections, os, re, struct, sys, zlib
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if len(sys.argv)!=3: sys.exit(__doc__)
-t='pal'
 class Disc:
     def __init__(s,fn):
         s.f=open(fn,'rb');p=s.sec(16);s.L={};s.walk(*struct.unpack_from('<I4xI',p,158),'')
@@ -77,6 +79,7 @@ def align(A,B,K=8):
         ea,eb=e,f
     return a,b,segs
 u,o=Disc(sys.argv[1]),Disc(sys.argv[2])
+t='jp' if 'SLPS_025.53' in o.L else 'pal'
 src=open(os.path.join(ROOT,'port/meta/meta.c')).read()
 rng={}
 for m in re.finditer(r'static const uint32_t rng_(\w+)\[\] = \{([^}]*)\}',src):
@@ -200,7 +203,7 @@ def module(n):
     O={k:v for k,v in O.items() if k!=v[0]}      # equal addresses: not a real pair
     forced={}
     for f,ua,pa in EXTRA:
-        if f==n:
+        if f==n and t=='pal':
             O[ua]=(pa,('f',pa));e=ua-base
             while A[e:e+2]!=b'\xff\xff' and not(f=='TITLE.BIN' and ua!=0x8007FEB0 and A[e]==0xff): e+=1 if f=='TITLE.BIN' and ua!=0x8007FEB0 else 2
             forced[ua]=(e+2-(ua-base)+3)&~3
@@ -225,7 +228,7 @@ def module(n):
     cov=bytearray(len(a))
     for i,j,k in s:
         for x in range(k): cov[i+x]=1
-    odd=0x80017400 if n=='KERNEL.BIN' else None
+    odd=0x80017400 if n=='KERNEL.BIN' and t=='pal' else None
     fix2=[]
     for q,d in fix:
         if odd and base+4*q==odd: cov[q]=0
@@ -233,7 +236,7 @@ def module(n):
     fix=fix2
     lab=0
     for q in range(len(a)):
-        if cov[q] or not code[q]: continue
+        if cov[q] or not code[q] or t=='jp': continue
         w=a[q];best=None
         for y in pi.get(w>>16,[]):
             d=(w-b[y])&0xffffffff;c=min(d,2**32-d)
@@ -310,6 +313,7 @@ def module(n):
         if n in('OPTION.BIN','TITLE.BIN'):
             z=[q for q in range(46,len(a)) if not code[q] and a[q]==w1 and a[q-(1 if w0==1572 else 0)]==1542 and a[q-46+(0 if w0==1534 else -1)]==0]
             assert len(z)==1,(n,z);val.append((z[0],w1))
+    if t=='jp': code=bytearray(x&y for x,y in zip(code,cov))
     h=fnv(b''.join(struct.pack('<I',a[q]) for q in range(len(a)) if code[q]))
     rg=[];q=0
     while q<len(a):
@@ -335,4 +339,4 @@ def inplace(n,limit):
 if __name__=='__main__':
     body=u32(len(ORDER))+b''.join(module(n) for n in ORDER)
     body+=u32(2)+inplace('STAGPROG.BIN',0x21800)+inplace('ENEMPROG.BIN',len(_rd(u,'ENEMPROG.BIN')))
-    z=zlib.compress(body,9);open(os.path.join(ROOT,'port/res/sles02732.bin'),'wb').write(b'RPL1'+u32(len(body))+z);print('raw',len(body),'packed',len(z))
+    z=zlib.compress(body,9);open(os.path.join(ROOT,'port/res/'+('slps02553.bin' if t=='jp' else 'sles02732.bin')),'wb').write(b'RPL1'+u32(len(body))+z);print('raw',len(body),'packed',len(z))
