@@ -12,6 +12,7 @@
 #include <dxgi.h>
 
 #include "render_gpu.h"
+#include "audio_out.h"
 #include "render_bins.h"
 #include "capture.h"
 #include "texpack.h"
@@ -715,7 +716,12 @@ void rgpu_read(int x0, int y0, int w, int h, uint16_t *hires, uint16_t *low, uin
     D3D11_BOX box = {0, 0, 0, n * 4, 1, 1};
     ID3D11DeviceContext_CopySubresourceRegion(ctx, (ID3D11Resource *)staging, 0, 0, 0, 0, (ID3D11Resource *)b_tmp.buf, 0, &box);
     D3D11_MAPPED_SUBRESOURCE m;
+    LARGE_INTEGER w0, w1, wf;                    /* (it waits for all the card has to do before: audio_out.c's log) */
+    QueryPerformanceCounter(&w0);
     if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &m))) return;
+    QueryPerformanceCounter(&w1);
+    QueryPerformanceFrequency(&wf);
+    if (w1.QuadPart - w0.QuadPart > wf.QuadPart / 500) aout_waited("the graphics card", (double)(w1.QuadPart - w0.QuadPart) * 1000.0 / (double)wf.QuadPart);
     const uint32_t *src = m.pData;
     for (int y = 0; y < h; y++) {
         size_t row = (size_t)((y0 + y) % H) * W;

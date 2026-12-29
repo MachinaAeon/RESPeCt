@@ -38,6 +38,7 @@
 #include "render.h"
 #include "savestate.h"
 #include "texpack.h"
+#include "audio_out.h"
 #include "smooth.h"
 
 #include <stdio.h>
@@ -878,10 +879,12 @@ static void nap(void) {                      /* a millisecond */
  * for it a little; a room's many come in over the next frames instead,
  * the game (and its sound) not held up. */
 static void draw_wait(Entry *e) {
-    for (int ms = 0; ms < 250 && nqueued == 1 && e->state == E_QUEUED; ms++) {
+    int ms = 0;
+    for (; ms < 250 && nqueued == 1 && e->state == E_QUEUED; ms++) {
         nap();
         texpack_frame();
     }
+    if (ms) aout_waited("an HD picture", ms);
 }
 
 /* An area whose pack pictures aren't gap-filled: the files' pages (the
@@ -1122,6 +1125,7 @@ void texpack_room_step(int step) {
         nap();
         take_done();
     }
+    if (ms) aout_waited("a new room's HD textures", ms);
     if (ms > 100) rt_log("texpack: a new room's HD textures waited for: %d ms%s", ms, nqueued ? " (not all in yet)" : "");
 }
 

@@ -26,6 +26,7 @@
 #include "render.h"
 #include "render_gpu.h"
 #include "smooth.h"
+#include "audio_out.h"
 #include "texpack.h"
 #include "savestate.h"
 #include "capture.h"
@@ -350,10 +351,16 @@ void plat_ss_done(int ok, int was_load, const char *msg) {
 }
 
 /* ------------------------------------------------------------ sound
- * 44.1 kHz stereo, queued to SDL; about AUDIO_TARGET blocks stay queued. */
+ * 44.1 kHz stereo. The game's sound goes into audio_out.c's buffer every
+ * frame; SDL's sound thread takes it from there, so it can slow down or
+ * fade when the game stops, not break off. About AUDIO_TARGET blocks wait
+ * in all, the device's own included. */
 #define AUDIO_BLOCK 512
 #define AUDIO_TARGET 12
 static SDL_AudioDeviceID audio_dev;
+static int dev_blocks = 1;
+
+static void SDLCALL audio_wanted(void *u, Uint8 *s, int bytes) { (void)u; aout_pull((int16_t *)s, bytes / 4); }
 
 static void audio_init(void) {
     SDL_AudioSpec want = {0}, have;
@@ -361,15 +368,15 @@ static void audio_init(void) {
     want.format = AUDIO_S16SYS;
     want.channels = 2;
     want.samples = AUDIO_BLOCK;
+    want.callback = audio_wanted;
     audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (!audio_dev) { rt_log("audio: no sound device opened (%s)", SDL_GetError()); return; }
+    dev_blocks = have.samples > AUDIO_BLOCK ? have.samples / AUDIO_BLOCK : 1;
     SDL_PauseAudioDevice(audio_dev, 0);
-    rt_log("audio: %s", SDL_GetCurrentAudioDriver());
+    rt_log("audio: %s, %d samples at a time", SDL_GetCurrentAudioDriver(), have.samples);
 }
 
-static int audio_queued(void) {   /* in blocks */
-    return audio_dev ? (int)(SDL_GetQueuedAudioSize(audio_dev) / (AUDIO_BLOCK * 4)) : 0;
-}
+static int audio_queued(void) { return audio_dev ? dev_blocks + aout_level() / AUDIO_BLOCK : 0; }   /* in blocks */
 
 static int audio_silent;              /* what goes to the device is silence (a skip by a setting) */
 /* Silence comes and goes over a few milliseconds (a sudden cut clicks). */
@@ -390,21 +397,14 @@ static void audio_pump_to(int limit) {
         while (spu_take_samples(buf, AUDIO_BLOCK) > 0) {}
         return;
     }
-    static int started, underruns, logged_frame;
-    if (started && SDL_GetQueuedAudioSize(audio_dev) == 0) underruns++;
-    if (underruns && g_frame - (uint32_t)logged_frame > 600) {
-        rt_log("audio: %d underruns in the last 10 s", underruns);
-        underruns = 0;
-        logged_frame = (int)g_frame;
-    }
+    static unsigned none;                        /* (SDL doesn't say when the device itself runs dry) */
+    aout_report(&none);
     for (;;) {
         if (limit && audio_queued() >= limit) return;
-        if (spu_samples_available() < AUDIO_BLOCK) return;
         int got = spu_take_samples(buf, AUDIO_BLOCK);
         if (got <= 0) return;
         audio_fade(buf, got);
-        SDL_QueueAudio(audio_dev, buf, (uint32_t)got * 4);
-        started = 1;
+        aout_push(buf, got);
     }
 }
 
@@ -3149,7 +3149,7 @@ void plat_frame(void) {
      * every one took a little more off the queue, until it ran dry. */
     static int since_skip;
     int late = !fast && !blind && audio_dev && next_frame && ++since_skip >= 4
-        && audio_queued() < AUDIO_TARGET / 2 && behind_now;
+        && aout_low() && behind_now;
     if (late) since_skip = 0;
     /* (a skip by a setting: only a few pictures a second, which are the
      * black: gpu.c gives the display as off, in place of the last frame standing still) */
@@ -3186,6 +3186,7 @@ void plat_frame(void) {
         sum_game = sum_grab = sum_show = sum_wait = worst_game = 0;
         nt = 0;
     }
+    uint64_t shown = SDL_GetPerformanceCounter();
     pump();
     {   /* RetroAchievements (ra.c): this vertical blank's checks; a new login token kept */
         void ra_frame(int paused);
@@ -3230,9 +3231,10 @@ void plat_frame(void) {
         work = work > frame_wait + phase_wait ? work - frame_wait - phase_wait : 0;
         auto_resolution(work > period * 95 / 100);
     }
+    uint64_t worked = now;
     int q = audio_queued();
     if (audio_dev && q > AUDIO_TARGET + 2) period += period / 50;
-    else if (audio_dev && q < AUDIO_TARGET / 2) period -= period / 20;      /* (nearly dry: refill sooner) */
+    else if (audio_dev && aout_low()) period -= period / 20;      /* (nearly dry: refill sooner) */
     else if (audio_dev && q < AUDIO_TARGET - 2) period -= period / 50;
     /* (next_frame: still when this one began, so its end is a period on) */
     smooth_pace(rgpu_last_ms(), extra_made, next_frame ? ((double)now - (double)next_frame - (double)period) * 1000.0 / (double)freq : 0);
@@ -3246,7 +3248,12 @@ void plat_frame(void) {
         if (smooth_extra(left)) continue;
         if (left > freq / 500) SDL_Delay(1);
     }
-    last_end = SDL_GetPerformanceCounter();
+    now = SDL_GetPerformanceCounter();
+    if (last_end) {                              /* (audio_out.c's log: where a long frame's time went) */
+        double k = 1000.0 / (double)freq;
+        aout_frame((double)(t0 - last_end - phase_wait) * k, (double)(shown - t0) * k, (double)(worked - shown) * k, (double)(now - last_end) * k);
+    }
+    last_end = now;
 }
 
 int plat_quit(void) { return quit; }

@@ -22,6 +22,7 @@
 #include "render.h"
 #include "render_gpu.h"
 #include "smooth.h"
+#include "audio_out.h"
 #include "texpack.h"
 #include "savestate.h"
 #include "capture.h"
@@ -262,17 +263,50 @@ static LARGE_INTEGER qpf;
 static volatile LONG pending_dx, pending_dy;
 
 /* ------------------------------------------------------------ audio
- * waveOut, 44.1 kHz stereo, fed from the SPU's ring buffer every frame in
- * blocks of AUDIO_BLOCK frames. About AUDIO_TARGET blocks stay queued. */
+ * waveOut, 44.1 kHz stereo. The game's sound goes into audio_out.c's buffer
+ * every frame; a thread of its own hands it to the device, so the sound can
+ * slow down or fade when the game stops, not break off. About audio_target
+ * blocks wait in all, wave_blocks of them with the device. */
 #define AUDIO_BLOCK 512
-#define AUDIO_BUFS 32
+#define AUDIO_BUFS 16
 #define AUDIO_TARGET 12
 #define AUDIO_TARGET_MAX 24
-static int audio_target = AUDIO_TARGET;   /* blocks kept queued: more once this PC has shown it needs them */
-static HWAVEOUT wave;
+static int audio_target = AUDIO_TARGET;   /* blocks kept waiting: more once this PC has shown it needs them */
+static volatile LONG wave_blocks = 5;     /* (more if the thread itself comes too late) */
+static HWAVEOUT volatile wave;
 static WAVEHDR whdr[AUDIO_BUFS];
 static int16_t wbuf[AUDIO_BUFS][AUDIO_BLOCK * 2];
-static int wnext, wfill;
+static volatile LONG wave_dry, wave_error;
+
+static int wave_queued(void) {
+    int n = 0;
+    for (int i = 0; i < AUDIO_BUFS; i++)
+        if (!(whdr[i].dwFlags & WHDR_DONE)) n++;
+    return n;
+}
+static DWORD WINAPI audio_thread(LPVOID arg) {
+    (void)arg;
+    int next = 0, started = 0;
+    for (;; Sleep(3)) {
+        HWAVEOUT h = wave;
+        if (!h) continue;
+        int q = wave_queued();
+        if (started && !q) InterlockedIncrement(&wave_dry);
+        for (; q < wave_blocks; q++) {
+            WAVEHDR *b = &whdr[next];
+            if (!(b->dwFlags & WHDR_DONE)) break;
+            if (b->dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(h, b, sizeof *b);
+            aout_pull(wbuf[next], AUDIO_BLOCK);
+            b->dwFlags = 0;
+            waveOutPrepareHeader(h, b, sizeof *b);
+            MMRESULT r = waveOutWrite(h, b, sizeof *b);
+            if (r != MMSYSERR_NOERROR) { InterlockedExchange(&wave_error, (LONG)r); b->dwFlags |= WHDR_DONE; Sleep(50); break; }
+            next = (next + 1) % AUDIO_BUFS;
+            started = 1;
+        }
+    }
+    return 0;
+}
 
 static void audio_init(void) {
     WAVEFORMATEX f = {0};
@@ -287,23 +321,24 @@ static void audio_init(void) {
      * each one gave goes to the log. */
     static int logged;
     UINT ndev = waveOutGetNumDevs();
-    MMRESULT r = waveOutOpen(&wave, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL);
+    HWAVEOUT dev = NULL;                       /* (wave: only once it's all set up, the thread takes it from there) */
+    MMRESULT r = waveOutOpen(&dev, WAVE_MAPPER, &f, 0, 0, CALLBACK_NULL);
     if (r != MMSYSERR_NOERROR) {
         char why[128];
         waveOutGetErrorTextA(r, why, sizeof why);
         if (!logged) rt_log("audio: the default sound device didn't open (error %u: %s); %u devices", (unsigned)r, why, (unsigned)ndev);
-        wave = NULL;
-        for (UINT d = 0; d < ndev && !wave; d++) {
+        dev = NULL;
+        for (UINT d = 0; d < ndev && !dev; d++) {
             WAVEOUTCAPSA caps;
             if (waveOutGetDevCapsA(d, &caps, sizeof caps) != MMSYSERR_NOERROR) continue;
-            r = waveOutOpen(&wave, d, &f, 0, 0, CALLBACK_NULL);
+            r = waveOutOpen(&dev, d, &f, 0, 0, CALLBACK_NULL);
             if (r == MMSYSERR_NOERROR) rt_log("audio: playing on device %u, %s", (unsigned)d, caps.szPname);
             else {
-                wave = NULL;
+                dev = NULL;
                 if (!logged) { waveOutGetErrorTextA(r, why, sizeof why); rt_log("audio: device %u (%s) didn't open (error %u: %s)", (unsigned)d, caps.szPname, (unsigned)r, why); }
             }
         }
-        if (!wave) {
+        if (!dev) {
             if (!logged) rt_log("audio: no sound device opened: trying again every few seconds");
             logged = 1;
             return;
@@ -315,24 +350,20 @@ static void audio_init(void) {
         whdr[i].dwBufferLength = AUDIO_BLOCK * 4;
         whdr[i].dwFlags = WHDR_DONE;
     }
+    static HANDLE feeding;
+    if (!feeding && (feeding = CreateThread(NULL, 0, audio_thread, NULL, 0, NULL))) SetThreadPriority(feeding, THREAD_PRIORITY_TIME_CRITICAL);
+    wave = dev;
 }
 
-static int audio_queued(void) {
-    int n = 0;
-    for (int i = 0; i < AUDIO_BUFS; i++)
-        if (!(whdr[i].dwFlags & WHDR_DONE)) n++;
-    return n;
-}
+/* What waits to be played, in blocks. */
+static int audio_queued(void) { return wave_queued() + aout_level() / AUDIO_BLOCK; }
 
-static double slow_frame_ms, slow_paint_ms;   /* worst this log period */
 static double sum_frame_ms, sum_paint_ms;     /* and the average's sums */
 static unsigned n_frame_ms, n_paint_ms;
 static unsigned late_frames;                   /* finished after their time, this log period */
-static unsigned most_batches;                  /* most drawing batches in one frame, this log period */
 extern unsigned g_sync_count, g_sync_ops;
 static LARGE_INTEGER last_end;                 /* end of the last plat_frame */
 
-static uint32_t ff_frame = 0xFFFFFFFFu;        /* last fast-forwarded frame */
 static int first_start;                        /* no resurv.ini yet as the game started */
 
 /* Where a frame's time goes, on average since the last time: the game, the
@@ -375,77 +406,47 @@ static void audio_fade(int16_t *s, int n) {
     }
 }
 static void audio_pump_to(int limit) {
+    int16_t buf[AUDIO_BLOCK * 2];
     if (!wave) {
-        int16_t junk[1024 * 2];
-        while (spu_take_samples(junk, 1024) > 0) {}
+        while (spu_take_samples(buf, AUDIO_BLOCK) > 0) {}
         static uint32_t retry;                     /* a device plugged in or freed later */
         if (g_frame - retry >= 300) { retry = g_frame; audio_init(); }
         return;
     }
-    /* The device ran dry (it played everything we gave it): a gap, heard as
-     * a crackle. Counted for the log. */
-    static int started, underruns, after_ff, logged_frame, rebuffer;
-    if (started && !rebuffer && audio_queued() == 0) {   /* (once a gap: not again every frame until it's refilled) */
-        underruns++;
-        if (g_frame - ff_frame < 60) after_ff++;
-        rebuffer = 1;
+    LONG e = InterlockedExchange(&wave_error, 0);
+    if (e) {
+        static uint32_t told;
+        if (!told || g_frame - told > 3600) { told = g_frame; rt_log("audio: the sound device took no sound (error %u)", (unsigned)e); }
     }
+    static unsigned dry;
+    dry += (unsigned)InterlockedExchange(&wave_dry, 0);
+    int gaps = aout_report(&dry);
     static uint32_t timing_frame;                 /* and every 5 minutes, crackles or not */
-    if (!underruns && g_frame - timing_frame > 18000 && n_frame_ms) {
-        timing_frame = g_frame;
-        log_timing();
-    }
-    if (underruns && g_frame - (uint32_t)logged_frame > 600) {
-        rt_log("audio: %d underruns in the last 10 s, %d right after fast-forwarding (slowest frame %.1f ms, picture %.1f ms, up to %u drawing batches a frame)",
-               underruns, after_ff, slow_frame_ms, slow_paint_ms, most_batches);
+    if (gaps) {
         log_timing();
         timing_frame = g_frame;
-        /* It keeps running dry (not just as fast-forwarding ends): this PC
-         * hitches for longer than the queue covers. A longer queue rides
-         * over them, for a little more delay on the sound. */
-        if (underruns - after_ff >= 3 && audio_target < AUDIO_TARGET_MAX) {
+        /* The device itself ran dry: its share is too small for this PC (a
+         * driver with a long delay of its own). The game hitches for longer
+         * than all of it covers, though at full speed otherwise: more of it
+         * rides over them, for a little more delay on the sound. (A game
+         * that's just slow would run through any amount.) */
+        static int gaps_seen;
+        if (gaps & 2 && wave_blocks < 10) { InterlockedAdd(&wave_blocks, 2); rt_log("audio: %d blocks with the device from now", (int)wave_blocks); }
+        if (++gaps_seen >= 2 && aout_speed() > 0.96 && audio_target < AUDIO_TARGET_MAX) {
+            gaps_seen = 0;
             audio_target += 4;
-            rt_log("audio: keeping %d blocks queued from now (%d ms)", audio_target, audio_target * AUDIO_BLOCK * 1000 / 44100);
+            rt_log("audio: keeping %d blocks waiting from now (%d ms)", audio_target, audio_target * AUDIO_BLOCK * 1000 / 44100);
         }
-        underruns = after_ff = 0;
-        slow_frame_ms = slow_paint_ms = 0;
-        most_batches = 0;
-        logged_frame = (int)g_frame;
-    }
-    /* After running dry, wait until several blocks are ready and queue them
-     * together: one gap instead of a string of crackles (with only a few
-     * blocks, the next slightly late frame ran it dry again). The same
-     * number however long the queue has become: it's silent meanwhile
-     * (two thirds of the longest queue was a gap of 0.18 s). */
-    if (rebuffer) {
-        if (spu_samples_available() + wfill < AUDIO_BLOCK * (AUDIO_TARGET * 2 / 3)) return;
-        rebuffer = 0;
+    } else if (g_frame - timing_frame > 18000 && n_frame_ms) {
+        timing_frame = g_frame;
+        log_timing();
     }
     for (;;) {
         if (limit && audio_queued() >= limit) return;
-        WAVEHDR *h = &whdr[wnext];
-        /* Every buffer queued: keep the rest in the SPU's ring buffer; the
-         * frame pacing slows down until the device catches up. Sound is
-         * only dropped if that ring buffer would overflow. */
-        if (!(h->dwFlags & WHDR_DONE)) {
-            if (spu_samples_available() > 16384) {
-                int16_t junk[1024 * 2];
-                while (spu_samples_available() > 4096 && spu_take_samples(junk, 1024) > 0) {}
-            }
-            return;
-        }
-        int16_t *dst = wbuf[wnext] + wfill * 2;
-        int got = spu_take_samples(dst, AUDIO_BLOCK - wfill);
-        if (got > 0) audio_fade(dst, got);
-        wfill += got;
-        if (wfill < AUDIO_BLOCK) return;
-        if (h->dwFlags & WHDR_PREPARED) waveOutUnprepareHeader(wave, h, sizeof *h);
-        h->dwFlags = 0;
-        waveOutPrepareHeader(wave, h, sizeof *h);
-        waveOutWrite(wave, h, sizeof *h);
-        wnext = (wnext + 1) % AUDIO_BUFS;
-        wfill = 0;
-        started = 1;
+        int got = spu_take_samples(buf, AUDIO_BLOCK);
+        if (got <= 0) return;
+        audio_fade(buf, got);
+        aout_push(buf, got);
     }
 }
 
@@ -3515,12 +3516,13 @@ void plat_frame(void) {
         }
     }
     LARGE_INTEGER t0, t1;
+    double game_ms = 0;
     QueryPerformanceCounter(&t0);
     int behind_now = last_end.QuadPart - next_frame.QuadPart > qpf.QuadPart / 250;   /* (this frame began late, not: the game took a while in it) */
     {   /* how long the game took since the last frame (for the log) */
         if (last_end.QuadPart) {
             double ms = (double)(t0.QuadPart - last_end.QuadPart) * 1000.0 / (double)qpf.QuadPart;
-            if (ms > slow_frame_ms) slow_frame_ms = ms;
+            game_ms = ms;
             sum_frame_ms += ms;
             n_frame_ms++;
         }
@@ -3536,7 +3538,6 @@ void plat_frame(void) {
         }
         fps_frame(t0.QuadPart, qpf.QuadPart);
         rgpu_frame_tick();
-        if (g_sync_count > most_batches) most_batches = g_sync_count;
         g_sync_count = g_sync_ops = 0;
     }
     /* fast-forwarding: still shown 60 times a second (wall clock), however
@@ -3548,7 +3549,7 @@ void plat_frame(void) {
      * a hitch: every one took a little more off the queue, until it ran dry. */
     static int since_skip;
     int late = !fast && !blind && wave && next_frame.QuadPart && ++since_skip >= 4
-        && audio_queued() < audio_target / 2
+        && aout_low()
         && behind_now;
     if (late) since_skip = 0;
     /* (a skip by a setting: only a few pictures a second, which are the
@@ -3567,7 +3568,6 @@ void plat_frame(void) {
     QueryPerformanceCounter(&t1);
     {
         double ms = (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)qpf.QuadPart;
-        if (ms > slow_paint_ms) slow_paint_ms = ms;
         sum_paint_ms += ms;
         n_paint_ms++;
     }
@@ -3579,6 +3579,7 @@ void plat_frame(void) {
         if (ra_settings_changed()) save_settings();
     }
     shell_tick();
+    int stopped = shell_mode() == SH_PAUSE || menu_open;   /* (not the game's own time: not for the log) */
     if (shell_mode() == SH_PAUSE) shell_run();   /* the pause menu */
     if (menu_open) menu_run();
     if (quit) {
@@ -3592,7 +3593,6 @@ void plat_frame(void) {
          * still goes out, as much of it as keeps the device playing, the
          * rest is skipped. Draining it all left the device with nothing:
          * a gap, and a crackle, at every door taken with Space (run) held. */
-        ff_frame = g_frame;
         audio_pump_to(audio_target);
         int16_t junk[1024 * 2];
         while (spu_take_samples(junk, 1024) > 0) {}
@@ -3603,8 +3603,9 @@ void plat_frame(void) {
     audio_pump();
     /* Pace to the PS1's frame rate (263 lines of 2152 cycles at 33.8688 MHz,
      * about 59.83 Hz), nudged by the audio queue so sound never drifts. */
-    LARGE_INTEGER now;
+    LARGE_INTEGER now, worked;
     QueryPerformanceCounter(&now);
+    worked = now;
     LONGLONG period = qpf.QuadPart * (263LL * 2152) / CPU_HZ;
     {
         /* (next_frame: still when this one began, so its end is a period on) */
@@ -3617,7 +3618,7 @@ void plat_frame(void) {
     }
     int q = audio_queued();
     if (wave && q > audio_target + 2) period += period / 50;
-    else if (wave && q < audio_target / 2) period -= period / 20;      /* (nearly dry: refill sooner) */
+    else if (wave && aout_low()) period -= period / 20;      /* (nearly dry: refill sooner) */
     else if (wave && q < audio_target - 2) period -= period / 50;
     if (next_frame.QuadPart == 0 || now.QuadPart - next_frame.QuadPart > period * 4)
         next_frame = now;                    /* fell far behind: don't try to catch up */
@@ -3629,7 +3630,13 @@ void plat_frame(void) {
         if (smooth_extra(left)) continue;
         if (left > qpf.QuadPart / 500) Sleep(1);
     }
-    QueryPerformanceCounter(&last_end);
+    QueryPerformanceCounter(&now);
+    if (last_end.QuadPart && !stopped) {         /* (audio_out.c's log: where a long frame's time went) */
+        double k = 1000.0 / (double)qpf.QuadPart;
+        aout_frame(game_ms, (double)(t1.QuadPart - t0.QuadPart) * k,
+                   (double)(worked.QuadPart - t1.QuadPart) * k, (double)(now.QuadPart - last_end.QuadPart) * k);
+    }
+    last_end = now;
 }
 
 int plat_quit(void) { return quit; }
