@@ -183,6 +183,7 @@ fnv=lambda d:__import__('functools').reduce(lambda h,c:(h^c)*0x100000001B3&(1<<6
 ORDER=['KERNEL.BIN','TEST.BIN','SCORE.BIN','TYPEW.BIN','OPTION.BIN','TITLE.BIN','STAFF.BIN','DEBUG.BIN','STATUS']
 EXTRA=[('TEST.BIN',0x800A2E84,0x800A3038),('SCORE.BIN',0x8006D92C,0x8006D90C),('TITLE.BIN',0x8007FEB0,0x8007F828),('TITLE.BIN',0x8007F248,0x8007F3D4),
        ('TITLE.BIN',0x8007F284,0x8007F414),('TITLE.BIN',0x80080480,0x80080574),('TITLE.BIN',0x8007F9A0,0x8007FA2C)]   # no single instruction or pointer to find these by
+EXTRA_AT={0x8007F248:0x8007F478,0x8007F284:0x8007F47C,0x80080480:0x800805B4,0x8006D92C:0x8006DA48}   # ... but the European disc's table has these
 def narrow(d):                                   # the USA small font's codes: capitals, digits and - .
     e=d.find(b'\xff');return e>0 and all(c in(0,13,14) or 16<=c<=26 or 33<=c<=58 for c in d[:e]) and any(33<=c<=58 for c in d[:e])
 def module(n):
@@ -273,6 +274,7 @@ def module(n):
         if how[0]=='c': q=(how[1]-pb0)//4;src=(0,pairhi[q],q)
         elif how[0]=='w': src=(1,(how[1]-pb0)//4,0)
         elif how[0]=='n': src=(2,par,how[2])
+        elif ua in EXTRA_AT: src=(1,(EXTRA_AT[ua]-pb0)//4,0)
         else: src=(3,pa,0)
         if K==0 and how[0]=='f': K=1
         if K==1 and n in('OPTION.BIN','TITLE.BIN') and narrow(U): K=3

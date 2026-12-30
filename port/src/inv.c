@@ -19,6 +19,7 @@
 #include "inv.h"
 #include "lang.h"
 #include "config.h"
+#include "disc_eur.h"
 #include "rt.h"
 #include "render.h"                               /* (RPrim: a page's HD picture looked up as if drawn, texpack.c) */
 #include <math.h>
@@ -38,11 +39,10 @@
 extern uint16_t g_vram[512][1024];                 /* gpu.c */
 int modfs_text_utf8(uint32_t addr, char *out, size_t cap);
 int modfs_chars(void);
-int eur_disc_translated(void);
 /* The port's inventory writes the disc's words in its own fonts: with a
  * translation whose letters it doesn't know (no mod's CHARS.txt says them)
  * the game's inventory is shown, in the disc's font. */
-static int own_inventory(void) { return g_cfg.respect_inventory && (!eur_disc_translated() || modfs_chars()); }
+static int own_inventory(void) { return g_cfg.respect_inventory && (eur_disc_translation() != EUR_OTHER || modfs_chars()); }
 const uint8_t *hud_art_data(const char *name, size_t *n);   /* hud_art.c */
 const uint8_t *hud_font_data(size_t *n);
 const uint8_t *title_font_data(size_t *n);

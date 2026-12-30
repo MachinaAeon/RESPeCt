@@ -168,8 +168,8 @@ enum { BY_CODE, BY_POINTER, BY_OBJECT, BY_PLACE };   /* how the disc's own is fo
  * font too. Known by that font. */
 static int spanish;
 int eur_disc_spanish(void) { return on && spanish; }
-static int changed;                              /* a translation whose font this port doesn't know */
-int eur_disc_translated(void) { return on && changed; }
+static int translation;                          /* EUR_...: by its font */
+int eur_disc_translation(void) { return on ? translation : EUR_ENGLISH; }
 /* This release writes the options' small words in the menus' font; the USA
  * one has a font of small capitals for them (ASCII - 0x20). */
 static uint8_t small_code(uint8_t g) {
@@ -342,18 +342,24 @@ static uint8_t *rebuild(Rd *r, char name[17], const uint8_t *pal, uint32_t pal_n
 #define STATUS_AT 0x21800u
 #define STATUS_ROOM 0x7000u
 
-/* Whose letters the menus' font (the first in OPTTIM.BIN) has. */
+/* Whose letters the menus' font (the first in OPTTIM.BIN) has: by its rows
+ * from the fourth on, the letters. */
 #define FONT_FIRST 0xD3130u
 #define FONT_TEXELS 16128u                       /* 256x126, 4-bit */
 static void fonts_known(void) {
+    static const struct { uint64_t h; int who; } known[] = {
+        {0x940D03116BAEF751ULL, EUR_ENGLISH}, {0xCCB39029ADAAAA20ULL, EUR_SPANISH},   /* as it was sold; Tio Victor's */
+        {0xD67785B93C3A33CCULL, EUR_POLISH}, {0xC4EDBEED563BA8CAULL, EUR_RUSSIAN},    /* krzys837's; Failing Forward's */
+    };
     int oi = file_index("OPTTIM.BIN");
     uint8_t *o = pf[oi].size >= FONT_FIRST + FONT_TEXELS ? file_read(oi, 0) : NULL;
     uint64_t h = 0xCBF29CE484222325ull;
-    for (uint32_t k = 0; o && k < FONT_TEXELS; k++) h = (h ^ o[FONT_FIRST + k]) * 0x100000001B3ull;
+    for (uint32_t k = 42 * 128; o && k < FONT_TEXELS; k++) h = (h ^ o[FONT_FIRST + k]) * 0x100000001B3ull;
     free(o);
-    spanish = h == 0x07860ADB47E1A72Full;
-    changed = !spanish && h != 0x81667821BA26917Aull;     /* (the disc's as it was sold) */
-    if (changed) rt_log("disc: a translation with its own font (%08X%08X): the game's inventory screen is used", (unsigned)(h >> 32), (unsigned)h);
+    translation = EUR_OTHER;
+    for (size_t k = 0; k < sizeof known / sizeof *known; k++) if (known[k].h == h) translation = known[k].who;
+    spanish = translation == EUR_SPANISH;
+    if (translation == EUR_OTHER) rt_log("disc: a translation with its own font (%08X%08X): the game's inventory screen is used", (unsigned)(h >> 32), (unsigned)h);
 }
 
 static int rebuild_all(char *err, size_t n) {
@@ -450,7 +456,7 @@ done:
 #define TITLE_USA 0xD7000u
 #define TITLE_SET 0x34800u
 static void menus_pictures(void) {
-    static const uint32_t fonts[] = {FONT_FIRST, 0x19C930u, 0x266130u}, packed[] = {0x12B84u, 0xA09FCu, 0xD57D8u, 0x10A1FCu};
+    static const uint32_t fonts[] = {FONT_FIRST, 0x19C930u, 0x266130u};
     int oi = file_index("OPTTIM.BIN"), ti = file_index("TITTIM.BIN");
     uint32_t full = disc_files[oi].size;
     uint8_t *o = file_read(oi, full), *t = file_read(ti, disc_files[ti].size);
@@ -498,18 +504,20 @@ static void menus_pictures(void) {
          * second (a translation's menu words are there), the USA one the last */
         if (t && disc_files[ti].size >= TITLE_USA + TITLE_SET) memcpy(t + TITLE_USA, t + TITLE_EUR, TITLE_SET);
         for (int k = 1; k < 3; k++) memcpy(o + fonts[k], font, FONT_TEXELS);
-        for (size_t k = 0; t && k < sizeof packed / sizeof *packed; k++) {
-            uint32_t n = 0, used = 0, pn = 0, at = packed[k], end;
-            if (at >= disc_files[ti].size) continue;
+        /* (packed: wherever the font is, a translation's pictures being
+         * packed to other lengths before it; known by its digits' row) */
+        for (uint32_t at = 0; t && at + 4 < disc_files[ti].size; at += 4) {
+            uint32_t n = 0, used = 0, pn = 0, end;
+            if (rd32(t + at) != FONT_HEAD + FONT_TEXELS) continue;
             uint8_t *u = lz_unpack_size(t + at, disc_files[ti].size - at, &n, &used), *pk = NULL;
-            if (u && n == FONT_HEAD + FONT_TEXELS && rd32(u) == 0x10 && memcmp(u + FONT_HEAD, font, FONT_TEXELS)) {
+            if (u && n == FONT_HEAD + FONT_TEXELS && rd32(u) == 0x10 && !memcmp(u + FONT_HEAD, font, 14 * 128) && memcmp(u + FONT_HEAD, font, FONT_TEXELS)) {
                 memcpy(u + FONT_HEAD, font, FONT_TEXELS);
                 pk = lz_pack(u, n, &pn);
                 end = (at + used + 2047) & ~2047u;   /* in the sectors it had, over nothing else */
                 int fits = pk && at + pn <= end;
                 for (uint32_t i = at + used; fits && i < at + pn; i++) fits = !t[i];
                 if (fits) { memset(t + at, 0, used); memcpy(t + at, pk, pn); }
-                else rt_log("disc: the memory card screens keep the disc's first font (%u bytes for %u)", (unsigned)pn, (unsigned)(end - at));
+                else if (at >= TITLE_USA) rt_log("disc: %05X: the memory card screens keep the disc's first font (%u bytes for %u)", (unsigned)at, (unsigned)pn, (unsigned)(end - at));
             }
             free(pk);
             free(u);

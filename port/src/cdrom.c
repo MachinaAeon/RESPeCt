@@ -55,7 +55,8 @@ int cd_open(const char *path) {
     char err[512];
     if (disc_image_open(path, err, sizeof err)) {
         const char *b = strrchr(path, '.');
-        rt_log("disc: %s, a %s file", !eur_disc_on() ? "USA (SLUS-01087)" : eur_disc_spanish() ? "European (SLES-02732) in Spanish" : "European (SLES-02732)", b ? b : "nameless");
+        rt_log("disc: %s, a %s file", !eur_disc_on() ? "USA (SLUS-01087)" : eur_disc_spanish() ? "European (SLES-02732) in Spanish"
+            : eur_disc_translation() == EUR_POLISH ? "European (SLES-02732) in Polish" : eur_disc_translation() == EUR_RUSSIAN ? "European (SLES-02732) in Russian" : "European (SLES-02732)", b ? b : "nameless");
         return 1;
     }
     rt_log("disc: %s: %s", path, err);

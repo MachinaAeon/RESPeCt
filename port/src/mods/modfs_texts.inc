@@ -48,13 +48,22 @@ static int ntextfiles;
 
 /* The letter a code shows as in the font in use: the mods' own (CHARS.txt)
  * and the Spanish translation's (its PAL disc's) come first. */
-int eur_disc_spanish(void);
 int modfs_chars(void);
 int modfs_chars(void) { return ncharmap; }
 static const char *glyph_shown(uint16_t c) {
     static const char *const es[] = {"Á", "á", "Í", "í", "Ó", "ó", "Ú", "ú", "¿", "¡", "Ñ", "ñ", "è", "É", "é", "º", "ª", "«", "»", "Ü", "ü"};
     for (int i = 0; i < ncharmap; i++) if (charmap[i].code == c && charmap[i].tok[0] != '{') return charmap[i].tok;
-    if (eur_disc_spanish() && c >= 87 && c < 87 + sizeof es / sizeof es[0]) return es[c - 87];
+    /* krzys837's and Failing Forward's letters */
+    static const char *const pl[] = {"Á", "á", "ł", "í", "Ó", "ó", "Ć", "ż", "ś", "¡", "Ń", "ń", "ć", "Ś", "ź", "º", "ª", "«", "»", "Ü", "ü", "Ó", "ó", "Ź", "û", "Ż", "û", "Ę", "ę"};
+    static const char *const ru_upper[] = {"Ш", "А", "Б", "В", "Г", "Д", "Е", "Ж", "Ч", "I", "З", "И", "Й", "К", "Л", "М", "Н", "О", "П", "Р", "С", "Т", "У", "Ф", "Х", "Ц", "Щ"};
+    static const char *const ru_lower[] = {"а", "б", "в", "г", "д", "е", "ж", "з", 0, 0, "и", "l", "й", "к", "л", "м", "н", "о", "п", "р", "с", "т", "у", "ф", "х", "ц", "Ъ", "Ы", "Ь", "Э", "Ю", "Я", "ч", "ш", "щ", "ъ", "ы", "ь", "э", "ю", "я", "ё", "U"};
+    #define AT(t, from) (c >= (from) && c < (from) + sizeof (t) / sizeof *(t) ? (t)[c - (from)] : NULL)
+    switch (eur_disc_translation()) {
+    case EUR_SPANISH: return AT(es, 87);
+    case EUR_POLISH: return c == 25 ? "„" : c == 120 ? "”" : c == 45 ? "Ą" : c == 50 ? "Ł" : c == 77 ? "ą" : AT(pl, 87);
+    case EUR_RUSSIAN: return c < 61 ? AT(ru_upper, 28) : c == 108 ? "R" : c == 109 ? "L" : c == 110 ? "V" : c == 114 ? "G" : c == 119 ? "W" : c == 128 ? "°" : AT(ru_lower, 61);
+    }
+    #undef AT
     return NULL;
 }
 static int decode_shown;                         /* text_decode for what's on the screen (modfs_text_utf8), not a file of the disc */

@@ -20,7 +20,8 @@ SETTING UP
 
 The disc image must be an exact copy of the USA release or the English
 European one (SLES-02732, also with Tío Victor's Spanish translation
-applied: the game and RESPeCt's menus are then in Spanish). So far the
+applied: the game and RESPeCt's menus are then in Spanish, or
+krzys837's Polish or Failing Forward's Russian one). So far the
 European one has only been tested with the translation applied; the
 untouched English disc should work too. The other
 European releases, the Japanese one, and .iso files (which leave out the
@@ -224,6 +225,9 @@ support: Trigger117 (github.com/Trigger117).
 Light gun mode, mod fixes, the French and Portuguese mods and the Spanish
 mod's additions: JasonHababou (github.com/JasonHababou).
 HD texture pack (separate download): Leigiboy.
+Polish and Russian translations (read from your own translated discs):
+krzys837 and Failing Forward.
+
 Spanish translation (read from your own translated Spanish PAL disc): Tío
 Victor (tiovictor.romhackhispano.org): PacoChan, Suikaze Raider, Ortew,
 TheMarkusBoy, PhOeNiX and IlDucci. All credit for the translation is

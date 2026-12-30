@@ -124,9 +124,10 @@ gets every original, named the way a mod names it. See
 ### Languages (optional)
 
 If your European disc (`SLES-02732`) has Tío Victor's Spanish translation on
-it, just play it: the game and RESPeCt's menus are in Spanish. Other fan
-translations of that disc may work too (experimental): the game's texts are
-the disc's, and its own inventory screen is used, in the disc's letters. Otherwise,
+it, just play it: the game and RESPeCt's menus are in Spanish. krzys837's
+Polish and Failing Forward's Russian translations of that disc work the same
+way, with RESPeCt's own menus in English for now. Other fan translations of it
+may work too (experimental), with the game's own inventory screen. Otherwise,
 RESPeCt builds French, Spanish and Portuguese versions as mods, from your own
 discs; nothing of them comes with it. In **Esc › Mods**:
 
@@ -296,6 +297,8 @@ make -C port dist            # Linux headless runner, for testing
 - Light gun mode, mod fixes, the French and Portuguese mods and the Spanish
   mod's additions, HD text add-ons:
   **[JasonHababou](https://github.com/JasonHababou)**
+- Polish and Russian translations (read from your own translated disc):
+  **krzys837** and **Failing Forward**
 - Spanish translation (read from your own translated disc): **Tío Victor**
   (PacoChan, Suikaze Raider, Ortew, TheMarkusBoy, PhOeNiX and IlDucci); not
   affiliated with RESPeCt.

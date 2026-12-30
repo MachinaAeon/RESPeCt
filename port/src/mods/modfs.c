@@ -34,6 +34,7 @@
 #include <windows.h>
 #endif
 #include "rt.h"
+#include "disc_eur.h"
 #include "disc_ids.h"
 #include "../texpack.h"
 #include "modfs_pc.h"
