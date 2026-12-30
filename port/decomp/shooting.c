@@ -25,6 +25,7 @@
 #include "libgs.h"
 #include "modmem.h"
 #include "rt.h"
+int port_bank(u32 e);                 /* src/banks.c */
 void n_shadow_Reset(void);
 void n_libgpu_GetClut(void);
 
@@ -62,7 +63,7 @@ static u32 weapon_stat(u32 k) { return GCALL1(F_WEAPON_STAT, k); }
 /* An enemy's hit parts from its type's part table (0x800BBB80[+0x84E]:
  * 0x14-byte entries, bone index < 0 ends); the end marker's part. */
 static u32 init_hit_parts(u32 e) {
-    u32 def = GV(u32, 0x800BBB80u + (u32)((s32)GV(s16, e + 0x84E) * 4));
+    u32 def = GV(u32, 0x800BBB80u + (u32)(port_bank(e) * 4));
     u32 k = 0;
     for (; GV(s32, def) >= 0; k++, def += 0x14) {
         u32 p = PART(e, k);

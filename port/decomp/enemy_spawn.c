@@ -21,6 +21,7 @@
 #include "rt.h"
 #include "libgs.h"
 #include "game_stack.h"
+int port_bank(u32 e); int port_bank_slot(int type);   /* src/banks.c */
 
 void n_enemy_ProgramSlot(void);
 void n_enemy_CallProgram(void);
@@ -78,6 +79,7 @@ void n_enemy_ProgramSlot(void) {
     if (GS(s32, tp) < 0xB) GS(s32, tp) = 0;
     s32 type = GS(s32, tp);
     const u32 slots = 0x800BB020u;
+    int bank = GV(s16, slots + 6) && GV(s16, slots + 2) && GV(s16, slots + 4) != type ? port_bank_slot(type) : -1;   /* (random encounters: a third kind and on: src/banks.c) */
     for (s32 i = 1; i >= 0; i--) {
         u32 s = slots + (u32)i * 4;
         if (GV(s16, s) == type) {
@@ -91,7 +93,8 @@ void n_enemy_ProgramSlot(void) {
     if (test_slot_a()) {                 /* testing only: slot A first */
         if (GV(s16, slots + 2) == 0) n = 0;
         else if (GV(s16, slots + 6) == 0) n = 1;
-    } else if (GV(s16, slots + 6) == 0) n = 1;
+    } else if (bank == 0) n = 0;
+    else if (GV(s16, slots + 6) == 0) n = 1;
     else if (GV(s16, slots + 2) == 0) n = 0;
     if (ovl) {
         if (n == 0) GCALL4(F_PROG_LOAD, 0x80058554u, 0x800A31C4u, (u32)GS(s32, tp), GV(u32, 0x80010048));
@@ -113,7 +116,7 @@ void n_enemy_ProgramSlot(void) {
 void n_enemy_CallProgram(void) {
     FRAME(0x20);
     u32 rec = A0, entry = A1;
-    s32 slot = GV(s16, rec + 0x84E);
+    s32 slot = port_bank(rec);
     GS(s32, sp + 0x10) = slot;
     if (GV(u8, rec + 0x315) >= 0x32) return;
     u32 tbl;

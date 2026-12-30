@@ -77,7 +77,8 @@ void n_spider_Init_A(void);
 #define SW_TIMER         GV(s32, SW + 0x14)
 #define SW_FLAGS         GV(u16, SW + 0x24)   /* 0x40 stopped, 0x200 roused, 0x400, 0x1000 wall in the way, 0x2000 strike */
 #define SW_GAIT          GV(u16, SW + 0x2A)   /* sway: 0x8000 the side, low bits the count */
-#define SPIDER_WORK_BASE 0x800FDC90u
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define SPIDER_WORK_BASE port_work(0x800FDC90u)
 #define SPIDER_WORK_SIZE 0x4C
 
 #define SPIDER_ACT_PRE   0x800FDBACu

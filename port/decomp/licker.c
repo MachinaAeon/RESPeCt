@@ -126,7 +126,8 @@ void n_licker_HideTongue(void);
 #define LW_TONGUE        GV(u32, LW + 0x38)   /* the tongue's object (parts shown one by one) */
 #define LW_TONGUE_STATE  GV(s32, LW + 0x3C)
 #define LW_TONGUE_LEN    GV(s32, LW + 0x40)   /* the last part shown */
-#define LICKER_WORK_BASE 0x801077F0u
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define LICKER_WORK_BASE port_work(0x801077F0u)
 #define LICKER_WORK_SIZE 0x74
 
 #define LICKER_ACT_PRE   0x801076ECu

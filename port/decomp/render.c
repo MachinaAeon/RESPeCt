@@ -84,6 +84,9 @@ static void sort_parts(u32 obj, u32 nparts, u32 ot, u32 lw, u32 ls) {
     }
 }
 
+int port_bank(u32 e);                         /* src/banks.c */
+extern u32 g_cast_drawing;                   /* src/biomoves.inc: the enemy whose joints are about to be worked out */
+
 /* 8006D18C: sort the enemies (or, during the scenes where the input lock
  * is 4-12, the one model at +0x2D73C in the stage data) and the extra
  * objects. */
@@ -100,13 +103,16 @@ void n_render_SortModels(void) {
         GV(u32, 0x800AB518) = e;                      /* the model being drawn */
         u32 hook = GV(u32, e + 0x898);
         u32 nparts = GV(u8, e + 0x28);
+        port_bank(e);
         if (hook) gcall(hook, e, 0, 0, 0);
         u32 ot;
         if (GV(u32, e + 0x320) & 0x2000) ot = OT(OT_OVERLAY);
         else if (GV(u32, e + 0x8B4) == 0) ot = OT(OT_FRONT);
         else ot = OT(OT_WORLD);
         GV(u32, 0x800BAA08) = GV(u32, e + 0x894);
+        g_cast_drawing = e;
         sort_parts(e, nparts, ot, sp + 0x10, sp + 0x30);
+        g_cast_drawing = 0;
         GCALL3(F_GS_SET_AMBIENT, 0x400, 0x400, 0x400);
         GV(u8, GV(u32, e + 0x1D4) + 0x1B) = 0;
     }

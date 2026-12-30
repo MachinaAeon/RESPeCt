@@ -11,6 +11,7 @@
 #endif
 
 #include "render.h"
+#include "swapmodel.h"
 #include "render_gpu.h"
 #include "smooth.h"
 #include "rt.h"
@@ -928,6 +929,24 @@ static const HdImg *hi_view(int x, int y, int w, int h) {
     return &hi_views[k].img;
 }
 
+/* The characters of the batch being drawn, made ready (mesh_ready): which op, its triangles. */
+static MeshDraw mdraw[64];
+double g_mesh_time; unsigned g_mesh_count, g_mesh_tris;   /* since the last log (render_mesh_log) */
+void render_mesh_log(void);
+void render_mesh_log(void) {
+    static uint32_t last;
+    if (g_frame - last < 600) return;
+    if (g_mesh_count) rt_log("timing: the new models %.1f ms a frame to get ready (%.1f of them drawn a frame, %u triangles each)", g_mesh_time * 1000 / (g_frame - last), (double)g_mesh_count / (g_frame - last), g_mesh_tris / g_mesh_count);
+    g_mesh_time = 0; g_mesh_count = g_mesh_tris = 0; last = g_frame;
+}
+static int nmdraw;
+static void meshes_ready(void) {
+    nmdraw = 0;
+    double t0 = smooth_clock();
+    for (int i = 0; i < nq && nmdraw < 64; i++)
+        if (queue[i].op == OP_PRIM && queue[i].prim.kind == RP_MESH) { queue[i].x = nmdraw; mesh_ready(&mdraw[nmdraw++], &queue[i].prim); }
+    if (nmdraw) { g_mesh_time += smooth_clock() - t0; g_mesh_count += (unsigned)nmdraw; for (int i = 0; i < nmdraw; i++) g_mesh_tris += mdraw[i].n; }
+}
 static Op *push_op(void) {
     if (nq == capq) {
         capq = capq ? capq * 2 : 4096;
@@ -940,7 +959,13 @@ static void run_ops(int band0, int band1) {
     for (int i = 0; i < nq; i++) {
         Op *o = &queue[i];
         switch (o->op) {
-        case OP_PRIM: raster(&hires_t, band0, band1, &o->prim); break;
+        case OP_PRIM:
+            if (o->prim.kind == RP_MESH) {
+                const MeshDraw *d = &mdraw[o->x];
+                RPrim t[2];
+                for (uint32_t k = 0; k < d->n; k++) for (int c = mesh_tris(d, &o->prim, k, t), j = 0; j < c; j++) raster(&hires_t, band0, band1, &t[j]);
+            } else raster(&hires_t, band0, band1, &o->prim);
+            break;
         case OP_FILL:
             for (int y = o->y * S; y < (o->y + o->h) * S; y++) {
                 int yy = y % (512 * S);
@@ -1004,11 +1029,12 @@ static uint32_t *gop_new(int *n) {
     return w;
 }
 
+static int mesh_hd_ok;                          /* the character's texture is on the card (gop_mesh asked: only its thread may) */
 static void gop_prim_common(uint32_t *w, const RPrim *p) {
     w[GO_FLAGS] = (p->textured ? GF_TEX : 0) | (p->raw ? GF_RAW : 0) | (p->semi ? GF_SEMI : 0) |
                   ((uint32_t)(p->abr & 3) << GF_ABR_SH) | ((uint32_t)(p->depth & 3) << GF_DEPTH_SH) |
                   (p->mask_set ? GF_MSET : 0) | (p->mask_check ? GF_MCHK : 0) | (p->zt ? GF_ZT : 0) | (p->under ? GF_UNDER : 0);
-    if (p->textured && p->hd && rgpu_hd_add(p->hd, &w[GO_HD_OFFSET])) {
+    if (p->textured && p->hd && (p->own_hd ? mesh_hd_ok && (w[GO_HD_OFFSET] = p->hd->gpu_off, 1) : rgpu_hd_add(p->hd, &w[GO_HD_OFFSET]))) {
         w[GO_FLAGS] |= GF_HD;
         w[GO_HD_W] = (uint32_t)p->hd->w;
         w[GO_HD_H] = (uint32_t)p->hd->h;
@@ -1022,6 +1048,77 @@ static void gop_prim_common(uint32_t *w, const RPrim *p) {
     w[GO_TWIN] = (uint32_t)(p->twmx & 0xFF) | ((uint32_t)(p->twmy & 0xFF) << 8) | ((uint32_t)(p->twox & 0xFF) << 16) |
                  ((uint32_t)(p->twoy & 0xFF) << 24);
     w[GO_COLOR] = (uint32_t)(p->v[0].r & 0xFF) | ((uint32_t)(p->v[0].g & 0xFF) << 8) | ((uint32_t)(p->v[0].b & 0xFF) << 16);
+}
+
+static void gop_tri(uint32_t *w, const RPrim *p, const TriSetup *qp) {
+#define q (*qp)
+    w[GO_KIND] = GK_TRI;
+    gop_prim_common(w, p);
+    w[GO_FLAGS] |= (q.gour ? GF_GOUR : 0) | (q.smooth ? GF_SMOOTH : 0) | (q.persp ? GF_PERSP : 0) |
+                   (q.pcol ? GF_PCOL : 0) | (q.zuse ? GF_ZUSE : 0) | (q.ztest ? GF_ZTEST : 0) |
+                   (q.zwrite ? GF_ZWRITE : 0) | (q.guarded ? GF_GUARD : 0) | (q.margin > 0 ? GF_MARGIN : 0);
+    w[GO_X0] = (uint32_t)q.x0; w[GO_X1] = (uint32_t)q.x1; w[GO_Y0] = (uint32_t)q.y0; w[GO_Y1] = (uint32_t)q.y1;
+    w[GO_UV] = (uint32_t)(q.umin & 0xFF) | ((uint32_t)(q.umax & 0xFF) << 8) | ((uint32_t)(q.vmin & 0xFF) << 16) |
+               ((uint32_t)(q.vmax & 0xFF) << 24);
+    w[GO_ID] = q.id;
+    w[GO_DU] = (uint32_t)q.du; w[GO_DV] = (uint32_t)q.dv;
+    w[GO_DR] = (uint32_t)q.dr; w[GO_DG] = (uint32_t)q.dg; w[GO_DB] = (uint32_t)q.db;
+    for (int e = 0; e < 3; e++) {
+        w[GO_BIAS + e] = (uint32_t)(int32_t)q.bias[e];
+        put_d(w, GO_EX + 2 * e, (double)q.ex[e]);
+        put_d(w, GO_EY + 2 * e, (double)q.ey[e]);
+        put_d(w, GO_EC + 2 * e, (double)q.ec[e]);
+        put_d(w, GO_MB + 2 * e, (double)q.mbias[e]);
+    }
+    const Plane *pl[12] = {&q.pr, &q.pg, &q.pb, &q.pu, &q.pv, &q.pw, &q.qw, &q.qu, &q.qv, &q.qr, &q.qg, &q.qb};
+    for (int k = 0; k < 12; k++) {
+        put_d(w, GO_PL + k * 6, pl[k]->a);
+        put_d(w, GO_PL + k * 6 + 2, pl[k]->b);
+        put_d(w, GO_PL + k * 6 + 4, pl[k]->c);
+    }
+#undef q
+}
+
+/* A character's triangles as ops, shared out over the threads: each fills its own stretch, then they're closed up. */
+static void (*pool_job)(int part);
+static void go_workers(void);
+static void wait_workers(void);
+static int nworkers, workers_started;
+static struct { const MeshDraw *d; const RPrim *p; int at, per, parts; int got[17]; } mjob;
+static void mesh_part(int k) {
+    const MeshDraw *d = mjob.d;
+    uint32_t a = (uint32_t)((uint64_t)d->n * (unsigned)k / (unsigned)mjob.parts), b = (uint32_t)((uint64_t)d->n * (unsigned)(k + 1) / (unsigned)mjob.parts);
+    uint32_t *w = gops + ((size_t)mjob.at + (size_t)a * (unsigned)mjob.per) * GOP_WORDS;
+    int n = 0;
+    RPrim t[2];
+    TriSetup q;
+    for (uint32_t i = a; i < b; i++)
+        for (int c = mesh_tris(d, mjob.p, i, t), j = 0; j < c; j++) {
+            if (!tri_setup(&hires_t, &t[j], &q)) continue;
+            memset(w, 0, GOP_WORDS * 4);
+            gop_tri(w, &t[j], &q);
+            w += GOP_WORDS;
+            n++;
+        }
+    mjob.got[k] = n;
+}
+static void gop_mesh(int *n, const Op *o) {
+    const MeshDraw *d = &mdraw[o->x];
+    double t0 = smooth_clock();
+    mjob.d = d; mjob.p = &o->prim; mjob.at = *n; mjob.per = d->cut ? 2 : 1; mjob.parts = workers_started ? nworkers + 1 : 1;
+    size_t need = ((size_t)*n + (size_t)d->n * (unsigned)mjob.per + 1) * GOP_WORDS;
+    if (need > gops_cap) { gops_cap = need * 2; gops = realloc(gops, gops_cap * 4); }
+    uint32_t none; mesh_hd_ok = rgpu_hd_add(o->prim.hd, &none);   /* (its texture on the card before the threads ask) */
+    if (mjob.parts > 1) { pool_job = mesh_part; go_workers(); mesh_part(0); wait_workers(); pool_job = NULL; }
+    else mesh_part(0);
+    int at = *n;
+    for (int k = 0; k < mjob.parts; k++) {
+        size_t from = (size_t)*n + (size_t)((uint64_t)d->n * (unsigned)k / (unsigned)mjob.parts) * (unsigned)mjob.per;
+        if ((size_t)at != from) memmove(gops + (size_t)at * GOP_WORDS, gops + from * GOP_WORDS, (size_t)mjob.got[k] * GOP_WORDS * 4);
+        at += mjob.got[k];
+    }
+    *n = at;
+    g_mesh_time += smooth_clock() - t0;
 }
 
 /* A rectangle (the area raster_rect draws) as an op. */
@@ -1059,35 +1156,12 @@ static int gpu_pack(void) {
     gpool_n = 0;
     for (int i = 0; i < nq; i++) {
         Op *o = &queue[i];
-        if (o->op == OP_PRIM && o->prim.kind == RP_TRI) {
+        if (o->op == OP_PRIM && o->prim.kind == RP_MESH) gop_mesh(&n, o);
+        else if (o->op == OP_PRIM && o->prim.kind == RP_TRI) {
             const RPrim *p = &o->prim;
             TriSetup q;
             if (!tri_setup(&hires_t, p, &q)) continue;
-            uint32_t *w = gop_new(&n);
-            w[GO_KIND] = GK_TRI;
-            gop_prim_common(w, p);
-            w[GO_FLAGS] |= (q.gour ? GF_GOUR : 0) | (q.smooth ? GF_SMOOTH : 0) | (q.persp ? GF_PERSP : 0) |
-                           (q.pcol ? GF_PCOL : 0) | (q.zuse ? GF_ZUSE : 0) | (q.ztest ? GF_ZTEST : 0) |
-                           (q.zwrite ? GF_ZWRITE : 0) | (q.guarded ? GF_GUARD : 0) | (q.margin > 0 ? GF_MARGIN : 0);
-            w[GO_X0] = (uint32_t)q.x0; w[GO_X1] = (uint32_t)q.x1; w[GO_Y0] = (uint32_t)q.y0; w[GO_Y1] = (uint32_t)q.y1;
-            w[GO_UV] = (uint32_t)(q.umin & 0xFF) | ((uint32_t)(q.umax & 0xFF) << 8) | ((uint32_t)(q.vmin & 0xFF) << 16) |
-                       ((uint32_t)(q.vmax & 0xFF) << 24);
-            w[GO_ID] = q.id;
-            w[GO_DU] = (uint32_t)q.du; w[GO_DV] = (uint32_t)q.dv;
-            w[GO_DR] = (uint32_t)q.dr; w[GO_DG] = (uint32_t)q.dg; w[GO_DB] = (uint32_t)q.db;
-            for (int e = 0; e < 3; e++) {
-                w[GO_BIAS + e] = (uint32_t)(int32_t)q.bias[e];
-                put_d(w, GO_EX + 2 * e, (double)q.ex[e]);
-                put_d(w, GO_EY + 2 * e, (double)q.ey[e]);
-                put_d(w, GO_EC + 2 * e, (double)q.ec[e]);
-                put_d(w, GO_MB + 2 * e, (double)q.mbias[e]);
-            }
-            const Plane *pl[12] = {&q.pr, &q.pg, &q.pb, &q.pu, &q.pv, &q.pw, &q.qw, &q.qu, &q.qv, &q.qr, &q.qg, &q.qb};
-            for (int k = 0; k < 12; k++) {
-                put_d(w, GO_PL + k * 6, pl[k]->a);
-                put_d(w, GO_PL + k * 6 + 2, pl[k]->b);
-                put_d(w, GO_PL + k * 6 + 4, pl[k]->c);
-            }
+            gop_tri(gop_new(&n), p, &q);
         } else if (o->op == OP_PRIM && o->prim.kind == RP_RECT) {
             const RPrim *p = &o->prim;
             gop_rect(&n, p, (int)p->v[0].x, (int)p->v[0].y, p->w, p->h, p->v[0].r, p->v[0].g, p->v[0].b);
@@ -1140,6 +1214,7 @@ static int gpu_pack(void) {
 }
 
 static void gpu_run(void) {
+    meshes_ready();
     int n = gpu_pack();
     GpuParams gp = {g_depth_tol, g_cross_tol, g_margin_depth, g_depth_rel, g_true_color, g_far_page, g_depth_any, g_margin_any};
     rgpu_draw(gops, n, gpool, gpool_n, &g_vram[0][0], &gp);
@@ -1224,7 +1299,6 @@ int render_set_gpu(int on) {
 /* ------------------------------------------------------------ workers */
 
 #define MAX_WORKERS 16
-static int nworkers, workers_started;
 static int band_of[MAX_WORKERS + 1][2];
 
 #ifdef _WIN32
@@ -1233,7 +1307,7 @@ static DWORD WINAPI worker(LPVOID arg) {
     int i = (int)(intptr_t)arg;
     for (;;) {
         WaitForSingleObject(w_go[i], INFINITE);
-        run_ops(band_of[i + 1][0], band_of[i + 1][1]);
+        if (pool_job) pool_job(i + 1); else run_ops(band_of[i + 1][0], band_of[i + 1][1]);
         ReleaseSemaphore(w_done[i], 1, NULL);
     }
     return 0;
@@ -1253,7 +1327,7 @@ static void *worker(void *arg) {
     int i = (int)(intptr_t)arg;
     for (;;) {
         sem_wait(&w_go[i]);
-        run_ops(band_of[i + 1][0], band_of[i + 1][1]);
+        if (pool_job) pool_job(i + 1); else run_ops(band_of[i + 1][0], band_of[i + 1][1]);
         sem_post(&w_done[i]);
     }
     return NULL;
@@ -1296,6 +1370,7 @@ void render_sync(void) {
     }
     if (gpu_on) gpu_run();
     else {
+        meshes_ready();
         bands_for_queue();
         go_workers();
         run_ops(band_of[0][0], band_of[0][1]);
@@ -1555,7 +1630,7 @@ static void attach_hd(RPrim *prim, const RPrim *p, RPrim *drawn, int area[4]) {
             ay = q.ty + vn; ah = (q.ty + vm > 511 ? 511 : q.ty + vm) - ay + 1;
         }
     }
-    texpack_attach(prim, ax, ay, aw, ah);
+    if (!prim->own_hd) texpack_attach(prim, ax, ay, aw, ah);
     *drawn = q;
     area[0] = ax; area[1] = ay; area[2] = aw; area[3] = ah;
 }
@@ -1571,6 +1646,17 @@ void render_prim_unseen(const RPrim *p) {
 }
 
 void render_prim(const RPrim *p) {
+    if (p->kind == RP_MESH) {                        /* a whole character: only in the high-resolution picture */
+        if (S <= 1) return;
+        int w = p->dx2 - p->dx1 + 1, h = p->dy2 - p->dy1 + 1;
+        drawn_mark(p->dx1, p->dy1, w, h);
+        hi_mark(p->dx1 & 1023, p->dy1 & 511, w, h, 1);
+        Op *o = push_op();
+        o->op = OP_PRIM;
+        o->prim = *p;
+        smooth_prim(p);
+        return;
+    }
     int hi_ok = 0;                                   /* may draw from the high-resolution picture (hi_view) */
     {
         static int probe = -2, px, py;
@@ -1623,7 +1709,7 @@ void render_prim(const RPrim *p) {
     /* native: integer vertex positions, as the PS1 draws them */
     RPrim n = *p;
     for (int i = 0; i < 3; i++) { n.v[i].x = floorf(n.v[i].x + 0.0001f); n.v[i].y = floorf(n.v[i].y + 0.0001f); }
-    raster(&native_t, 0, 512, &n);
+    if (!p->own_hd) raster(&native_t, 0, 512, &n);
     if (S > 1) {
         Op *o = push_op();
         o->op = OP_PRIM;
@@ -1720,6 +1806,8 @@ void render_copy(int sx, int sy, int dx, int dy, int w, int h, int mask_set, int
 /* The game started drawing a frame into another area: forget the depths
  * left there by the frame drawn into it before. */
 void render_zclear(int x, int y, int w, int h) {
+    render_mesh_log();
+    swap_new_picture();
     if (S == 1 || w <= 0 || h <= 0) return;
     Op *o = push_op();
     o->op = OP_ZCLEAR;

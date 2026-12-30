@@ -5,6 +5,7 @@
 #include "rt.h"
 #include "savestate.h"
 #include "render.h"
+#include "swapmodel.h"
 #include "capture.h"
 #include "captions.h"
 #include "smooth.h"
@@ -225,6 +226,10 @@ static int stand_in_panel(const RPrim *p) {
     return MEM_R32(0x8006C118) == 6 && MEM_R32(0x800B4BA0) == 10;
 }
 static void emit_prim(RPrim *p) {
+    RPrim mesh;
+    int swap = g_gpu_skip ? 0 : swap_prim(p, g.off_x, g.off_y, &mesh);
+    if (swap == 1) return;
+    if (swap) p = &mesh;
     if (stand_in_panel(p)) return;
     if (capture_on()) capture_prim(p, prim_how, prim_near, prim_near_obj);
     if (g_gpu_skip && g.da_x2 - g.da_x1 >= 255) { screens_skipped(); return; }

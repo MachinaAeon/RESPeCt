@@ -524,9 +524,11 @@ void n_player_StepSound(void) {
  * came from, the attack's damage (half on the easy setting). Returns 0 if
  * five are queued already. A 0x4000 (poisoning) attack from enemy type
  * 0x13 doesn't poison. */
+int port_walled(u32 e);                /* src/encounters.c */
 void n_player_AddHit(void) {
     FRAME(0x20);
     u32 enemy = A0, attack = A1, flags = A2;
+    if (!(flags & 0x4000) && port_walled(enemy)) { V0 = 0; return; }   /* (random encounters: not through a wall; what's spat got there by itself) */
     if (PLR_HIT_LAST >= 5) { V0 = 0; return; }
     s16 i = (s16)(PLR_HIT_LAST + 1);
     PLR_HIT_LAST = i;

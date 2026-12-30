@@ -83,6 +83,10 @@ typedef struct {
     int pad_invert_y;
     int pad_deadzone;              /* % of the stick's travel ignored */
     int pad_vibration;             /* % strength of the game's vibrations (0: off) */
+    char biorand[512];             /* the player's BioRand folder; empty = look for it */
+    int random_on, random_items, random_level, random_when, random_seed;      /* random encounters (encounters.c) */
+    int biorand_on, biorand_any, biorand_people, biorand_zombies, biorand_monsters, biorand_moves;
+    int biorand_seed;              /* who plays which enemy */
     char texture_pack[512];        /* HD pack folder or archive; empty = look next to the exe */
     char pad_bind[PADB_COUNT][16]; /* action per button (config.c lists them) */
     int dynamic_mod_buffers;       /* experimental model and synchronous TIM buffers, default off */

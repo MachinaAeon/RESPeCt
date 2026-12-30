@@ -83,7 +83,8 @@ void n_cerberus_Recover_A(void);
 #define CW_TARGET_X      GV(s32, CW + 0x28)   /* the point it circles to */
 #define CW_TARGET_Z      GV(s32, CW + 0x2C)
 #define CW_LAST_POS      (CW + 0x30)          /* last frame's position (16 bytes) */
-#define CERBERUS_WORK_BASE 0x800FC1FCu
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define CERBERUS_WORK_BASE port_work(0x800FC1FCu)
 #define CERBERUS_WORK_SIZE 0x40
 
 /* The high half a lui loads for address a (as it pairs with a signed low

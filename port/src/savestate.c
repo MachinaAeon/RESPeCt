@@ -358,7 +358,7 @@ static void arena_state(StateIO *io) {
         extern uint64_t modfs_signature(void);
         int sync_legacy=saved_sync_resume(io,ram);
         int valid = !sync_legacy && (c ? c->size==sizeof state && state.active==1 && ram && ram->size==RAM_GAME &&
-            ext && ext->size==RAM_SIZE-RAM_GAME && content && content==modfs_signature() && modmem_validate(&state,saved_word(ram,0x800B4D78)) && saved_stage_valid(&state,ram) :
+            ext && ext->size==RAM_SIZE-RAM_GAME && content==modfs_signature() && modmem_validate(&state,saved_word(ram,0x800B4D78)) && saved_stage_valid(&state,ram) :
             ram && ram->size == RAM_GAME && !saved_dynamic_pointers(ram));
         if (!valid) {
             if (!io->bad) snprintf(io->err,sizeof io->err,sync_legacy ?
@@ -599,6 +599,7 @@ static void load_now(const char *path, char *msg, size_t msgn) {
     rt_split_reset();
     { extern int thread_current(void);
       rt_log("savestate: loaded %s, frame %u, continuing at %08X (thread %d, sp %08X, ra %08X)", path, g_frame, g_poll_pc | 1, thread_current(), R[29], R[31]); }
+    { void encounters_loaded(void); encounters_loaded(); }
     plat_ss_done(1, 1, "Loaded");
     thread_resume_all();
 }

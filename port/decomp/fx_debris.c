@@ -827,9 +827,10 @@ void n_stub_PartSever(void) {
 #define F_ROT_Y          0x8002ACF8u   /* (angle, matrix) */
 #define F_LINE_HIT       0x800822C4u   /* (from, to): -1 if the room's walls don't stop it */
 
+int port_bank(u32 e);                 /* src/banks.c */
 /* Is the enemy's program type 0x13 or 0x14 (the bigger spitter)? */
 static int spitter_big(u32 e) {
-    return (u32)(GV(u16, TYPE_SLOTS + (u32)((s32)GV(s16, e + 0x84E) * 4)) - 0x13) < 2;
+    return (u32)(GV(u16, TYPE_SLOTS + (u32)(port_bank(e) * 4)) - 0x13) < 2;
 }
 
 /* 8009A944 (enemy): a gob of spit from the enemy's mouth (a bone at
@@ -845,7 +846,7 @@ void n_fx_Spit(void) {
     u32 p = PANELS + (u32)((s32)idx * 0x44);
     g_curPanel = p;
     GCALL2(F_PANEL_SPRITE, p, 0x800A6FFCu);
-    if (GV(s16, TYPE_SLOTS + (u32)((s32)GV(s16, e + 0x84E) * 4)) != 0x13)
+    if (GV(s16, TYPE_SLOTS + (u32)(port_bank(e) * 4)) != 0x13)
         GV(u16, g_curPanel + 0xE) = (u16)(GV(u16, g_curPanel + 0xE) + 1);
     p = g_curPanel;
     GV(u16, p + 0x1C) |= 0x41C;

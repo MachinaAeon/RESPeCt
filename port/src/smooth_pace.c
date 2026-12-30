@@ -29,6 +29,16 @@ static void fewer(int cap, int most) {
     pace_calm = pace_late = pace_n = pace_long = even_n = even_made = 0;
 }
 
+/* No time for one extra picture in 20 s: the highest resolution that would leave
+ * some (the card's work goes with the pixels), once each time the game runs; 0: nothing to say. */
+int smooth_pace_advice(int scale) {
+    static int none, said, was; if (scale != was) { was = scale; none = 0; }
+    none = pace_cap == 0 && pace_card > FRAME * 0.37 ? none + 1 : 0;
+    if (said || none < 1200 || scale < 3) return 0;
+    said = 1; int s = (int)(scale * sqrt(FRAME * 0.33 / pace_card)); if (s >= scale) s = scale - 1;
+    return s < 2 ? 2 : s;
+}
+
 /* Once a frame. card: the card's work in a late frame (ms; < 0: not known),
  * made: the extra pictures made, late: how late this frame was finished (ms). */
 void smooth_pace(double card, int made, double late) {

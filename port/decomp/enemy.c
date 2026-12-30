@@ -379,11 +379,17 @@ void n_enemy_GrabShot(void) {
 /* 8007FEBC: update every active enemy: animation change, distance, root
  * motion, its AI (unless a message box is up or a change is under way),
  * pushing, moving, awareness; then the aim target and the 3D sounds. */
+int port_bank(u32 e);                  /* src/banks.c: its program in its place */
+void port_encounters_tick(void);       /* src/encounters.c */
+void port_cast_restore(void);          /* src/biomoves.inc: BioRand characters in their own movements */
+void port_cast_moves(void);
 void n_enemy_UpdateAll(void) {
     FRAME(0x28);
+    port_cast_restore();
     u32 e = g_enemies;
     for (s32 i = 0; i < g_enemyCount; i++, e += ENEMY_SIZE) {
         if (E8(e, 0x2A) != 1 || E8(e, 0x29) == 0) continue;
+        port_bank(e);
         if (ES16(e, 0x85C) != 0) { A0 = e; n_enemy_AnimChangeStep(); }
         A0 = e; n_enemy_UpdateDistance();
         A0 = e; n_enemy_RootMotionStart();
@@ -412,6 +418,8 @@ void n_enemy_UpdateAll(void) {
     }
     n_aim_UpdateTarget();
     GCALL0(0x80081464u);
+    port_encounters_tick();
+    port_cast_moves();
 }
 
 /* 800800A0: n_enemy_UpdateAll on a stack at the top of the scratchpad. */

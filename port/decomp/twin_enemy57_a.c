@@ -94,7 +94,8 @@ void n_e57_Update_A(void);
 #define EW_RING_POS      GV(s16, EW + 0x19E)
 #define EW_SAMPLED       GV(s16, EW + 0x1A0)  /* the action's morph samples were pushed */
 #define EW_MODELS        GV(u32, EW + 0x1B0)  /* the three model objects (0x8C4 each) */
-#define E57_WORK_BASE    0x800FABF8u
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define E57_WORK_BASE    port_work(0x800FABF8u)
 #define E57_WORK_SIZE    0x1B4
 
 #define E57_ACTIONS      0x800FABB4u

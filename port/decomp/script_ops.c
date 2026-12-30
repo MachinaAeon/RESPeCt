@@ -224,7 +224,8 @@ void n_op_Sound(void) {
                     u32 pc = PC(th);
                     if (GV(u8, e + 0x315) == (u32)(ARG_U(pc, 1) & 0x7FFF)) {
                         LOOP_POLL(0x80086578);
-                        GCALL4(F_SND_CUE, (s32)GV(s16, e + 0x84E) * 2 + 3, (s32)ARG(pc, 2), 0x7F, 0x7F);
+                        int port_bank(u32 e);                 /* src/banks.c */
+                        GCALL4(F_SND_CUE, port_bank(e) * 2 + 3, (s32)ARG(pc, 2), 0x7F, 0x7F);
                         break;
                     }
                 }

@@ -8,6 +8,7 @@
  *
  * Decompiled from the game's code; RAM-identical to the originals. */
 #include "enemprog.h"
+u32 port_work(u32 table);               /* src/banks.c */
 #include "libgs.h"
 #include "poll.h"
 
@@ -106,7 +107,7 @@ void n_e57_80101B34_A(void) {
     MEM_W32(sp + 0x10, s0); R[16] = e;
     MEM_W32(sp + 0x14, R[31]);
     R[3] = MEM_R8(MEM_R32(0x800AB518u) + 0x314);
-    V0 = R[3] * 436 + 0x800FABF8u;
+    V0 = R[3] * 436 + port_work(0x800FABF8u);
     gcall_ra(0x800F9B8Cu, 0x8002DE58u, MEM_R32(V0 + 0x28), MEM_R32(V0 + 0x2C), MEM_R32(V0 + 0x30), R[7]);
     MEM_W32(e + 0x89C, 0);
     V0 = 0;

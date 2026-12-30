@@ -21,6 +21,7 @@
  * (checked with tools/eq). See kernel.h for the frame conventions. */
 #include "kernel.h"
 
+int port_bank_vab(int slot);          /* src/banks.c */
 #define K_BANKS        0x800637C0u          /* 7 x 12 bytes */
 #define K_SEQ_IDS      0x80062E70u          /* s16 x 2: music sequences */
 #define K_SEQ_DATA     0x80062E7Au          /* s16 x 2: their data ids */
@@ -88,7 +89,7 @@ void n_sound_OpenBank(void) {
     u32 b = K_BANKS + slot * 12;
     R[17] = b;
     GV(u32, b + 4) = (u32)i;
-    u32 id = JAL(0x80011C68u, 0x80024488u, dst, (s32)(s16)slot, (u32)i, slot);
+    u32 id = JAL(0x80011C68u, 0x80024488u, dst, port_bank_vab((int)slot), (u32)i, slot);
     GV(u16, b + 8) = (u16)id;
     if ((s16)id >= 0) {
         u32 r = JAL(0x80011C84u, 0x80024C58u, src, (s32)(s16)id, A2, A3);

@@ -130,14 +130,15 @@ void n_hunter_Init_A(void);
 #define HW_KILL_WEAPON   GV(u16, HW + 0x1E)
 #define HW_SEED          GV(u16, HW + 0x20)   /* counts frames: a random factor */
 #define HW_POS           (HW + 0x24)          /* last position (16 bytes) */
-#define HUNTER_WORK_BASE 0x800FDB48u
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define HUNTER_WORK_BASE port_work(0x800FDB48u)
 #define HUNTER_WORK_SIZE 0x34
 
 #define HUNTER_ACTIONS   0x800FDAE8u
 #define HUNTER_STATES    0x800FDB34u
 #define HUNTER_SIDE_YAWS 0x800FDAD4u          /* s16 x 4: escape directions */
-#define g_hunterSeed0    GV(u16, 0x800FDB68)  /* the first one's HW_SEED */
-#define g_hunterFrame0   GV(s16, 0x800FDB60)  /* the first one's HW_FRAME */
+#define g_hunterSeed0    GV(u16, HUNTER_WORK_BASE + 0x20)  /* the first one's HW_SEED */
+#define g_hunterFrame0   GV(s16, HUNTER_WORK_BASE + 0x18)  /* the first one's HW_FRAME */
 #define g_hunterAlarm    GV(u8, 0x800FDCB8)   /* the stage 16 alarm was raised */
 #define g_hunterPounceWait GV(u8, 0x800FDCB9) /* frames before any one pounces */
 #define g_hunterLastBuf  GV(u32, 0x800FDCBC)  /* the frame buffer counted last */

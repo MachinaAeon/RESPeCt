@@ -70,6 +70,8 @@ void n_snd_UpdateSpatial(void);
 #define F_STREAM_ON      0x80019268u   /* (flag) */
 #define F_STREAM_VOLUME  0x800206B4u   /* (channel, left, right) */
 #define F_STREAM_STOP    0x8001F6A4u
+int port_bank(u32 e);                 /* src/banks.c */
+void port_banks_close(void (*close)(u32));
 #define F_BANK_FREE      0x80011DCCu   /* (slot) */
 #define F_BANK_LOAD      0x80011CB4u   /* (slot, file, buffer) */
 #define F_BANK_LOAD_TO   0x80011BBCu   /* (slot, file, buffer) */
@@ -178,7 +180,7 @@ void n_snd_CueAtEnemy(void) {
 void n_snd_CueEnemyKind(void) {
     FRAME(0x28);
     u32 e = A0, nib = A1;
-    u32 slot = (u32)(s32)GV(s16, e + 0x84E) * 2 + 3;
+    u32 slot = (u32)port_bank(e) * 2 + 3;
     if ((s32)GCALL1(F_ENEMY_DIST, e) < 1001) {
         GCALL4(F_SND_CUE, slot, nib, 0x7F, 0x7F);
         return;
@@ -205,6 +207,7 @@ void n_snd_SetStreamVolume(void) {
     }
 }
 
+static void bank_free(u32 slot) { GCALL1(F_BANK_FREE, slot); }
 /* 800809B4: silence and stop the streamed audio, free banks 2-6. */
 void n_snd_StopStreams(void) {
     FRAME(0x18);
@@ -213,6 +216,7 @@ void n_snd_StopStreams(void) {
     GCALL1(F_STREAM_STOP, 0x10);
     GCALL1(F_STREAM_STOP, 0x11);
     for (u32 b = 2; b <= 6; b++) GCALL1(F_BANK_FREE, b);
+    port_banks_close(bank_free);
     GV(s16, 0x80062D4E) = 0;
     V0 = 0x80060000u;
 }
@@ -320,6 +324,9 @@ void n_snd_LoadStageBank(void) {
     FRAME(0x18);
     if (GV(s32, STAGE_BANKS + (u32)g_stage * 4) == -1) return;
     GCALL1(F_BANK_FREE, 6);
+    /* (some stages' file is empty: nothing's read, and what's left in the buffer
+     * is opened as a bank: with random encounters that needn't be one) */
+    { int modmem_lent(void); u32 f = GCALL0(F_STAGE_BANK_FILE), t = 0x80058D2Cu + f * 4; if (modmem_lent() && GV(u32, t) == GV(u32, t + 4)) { g_bankOverride = 0; return; } }
     if (g_bankOverride == 0) {
         u32 f = GCALL0(F_STAGE_BANK_FILE);
         GCALL3(F_BANK_LOAD, 6, f, BANK_BUFFER);
@@ -380,7 +387,7 @@ void n_snd_EnemyVoiceSpatial(void) {
     FRAME(0x30);
     u32 e = A0, nib = A1, b = A2;
     if (g_sound3D != 0 && E_DISTANCE(e) >= 1001) {
-        s32 slot = (s32)GV(s16, e + 0x84E) * 2 + 3;
+        s32 slot = port_bank(e) * 2 + 3;
         s32 h = SLOT_HANDLE(slot);
         if (h < 0) { V0 = (u32)h; return; }
         start_3d(e, (u32)slot, nib);

@@ -271,7 +271,8 @@ void n_fx_BloodKind(void) {
     u32 e = A0;
     u8 type = GV(u8, e + 0x315);
     if (type < 0x32) {
-        s16 k = GV(s16, 0x800BB020u + (u32)((s32)GV(s16, e + 0x84E) * 4));
+        int port_bank(u32 e);                 /* src/banks.c */
+        s16 k = GV(s16, 0x800BB020u + (u32)(port_bank(e) * 4));
         switch (k) {
         case 0x1C: case 0x10: case 0x1E: case 0x1A: case 0x16: case 0x1F: case 0x20: case 0x21:
             V0 = 2;

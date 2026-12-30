@@ -58,7 +58,8 @@ void n_moth_HitHard(void);
 #define MW_FRAME         GV(s16, MW + 0x10)   /* frames into the animation */
 #define MW_FRAME_PREV    GV(s16, MW + 0x12)
 #define MW_COUNT         GV(u16, MW + 0x14)
-#define MOTH_WORK_BASE   0x801026ACu
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define MOTH_WORK_BASE   port_work(0x801026ACu)
 #define MOTH_WORK_SIZE   0x16
 #define g_mothPush       GV(s16, 0x8010274C)  /* the player pushed back after a grab */
 

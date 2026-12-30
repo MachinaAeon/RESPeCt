@@ -61,6 +61,7 @@ static int draw_words(HDC dc, const char *s, RECT *r, UINT how) {
 }
 
 static void show_toast(const char *msg) {
+    rt_log("message: %s", msg);
     snprintf(toast, sizeof toast, "%s", tr(msg));
     toast_until = GetTickCount() + 2500;
 }
@@ -708,6 +709,30 @@ static void paint(HDC dc) {
     draw_overlays(dc);
 }
 
+/* The same, made out of sight and shown whole: drawn straight onto the
+ * window, its steps (the game's picture, the title's, the text) could be
+ * seen one by one, as flickering. */
+static void paint_whole(HDC dc) {
+    static HDC mem;
+    static HBITMAP bmp;
+    static int w, h;
+    RECT r;
+    GetClientRect(hwnd, &r);
+    int cw = r.right > 0 ? r.right : 1, ch = r.bottom > 0 ? r.bottom : 1;
+    if (!mem || cw != w || ch != h) {
+        if (!mem) mem = CreateCompatibleDC(dc);
+        HBITMAP b = CreateCompatibleBitmap(dc, cw, ch);
+        if (!mem || !b) { if (b) DeleteObject(b); paint(dc); return; }
+        SelectObject(mem, b);
+        if (bmp) DeleteObject(bmp);
+        bmp = b;
+        w = cw;
+        h = ch;
+    }
+    paint(mem);
+    BitBlt(dc, 0, 0, cw, ch, mem, 0, 0, SRCCOPY);
+}
+
 /* The text over the picture: hints and messages. */
 static void open_achievements(void);   /* F3: the settings panel's Achievements page */
 
@@ -1044,7 +1069,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(h, &ps);
-        if (!gpu_show(menu_open)) paint(dc);
+        if (!gpu_show(menu_open)) paint_whole(dc);
         EndPaint(h, &ps);
         return 0;
     }
@@ -1654,14 +1679,14 @@ typedef struct {
     const char *hint;
 } MenuItem;
 
-static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements", "Quit"};
+static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements", "Quit", "BioRand characters"};
 #define NPAGES 11
 #define QUIT_PAGE 10                              /* back to the title, or close RESPeCt */
 #define ACH_PAGE 9                                /* the achievement list: no settings, a list to scroll */
 static int ach_scroll;
 static int ach_src;                               /* the list shown: 0 RetroAchievements, 1 Recomp Launcher */
 static RECT ach_src_rect[2];
-#define MAX_ITEMS 192
+#define MAX_ITEMS 3400
 static MenuItem items[MAX_ITEMS];
 static int nitems;
 static int menu_page, menu_sel, menu_binding = -1, menu_bind_armed;
@@ -1741,6 +1766,9 @@ static void mods_save(void) {
     for (int i = 0; i < nmenu_mods; i++) mod_on_was[i] = mod_on[i];
     show_toast("Mods: the change applies when RESPeCt starts again");
 }
+
+static int first_on_page(int page);
+#include "biomenu.inc"
 
 static void menu_build(void) {
     if (nitems) return;
@@ -1894,6 +1922,7 @@ static void menu_build(void) {
              "RESPeCt's own HUD: the condition's trace and word bottom left, the weapon and its rounds bottom right. Off: the game's own.");
     add_item(8, IT_BOOL, "RESPeCt reticle", &g_cfg.respect_reticle, 0, 1, 1,
              "RESPeCt's own aiming reticle: a dot and four fine arms. Off: the game's yellow cross.");
+    bio_section();
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
@@ -1950,8 +1979,10 @@ static void apply_settings(void) {
     g_opt_widescreen = g_cfg.widescreen;
     g_subpixel = g_cfg.subpixel;
     if (!!g_cfg.fullscreen != !!fullscreen) toggle_fullscreen();
-    if (!!g_cfg.graphics_card != render_on_gpu() && !render_set_gpu(g_cfg.graphics_card)) {
-        g_cfg.graphics_card = 0;
+    static int card_failed;                      /* (this time only: the setting stays on, for the next start) */
+    if (!g_cfg.graphics_card) card_failed = 0;
+    if (!card_failed && !!g_cfg.graphics_card != render_on_gpu() && !render_set_gpu(g_cfg.graphics_card)) {
+        card_failed = 1;
         show_toast("No graphics card with Direct3D 11 that can do this: drawing with the processor");
     }
     if (!render_on_gpu() && g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
@@ -1979,7 +2010,7 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
         break;
     }
     case IT_ACTION: out[0] = 0; break;
-    case IT_LANG: snprintf(out, n, "%s", lang_name(*(int *)it->val)); break;
+    case IT_LANG: snprintf(out, n, "%s", choice_name(it->val, *(int *)it->val)); break;
     case IT_PADBIND: {
         const char *cur = g_cfg.pad_bind[(intptr_t)it->val];
         snprintf(out, n, "%s", cur);
@@ -2034,6 +2065,9 @@ static void build_language_mod(LanguageBuilder build, const char *language, cons
     show_toast(m);
 }
 
+int setup_folder(HWND owner, const char *title, char *out, size_t n);   /* setup_win32.c */
+static int bio_folder(char *out, size_t n) { return setup_folder(hwnd, "The folder your BioRand packs are in", out, n); }
+
 static void change(int i, int dir) {
     MenuItem *it = &items[i];
     switch (it->type) {
@@ -2048,6 +2082,7 @@ static void change(int i, int dir) {
     case IT_ACTION:
         if (dir < 0) return;
         if ((intptr_t)it->val == 10) { PostMessageA(hwnd, WM_CLOSE, 0, 0); return; }   /* quit: as closing the window does */
+        if (bio_action((int)(intptr_t)it->val)) return;
         menu_toggle();                       /* close the panel; the game runs on */
         if ((intptr_t)it->val == 11) shell_do(SA_TO_TITLE);   /* (the title as it was first shown) */
         else if ((intptr_t)it->val == 1) quick_save();
@@ -2075,7 +2110,7 @@ static void change(int i, int dir) {
         else if (game_player_in_control()) { g_give_all_request = 1; show_toast("All weapons added"); }
         else show_toast("Weapons can be given while you're playing");
         return;
-    case IT_LANG: { int *v = it->val; *v = (*v + dir + LANG_COUNT) % LANG_COUNT; break; }
+    case IT_LANG: { int *v = it->val, all = (int)it->hi + 1; *v = (*v + dir + all) % all; break; }
     case IT_FOV: {
         int *v = it->val;
         /* 0 (original, 61) then 65 ... 110 */
@@ -2133,6 +2168,7 @@ static void save_settings(void) {
 static void menu_toggle(void) {
     if (!menu_open) {
         menu_build();
+        bio_opened();
         menu_open = 1;
         menu_pad_fresh = 1;
         menu_sel = first_on_page(menu_page);
@@ -2146,6 +2182,7 @@ static void menu_toggle(void) {
         menu_binding = -1;
         save_settings();
         mods_save();
+        bio_closed();
         suppress_keys = 1;
         pending_dx = pending_dy = 0;
         if (was_captured) set_capture(1);
@@ -2193,7 +2230,7 @@ static void menu_move(int dir) {
 }
 
 static void menu_set_page(int p) {
-    menu_page = (p + NPAGES) % NPAGES;
+    menu_page = menu_page == WHO_PAGE ? 8 : (p + NPAGES) % NPAGES;          /* (from the BioRand list: back to Mods) */
     menu_scroll = 0;
     menu_follow = 1;
     SetRectEmpty(&sb_track);
@@ -2542,7 +2579,8 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
     case 1: return tr("Save"); case 2: return tr("Load"); case 3: return tr("Give"); case 4: case 9: return tr("Open"); case 10: return tr("Close"); case 11: return tr("Quit");
-    case 5: return tr("Write"); default: return tr("Build");
+    case 5: return tr("Write"); case 12: return tr("Choose"); case 13: return tr("Browse"); case 14: return tr("Roll"); case 15: return tr("Back"); case 16: case 17: return tr("Set");
+    default: return tr("Build");
     }
 }
 
@@ -2659,7 +2697,7 @@ static void menu_draw(HDC dc) {
     for (int p = 0; p < NPAGES; p++) {
         RECT r = {px + fh / 2, sy + p * srow, px + sw - fh / 2, sy + p * srow + srow - 4};
         tab_rect[p] = r;
-        if (p == menu_page) {
+        if (p == (menu_page == WHO_PAGE ? 8 : menu_page)) {
             g_round(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, fh / 3, RGB(32, 32, 38));
             g_round(dc, r.left, r.top + (r.bottom - r.top) / 4, fh / 4, (r.bottom - r.top) / 2, fh / 8, RGB(196, 40, 40));
         }
@@ -2674,9 +2712,9 @@ static void menu_draw(HDC dc) {
     if (menu_page == ACH_PAGE) {
         draw_ach_list(dc, cx, cy, cwid, py + ph - foot - cy, fh, fh * 3 / 2, F.bold, F.smallreg);
     } else {
-        int row = fh * 2, lines[160], nl = 0;
+        int row = fh * 2, nl = 0; static int lines[MAX_ITEMS * 2];
         const char *sec = NULL;
-        for (int i = 0; i < nitems && nl < 158; i++) {
+        for (int i = 0; i < nitems && nl < MAX_ITEMS * 2 - 2; i++) {
             if (items[i].page != menu_page) { SetRectEmpty(&item_rect[i]); continue; }
             if (items[i].section != sec) { sec = items[i].section; lines[nl++] = -1 - i; }
             lines[nl++] = i;
@@ -3423,6 +3461,7 @@ void plat_frame(void) {
     log_display();
     if (g_frame == 1 || g_frame % 300 == 0)
         rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
+    { const char *cast_said(void); const char *c = g_frame > 1650 ? cast_said() : NULL; if (c) show_toast(c); }   /* (at the title: the BioRand folder's characters) */
     if (g_frame == 120) {                        /* mods in use (modfs.c): say so once */
         int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
         char m[192] = "";
@@ -3602,7 +3641,7 @@ void plat_frame(void) {
         grab_frame();
         if (!gpu_show(0)) {
             HDC dc = GetDC(hwnd);
-            paint(dc);
+            paint_whole(dc);
             ReleaseDC(hwnd, dc);
         }
     }
@@ -3655,6 +3694,10 @@ void plat_frame(void) {
         /* (next_frame: still when this one began, so its end is a period on) */
         LONGLONG over = next_frame.QuadPart ? now.QuadPart - next_frame.QuadPart - period : 0;
         smooth_pace(rgpu_last_ms(), extra_made, (double)over * 1000.0 / (double)qpf.QuadPart);
+        if (screen_hz >= 65 && (g_cfg.smooth_camera || g_cfg.smooth_motion) && !menu_open && !in_cutscene()) {
+            int s = smooth_pace_advice(render_scale());
+            if (s) { char m[240]; snprintf(m, sizeof m, tr("At %dx the graphics card has no time for more than 60 pictures a second. %dx: more, as smooth as your screen (Resolution, Esc > Display)"), render_scale(), s); show_toast(m); }
+        }
         auto_resolution(over > period / 8);
         late_frames += over > period / 8;
         if (n_paint_ms >= 3600) log_timing();    /* about once a minute, whether anything's wrong or not */

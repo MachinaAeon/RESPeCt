@@ -1469,14 +1469,14 @@ typedef struct {
     const char *hint;
 } MenuItem;
 
-static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements", "Quit"};
+static const char *page_names[] = {"Controls", "Controller", "Display", "Graphics", "Audio", "Keys", "Saves", "Game & cheats", "Mods", "Achievements", "Quit", "BioRand characters"};
 #define NPAGES 11
 #define QUIT_PAGE 10                              /* back to the title, or close RESPeCt */
 #define ACH_PAGE 9                                /* the achievement list: no settings, a list to scroll */
 static int ach_scroll, ach_count;
 static int ach_src;                               /* the list shown: 0 RetroAchievements, 1 Recomp Launcher */
 static SDL_Rect ach_src_rect[2];
-#define MAX_ITEMS 192
+#define MAX_ITEMS 3400
 static MenuItem items[MAX_ITEMS];
 static int nitems;
 static int menu_page, menu_sel, menu_binding = -1, menu_bind_armed, menu_pad_fresh;
@@ -1555,6 +1555,9 @@ static void mods_save(void) {
     for (int i = 0; i < nmenu_mods; i++) mod_on_was[i] = mod_on[i];
     show_toast("Mods: the change applies when RESPeCt starts again");
 }
+
+static int first_on_page(int page);
+#include "biomenu.inc"
 
 static void menu_build(void) {
     if (nitems) return;
@@ -1709,6 +1712,7 @@ static void menu_build(void) {
              "RESPeCt's own HUD: the condition's trace and word bottom left, the weapon and its rounds bottom right. Off: the game's own.");
     add_item(8, IT_BOOL, "RESPeCt reticle", &g_cfg.respect_reticle, 0, 1, 1,
              "RESPeCt's own aiming reticle: a dot and four fine arms. Off: the game's yellow cross.");
+    bio_section();
     mods_list();
     sect("Installed mods");
     for (int i = 0; i < nmenu_mods; i++)
@@ -1769,8 +1773,10 @@ static void apply_settings(void) {
     g_opt_widescreen = g_cfg.widescreen;
     g_subpixel = g_cfg.subpixel;
     if (!!g_cfg.fullscreen != !!fullscreen) toggle_fullscreen();
-    if (!!g_cfg.graphics_card != render_on_gpu() && !render_set_gpu(g_cfg.graphics_card)) {
-        g_cfg.graphics_card = 0;
+    static int card_failed;                      /* (this time only: the setting stays on, for the next start) */
+    if (!g_cfg.graphics_card) card_failed = 0;
+    if (!card_failed && !!g_cfg.graphics_card != render_on_gpu() && !render_set_gpu(g_cfg.graphics_card)) {
+        card_failed = 1;
         show_toast("No graphics card with OpenGL 4.3 and double precision here: drawing with the processor");
     }
     if (!render_on_gpu() && g_cfg.resolution_scale > 4) g_cfg.resolution_scale = 4;
@@ -1795,7 +1801,7 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
         break;
     }
     case IT_ACTION: out[0] = 0; break;
-    case IT_LANG: snprintf(out, n, "%s", lang_name(*(int *)it->val)); break;
+    case IT_LANG: snprintf(out, n, "%s", choice_name(it->val, *(int *)it->val)); break;
     case IT_PADBIND: {
         const char *cur = g_cfg.pad_bind[(intptr_t)it->val];
         snprintf(out, n, "%s", cur);
@@ -1824,11 +1830,19 @@ static void value_text(const MenuItem *it, char *out, size_t n) {
 
 /* A file picked in the desktop's own dialog (zenity or kdialog); 0 if
  * neither is there or nothing was picked. */
+static int pick_with(const char *const *forms, const char *title, char *out, size_t n);
 static int pick_file(const char *title, char *out, size_t n) {
-    static const char *tools[2] = {"zenity", "kdialog"};
-    static const char *forms[2] = {
+    static const char *const forms[2] = {
         "zenity --file-selection --title=\"%s\" --file-filter=\"Disc images | *.cue *.bin *.chd\" 2>/dev/null",
         "kdialog --title \"%s\" --getopenfilename ~ \"*.cue *.bin *.chd\" 2>/dev/null"};
+    return pick_with(forms, title, out, n);
+}
+static int bio_folder(char *out, size_t n) {
+    static const char *const forms[2] = {"zenity --file-selection --directory --title=\"%s\" 2>/dev/null", "kdialog --title \"%s\" --getexistingdirectory ~ 2>/dev/null"};
+    return pick_with(forms, "The folder your BioRand packs are in", out, n);
+}
+static int pick_with(const char *const *forms, const char *title, char *out, size_t n) {
+    static const char *tools[2] = {"zenity", "kdialog"};
     for (int t = 0; t < 2; t++) {
         char cmd[600];
         snprintf(cmd, sizeof cmd, "command -v %s >/dev/null 2>&1", tools[t]);
@@ -1893,6 +1907,7 @@ static void change(int i, int dir) {
             SDL_PushEvent(&q);
             return;
         }
+        if (bio_action((int)a)) return;
         menu_toggle();                       /* close the panel; the game runs on */
         if (a == 11) shell_do(SA_TO_TITLE);  /* (the title as it was first shown) */
         else if (a == 1) quick_save();
@@ -1918,7 +1933,7 @@ static void change(int i, int dir) {
         else show_toast("Weapons can be given while you're playing");
         return;
     }
-    case IT_LANG: { int *v = it->val; *v = (*v + dir + LANG_COUNT) % LANG_COUNT; break; }
+    case IT_LANG: { int *v = it->val, all = (int)it->hi + 1; *v = (*v + dir + all) % all; break; }
     case IT_FOV: {
         int *v = it->val, cur = *v ? *v : 60;
         cur += dir * 5;
@@ -1967,6 +1982,7 @@ static void change(int i, int dir) {
 static void menu_toggle(void) {
     if (!menu_open) {
         menu_build();
+        bio_opened();
         menu_open = 1;
         menu_pad_fresh = 1;
         menu_sel = first_on_page(menu_page);
@@ -1980,6 +1996,7 @@ static void menu_toggle(void) {
         menu_binding = -1;
         save_settings();
         mods_save();
+        bio_closed();
         suppress_keys = 1;
         pending_dx = pending_dy = 0;
         if (was_captured) set_capture(1);
@@ -2014,7 +2031,7 @@ static void menu_move(int dir) {
 }
 
 static void menu_set_page(int p) {
-    menu_page = (p + NPAGES) % NPAGES;
+    menu_page = menu_page == WHO_PAGE ? 8 : (p + NPAGES) % NPAGES;          /* (from the BioRand list: back to Mods) */
     menu_scroll = 0;
     menu_follow = 1;
     sb_track.w = 0;
@@ -2389,7 +2406,8 @@ static void shown_value(const MenuItem *it, char *out, size_t n) {
 static const char *action_word(const MenuItem *it) {
     switch ((intptr_t)it->val) {
     case 1: return tr("Save"); case 2: return tr("Load"); case 3: return tr("Give"); case 4: case 9: return tr("Open"); case 10: return tr("Close"); case 11: return tr("Quit");
-    case 5: return tr("Write"); default: return tr("Build");
+    case 5: return tr("Write"); case 12: return tr("Choose"); case 13: return tr("Browse"); case 14: return tr("Roll"); case 15: return tr("Back"); case 16: case 17: return tr("Set");
+    default: return tr("Build");
     }
 }
 
@@ -2502,7 +2520,7 @@ static void menu_draw(void) {
     for (int p = 0; p < NPAGES; p++) {
         SDL_Rect r = {px + fh / 2, sy + p * srow, sw - fh, srow - 4};
         tab_rect[p] = r;
-        if (p == menu_page) {
+        if (p == (menu_page == WHO_PAGE ? 8 : menu_page)) {
             fill_round(r, fh / 3, 255, 255, 255, 18);
             fill_round((SDL_Rect){r.x, r.y + r.h / 4, fh / 4, r.h / 2}, fh / 8, 196, 40, 40, 255);
         }
@@ -2519,9 +2537,9 @@ static void menu_draw(void) {
         draw_ach_list((SDL_Rect){cx, cy, cwid, py + ph - foot - cy}, fh, fh * 3 / 2);
     } else {
         /* the page's lines: a section's heading, then its settings */
-        int row = fh * 2, lines[160], nl = 0;               /* item index, or -1 - the item a heading comes before */
+        int row = fh * 2, nl = 0; static int lines[MAX_ITEMS * 2];               /* item index, or -1 - the item a heading comes before */
         const char *sec = NULL;
-        for (int i = 0; i < nitems && nl < 158; i++) {
+        for (int i = 0; i < nitems && nl < MAX_ITEMS * 2 - 2; i++) {
             if (items[i].page != menu_page) { item_rect[i] = (SDL_Rect){0, 0, 0, 0}; continue; }
             if (items[i].section != sec) { sec = items[i].section; lines[nl++] = -1 - i; }
             lines[nl++] = i;
@@ -3027,6 +3045,7 @@ void plat_frame(void) {
     log_frame();
     log_display();
     if (g_frame == 1 || g_frame % 300 == 0) rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
+    { const char *cast_said(void); const char *c = g_frame > 1650 ? cast_said() : NULL; if (c) show_toast(c); }   /* (at the title: the BioRand folder's characters) */
     if (g_frame == 120) {
         int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
         char m[192] = "";
@@ -3264,6 +3283,10 @@ void plat_frame(void) {
     else if (audio_dev && q < AUDIO_TARGET - 2) period -= period / 50;
     /* (next_frame: still when this one began, so its end is a period on) */
     smooth_pace(rgpu_last_ms(), extra_made, next_frame ? ((double)now - (double)next_frame - (double)period) * 1000.0 / (double)freq : 0);
+    if (screen_hz >= 65 && (g_cfg.smooth_camera || g_cfg.smooth_motion) && !menu_open && !in_cutscene()) {
+        int s = smooth_pace_advice(render_scale());
+        if (s) { char m[240]; snprintf(m, sizeof m, tr("At %dx the graphics card has no time for more than 60 pictures a second. %dx: more, as smooth as your screen (Resolution, Esc > Display)"), render_scale(), s); show_toast(m); }
+    }
     extra_made = 0;
     if (!next_frame || (now > next_frame && now - next_frame > period * 4)) next_frame = now;
     next_frame += period;

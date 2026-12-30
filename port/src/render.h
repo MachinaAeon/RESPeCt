@@ -20,7 +20,8 @@ typedef struct {
     uint32_t part;             /* the model part's pose it was projected with (gte.c), 0 = not known */
 } RVtx;
 
-enum { RP_TRI, RP_RECT, RP_LINE };
+enum { RP_TRI, RP_RECT, RP_LINE, RP_MESH };   /* RP_MESH: a whole character (swapmodel.c) */
+struct MeshInst;
 
 typedef struct RPrim {
     int kind;
@@ -36,6 +37,8 @@ typedef struct RPrim {
     int under;                               /* 3D: a model that comes from under the floor: hidden far behind any surface */
     float sqx0, sqx1;                        /* widescreen: a rectangle squeezed to x sqx0..sqx1 (if sqx1 > sqx0) */
     const HdImg *hd;                         /* HD texture pack image to draw from (texpack.c), high-res only: */
+    const struct MeshInst *mesh;
+    int own_hd;                              /* hd is set already (swapmodel.c) */
     float hd_ox, hd_oy, hd_kx, hd_ky;        /*   its pixel = (hd_ox + u * hd_kx, hd_oy + v * hd_ky) */
 } RPrim;
 void texpack_attach(RPrim *p, int ax, int ay, int aw, int ah);   /* texpack.c */

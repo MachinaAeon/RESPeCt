@@ -50,7 +50,8 @@ int port_arm_off(u32 e, u32 part, int whole);
 #define ZW_CONE_CACHE     GV(s32, ZW + 0xA0)   /* zombie_PlayerInCone this frame (-1 unknown) */
 #define ZW_ZONE           GV(s32, ZW + 0xA4)
 #define ZW_KILLED         GV(s32, ZW + 0xA8)   /* already counted as killed */
-#define ZOMBIE_WORK_BASE  0x800FDB08u
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define ZOMBIE_WORK_BASE  port_work(0x800FDB08u)
 #define ZOMBIE_WORK_SIZE  0xAC
 
 #define g_grabCooldown    GV(s32, 0x800FDFC0)  /* frames before any zombie may grab again */

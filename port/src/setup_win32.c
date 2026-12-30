@@ -10,6 +10,7 @@
  * again or pick the file. */
 #ifdef _WIN32
 #include <windows.h>
+#include <shlobj.h>
 #include <commdlg.h>
 #include <shellapi.h>
 
@@ -245,6 +246,14 @@ static int search(HWND owner, const char *dir, char *path, size_t n, char *found
         }
     }
     return 0;
+}
+
+int setup_folder(HWND owner, const char *title, char *out, size_t n) {
+    char p[MAX_PATH] = ""; BROWSEINFOA b = {0};
+    b.hwndOwner = owner; b.lpszTitle = title; b.ulFlags = BIF_RETURNONLYFSDIRS;
+    LPITEMIDLIST l = SHBrowseForFolderA(&b);
+    if (!l || !SHGetPathFromIDListA(l, p)) return 0;
+    snprintf(out, n, "%s", p); return 1;
 }
 
 static int pick_file(HWND owner, char *path, size_t n) {

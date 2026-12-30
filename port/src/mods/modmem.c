@@ -12,8 +12,16 @@ void modmem_sync_begin(void) {
 }
 void modmem_sync_end(void) { sync_busy=0; }
 #define RAM_END 0x80800000u
+#define LIST_AT 0x80600000u                    /* the drawing lists (gs_drivers.c, RAM_SPILL): a room full of random enemies needs them, so the models end here if they can */
+int modmem_below_lists(void) { return room.active && room.limit <= LIST_AT; }
 #define HEAP_CURSOR 0x800B4D78u
+/* lent to the random encounters (encounters.c): more and bigger enemies than the PS1 has memory for; from a room's load to the next, or as a quick save has it */
+static int lent;
+void modfs_memory_now(void);
+void modmem_lend(int on) { lent = on; if (on) modfs_memory_now(); }
+int modmem_lent(void) { return lent; }
 int modmem_enabled(void) {
+    if (lent) return 1;
     const char *s = getenv("RT_MOD_ARENA");
     return s ? !strcmp(s, "1") : g_cfg.dynamic_mod_buffers != 0;
 }
@@ -46,6 +54,7 @@ void modmem_begin(uint32_t owner) {
     if (room.stage_base && stage_io_pending())
         rt_fatal("mods: cannot replace compressed staging while the previous CD queue is active");
     modmem_clear();
+    modmem_lend(g_cfg.random_on != 0);
     if (!modmem_enabled() || !modfs_dynamic_models()) return;
     uint64_t base = ((uint64_t)modfs_static_end() + 15) & ~UINT64_C(15);
     if (base < 0x80200000u || base >= RAM_END)
@@ -59,6 +68,8 @@ void modmem_begin(uint32_t owner) {
 }
 void modmem_budget(uint64_t bytes, uint64_t scratch) {
     if (!room.active) return;
+    /* (with 1 MB over, for pickups and what scripts bring in) */
+    if (!room.stage_base && room.scratch_floor == RAM_END && room.base + bytes + scratch + 0x100000u < LIST_AT) room.limit = room.scratch_floor = LIST_AT;
     uint64_t capacity = room.limit - room.base;
     if (bytes > capacity || scratch > capacity - bytes)
         rt_fatal("mods: room model preflight needs %llu + %llu scratch bytes; arena holds %llu",
@@ -149,9 +160,11 @@ int modmem_validate(const ModMemoryState *s, uint32_t top) {
         ModMemoryState zero = {0};
         return !memcmp(s, &zero, sizeof zero) && top < 0x80200000u;
     }
+    int was = lent; lent = 1;
+    int able = modmem_enabled() && modfs_dynamic_models(); lent = was;
     uint32_t expected = (modfs_static_end() + 15u) & ~15u;
-    if (!modmem_enabled() || !modfs_dynamic_models() || s->active != 1 || s->abi != MODMEM_ABI ||
-        s->base != expected || s->base < 0x80200000u || s->limit != RAM_END ||
+    if (!able || s->active != 1 || s->abi != MODMEM_ABI ||
+        s->base != expected || s->base < 0x80200000u || (s->limit != RAM_END && s->limit != LIST_AT) ||
         s->owner < 0x80000000u || s->owner >= 0x80200000u || (s->owner & 3) ||
         s->scratch_floor < s->base || s->scratch_floor > s->limit || (s->scratch_floor & 15) ||
         s->cursor < s->base || s->cursor > s->scratch_floor || s->cursor != top || s->models > MODMEM_MODELS) return 0;
@@ -172,4 +185,10 @@ int modmem_validate(const ModMemoryState *s, uint32_t top) {
     }
     return 1;
 }
-void modmem_restore(const ModMemoryState *state) { room = *state; if (room.active) g_ram_ext_used = 1; }
+void modmem_restore(const ModMemoryState *state) {
+    room = *state;
+    /* (test 6's rooms took it all: above the models there's only what was used while loading) */
+    if (room.active && room.limit == RAM_END && !room.stage_base && room.cursor + 0x40000u < LIST_AT) { room.limit = LIST_AT; if (room.scratch_floor > LIST_AT || room.scratch_floor > room.cursor) room.scratch_floor = LIST_AT; }
+    modmem_lend(room.active != 0);
+    if (room.active) g_ram_ext_used = 1;
+}

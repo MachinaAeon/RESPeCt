@@ -1184,7 +1184,7 @@ static int cmp_str(const void *a, const void *b) { return strcasecmp(*(char *con
  * Cache the final (possibly relocated) archive sizes once, after grow_all.
  * Never touch a relocated archive by its former LBA: find its named copy. */
 uint32_t modfs_static_end(void) { return room_bytes ? g_room_win_end : 0x80200000u + ((ext_used + 15u) & ~15u); }
-int modfs_dynamic_models(void) { return mod_memory_models && nused > nquiet; }
+int modfs_dynamic_models(void) { if (modmem_lent()) return 1; return mod_memory_models && nused > nquiet; }
 static Touched *memory_archive(const char *name) {
     for (int i = 0; i < ntouched; i++) if (!strcmp(touched[i].name, name)) return &touched[i];
     return touch(disc_index(name));
@@ -1261,6 +1261,15 @@ static void memory_prepare(void) {
         if (!test || !t || off > tb || !modfs_memory_index(sources[i].table,t->data,(size_t)t->nsec*2048,test->data+off,tb-off))
             note("mods: dynamic model metadata unavailable for %s; a room needing it will be rejected before model writes",sources[i].name);
     }
+}
+
+/* the models' sizes, when they weren't wanted at the start (the random encounters, switched on later) */
+void modfs_memory_now(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    uint32_t packed, parts[3];
+    if (!modfs_model_request_size(0x800A0CD8u, 0, &packed, parts)) memory_prepare();
 }
 
 /* mods/disabled.txt (the settings' Mods page): folders switched off, a name a line. */

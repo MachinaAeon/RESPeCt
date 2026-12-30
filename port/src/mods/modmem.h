@@ -27,6 +27,8 @@ int modmem_sync_busy(void);
 void modmem_sync_begin(void);
 void modmem_sync_end(void);
 int modmem_enabled(void);
+void modmem_lend(int on);
+int modmem_lent(void);
 int modmem_active(void);
 void modmem_begin(uint32_t owner);
 void modmem_clear(void);

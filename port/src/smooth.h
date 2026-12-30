@@ -44,6 +44,7 @@ void smooth_even(double now);                     /* a picture's made now (ms): 
 void smooth_even_text(char *out, size_t n);
 void smooth_log_turns(void);
 int smooth_pace_cap(void);
+int smooth_pace_advice(int scale);               /* a render scale that leaves time for them, to tell the player once */
 double smooth_pace_card(void);                   /* the card's work a frame, smoothed (ms; < 0: not known) */
 extern double g_smooth_lead;                      /* the picture made now is seen this much later (display.c) */
 void smooth_replaying(int on);

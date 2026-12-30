@@ -105,6 +105,7 @@ static u32 next_key(u32 k, u32 keys, u32 t) {
  * frames, step to the next key pair when the time runs out (forwards or
  * backwards), and call the key's handler on each pair (a handler that
  * returns 1 restarts the pair). Returns the end of the track list. */
+extern u32 g_cast_drawing; void port_cast_drawn(void);   /* src/biomoves.inc: BioRand characters in their own movements */
 void n_anim_UpdateTracks(void) {
     FRAME(0x40);
     u32 ctx = A0;
@@ -180,6 +181,7 @@ void n_anim_UpdateTracks(void) {
             break;
         }
     }
+    if (g_cast_drawing) port_cast_drawn();
     hdr = GS(u32, ctx);
     V0 = hdr + (u32)GS(u16, hdr) * 4;
 }

@@ -32,7 +32,8 @@ int g_exploding_heads, g_arms_off;                   /* the settings */
 #define ELBOW        0x140                           /* a hit box's end (+0x396) with the forearm gone */
 
 /* A part's place in the enemy's table (0x14-byte entries: shooting.c). */
-#define PART_DEF(e, p)  (GV(u32, 0x800BBB80u + (u32)((s32)GV(s16, (e) + 0x84E) * 4)) + (p) * 0x14)
+int port_bank(u32 e);                 /* src/banks.c */
+#define PART_DEF(e, p)  (GV(u32, 0x800BBB80u + (u32)(port_bank(e) * 4)) + (p) * 0x14)
 #define DEF_KIND(d)     (GV(u16, (d) + 0x12) & 0x7FFF)
 
 /* What of the part is gone: 0 nothing, 1 from the elbow, 2 all of it. */

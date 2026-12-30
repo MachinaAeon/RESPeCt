@@ -36,6 +36,7 @@
 #include <time.h>
 #endif
 #include "smooth.h"
+#include "swapmodel.h"
 #include "rt.h"
 
 #include <math.h>
@@ -861,7 +862,7 @@ static void to_view(const RVtx *v, const float *pj, double o[3]) {
 
 #define INVS 1024
 static struct { uint32_t id; int ok; DMat inv; } invs[INVS];
-static int corner_local(const RVtx *v, const float *pj, int16_t out[3], uint32_t *coord) {
+static int corner_local(const RVtx *v, const float *pj, int16_t out[3], uint32_t *coord, int bends) {
     const GtePose *p = gte_pose(v->part);
     if (!p || !p->n || p->coord < 0x80000000u) return 0;
     uint32_t k = v->part % INVS;
@@ -878,7 +879,7 @@ static int corner_local(const RVtx *v, const float *pj, int16_t out[3], uint32_t
     const DMat *m = &invs[k].inv;
     for (int i = 0; i < 3; i++) {
         double x = m->r[i * 3] * q[0] + m->r[i * 3 + 1] * q[1] + m->r[i * 3 + 2] * q[2] + m->t[i], r = floor(x + 0.5);
-        if (fabs(x - r) > 0.1 || fabs(r) > 32767) return 0;   /* (cut at the near plane, or not by this matrix) */
+        if ((!bends && fabs(x - r) > 0.1) || fabs(r) > 32767) return 0;   /* (cut at the near plane, or not by this matrix) */
         out[i] = (int16_t)r;
     }
     *coord = p->coord;
@@ -898,11 +899,12 @@ static void tris_read(const Frame *f, Tri *t) {
         const RPrim *p = &o->p;
         t[i].ok = 0;
         t[i].link = -1;
+        if (o->kind == SO_PRIM && p->own_hd < 0) continue;
         if (o->kind != SO_PRIM || p->kind != RP_TRI || !(in_view_space(p) || (p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0))) continue;
         TriId *d = &t[i].id;
         memset(d, 0, sizeof *d);
         int ok = 1;
-        for (int k = 0; k < 3 && ok; k++) ok = corner_local(&p->v[k], &f->proj[i * 4], d->v[k], &d->coord[k]);
+        for (int k = 0; k < 3 && ok; k++) ok = corner_local(&p->v[k], &f->proj[i * 4], d->v[k], &d->coord[k], p->own_hd > 0);
         if (!ok) continue;
         d->flags = (uint8_t)(p->textured | p->semi << 1 | p->abr << 2 | p->gouraud << 4);
         if (p->textured) {
@@ -910,11 +912,12 @@ static void tris_read(const Frame *f, Tri *t) {
             d->depth = (uint8_t)p->depth;
             d->tx = (int16_t)p->tx; d->ty = (int16_t)p->ty; d->cx = (int16_t)p->clut_x; d->cy = (int16_t)p->clut_y;
         }
+        if (p->own_hd > 0) { memset(d->uv, 0, sizeof d->uv); d->tx = (int16_t)(p->own_hd & 0x7FFF); d->ty = (int16_t)(p->own_hd >> 15); d->cx = (int16_t)(p->obj >> 2 & 0x7FFF); d->cy = -1; }   /* (a swapped model's: by its number) */
         t[i].ok = 1;
     }
 }
 
-#define HEADS 4096
+#define HEADS 32768
 static int heads[HEADS];
 #define MORPH 400                                 /* a corner's way in one picture, in the model's units: more is something else */
 
@@ -1287,6 +1290,28 @@ int smooth_build(double f, const SmoothOp **ops, int *n, int *x, int *y, int *w,
             e->p.v[0].r = fades.c[ncover].rgb[0];
             e->p.v[0].g = fades.c[ncover].rgb[1];
             e->p.v[0].b = fades.c[ncover++].rgb[2];
+            continue;
+        }
+        if (o->kind == SO_PRIM && p->kind == RP_MESH) {       /* a whole character: its bones on their way */
+            const MeshInst *A = p->mesh, *B = NULL;
+            if (motion && known) for (int j = 0; j < rec.n && !B; j++) if (rec.ops[j].kind == SO_PRIM && rec.ops[j].p.kind == RP_MESH && rec.ops[j].p.mesh->enemy == A->enemy && rec.ops[j].p.mesh->model == A->model) B = rec.ops[j].p.mesh;
+            MeshInst *M = mesh_new();
+            *M = *A;
+            const Way *w = part_now(A->id0, f, known, motion)->w;
+            for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) M->d[r * 3 + c] = w->D[r][c]; M->dt[r] = w->d[r]; }
+            M->h = A->h * w->zoom;
+            double gone = 0;
+            if (B) for (int r = 0; r < 3; r++) gone += (B->w[0].t[r] - A->w[0].t[r]) * (B->w[0].t[r] - A->w[0].t[r]);
+            if (B && gone < FAR_STEP * FAR_STEP) {
+                for (int j = 0; j < A->nj; j++) {
+                    double sz = fabs(A->w[j].r[0]) + fabs(A->w[j].r[1]) + fabs(A->w[j].r[2]), to = fabs(B->w[j].r[0]) + fabs(B->w[j].r[1]) + fabs(B->w[j].r[2]);
+                    if (sz > 0.01 && to > 0.01) dm_between(&A->w[j], &B->w[j], f, &M->w[j]);
+                }
+                for (int r = 0; r < 12; r++) M->light[r / 3][r % 3] += (B->light[r / 3][r % 3] - A->light[r / 3][r % 3]) * (float)f;
+            }
+            SmoothOp *e = emit();
+            *e = *o;
+            e->p.mesh = M;
             continue;
         }
         if (o->kind != SO_PRIM || p->kind != RP_TRI || !(in_view_space(p) || (p->v[0].z > 0 && p->v[1].z > 0 && p->v[2].z > 0))) {

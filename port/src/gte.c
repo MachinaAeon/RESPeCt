@@ -943,6 +943,7 @@ static uint32_t pose_keep(const uint32_t *chain, int n, const DMat *w, const DMa
     p->n = n <= GTE_CHAIN ? n : 0;                /* (longer: it stays as it is) */
     p->w = *w;
     p->view = view_keep(ws);
+    p->frame = g_frame;
     for (int k = 0; k < p->n; k++) { p->chain[k] = chain[k]; dmat_read(chain[k] + 4, &p->local[k]); }
     p->art = g_pose_name ? g_pose_art : 0;
     p->zoom[0] = g_pose_name ? g_pose_zoom[0] : 1;

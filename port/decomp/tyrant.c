@@ -124,7 +124,8 @@ void n_tyrant_Init(void);
 #define TW_RING_BASE     GV(s16, TW + 0x1E0)
 #define TW_RING_POS      GV(s16, TW + 0x1E2)
 #define TW_SAMPLED       GV(s16, TW + 0x1E4)  /* the action's morph samples were pushed */
-#define TYRANT_WORK_BASE 0x80105F30u
+u32 port_work(u32 table);               /* src/banks.c: random encounters: a roomier one */
+#define TYRANT_WORK_BASE port_work(0x80105F30u)
 #define TYRANT_WORK_SIZE 0x1E8
 
 #define TYRANT_ACTIONS   0x80105EC0u

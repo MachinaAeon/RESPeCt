@@ -40,6 +40,11 @@
 #define g_setupEntry     GV(u32, 0x800B4DBC)   /* entry being loaded */
 #define g_setupType      GV(s32, 0x800B4DB4)   /* its type */
 #define g_setupPrevType  GV(s32, 0x800B4DB8)   /* the previous entry's type (-1 none) */
+#define LOAD_PTR         0x800B4D78u
+void port_items(void);                          /* src/items.c: shuffled items */
+void port_encounters(void);                     /* src/encounters.c: random encounters, another list */
+int port_random_on(void);
+void port_banks_ready(void);                    /* src/banks.c */
 #define g_loadPtr        GV(u32, 0x800B4D78)   /* allocation pointer (from 0x80150000) */
 #define g_partA          GV(u32, 0x800B4DC0)   /* where the model's parts were loaded */
 #define g_partB          GV(u32, 0x800B4DC4)
@@ -153,7 +158,7 @@ static u32 model_sizes(u32 table, s32 file, u32 parts[3]) {
 }
 static int needs_first_part(s32 t, s32 prev) {
     switch(t) {
-    case 0: case 1: case 2: case 8: return prev == -1 || (u32)(prev-3)<5;
+    case 0: case 1: case 2: case 8: return prev == -1 || (u32)(prev-3)<5 || (prev>=10 && modmem_lent());
     case 4: case 5: case 6: return !((u32)(prev-4)<3);
     case 13: case 14: return !((u32)(prev-13)<2);
     default: return t != prev;
@@ -171,7 +176,7 @@ static void room_budget(int synchronous) {
             rt_fatal("mods: invalid room placement list before model preflight");
         if (flag_set(FLAGS_ENEMY, GV(s16,p+2))) continue;
         s32 t = synchronous ? cached : GV(s16,p);
-        if (synchronous && ++objects>7)
+        if (synchronous && ++objects>(modmem_lent() ? 12u : 7u))
             rt_fatal("mods: synchronous preflight exceeds original seven object slots");
         u32 parts[3];
         if ((t!=prev || (u32)(t-0x1F)<3 || (synchronous && t>=0x32)) && ++models>MODMEM_MODELS)
@@ -190,7 +195,7 @@ static void room_budget(int synchronous) {
             u32 table=t==0x1E ? ENEMY_FILE_TBL : STAGE_FILE_TBL, file=t==0x1E ? 0x196 : (u32)t;
             int staged=modmem_split_identity(table,file);
             if ((!staged && packed > HEAP_START-(synchronous ? WORK_BUF : TEX_BUF)) || !parts[0] || !parts[1] || !parts[2])
-                rt_fatal("mods: invalid or oversized compressed room model before read");
+                rt_fatal("mods: invalid or oversized compressed room model %d before read (%u packed, parts %u %u %u)", t, packed, parts[0], parts[1], parts[2]);
             uint64_t temp=(uint64_t)parts[0]+48+(staged ? (uint64_t)packed+32 : 0);
             if (temp>scratch) scratch=temp;
             bytes += (uint64_t)parts[2] + 40;
@@ -256,20 +261,22 @@ static void sync_packed_record(u32 entry,u32 data) {
     g_modelCount++;
 }
 void n_loader_LoadSync(void) {
-    if (!modmem_enabled() || !modfs_dynamic_models()) { n_room_LoadAll(); return; }
+    modmem_lend(port_random_on());
+    if (!modmem_enabled() || !modfs_dynamic_models()) { port_items(); n_room_LoadAll(); return; }
     modmem_sync_begin();
     __attribute__((cleanup(sync_busy_leave))) int busy=1;
     FRAME(0x48);
     u32 texture_buffer=A0,saved_s3=R[19];
     R[19]=0x800B0000u;                         /* implicit odds input of roomscript_Branch */
     GS(u32,sp+0x48)=texture_buffer;
-    g_objectWords=0xF57;                         /* original seven 0x8C4-byte slots */
+    const u32 pool=modmem_lent() ? 12*(OBJ_SIZE/4) : 0xF57;    /* original seven 0x8C4-byte slots */
+    g_objectWords=pool;
     u32 end=GV(u32,0x800BBCD0);
-    if (end<0x80000000u+0x3D5C || end>0x80200000u) rt_fatal("mods: invalid synchronous object pool");
-    g_objects=end-0x3D5C;
-    for (u32 i=0;i<0xF57;i++) {
+    if (end<0x80000000u+pool*4 || end>0x80200000u) rt_fatal("mods: invalid synchronous object pool");
+    g_objects=end-pool*4;
+    for (u32 i=0;i<pool;i++) {
         GV(u32,g_objects+i*4)=0;
-        if (i+1<0xF57) LOOP_POLL(0x800742F4);
+        if (i+1<pool) LOOP_POLL(0x800742F4);
     }
     copy_record_polled(OBJ_TEMPLATE,g_objects,0x80074334);
     for (s32 i=11;;) {
@@ -290,6 +297,9 @@ void n_loader_LoadSync(void) {
     GV(u32,0x800BAA30)=0; g_texShareMode=0;
     g_loadPtr=HEAP_START;
     GCALL0(F_LOADER_RESET);                     /* selects the original script variant */
+    g_loadPtr=(modfs_static_end()+15u)&~15u;
+    port_items();
+    port_encounters();
     modmem_begin(g_setupData);
     room_budget(1);
     g_loadPtr=(modfs_static_end()+15u)&~15u;
@@ -303,7 +313,7 @@ void n_loader_LoadSync(void) {
             if (!end_of_list(GV(s16,entry))) LOOP_POLL(0x80074A98);
             continue;
         }
-        if (g_objectCount>=7) rt_fatal("mods: synchronous loader exceeds its original seven object slots");
+        if (g_objectCount>=(modmem_lent() ? 12u : 7u)) rt_fatal("mods: synchronous loader exceeds its original seven object slots");
         model_slot_check();
         if (type>=0x32) {
             s32 file=(type-0x32)*3;
@@ -414,7 +424,7 @@ void n_loader_Idle(void) { V0 = 0; }
 void n_loader_Begin(void) {
     FRAME(0x28);
     modmem_begin(g_setupData);
-    if (modmem_active()) room_budget(0);
+    if (modmem_active() && !modmem_lent()) room_budget(0);      /* (random encounters: once the list is made, below) */
     for (s32 i = 11;; ) {
         GV(u32, 0x800A8850 + (u32)i * 4) = 0;
         if (--i < 0) break;
@@ -438,6 +448,10 @@ void n_loader_Begin(void) {
     g_partA = 0;
     g_partB = 0;
     g_instance = 0;
+    g_loadPtr = modmem_active() ? ((modfs_static_end() + 15u) & ~15u) : HEAP_START;
+    port_items();                             /* src/items.c */
+    port_encounters();                        /* src/encounters.c */
+    if (modmem_active()) { modmem_begin(g_setupData); room_budget(0); }
 
     u32 setup = g_setupData;
     g_setupEntry = setup + 4;
@@ -468,7 +482,6 @@ void n_loader_Begin(void) {
     s32 n = enemies + items;
     s32 words = n * (s32)(OBJ_SIZE / 4);
     g_objectWords = words;
-    g_loadPtr = modmem_active() ? ((modfs_static_end() + 15u) & ~15u) : HEAP_START;
     g_objects = GV(u32, 0x800BBCD0) - (u32)words * 4;
     for (s32 i = 0; i < n - 1; ) {
         copy_record_polled(obj_addr(i), OBJ_TEMPLATE, 0x80074D54);
@@ -564,7 +577,7 @@ void n_loader_UnpackModel(void) {
         if ((u32)type < 0xF) LOOP_POLL(0x800750CC);   /* the jump table */
         switch (type) {
         case 0: case 1: case 2: case 8:
-            unpack = prev == -1 || (u32)(prev - 3) < 5;
+            unpack = prev == -1 || (u32)(prev - 3) < 5 || (prev >= 10 && modmem_lent());   /* (random encounters: a zombie after something else) */
             break;
         case 4: case 5: case 6:
             unpack = !((u32)(prev - 4) < 3);
@@ -1072,6 +1085,7 @@ void n_loader_Run(void) {
  * set. */
 /* Returns 0xF000 like the original (the end marker's bits). */
 void n_loader_ResetEnemies(void) {
+    port_banks_ready();
     FRAME(0x30);
     s32 prev = -1;
     u32 p = g_setupData + 4 + A1 * 2;

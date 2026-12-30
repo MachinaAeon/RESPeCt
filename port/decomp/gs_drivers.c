@@ -129,9 +129,9 @@ void n_gs_GetTimInfo(void);
 u32 port_packet_base;                            /* the area this picture is drawn in (gs_SetWorkBase, gte_math.c) */
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static int spill_free(void) {                    /* (a mod's memory can reach there: modfs.c, modmem.c) */
-    int modmem_active(void);
+    int modmem_active(void), modmem_below_lists(void);
     uint32_t modfs_static_end(void);
-    return !modmem_active() && modfs_static_end() <= SPILL_AT;
+    return (!modmem_active() || modmem_below_lists()) && modfs_static_end() <= SPILL_AT;
 }
 
 /* The drivers leave out what's off the screen. Smooth camera (src/smooth.c)

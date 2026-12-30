@@ -137,6 +137,32 @@ static const char *default_ini =
     "; Where the pack is, if it's somewhere else: a folder (such as RetroArch's copy)\n"
     "; or an archive. Empty = look next to the exe.\n"
     "texture_pack =\n"
+    "; BioRand: characters from your own BioRand packs in the enemies' places. The\n"
+    "; folder the packs are in (zips too; looked through whole), or empty: a\n"
+    "; \"biorand\" folder next to the exe, or else BioRand's own data packs.\n"
+    "biorand_on = 0\n"
+    "biorand =\n"
+    "; Another seed: other characters. The same packs and seed: the same ones.\n"
+    "biorand_seed = 1\n"
+    "; Who may turn up, and 1 = anyone built like a person in any such enemy's place\n"
+    "; (zombies as soldiers, Leon as a Hunter...).\n"
+    "biorand_people = 1\n"
+    "biorand_zombies = 1\n"
+    "biorand_monsters = 1\n"
+    "biorand_any = 0\n"
+    "; 1 = they stand, walk, attack and die as in their own games; 0 = as the enemy.\n"
+    "biorand_moves = 1\n"
+    "; Random encounters: 1 = every room has other enemies, as many and where the\n"
+    "; seed says, each with its own ways. random_level: 0 fair, 1 hard, 2 chaos.\n"
+    "; random_when: 0 = rolled once a new game, 1 = every time you enter a room.\n"
+    "; random_seed: 0 = another one each new game; a number: always that game.\n"
+    "random_on = 0\n"
+    "random_level = 0\n"
+    "random_when = 0\n"
+    "random_seed = 0\n"
+    "; Shuffled items: 1 = in a new game every pickup may be another: weapons,\n"
+    "; ammunition, herbs, files and the keys too. It can always be finished.\n"
+    "random_items = 0\n"
     "; Memory kept for HD textures, in MB.\n"
     "hd_texture_memory = 1536\n"
     "\n"
@@ -260,7 +286,7 @@ static const char *default_ini =
     "\n"
     "[file]\n"
     "; Which RESPeCt wrote this file (settings from older ones are updated).\n"
-    "settings_version = 5\n";
+    "settings_version = 6\n";
 
 static const char *action_names[ACT_COUNT] = {
     "forward", "back", "left", "right", "sprint", "quick_search", "cross", "triangle",
@@ -376,6 +402,19 @@ static void parse_line(const char *section, char *key, char *val) {
         size_t dn = !strcmp(key, "ra_password") ? sizeof g_cfg.ra_password : sizeof g_cfg.ra_user;
         if (dst) { snprintf(dst, dn, "%s", trim(val)); return; }
         if (!strcmp(key, "recomp_launcher_unlocked")) { snprintf(g_cfg.rl_unlocked, sizeof g_cfg.rl_unlocked, "%s", trim(val)); return; }
+    }
+    if (!strcmp(key, "biorand")) {
+        char *v = trim(val);
+        size_t n = strlen(v);
+        if (n >= 2 && v[0] == '"' && v[n - 1] == '"') { v[n - 1] = 0; v++; }
+        snprintf(g_cfg.biorand, sizeof g_cfg.biorand, "%s", v);
+        return;
+    }
+    {
+        static const struct { const char *k; int *v; } bk[] = {{"biorand_on", &g_cfg.biorand_on}, {"biorand_seed", &g_cfg.biorand_seed}, {"biorand_people", &g_cfg.biorand_people},
+            {"biorand_zombies", &g_cfg.biorand_zombies}, {"biorand_monsters", &g_cfg.biorand_monsters}, {"biorand_any", &g_cfg.biorand_any}, {"biorand_moves", &g_cfg.biorand_moves},
+            {"random_on", &g_cfg.random_on}, {"random_items", &g_cfg.random_items}, {"random_level", &g_cfg.random_level}, {"random_when", &g_cfg.random_when}, {"random_seed", &g_cfg.random_seed}};
+        for (size_t b = 0; b < sizeof bk / sizeof *bk; b++) if (!strcmp(key, bk[b].k)) { *bk[b].v = atoi(val); return; }
     }
     if (!strcmp(key, "texture_pack")) {
         char *v = trim(val);
@@ -527,7 +566,8 @@ void config_load(const char *path) {
     int version = 0;
     if (sv && (sv = strchr(sv, '='))) version = atoi(sv + 1);
     parse(buf);
-    if (version < 2) g_cfg.graphics_card = 1;
+    /* And before v0.8 one failure to switch it on was saved as off, for good. */
+    if (version < 6) g_cfg.graphics_card = 1;
     /* Before v0.3.2 fast-forward was the controller's A (also OK, so held
      * after picking something up it skipped on): it's Y's now, in place of
      * triangle, which the game doesn't use. */
@@ -590,6 +630,19 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     for (int b = 0; b < PADB_COUNT; b++)
         if (!strcmp(key, g_pad_button_names[b])) { snprintf(out, n, "%s", g_cfg.pad_bind[b]); return 1; }
     if (!strcmp(key, "texture_pack")) snprintf(out, n, "%s", g_cfg.texture_pack);
+    else if (!strcmp(key, "biorand")) snprintf(out, n, "%s", g_cfg.biorand);
+    else if (!strcmp(key, "biorand_on")) snprintf(out, n, "%d", g_cfg.biorand_on);
+    else if (!strcmp(key, "biorand_seed")) snprintf(out, n, "%d", g_cfg.biorand_seed);
+    else if (!strcmp(key, "biorand_people")) snprintf(out, n, "%d", g_cfg.biorand_people);
+    else if (!strcmp(key, "biorand_zombies")) snprintf(out, n, "%d", g_cfg.biorand_zombies);
+    else if (!strcmp(key, "biorand_monsters")) snprintf(out, n, "%d", g_cfg.biorand_monsters);
+    else if (!strcmp(key, "random_on")) snprintf(out, n, "%d", g_cfg.random_on);
+    else if (!strcmp(key, "random_items")) snprintf(out, n, "%d", g_cfg.random_items);
+    else if (!strcmp(key, "random_level")) snprintf(out, n, "%d", g_cfg.random_level);
+    else if (!strcmp(key, "random_when")) snprintf(out, n, "%d", g_cfg.random_when);
+    else if (!strcmp(key, "random_seed")) snprintf(out, n, "%d", g_cfg.random_seed);
+    else if (!strcmp(key, "biorand_moves")) snprintf(out, n, "%d", g_cfg.biorand_moves);
+    else if (!strcmp(key, "biorand_any")) snprintf(out, n, "%d", g_cfg.biorand_any);
     else if (!strcmp(key, "achievements")) snprintf(out, n, "%d", g_cfg.achievements);
     else if (!strcmp(key, "ra_user")) snprintf(out, n, "%s", g_cfg.ra_user);
     else if (!strcmp(key, "ra_token")) snprintf(out, n, "%s", g_cfg.ra_token);
@@ -614,7 +667,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "fullscreen")) snprintf(out, n, "%d", g_cfg.fullscreen);
     else if (!strcmp(key, "resolution_scale")) snprintf(out, n, "%d", g_cfg.resolution_scale);
     else if (!strcmp(key, "graphics_card")) snprintf(out, n, "%d", g_cfg.graphics_card);
-    else if (!strcmp(key, "settings_version")) snprintf(out, n, "5");
+    else if (!strcmp(key, "settings_version")) snprintf(out, n, "6");
     else if (!strcmp(key, "widescreen")) snprintf(out, n, "%d", g_cfg.widescreen);
     else if (!strcmp(key, "subpixel")) snprintf(out, n, "%d", g_cfg.subpixel);
     else if (!strcmp(key, "smooth_scaling")) snprintf(out, n, "%d", g_cfg.smooth_scaling);
@@ -691,7 +744,7 @@ void config_log(int all) {
         if (line[0] == ';' || !eq) continue;
         *eq = 0;
         char *key = trim(line), *def = trim(eq + 1);
-        if (!strncmp(key, "ra_", 3) || !strcmp(key, "recomp_launcher_unlocked") || !strcmp(key, "texture_pack") || !strcmp(key, "settings_version")) continue;
+        if (!strncmp(key, "ra_", 3) || !strcmp(key, "recomp_launcher_unlocked") || !strcmp(key, "texture_pack") || !strcmp(key, "biorand") || !strcmp(key, "settings_version")) continue;
         if (!format_value(section, key, val, sizeof val) || i >= SETTINGS) continue;
         val[sizeof was[0] - 1] = 0;
         char *end;
