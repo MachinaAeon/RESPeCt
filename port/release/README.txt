@@ -22,7 +22,7 @@ The disc image must be an exact copy of the USA release or the English
 European one (SLES-02732, also with Tío Victor's Spanish translation
 applied: the game and RESPeCt's menus are then in Spanish, or
 krzys837's Polish or Failing Forward's Russian one). So far the
-European one has only been tested with the translation applied; the
+European one has only been tested with translations applied; the
 untouched English disc should work too. The other
 European releases, the Japanese one, and .iso files (which leave out the
 music and voices) can't be used; the game tells you if that's what it found.

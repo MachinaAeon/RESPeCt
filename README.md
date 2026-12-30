@@ -25,10 +25,10 @@ the disc, and RESPeCt installs what it needs from it.
    delete your disc image.
 
 The image must be an exact copy of the USA release (`SLUS-01087`) or the
-English European one (`SLES-02732`, also with Tío Victor's Spanish
-translation applied). The European disc plays at the USA release's full 60 Hz,
+English European one (`SLES-02732`, also with a fan translation applied:
+Tío Victor's Spanish, krzys837's Polish or Failing Forward's Russian). The European disc plays at the USA release's full 60 Hz,
 and mods, HD textures and quick saves work with it. So far it's only been
-tested with the translation applied: the untouched English disc should work
+tested with translations applied: the untouched English disc should work
 too, and RESPeCt says so if it can't read yours. The other European
 releases and the Japanese one can't be used. `.iso` files can't be used
 either, because they leave out the music and voices. If something's wrong, RESPeCt tells you
