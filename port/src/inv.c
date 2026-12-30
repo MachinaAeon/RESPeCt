@@ -316,7 +316,7 @@ typedef struct {
     int place;                                     /* in the game's list */
     int slot, id, count, rounds;                   /* entry, item, count (-1 no limit), rounds' kind */
     int weapon, counted, group;                    /* group: 0 recovery, 1 weapons & rounds, 2 keys */
-    char name[64];
+    char name[128];
 } Item;
 static Item items[96];
 static int nitems;
@@ -476,9 +476,11 @@ static void picture(const Pic *p, int bx, int by, int bw, int bh, unsigned a) {
 }
 
 /* Text: three faces, glyphs kept as they're made. */
-enum { F_TITLE, F_SERIF, F_SERIF_BOLD, F_LIGHT };
-static stbtt_fontinfo faces[4];
-static int faces_ok[4];
+enum { F_TITLE, F_SERIF, F_SERIF_BOLD, F_LIGHT, F_CYRILLIC, NFACES };
+static stbtt_fontinfo faces[NFACES];
+static int faces_ok[NFACES];
+const uint8_t *cyrillic_font_data(size_t *n);          /* hud_art.c */
+static float cyrillic_k = 1;                         /* its capitals made as tall as the title font's */
 static void fonts_init(void) {
     static int done;
     if (done) return;
@@ -492,6 +494,14 @@ static void fonts_init(void) {
     faces_ok[F_SERIF_BOLD] = stbtt_InitFont(&faces[F_SERIF_BOLD], d, stbtt_GetFontOffsetForIndex(d, 0));
     d = hud_font_data(&n);
     faces_ok[F_LIGHT] = stbtt_InitFont(&faces[F_LIGHT], d, stbtt_GetFontOffsetForIndex(d, 0));
+    d = cyrillic_font_data(&n);
+    faces_ok[F_CYRILLIC] = stbtt_InitFont(&faces[F_CYRILLIC], d, stbtt_GetFontOffsetForIndex(d, 0));
+    int x0, y0, x1, y1, h;
+    if (faces_ok[F_TITLE] && faces_ok[F_CYRILLIC] && stbtt_GetCodepointBox(&faces[F_TITLE], 'H', &x0, &y0, &x1, &y1)) {
+        h = y1;
+        if (stbtt_GetCodepointBox(&faces[F_CYRILLIC], 0x41D, &x0, &y0, &x1, &y1) && y1 > 0)
+            cyrillic_k = (float)h * stbtt_ScaleForPixelHeight(&faces[F_TITLE], 1000) / ((float)y1 * stbtt_ScaleForPixelHeight(&faces[F_CYRILLIC], 1000));
+    }
 }
 typedef struct { int face, px, cp; int w, h, xo, yo, adv; unsigned char *bm; } Glyph;
 static Glyph gcache[1024];
@@ -504,6 +514,10 @@ static const Glyph *glyph(int face, int px, int cp) {
             free(g->bm);
             stbtt_fontinfo *f = &faces[face];
             float sc = stbtt_ScaleForPixelHeight(f, (float)px);
+            if (face == F_TITLE && cp >= 0x400 && cp < 0x460 && faces_ok[F_CYRILLIC]) {   /* (Anton has no Russian letters) */
+                f = &faces[F_CYRILLIC];
+                sc = stbtt_ScaleForPixelHeight(f, (float)px) * cyrillic_k;
+            }
             int adv, lsb;
             stbtt_GetCodepointHMetrics(f, cp, &adv, &lsb);
             g->bm = stbtt_GetCodepointBitmap(f, sc, sc, cp, &g->w, &g->h, &g->xo, &g->yo);
@@ -620,7 +634,7 @@ uint32_t modfs_screen_text(uint32_t original, int tag);
 #define FILE_LIST 0x800B3E68u                      /* the files found (their ids; 0xFF ends it) */
 #define FILE_NAMES 0x800CF420u                     /* the file viewer's name text per file id */
 static int nfiles;
-static char file_name[32][64];
+static char file_name[32][128];
 static void read_files(void) {
     nfiles = 0;
     for (int i = 0; i < 32; i++) {
@@ -1018,7 +1032,7 @@ static void render_files(int ox, int oy, int sw, double s, int si) {
         int on = i == file_sel;
         if (on) { rect(rx, y, rwl, rh - S(4), 0x2A303C, 255); frame(rx, y, rwl, rh - S(4), si, 0xE8EBF0, 255); }
         else if (hover_file == i) frame(rx, y, rwl, rh - S(4), si, 0x5A6270, 255);
-        char nm[64];
+        char nm[128];
         fit(F_SERIF, S(22), file_name[i], rwl - S(24), nm, sizeof nm);
         text(F_SERIF, S(22), rx + S(12), y + S(9), 0, on ? 0xFFFFFF : 0xC9CED8, 255, 0, nm);
     }
@@ -1048,7 +1062,7 @@ static void render_files(int ox, int oy, int sw, double s, int si) {
     int by = ly + lh - S(70);
     arrow_box[0].w = arrow_box[1].w = 0;
     if (showing && page_count > 0) {
-        char pg[32];
+        char pg[64];
         snprintf(pg, sizeof pg, tr("PAGE %d / %d"), page_is, page_count);
         text(F_TITLE, S(22), gx + gw / 2, by + S(12), 1, 0xE8EBF0, 255, S(3), pg);
         for (int a = 0; a < 2; a++) {
@@ -1126,7 +1140,7 @@ static void render_page(int w, int h) {
     for (int i = 0; i < nitems; i++) if (items[i].slot == held) hw = &items[i];
     if (hw) {
         picture(item_pic(hw->id), lx + S(14), ey + S(40), S(190), S(96), 255);
-        char nm[64];
+        char nm[128];
         fit(F_SERIF, S(24), hw->name, lw - S(228), nm, sizeof nm);
         text(F_SERIF, S(24), lx + S(218), ey + S(52), 0, 0xE8EBF0, 255, 0, nm);
         if (hw->counted && hw->count >= 0) {
@@ -1155,7 +1169,7 @@ static void render_page(int w, int h) {
         if (picked) frame(x + S(4), y + S(4), tw2 - S(8), th2 - S(8), si * 2, 0xC8E05A, 255);
         int pw = S(150);                           /* (the pictures in a column of their own: the names in line) */
         picture(item_pic(it->id), x + S(10), y + S(8), pw, th2 - S(16), (dragging && drag_from == i) ? 110 : 255);
-        char nm[64];
+        char nm[128];
         int nx = x + S(10) + pw + S(12);
         fit(F_SERIF, S(23), it->name, x + tw2 - nx - S(54), nm, sizeof nm);
         text(F_SERIF, S(23), nx, y + th2 / 2 - S(15), 0, on ? 0xFFFFFF : 0xC9CED8, 255, 0, nm);
@@ -1187,16 +1201,16 @@ static void render_page(int w, int h) {
     panel(bx, by, bwid, bh, 0, si);
     actions_for(cur);
     if (cur) {
-        char nm[96];
+        char nm[192];
         if (combine_from >= 0) {
             const char *a = "";
             for (int i = 0; i < nitems; i++) if (items[i].place == combine_from) a = items[i].name;
             snprintf(nm, sizeof nm, tr("Combine %s with\xE2\x80\xA6"), a);
         } else snprintf(nm, sizeof nm, "%s", cur->name);
-        char f[96];
+        char f[192];
         fit(F_SERIF_BOLD, S(30), nm, bwid - S(560), f, sizeof f);
         text(F_SERIF_BOLD, S(30), bx + S(24), by + S(18), 0, 0xFFFFFF, 255, 0, f);
-        char info[96] = "";
+        char info[192] = "";
         if (combine_from >= 0) snprintf(info, sizeof info, "Choose the second item, or press back to stop.");
         else if (cur->weapon && cur->count >= 0) snprintf(info, sizeof info, tr(cur->count == 1 ? "%d round loaded%s" : "%d rounds loaded%s"), cur->count, cur->slot == held ? tr(" \xC2\xB7 equipped") : "");
         else if (cur->weapon) snprintf(info, sizeof info, tr("Unlimited%s"), cur->slot == held ? tr(" \xC2\xB7 equipped") : "");
@@ -1207,7 +1221,9 @@ static void render_page(int w, int h) {
         int x = bx + bwid - S(24);
         for (int b = nbtn - 1; b >= 0; b--) {
             const char *n = act_name(btn_act[b]);
-            int w2 = text_w(F_TITLE, S(22), n) + S(3) * (int)strlen(tr(n)) + S(36);
+            int letters = 0;
+            for (const char *q = tr(n); *q; letters++) next_cp(&q);
+            int w2 = text_w(F_TITLE, S(22), n) + S(3) * letters + S(36);
             x -= w2;
             btn_box[b] = (Box){x, by + S(36), w2, S(48)};
             int on = b == 0, hv = hover_btn == b;

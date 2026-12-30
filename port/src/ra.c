@@ -588,7 +588,7 @@ static void game_loaded_cb(int result, const char *error, rc_client_t *c, void *
     rc_client_get_user_game_summary(c, &s);
     if (!s.num_promoted_achievements) say("RetroAchievements: %s has no achievements yet", g ? g->title : "this game");
     else {
-        char url[256] = "", text[128];
+        char url[256] = "", text[256];
         if (g) rc_client_game_get_image_url(g, url, sizeof url);
         snprintf(text, sizeof text, tr("%u of %u achievements unlocked (casual mode)"), s.num_unlocked_achievements, s.num_promoted_achievements);
         rt_log("achievements: %s, %s", g ? g->title : "the game", text);

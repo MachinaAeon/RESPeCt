@@ -2,7 +2,7 @@
 #ifndef LANG_H
 #define LANG_H
 #include <stddef.h>
-enum { LANG_AUTO, LANG_EN, LANG_ES, LANG_FR, LANG_PT, LANG_COUNT };
+enum { LANG_AUTO, LANG_EN, LANG_ES, LANG_FR, LANG_PT, LANG_PL, LANG_RU, LANG_COUNT };
 extern const char *const g_lang_keys[LANG_COUNT];    /* as resurv.ini has them */
 int lang_from_key(const char *key);                  /* LANG_AUTO if it isn't one */
 int lang_now(void);                                  /* the one in use: not LANG_AUTO */

@@ -28,7 +28,7 @@ European releases, the Japanese one, and .iso files (which leave out the
 music and voices) can't be used; the game tells you if that's what it found.
 
 RESPeCt's own menus follow the game's language (Spanish, French, Brazilian
-Portuguese); Esc > Display > Language picks one yourself.
+Portuguese, Polish, Russian); Esc > Display > Language picks one yourself.
 
 HD TEXTURES (OPTIONAL)
 ----------------------

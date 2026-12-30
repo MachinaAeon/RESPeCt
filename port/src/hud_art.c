@@ -97,6 +97,13 @@ __asm__(".section .rodata\n"
         ".globl respect_hud_font_end\n"
         "respect_hud_font_end:\n"
         ".byte 0\n"
+        ".balign 16\n"
+        ".globl respect_cyrillic_font\n"
+        "respect_cyrillic_font:\n"
+        ".incbin \"art/Oswald-Bold-Cyrillic.ttf\"\n"
+        ".globl respect_cyrillic_font_end\n"
+        "respect_cyrillic_font_end:\n"
+        ".byte 0\n"
         ".text\n");
 
 extern const uint8_t respect_hud_handgun_a[], respect_hud_handgun_a_end[];
@@ -112,6 +119,7 @@ extern const uint8_t respect_hud_grenade_round[], respect_hud_grenade_round_end[
 extern const uint8_t respect_hud_fire_round[], respect_hud_fire_round_end[];
 extern const uint8_t respect_hud_acid_round[], respect_hud_acid_round_end[];
 extern const uint8_t respect_hud_font[], respect_hud_font_end[];
+extern const uint8_t respect_cyrillic_font[], respect_cyrillic_font_end[];
 
 /* A picture by name (its PNG), NULL if there's none. */
 const uint8_t *hud_art_data(const char *name, size_t *n) {
@@ -138,4 +146,10 @@ const uint8_t *hud_art_data(const char *name, size_t *n) {
 const uint8_t *hud_font_data(size_t *n) {
     *n = (size_t)(respect_hud_font_end - respect_hud_font);
     return respect_hud_font;
+}
+
+/* Anton's stand-in for Russian letters: Oswald Bold (SIL Open Font License, art/Oswald-OFL.txt). */
+const uint8_t *cyrillic_font_data(size_t *n) {
+    *n = (size_t)(respect_cyrillic_font_end - respect_cyrillic_font);
+    return respect_cyrillic_font;
 }

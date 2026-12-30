@@ -205,7 +205,7 @@ static void pick_latest_slot(void) {
 /* F6 / F7: the previous / next slot. */
 static void step_slot(int dir) {
     save_slot = (save_slot - 1 + dir + SAVE_SLOTS) % SAVE_SLOTS + 1;
-    char w[48], m[96];
+    char w[48], m[160];
     slot_when(save_slot, w, sizeof w);
     snprintf(m, sizeof m, tr("Slot %d  (%s)"), save_slot, w);
     show_toast(m);
@@ -231,7 +231,7 @@ static void quick_load(void) {
     char path[MAX_PATH + 32];
     slot_path(save_slot, path, sizeof path);
     if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) {
-        char m[64];
+        char m[160];
         snprintf(m, sizeof m, tr("Slot %d is empty"), save_slot);
         show_toast(m);
         return;
@@ -242,7 +242,7 @@ static void quick_load(void) {
 static LARGE_INTEGER next_frame;
 static int ss_quiet;                             /* the title's snapshot: saved or loaded without a word */
 void plat_ss_done(int ok, int was_load, const char *msg) {
-    char m[160];
+    char m[320];
     if (ss_quiet) {                              /* (the title's snapshot) */
         ss_quiet = 0;
         if (ok && was_load) next_frame.QuadPart = 0;
@@ -842,7 +842,7 @@ static void draw_overlays(HDC dc) {
     {   /* Capcom's debug menu asks for a gun's A and B: what does that here */
         extern int debug_menu_up(void);                         /* decomp/cheats.c */
         if (debug_menu_up() && !g_cfg.light_gun && !menu_open) {
-            char l1[160], l2[160];
+            char l1[320], l2[320];
             const char *click = g_cfg.menu_mouse ? tr(" or left click") : "", *rclick = g_cfg.menu_mouse ? tr(" or right click") : "";
             snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", tr(vk_name(bind_vk[ACT_CIRCLE][0])), click, tr(vk_name(bind_vk[ACT_CROSS][0])), rclick);
             snprintf(l2, sizeof l2, tr("Movies: %s      Any stage and room: hold %s, then the arrows"),
@@ -949,7 +949,7 @@ static void draw_overlays(HDC dc) {
     {   /* the fast-forward hint */
         const char *hint = NULL;
         if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
-            static char pad_hint[48];
+            static char pad_hint[128];
             snprintf(pad_hint, sizeof pad_hint, tr("Hold %s to fast-forward"), ff_button_label());
             hint = pad_ok && *ff_button_label() ? pad_hint : "Hold Space to fast-forward";
         }
@@ -2014,7 +2014,7 @@ int pal_french_build(const char *disc, const char *out_dir, char *why, size_t wn
 int pal_portuguese_build(const char *disc, const char *out_dir, char *why, size_t wn);
 static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
     extern char g_mods_dir[1024];
-    char disc[1024] = "", out[1100], title[160], why[256], m[400];
+    char disc[1024] = "", out[1100], title[256], why[256], m[600];
     snprintf(title, sizeof title, tr("Choose your Resident Evil Survivor (%s) disc image"), disc_name);
     OPENFILENAMEA of = {0};
     of.lStructSize = sizeof of;
@@ -2362,7 +2362,7 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
         ay += row + row / 2;
         ah -= row + row / 2;
     }
-    char summary[200];
+    char summary[320];
     int n = ach_src ? rl_list(list, 96, summary, sizeof summary) : ra_list(list, 96, summary, sizeof summary);
     HGDIOBJ of = SelectObject(dc, font);
     RECT r = {ax, ay, ax + aw, ay + row};
@@ -2421,7 +2421,7 @@ static void draw_ach_list(HDC dc, int ax, int ay, int aw, int ah, int fh, int ro
             DeleteObject(b);
         }
         int tx = ax + bs + row / 2;
-        char pts[32];
+        char pts[64];
         snprintf(pts, sizeof pts, tr(e->points == 1 ? "%u point" : "%u points"), e->points);
         RECT tr = {tx, ey, ax + aw, ey + row};
         SelectObject(dc, small);
@@ -2615,7 +2615,7 @@ static void draw_control(HDC dc, const PanelFonts *F, int i, int rx, int ry, int
     }
     case IT_ACTION: {
         const char *w = action_word(it);
-        char lab[40];
+        char lab[96];
         snprintf(lab, sizeof lab, "%s \xE2\x80\xBA", w);
         int bw = g_text_w(dc, F->bold, w) + fh * 3, cx = rx + rw - bw, cy = ry + 3, chh = rh - 6;
         g_round(dc, cx, cy, bw, chh, chh / 2, sel ? RED : RGB(90, 30, 30));
@@ -2649,7 +2649,7 @@ static void menu_draw(HDC dc) {
     g_round(dc, px, py, pw, ph, fh / 2, RGB(15, 15, 19));
     int head = fh * 3;
     g_text(dc, F.title, "SETTINGS", px + fh * 3 / 2, py, pw / 2, head, 0, white);
-    char paused[80];
+    char paused[128];
     snprintf(paused, sizeof paused, tr("Game paused  \xC2\xB7  RESPeCt %s"), RESPECT_VERSION);
     g_text(dc, F.smallreg, paused, px + pw / 2, py, pw / 2 - fh * 3 / 2, head, 1, grey);
     g_fill(dc, px, py + head, pw, 1, line);
@@ -2707,7 +2707,7 @@ static void menu_draw(HDC dc) {
         int y = cy;
         for (int l = menu_scroll; l < nl && l < menu_scroll + vis; l++, y += row) {
             if (lines[l] < 0) {
-                char up[64];
+                char up[128];
                 tr_upper(up, sizeof up, items[-1 - lines[l]].section);
                 g_text(dc, F.small, up, cx, y + row / 3, cwid, row * 2 / 3, 0, gold);
                 continue;
@@ -2716,7 +2716,7 @@ static void menu_draw(HDC dc) {
             RECT r = {cx, y, cx + cwid, y + row - 2};
             item_rect[i] = r;
             if (sel) g_round(dc, cx, y, cwid, row - 2, fh / 3, RGB(31, 31, 36));
-            char lab[96];
+            char lab[192];
             bare_label(items[i].label, lab, sizeof lab);
             g_text(dc, F.reg, lab, cx + fh * 3 / 4, y, cwid * 45 / 100, row - 2, 0, sel ? white : RGB(200, 200, 206));
             draw_control(dc, &F, i, cx + cwid * 45 / 100, y, cwid * 55 / 100 - fh * 3 / 4, row - 2, fh, sel);
@@ -2732,9 +2732,24 @@ static void menu_draw(HDC dc) {
             MultiByteToWideChar(CP_UTF8, 0, tr(items[menu_sel].hint), -1, ws, 600);
             HGDIOBJ of = SelectObject(dc, F.smallreg);
             SetTextColor(dc, RGB(175, 175, 182));
-            RECT hr = {cx, hy + fh / 2, cx + cwid, hy + help - fh / 2};
+            RECT hr = {cx, hy + fh / 2, cx + cwid, hy + help - fh / 8};
+            HFONT less = NULL;
+            LOGFONTA lf;
+            int was = GetObjectA(F.smallreg, sizeof lf, &lf) ? (int)lf.lfHeight : 0;
+            for (int k = 17; was && k >= 11; k--) {   /* (a long one: smaller, until it fits) */
+                RECT m = {0, 0, cwid, 0};
+                DrawTextW(dc, ws, -1, &m, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT);
+                if (m.bottom <= hr.bottom - hr.top) break;
+                lf.lfHeight = was * k / 18;
+                HFONT f = CreateFontIndirectA(&lf);
+                if (!f) break;
+                SelectObject(dc, f);
+                if (less) DeleteObject(less);
+                less = f;
+            }
             DrawTextW(dc, ws, -1, &hr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS | DT_EDITCONTROL);
             SelectObject(dc, of);
+            if (less) DeleteObject(less);
         }
     }
 
@@ -3323,7 +3338,7 @@ static void auto_resolution(int late) {
     render_set_scale(s);
     grab_frame();
     save_settings();
-    char m[160];
+    char m[320];
     snprintf(m, sizeof m, tr("Resolution lowered to %dx to keep the game at full speed (Esc > Display)"), s);
     show_toast(m);
     quiet = 180;                                        /* (then looks again: 4x to 1x in seconds, not most of a minute) */
@@ -3425,7 +3440,7 @@ void plat_frame(void) {
         rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
     if (g_frame == 120) {                        /* mods in use (modfs.c): say so once */
         int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
-        char m[192] = "";
+        char m[400] = "";
         size_t l = 0;
         if (modfs_extracted()) l += (size_t)snprintf(m, sizeof m, tr("%d originals written to the extract folder. "), modfs_extracted());
         if (modfs_skipped())

@@ -301,7 +301,7 @@ static void pick_latest_slot(void) {
 
 static void step_slot(int dir) {
     save_slot = (save_slot - 1 + dir + SAVE_SLOTS) % SAVE_SLOTS + 1;
-    char w[48], m[96];
+    char w[48], m[160];
     slot_when(save_slot, w, sizeof w);
     snprintf(m, sizeof m, tr("Slot %d  (%s)"), save_slot, w);
     show_toast(m);
@@ -328,7 +328,7 @@ static void quick_load(void) {
     struct stat st;
     slot_path(save_slot, path, sizeof path);
     if (stat(path, &st)) {
-        char m[64];
+        char m[160];
         snprintf(m, sizeof m, tr("Slot %d is empty"), save_slot);
         show_toast(m);
         return;
@@ -339,7 +339,7 @@ static void quick_load(void) {
 static uint64_t next_frame;
 static int ss_quiet;                             /* the title's snapshot: saved or loaded without a word */
 void plat_ss_done(int ok, int was_load, const char *msg) {
-    char m[160];
+    char m[320];
     if (ss_quiet) {                              /* (the title's snapshot) */
         ss_quiet = 0;
         if (ok && was_load) next_frame = 0;
@@ -949,7 +949,7 @@ static void draw_overlays(void) {
     {   /* Capcom's debug menu asks for a gun's A and B: what does that here */
         extern int debug_menu_up(void);                         /* decomp/cheats.c */
         if (debug_menu_up() && !g_cfg.light_gun && !menu_open) {
-            char l1[160], l2[160];
+            char l1[320], l2[320];
             const char *click = g_cfg.menu_mouse ? tr(" or left click") : "", *rclick = g_cfg.menu_mouse ? tr(" or right click") : "";
             snprintf(l1, sizeof l1, "A: %s%s      B: %s%s", tr(vk_name(bind_vk[ACT_CIRCLE][0])), click, tr(vk_name(bind_vk[ACT_CROSS][0])), rclick);
             snprintf(l2, sizeof l2, tr("Movies: %s      Any stage and room: hold %s, then the arrows"),
@@ -1031,7 +1031,7 @@ static void draw_overlays(void) {
         }
     }
     if (g_cfg.fast_forward_hint && !g_cfg.skip_cutscenes && !menu_open && cutscene_frames > 90 && !ff_held()) {
-        char hint[64];
+        char hint[128];
         if (pad_ok && *ff_button_label()) snprintf(hint, sizeof hint, tr("Hold %s to fast-forward"), ff_button_label());
         else snprintf(hint, sizeof hint, "Hold Space to fast-forward");
         int fh = ch / 26 < 14 ? 14 : ch / 26;
@@ -1850,7 +1850,7 @@ int pal_french_build(const char *disc, const char *out_dir, char *why, size_t wn
 int pal_portuguese_build(const char *disc, const char *out_dir, char *why, size_t wn);
 static void build_language_mod(LanguageBuilder build, const char *language, const char *disc_name, const char *folder) {
     extern char g_mods_dir[1024];
-    char disc[1024], out[1100], title[160], why[256], m[400];
+    char disc[1024], out[1100], title[256], why[256], m[600];
     snprintf(title, sizeof title, tr("Choose your Resident Evil Survivor (%s) disc image"), disc_name);
     if (fullscreen) toggle_fullscreen();         /* (the dialog over the game) */
     int r = pick_file(title, disc, sizeof disc);
@@ -2228,7 +2228,7 @@ static void draw_ach_list(SDL_Rect area, int fh, int row) {
         area.y += row + row / 2;
         area.h -= row + row / 2;
     }
-    char summary[200];
+    char summary[320];
     int n = ach_src ? rl_list(list, 96, summary, sizeof summary) : ra_list(list, 96, summary, sizeof summary);
     ach_count = n;
     int f = fh * 4 / 5;
@@ -2281,7 +2281,7 @@ static void draw_ach_list(SDL_Rect area, int fh, int row) {
             SDL_RenderCopy(ren, bt, NULL, &br);
         } else fill(br, 40, 40, 46);
         int tx = area.x + bs + row / 2, tw = area.w - (tx - area.x);
-        char t[160], pts[32];
+        char t[160], pts[64];
         snprintf(pts, sizeof pts, tr(e->points == 1 ? "%u point" : "%u points"), e->points);
         int pw = 0, ph = 0;
         if (font(f)) text_size(font(f), pts, &pw, &ph);
@@ -2464,7 +2464,7 @@ static void draw_control(int i, SDL_Rect r, int fh, int sel) {
         int bw = text_w(font(fh), w) + fh * 3;
         SDL_Rect c = {r.x + r.w - bw, r.y + 3, bw, r.h - 6};
         fill_round(c, c.h / 2, sel ? 168 : 90, sel ? 34 : 30, sel ? 34 : 30, 255);
-        char lab[40];
+        char lab[96];
         snprintf(lab, sizeof lab, "%s \xE2\x80\xBA", w);
         line_in(lab, fh, c, 2, (SDL_Color){255, 255, 255, 255});
         ctrl_rect[i] = c;
@@ -2490,7 +2490,7 @@ static void menu_draw(void) {
     fill_round((SDL_Rect){px, py, pw, ph}, fh / 2, 15, 15, 19, 248);
     int head = fh * 3;
     line_in("SETTINGS", fh * 6 / 5, (SDL_Rect){px + fh * 3 / 2, py, pw / 2, head}, 0, white);
-    char paused[80];
+    char paused[128];
     snprintf(paused, sizeof paused, tr("Game paused  \xC2\xB7  RESPeCt %s"), RESPECT_VERSION);
     line_reg(paused, fh * 4 / 5, (SDL_Rect){px + pw / 2, py, pw / 2 - fh * 3 / 2, head}, 1, grey);
     fill_a((SDL_Rect){px, py + head, pw, 1}, 255, 255, 255, 24);
@@ -2552,7 +2552,7 @@ static void menu_draw(void) {
         for (int l = menu_scroll; l < nl && l < menu_scroll + vis; l++, y += row) {
             if (lines[l] < 0) {
                 const MenuItem *it = &items[-1 - lines[l]];
-                char up[64];
+                char up[128];
                 tr_upper(up, sizeof up, it->section);
                 line_in(up, fh * 4 / 5, (SDL_Rect){cx, y + row / 3, cwid, row * 2 / 3}, 0, gold);
                 continue;
@@ -2562,7 +2562,7 @@ static void menu_draw(void) {
             item_rect[i] = r;
             int sel = i == menu_sel;
             if (sel) fill_round(r, fh / 3, 255, 255, 255, 16);
-            char lab[96];
+            char lab[192];
             bare_label(items[i].label, lab, sizeof lab);
             line_reg(lab, fh, (SDL_Rect){r.x + fh * 3 / 4, r.y, r.w * 45 / 100, r.h}, 0, sel ? white : (SDL_Color){200, 200, 206, 255});
             draw_control(i, (SDL_Rect){r.x + r.w * 45 / 100, r.y, r.w * 55 / 100 - fh * 3 / 4, r.h}, fh, sel);
@@ -2575,11 +2575,16 @@ static void menu_draw(void) {
         int hy = py + ph - foot - help;
         fill_a((SDL_Rect){cx, hy, cwid, 1}, 255, 255, 255, 24);
         if (items[menu_sel].page == menu_page) {
-            TextFont *f = font_regular(fh * 9 / 10) ? font_regular(fh * 9 / 10) : font(fh * 9 / 10);
-            SDL_Surface *sf = f ? text_draw(f, tr(items[menu_sel].hint), (SDL_Color){175, 175, 182, 255}, (int)cwid) : NULL;
+            SDL_Surface *sf = NULL;
+            for (int k = 18; k >= 11; k--) {     /* (a long one: smaller, until it fits) */
+                TextFont *f = font_regular(fh * k / 20) ? font_regular(fh * k / 20) : font(fh * k / 20);
+                SDL_FreeSurface(sf);
+                sf = f ? text_draw(f, tr(items[menu_sel].hint), (SDL_Color){175, 175, 182, 255}, (int)cwid) : NULL;
+                if (!sf || sf->h <= help - fh * 5 / 8) break;
+            }
             if (sf) {
                 SDL_Texture *t = SDL_CreateTextureFromSurface(ren, sf);
-                int h = sf->h < help - fh ? sf->h : help - fh;
+                int h = sf->h < help - fh / 2 ? sf->h : help - fh / 2;
                 SDL_Rect src = {0, 0, sf->w, h}, d = {cx, hy + fh / 2, sf->w, h};
                 if (t) { SDL_RenderCopy(ren, t, &src, &d); SDL_DestroyTexture(t); }
                 SDL_FreeSurface(sf);
@@ -3004,7 +3009,7 @@ static void auto_resolution(int late) {
     render_set_scale(s);
     grab_frame();
     save_settings();
-    char m[160];
+    char m[320];
     snprintf(m, sizeof m, tr("Resolution lowered to %dx to keep the game at full speed (resolution_scale in resurv.ini)"), s);
     show_toast(m);
     quiet = 180;                                        /* (then looks again: 4x to 1x in seconds, not most of a minute) */
@@ -3028,7 +3033,7 @@ void plat_frame(void) {
     if (g_frame == 1 || g_frame % 300 == 0) rt_log("frame %u (last loop %08X)", g_frame, g_poll_pc);
     if (g_frame == 120) {
         int modfs_used(void), modfs_mods(void), modfs_skipped(void), modfs_extracted(void);
-        char m[192] = "";
+        char m[400] = "";
         size_t l = 0;
         if (modfs_extracted()) l += (size_t)snprintf(m, sizeof m, tr("%d originals written to the extract folder. "), modfs_extracted());
         if (modfs_skipped())

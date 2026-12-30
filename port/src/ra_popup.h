@@ -7,7 +7,7 @@ typedef struct RaPopup {
     char header[48];             /* "Achievement unlocked", "Game mastered", ... */
     char title[128];
     char text[256];
-    char points[24];             /* "5 points", or empty */
+    char points[64];             /* "5 points", or empty */
     const uint8_t *badge;        /* RGBA, 8 bits each (NULL: none came) */
     int bw, bh;
     unsigned serial;             /* a new pop-up (a new badge to take) */

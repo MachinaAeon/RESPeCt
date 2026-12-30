@@ -6,8 +6,8 @@ Linux. It's built
 on a decompilation of the game, not an emulator. It adds full
 mouse-and-keyboard aiming, widescreen and high resolutions up to 8x (drawn on
 your graphics card or CPU), controller support, HD texture pack support, mod
-support, English, French, Spanish and Portuguese text and menus, RetroAchievements, and quick
-saves.
+support, text and menus in English, French, Spanish, Portuguese, Polish and
+Russian, RetroAchievements, and quick saves.
 
 It contains **no code or data from the game**. You supply your own copy of
 the disc, and RESPeCt installs what it needs from it.
@@ -126,7 +126,7 @@ gets every original, named the way a mod names it. See
 If your European disc (`SLES-02732`) has Tío Victor's Spanish translation on
 it, just play it: the game and RESPeCt's menus are in Spanish. krzys837's
 Polish and Failing Forward's Russian translations of that disc work the same
-way, with RESPeCt's own menus in English for now. Other fan translations of it
+way. Other fan translations of it
 may work too (experimental), with the game's own inventory screen. Otherwise,
 RESPeCt builds French, Spanish and Portuguese versions as mods, from your own
 discs; nothing of them comes with it. In **Esc › Mods**:
@@ -142,8 +142,8 @@ Each goes into the `mods` folder and applies on the next start. RESPeCt adds
 what the disc lacks: its option screens, menus and subtitles where the
 release had none.
 
-RESPeCt's own menus and messages follow the game's language: Spanish, French
-or Brazilian Portuguese. **Esc › Display › Language** (`language`) picks one
+RESPeCt's own menus and messages follow the game's language: Spanish, French,
+Brazilian Portuguese, Polish or Russian. **Esc › Display › Language** (`language`) picks one
 yourself.
 
 ### Achievements (optional)

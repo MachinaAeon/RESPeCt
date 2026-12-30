@@ -276,6 +276,15 @@ Inc., respectively. For further information, contact: fonts at gnome dot
 org.
 
 ==================================================================
+Oswald Bold (Russian headings) - https://github.com/googlefonts/OswaldFont
+
+Copyright 2016 The Oswald Project Authors
+(https://github.com/googlefonts/OswaldFont)
+
+Its Cyrillic part only. Licensed under the SIL Open Font License, Version
+1.1: the text is under Anton, next.
+
+==================================================================
 Anton (the title screen's lettering) - https://github.com/googlefonts/AntonFont
 
 Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
