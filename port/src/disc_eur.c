@@ -165,9 +165,11 @@ enum { BY_CODE, BY_POINTER, BY_OBJECT, BY_PLACE };   /* how the disc's own is fo
 
 /* The Spanish translation's font (Tio Victor's v1.0.1) keeps its letters
  * where the USA font has German and French ones, a few of them in the small
- * font too. Known by its TEST.BIN. */
+ * font too. Known by that font. */
 static int spanish;
 int eur_disc_spanish(void) { return on && spanish; }
+static int changed;                              /* a translation whose font this port doesn't know */
+int eur_disc_translated(void) { return on && changed; }
 /* This release writes the options' small words in the menus' font; the USA
  * one has a font of small capitals for them (ASCII - 0x20). */
 static uint8_t small_code(uint8_t g) {
@@ -192,7 +194,10 @@ static uint16_t plain_code(uint16_t g) {
 }
 
 /* One program: the disc's bytes (pal) to the USA release's layout. The
- * code came out as the USA release's: *ok. NULL if there's no memory. */
+ * code came out as the USA release's: *ok 1; a translation's own changes in
+ * it (the port runs its own code, so they do nothing, but its texts and
+ * pictures are used): 2; another program: 0. NULL if there's no memory. */
+static uint32_t fold(uint64_t h) { return (uint32_t)(h ^ h >> 32); }
 static uint8_t *rebuild(Rd *r, char name[17], const uint8_t *pal, uint32_t pal_n, uint32_t *size, int *ok) {
     static const uint32_t small_adjust[2] = {0x800CCA9Cu - 0x800C4008u, 0x8007FEA0u - 0x8006C108u};   /* STEREO in OPTION.BIN and TITLE.BIN */
     uint32_t usn = get(r), pn = get(r), base = get(r), pbase = get(r);
@@ -249,7 +254,11 @@ static uint8_t *rebuild(Rd *r, char name[17], const uint8_t *pal, uint32_t pal_n
         case BY_PLACE: at = a; break;
         case BY_OBJECT: if (a < i && obj[a] >= pbase && obj[a] - pbase + b + 4 <= pal_n) at = rd32(pal + (obj[a] - pbase) + b); break;
         }
-        if (at < pbase || at - pbase >= pal_n || ua < base || ua - base > usn || slot > usn - (ua - base)) continue;
+        if (ua < base || ua - base > usn || slot > usn - (ua - base)) continue;
+        if (at < pbase || at - pbase >= pal_n) {     /* (a translation finds it another way: blank) */
+            if (kind) memset(out + (ua - base), 0xFF, slot);
+            continue;
+        }
         obj[i] = at;
         const uint8_t *s = pal + (at - pbase);
         uint32_t room = pal_n - (at - pbase);
@@ -293,15 +302,37 @@ static uint8_t *rebuild(Rd *r, char name[17], const uint8_t *pal, uint32_t pal_n
     if (!strcmp(name, "KERNEL.BIN"))
         for (uint32_t a = PLACES_LO; a < PLACES_HI; a += 4)
             if (a - base + 4 <= usn && a - pbase + 4 <= pal_n && a != 0x8005851Cu) wr32(out + (a - base), place(rd32(pal + (a - 16 - pbase))));
-    uint64_t h = 0xCBF29CE484222325ull;
+    uint32_t sig_at = get(r), sig_n = get(r), sig = get(r), nparts = get(r), part = 0, same = 0, in = 0, from = 0, shown = 0;
+    const uint8_t *parts = r->p;
+    if (nparts > (uint32_t)(r->end - r->p) / 4) nparts = 0;
+    r->p += (size_t)nparts * 4;
+    uint64_t h = 0xCBF29CE484222325ull, ph = h, sh = h;
     Rd c = {runs, r->end};
+    static char differ[400];
+    size_t dn = 0;
+    differ[0] = 0;
+    #define PART_END() do { \
+        if (part < nparts && fold(ph) == rd32(parts + 4 * (size_t)part)) same++; \
+        else if (shown++ < 24) dn += (size_t)snprintf(differ + dn, sizeof differ - dn, " %08X", from); \
+        part++; in = 0; ph = 0xCBF29CE484222325ull; } while (0)
     for (uint32_t i = 0; i < nrun; i++) {
         uint32_t q = get(&c), n = get(&c);
         if (q > uw || n > uw - q) break;
-        for (uint32_t k = 4 * q; k < 4 * (q + n); k++) h = (h ^ out[k]) * 0x100000001B3ull;
+        for (uint32_t k = 4 * q; k < 4 * (q + n); k++) {
+            if (!in) from = base + k;
+            h = (h ^ out[k]) * 0x100000001B3ull;
+            ph = (ph ^ out[k]) * 0x100000001B3ull;
+            if (++in == 256) PART_END();
+        }
     }
+    if (in) PART_END();
+    #undef PART_END
+    for (uint32_t k = sig_at; k < usn && k - sig_at < sig_n; k++) sh = (sh ^ out[k]) * 0x100000001B3ull;
     #undef PAL
-    *ok = h == want;
+    *ok = h == want ? 1 : nparts && part == nparts && fold(sh) == sig && same * 4 >= nparts * 3 ? 2 : 0;
+    if (*ok != 1)
+        rt_log("disc: %s: %u of %u parts of its code aren't the European release's%s:%s%s", name, (unsigned)(nparts - same), (unsigned)nparts,
+               *ok ? " (a translation's changes; its texts are used)" : "", differ, shown > 24 ? " ..." : "");
     *size = usn;
     free(obj);
     return out;
@@ -311,12 +342,27 @@ static uint8_t *rebuild(Rd *r, char name[17], const uint8_t *pal, uint32_t pal_n
 #define STATUS_AT 0x21800u
 #define STATUS_ROOM 0x7000u
 
+/* Whose letters the menus' font (the first in OPTTIM.BIN) has. */
+#define FONT_FIRST 0xD3130u
+#define FONT_TEXELS 16128u                       /* 256x126, 4-bit */
+static void fonts_known(void) {
+    int oi = file_index("OPTTIM.BIN");
+    uint8_t *o = pf[oi].size >= FONT_FIRST + FONT_TEXELS ? file_read(oi, 0) : NULL;
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (uint32_t k = 0; o && k < FONT_TEXELS; k++) h = (h ^ o[FONT_FIRST + k]) * 0x100000001B3ull;
+    free(o);
+    spanish = h == 0x07860ADB47E1A72Full;
+    changed = !spanish && h != 0x81667821BA26917Aull;     /* (the disc's as it was sold) */
+    if (changed) rt_log("disc: a translation with its own font (%08X%08X): the game's inventory screen is used", (unsigned)(h >> 32), (unsigned)h);
+}
+
 static int rebuild_all(char *err, size_t n) {
     uint32_t len = (uint32_t)(eur_layout_end - eur_layout_data);
-    if (len < 8 || memcmp(eur_layout_data, "RPL1", 4)) { snprintf(err, n, "this build can't read the European disc"); return 0; }
+    if (len < 8 || memcmp(eur_layout_data, "RPL2", 4)) { snprintf(err, n, "this build can't read the European disc"); return 0; }
     mz_ulong size = rd32(eur_layout_data + 4);
     uint8_t *lay = malloc(size), *status = NULL;
     uint32_t status_n = 0;
+    fonts_known();
     int stag = file_index("STAGPROG.BIN"), good = 0;
     uint8_t *sp = file_read(stag, disc_files[stag].size);
     if (!lay || !sp || mz_uncompress(lay, &size, eur_layout_data + 8, len - 8) != MZ_OK) goto done;
@@ -331,11 +377,6 @@ static int rebuild_all(char *err, size_t n) {
         uint8_t *pal;
         if (!strcmp(name, "STATUS")) pal = lz_unpack(sp + STATUS_AT, disc_files[stag].size - STATUS_AT, &pn);
         else { fi = file_index(name); pal = fi < 0 ? NULL : file_read(fi, 0); pn = fi < 0 ? 0 : pf[fi].size; }
-        if (pal && !strcmp(name, "TEST.BIN")) {
-            uint64_t h = 0xCBF29CE484222325ull;
-            for (uint32_t k = 0; k < pn; k++) h = (h ^ pal[k]) * 0x100000001B3ull;
-            spanish = h == 0x4DAF01E260EF3EA0ull;
-        }
         uint8_t *us = pal ? rebuild(&r, name, pal, pn, &un, &ok) : NULL;
         free(pal);
         if (!us) { snprintf(err, n, "its %s couldn't be read", name); goto done; }
@@ -408,9 +449,8 @@ done:
 #define TITLE_EUR 0x6D800u
 #define TITLE_USA 0xD7000u
 #define TITLE_SET 0x34800u
-#define FONT_TEXELS 16128u                       /* 256x126, 4-bit */
 static void menus_pictures(void) {
-    static const uint32_t fonts[] = {0xD3130u, 0x19C930u, 0x266130u}, packed[] = {0x12B84u, 0xA09FCu, 0xD57D8u, 0x10A1FCu};
+    static const uint32_t fonts[] = {FONT_FIRST, 0x19C930u, 0x266130u}, packed[] = {0x12B84u, 0xA09FCu, 0xD57D8u, 0x10A1FCu};
     int oi = file_index("OPTTIM.BIN"), ti = file_index("TITTIM.BIN");
     uint32_t full = disc_files[oi].size;
     uint8_t *o = file_read(oi, full), *t = file_read(ti, disc_files[ti].size);

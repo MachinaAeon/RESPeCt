@@ -56,11 +56,12 @@ game is live; RetroAchievements keep working as before.
 Download `RESPeCt-<version>-linux-x86_64.tar.gz` from [Releases](../../releases),
 unpack it anywhere, put your disc image next to `RESPeCt` and run it. It's a
 native build (no Wine or Proton) and draws with your graphics card through
-OpenGL 4.3. It needs SDL2, SDL2_ttf and libcurl from your distribution:
+OpenGL 4.3. It needs SDL2 and libcurl, which a Steam Deck
+and most distributions already have:
 
 ```
-sudo apt install libsdl2-2.0-0 libsdl2-ttf-2.0-0 libcurl4t64   # Debian, Ubuntu, Mint
-sudo dnf install SDL2 SDL2_ttf libcurl                           # Fedora
+sudo apt install libsdl2-2.0-0 libcurl4t64   # Debian, Ubuntu, Mint
+sudo dnf install SDL2 libcurl                    # Fedora
 ```
 
 Everything else works as on Windows; `README.txt` in the download has the
@@ -123,7 +124,9 @@ gets every original, named the way a mod names it. See
 ### Languages (optional)
 
 If your European disc (`SLES-02732`) has Tío Victor's Spanish translation on
-it, just play it: the game and RESPeCt's menus are in Spanish. Otherwise,
+it, just play it: the game and RESPeCt's menus are in Spanish. Other fan
+translations of that disc may work too (experimental): the game's texts are
+the disc's, and its own inventory screen is used, in the disc's letters. Otherwise,
 RESPeCt builds French, Spanish and Portuguese versions as mods, from your own
 discs; nothing of them comes with it. In **Esc › Mods**:
 
@@ -271,7 +274,7 @@ in [port/decomp/README.md](port/decomp/README.md).
 ## Building
 
 No game files are needed to build the release. For Windows you need clang
-and a MinGW-w64 sysroot; for Linux, a C compiler and the SDL2, SDL2_ttf and
+and a MinGW-w64 sysroot; for Linux, a C compiler and the SDL2 and
 libcurl development packages:
 
 ```

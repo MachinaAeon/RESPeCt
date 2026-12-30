@@ -8,12 +8,12 @@ the native Linux version (x86-64).
 
 SETTING UP
 ----------
-1. Needs a recent distribution (glibc 2.38 or newer: Linux Mint 22,
-   Ubuntu 24.04, Fedora 39 and later) with SDL2, SDL2_ttf and libcurl.
+1. Needs glibc 2.34 or newer (SteamOS 3.5, Linux Mint 21, Ubuntu 22.04,
+   Debian 12, Fedora 35 and later), SDL2 and libcurl. A Steam Deck has them.
    On Mint / Ubuntu:
-       sudo apt install libsdl2-2.0-0 libsdl2-ttf-2.0-0 libcurl4t64
+       sudo apt install libsdl2-2.0-0 libcurl4t64
    On Fedora:
-       sudo dnf install SDL2 SDL2_ttf libcurl
+       sudo dnf install SDL2 libcurl
    The text uses the DejaVu Sans font in the fonts folder; a font.ttf of
    your own next to the program is used instead if you put one there.
 2. Unpack this folder anywhere you like.

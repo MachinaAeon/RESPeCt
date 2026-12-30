@@ -49,6 +49,8 @@ static int ntextfiles;
 /* The letter a code shows as in the font in use: the mods' own (CHARS.txt)
  * and the Spanish translation's (its PAL disc's) come first. */
 int eur_disc_spanish(void);
+int modfs_chars(void);
+int modfs_chars(void) { return ncharmap; }
 static const char *glyph_shown(uint16_t c) {
     static const char *const es[] = {"Á", "á", "Í", "í", "Ó", "ó", "Ú", "ú", "¿", "¡", "Ñ", "ñ", "è", "É", "é", "º", "ª", "«", "»", "Ü", "ü"};
     for (int i = 0; i < ncharmap; i++) if (charmap[i].code == c && charmap[i].tok[0] != '{') return charmap[i].tok;

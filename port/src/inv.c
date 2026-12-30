@@ -37,6 +37,12 @@
 
 extern uint16_t g_vram[512][1024];                 /* gpu.c */
 int modfs_text_utf8(uint32_t addr, char *out, size_t cap);
+int modfs_chars(void);
+int eur_disc_translated(void);
+/* The port's inventory writes the disc's words in its own fonts: with a
+ * translation whose letters it doesn't know (no mod's CHARS.txt says them)
+ * the game's inventory is shown, in the disc's font. */
+static int own_inventory(void) { return g_cfg.respect_inventory && (!eur_disc_translated() || modfs_chars()); }
 const uint8_t *hud_art_data(const char *name, size_t *n);   /* hud_art.c */
 const uint8_t *hud_font_data(size_t *n);
 const uint8_t *title_font_data(size_t *n);
@@ -87,7 +93,7 @@ static int msg_box(void);
 /* The status screen (Start's) is up: seen lately (it can miss frames while it loads: a weapon's sounds), not closing. */
 static int checking;                               /* Check: asked for, until the list is back */
 static int status_on(void) {
-    if (!g_cfg.respect_inventory || g_status_mode != 1) return 0;
+    if (!own_inventory() || g_status_mode != 1) return 0;
     if ((int)g_frame < g_status_frame || (int)g_frame - g_status_frame >= 20) return 0;
     int st = MEM_R8(0x800CF668u);                  /* its state: 3, 4 closing */
     return st != 3 && st != 4;
@@ -100,7 +106,7 @@ static int closing_seen, back_frame = -1000;
 static int session;                                /* the status screen opened by Start, until the game has its request back (0x800B3D38) */
 static int status_alive(void) {
     if (MEM_R32(0x800B3D38u) != 1) session = 0;
-    return g_cfg.respect_inventory && session && g_status_mode == 1;
+    return own_inventory() && session && g_status_mode == 1;
 }
 static int leaving(void) {
     if (!status_alive()) return 0;
@@ -145,7 +151,7 @@ static void frames_check(void) {
 
 int inv_shown(void) {
     frames_check();
-    if (session && MEM_R32(0x800B3D38u) != 1 && g_cfg.respect_inventory && !on_map) {   /* (just closed) */
+    if (session && MEM_R32(0x800B3D38u) != 1 && own_inventory() && !on_map) {   /* (just closed) */
         session = 0;
         tail_frames = 2;
         tail_until = (int)g_frame + 120;
@@ -1383,7 +1389,7 @@ static void map_layout(int w, int h, int wide, int *ox, int *oy, int *sw, double
 
 /* The game's map is up, in RESPeCt's page: where its picture goes. */
 int inv_map_area(int w, int h, int wide, int *x, int *y, int *pw, int *ph) {
-    if (!g_cfg.respect_inventory || !on_map || !status_on() || inv_shown() || w <= 0 || h <= 0) return 0;
+    if (!own_inventory() || !on_map || !status_on() || inv_shown() || w <= 0 || h <= 0) return 0;
     int ox, oy, sw;
     double s;
     Box b;

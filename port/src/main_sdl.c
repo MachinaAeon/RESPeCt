@@ -15,7 +15,7 @@
  * The graphics card draws through OpenGL 4.3 compute shaders (render_gl.c)
  * when it can; the picture comes back made at the window's size. */
 #include <SDL.h>
-#include <SDL_ttf.h>
+#include "sdl_text.h"
 #include <curl/curl.h>
 
 #include "rt.h"
@@ -58,7 +58,7 @@ static SDL_Window *win;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;
 static int tex_w, tex_h;
-static TTF_Font *font_cache[64];            /* by pixel size */
+static TextFont *font_cache[64];            /* by pixel size */
 static char font_path[1024];
 static uint32_t *frame_buf;                 /* up to 2560 x 1920 */
 static int frame_w = 320, frame_h = 240;
@@ -869,32 +869,32 @@ static void grab_frame(void) {
 }
 
 static char font_path_regular[1024];          /* the same family's regular weight, if there is one */
-static TTF_Font *font_regular(int px) {
-    static TTF_Font *cache[64];
+static TextFont *font_regular(int px) {
+    static TextFont *cache[64];
     if (px < 8) px = 8;
     if (px > 63) px = 63;
     if (!font_path_regular[0]) return NULL;
-    if (!cache[px]) cache[px] = TTF_OpenFont(font_path_regular, px);
+    if (!cache[px]) cache[px] = text_font_open(font_path_regular, px);
     return cache[px];
 }
 
-static TTF_Font *font(int px) {
+static TextFont *font(int px) {
     if (px < 8) px = 8;
     if (px > 63) px = 63;
     if (!font_path[0]) return NULL;
-    if (!font_cache[px]) font_cache[px] = TTF_OpenFont(font_path, px);
+    if (!font_cache[px]) font_cache[px] = text_font_open(font_path, px);
     return font_cache[px];
 }
 
 /* Text, centred in the box or from its top left; a shadow first. */
 static void text_at(const char *s, int px, SDL_Rect box, int centre, SDL_Color col, int wrap) {
-    TTF_Font *f = font(px);
+    TextFont *f = font(px);
     if (!f || !*s) return;
     s = tr(s);
     SDL_Color black = {0, 0, 0, 255};
     for (int pass = 0; pass < 2; pass++) {
-        SDL_Surface *surf = wrap ? TTF_RenderUTF8_Blended_Wrapped(f, s, pass ? col : black, (uint32_t)box.w)
-                                 : TTF_RenderUTF8_Blended(f, s, pass ? col : black);
+        SDL_Surface *surf = wrap ? text_draw(f, s, pass ? col : black, (int)box.w)
+                                 : text_draw(f, s, pass ? col : black, 0);
         if (!surf) return;
         SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
         SDL_Rect d = {box.x, box.y, surf->w, surf->h};
@@ -1053,11 +1053,11 @@ static void draw_overlays(void) {
             int fh = box.h * 9 / 10;
             for (; fh >= 6; fh -= fh / 10 + 1) {
                 int tw = 0, th = 0;
-                if (font(fh) && !TTF_SizeUTF8(font(fh), c->text, &tw, &th) && tw <= box.w) break;
+                if (font(fh) && !text_size(font(fh), c->text, &tw, &th) && tw <= box.w) break;
             }
             SDL_Color col = {(uint8_t)(c->tr * a / 128), (uint8_t)(c->tg * a / 128), (uint8_t)(c->tb * a / 128), 255};
-            TTF_Font *f = font(fh);
-            SDL_Surface *s = f ? TTF_RenderUTF8_Blended(f, c->text, col) : NULL;
+            TextFont *f = font(fh);
+            SDL_Surface *s = f ? text_draw(f, c->text, col, 0) : NULL;
             if (s) {
                 SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
                 SDL_Rect d = {box.x + (box.w - s->w) / 2, box.y + (box.h - s->h) / 2, s->w, s->h};
@@ -1186,9 +1186,9 @@ static void sh_items(int ox, int oy, double s, int centred) {
         if (centred) text_at(it->label, px, r, 1, col, 0);
         else {
             SDL_Rect t = {r.x + (int)(16 * s), r.y, r.w, r.h};
-            TTF_Font *f = font(px);
+            TextFont *f = font(px);
             int tw = 0, th = px;
-            if (f) TTF_SizeUTF8(f, tr(it->label), &tw, &th);
+            if (f) text_size(f, tr(it->label), &tw, &th);
             t.y = r.y + (r.h - th) / 2;
             text_at(it->label, px, t, 0, col, 0);
         }
@@ -1197,24 +1197,24 @@ static void sh_items(int ox, int oy, double s, int centred) {
 
 /* The title's lettering (Anton, built in: title_art.c). */
 const uint8_t *title_font_data(size_t *n);
-static TTF_Font *title_font(void) {
-    static TTF_Font *f;
+static TextFont *title_font(void) {
+    static TextFont *f;
     static int tried;
     if (!f && !tried) {
         tried = 1;
         size_t n;
         const uint8_t *d = title_font_data(&n);
-        f = TTF_OpenFontRW(SDL_RWFromConstMem(d, (int)n), 1, 120);
+        f = text_font_open_mem(d, n, 120);
     }
     return f ? f : font(63);
 }
 /* Text drawn big: made large and scaled to h pixels high (the title font, or the panel's). */
-static int text_big_f(TTF_Font *f, const char *str, int x, int y, int h, SDL_Color col, int shadow);
+static int text_big_f(TextFont *f, const char *str, int x, int y, int h, SDL_Color col, int shadow);
 static void text_big(const char *str, int x, int y, int h, SDL_Color col, int shadow) { text_big_f(font(63), str, x, y, h, col, shadow); }
-static int text_big_f(TTF_Font *f, const char *str, int x, int y, int h, SDL_Color col, int shadow) {
+static int text_big_f(TextFont *f, const char *str, int x, int y, int h, SDL_Color col, int shadow) {
     int drawn = 0;
     if (!f) return 0;
-    SDL_Surface *surf = TTF_RenderUTF8_Blended(f, tr(str), (SDL_Color){255, 255, 255, 255});
+    SDL_Surface *surf = text_draw(f, tr(str), (SDL_Color){255, 255, 255, 255}, 0);
     if (!surf) return 0;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
     if (t) {
@@ -1236,7 +1236,7 @@ static int text_big_f(TTF_Font *f, const char *str, int x, int y, int h, SDL_Col
 }
 static void draw_title_words(int ox, int oy, double s) {
     int x = ox + (int)(60 * s);
-    TTF_Font *tf = title_font();
+    TextFont *tf = title_font();
     int w = text_big_f(tf, "RESPeCt", x, oy + (int)(46 * s), (int)(118 * s), (SDL_Color){214, 18, 22, 255}, (int)(4 * s));
     text_big_f(tf, "RESIDENT EVIL SURVIVOR", x + (int)(3 * s), oy + (int)(162 * s), (int)(32 * s), (SDL_Color){206, 206, 212, 255}, (int)(2 * s));
     (void)w;
@@ -2190,10 +2190,10 @@ static void fill(SDL_Rect r, int cr, int cg, int cb) {
 
 /* One line of text in the box: left, right or centred, cut to fit. */
 static void line_in(const char *s, int px, SDL_Rect box, int align, SDL_Color col) {
-    TTF_Font *f = font(px);
+    TextFont *f = font(px);
     if (!f || !*s) return;
     s = tr(s);
-    SDL_Surface *surf = TTF_RenderUTF8_Blended(f, s, col);
+    SDL_Surface *surf = text_draw(f, s, col, 0);
     if (!surf) return;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, surf);
     int w = surf->w < box.w ? surf->w : box.w;
@@ -2204,7 +2204,7 @@ static void line_in(const char *s, int px, SDL_Rect box, int align, SDL_Color co
     SDL_FreeSurface(surf);
 }
 
-static const char *fit_text(TTF_Font *f, const char *s, int w, char *out, size_t n, const char **next);
+static const char *fit_text(TextFont *f, const char *s, int w, char *out, size_t n, const char **next);
 
 /* The Achievements page: ra.c's list, each with its badge, a line of
  * description and its progress, grouped as RetroAchievements groups them. */
@@ -2217,7 +2217,7 @@ static void draw_ach_list(SDL_Rect area, int fh, int row) {
         int x = area.x;
         for (int s = 0; s < 2; s++) {
             int tw = 0, th = 0;
-            if (font(fh)) TTF_SizeUTF8(font(fh), names[s], &tw, &th);
+            if (font(fh)) text_size(font(fh), names[s], &tw, &th);
             SDL_Rect r = {x, area.y, tw + fh * 2, row};
             ach_src_rect[s] = r;
             if (s == ach_src) fill_round(r, fh / 3, 200, 30, 42, 255);
@@ -2232,7 +2232,7 @@ static void draw_ach_list(SDL_Rect area, int fh, int row) {
     int n = ach_src ? rl_list(list, 96, summary, sizeof summary) : ra_list(list, 96, summary, sizeof summary);
     ach_count = n;
     int f = fh * 4 / 5;
-    TTF_Font *reg = font_regular(f) ? font_regular(f) : font(f);
+    TextFont *reg = font_regular(f) ? font_regular(f) : font(f);
     if (!n) {
         line_in(g_cfg.achievements ? "RetroAchievements isn't logged in yet (resurv.log says why)"
                                    : "Achievements are off: [achievements] in resurv.ini (your RetroAchievements account)",
@@ -2284,7 +2284,7 @@ static void draw_ach_list(SDL_Rect area, int fh, int row) {
         char t[160], pts[32];
         snprintf(pts, sizeof pts, tr(e->points == 1 ? "%u point" : "%u points"), e->points);
         int pw = 0, ph = 0;
-        if (font(f)) TTF_SizeUTF8(font(f), pts, &pw, &ph);
+        if (font(f)) text_size(font(f), pts, &pw, &ph);
         fit_text(font(fh), e->title, tw - pw - row, t, sizeof t, NULL);
         line_in(t, fh, (SDL_Rect){tx, ey, tw, row}, 0, e->unlocked ? (SDL_Color){255, 255, 255, 255} : (SDL_Color){200, 200, 205, 255});
         line_in(pts, f, (SDL_Rect){tx, ey, tw, row}, 1, e->unlocked ? (SDL_Color){230, 190, 90, 255} : (SDL_Color){140, 140, 145, 255});
@@ -2292,7 +2292,7 @@ static void draw_ach_list(SDL_Rect area, int fh, int row) {
         char d[300];
         fit_text(reg, e->text, tw - (bar ? bar + row : 0), d, sizeof d, NULL);
         if (reg && d[0]) {
-            SDL_Surface *sf = TTF_RenderUTF8_Blended(reg, d, (SDL_Color){165, 165, 170, 255});
+            SDL_Surface *sf = text_draw(reg, d, (SDL_Color){165, 165, 170, 255}, 0);
             if (sf) {
                 SDL_Texture *tt = SDL_CreateTextureFromSurface(ren, sf);
                 SDL_Rect dr = {tx, ey + row + (row - sf->h) / 2, sf->w, sf->h};
@@ -2342,12 +2342,12 @@ static void fill_round(SDL_Rect r, int rad, int cr, int cg, int cb, int ca) {
 
 /* one line in the font's regular weight (the bold one if there's none) */
 static void line_reg(const char *s, int px, SDL_Rect box, int align, SDL_Color col) {
-    TTF_Font *f = font_regular(px) ? font_regular(px) : font(px);
+    TextFont *f = font_regular(px) ? font_regular(px) : font(px);
     if (!f || !*s) return;
     s = tr(s);
     char cut[300];
     fit_text(f, s, box.w, cut, sizeof cut, NULL);
-    SDL_Surface *sf = TTF_RenderUTF8_Blended(f, cut, col);
+    SDL_Surface *sf = text_draw(f, cut, col, 0);
     if (!sf) return;
     SDL_Texture *t = SDL_CreateTextureFromSurface(ren, sf);
     SDL_Rect d = {align == 0 ? box.x : align == 1 ? box.x + box.w - sf->w : box.x + (box.w - sf->w) / 2,
@@ -2356,9 +2356,9 @@ static void line_reg(const char *s, int px, SDL_Rect box, int align, SDL_Color c
     SDL_FreeSurface(sf);
 }
 
-static int text_w(TTF_Font *f, const char *s) {
+static int text_w(TextFont *f, const char *s) {
     int w = 0, h = 0;
-    if (f && *s) TTF_SizeUTF8(f, tr(s), &w, &h);
+    if (f && *s) text_size(f, tr(s), &w, &h);
     return w;
 }
 
@@ -2489,7 +2489,6 @@ static void menu_draw(void) {
     fill_a((SDL_Rect){0, 0, cw, ch}, 0, 0, 0, 150);                 /* the game dimmed behind */
     fill_round((SDL_Rect){px, py, pw, ph}, fh / 2, 15, 15, 19, 248);
     int head = fh * 3;
-    if (font(fh * 6 / 5)) TTF_SetFontStyle(font(fh * 6 / 5), TTF_STYLE_NORMAL);
     line_in("SETTINGS", fh * 6 / 5, (SDL_Rect){px + fh * 3 / 2, py, pw / 2, head}, 0, white);
     char paused[80];
     snprintf(paused, sizeof paused, tr("Game paused  \xC2\xB7  RESPeCt %s"), RESPECT_VERSION);
@@ -2576,8 +2575,8 @@ static void menu_draw(void) {
         int hy = py + ph - foot - help;
         fill_a((SDL_Rect){cx, hy, cwid, 1}, 255, 255, 255, 24);
         if (items[menu_sel].page == menu_page) {
-            TTF_Font *f = font_regular(fh * 9 / 10) ? font_regular(fh * 9 / 10) : font(fh * 9 / 10);
-            SDL_Surface *sf = f ? TTF_RenderUTF8_Blended_Wrapped(f, tr(items[menu_sel].hint), (SDL_Color){175, 175, 182, 255}, (uint32_t)cwid) : NULL;
+            TextFont *f = font_regular(fh * 9 / 10) ? font_regular(fh * 9 / 10) : font(fh * 9 / 10);
+            SDL_Surface *sf = f ? text_draw(f, tr(items[menu_sel].hint), (SDL_Color){175, 175, 182, 255}, (int)cwid) : NULL;
             if (sf) {
                 SDL_Texture *t = SDL_CreateTextureFromSurface(ren, sf);
                 int h = sf->h < help - fh ? sf->h : help - fh;
@@ -2769,18 +2768,18 @@ static void menu_run(void) {
 /* As much of s as fits in w pixels, into out. With next: whole words, and
  * *next where the rest starts (returned too). Without: the rest cut with an
  * ellipsis if it doesn't fit. */
-static const char *fit_text(TTF_Font *f, const char *s, int w, char *out, size_t n, const char **next) {
+static const char *fit_text(TextFont *f, const char *s, int w, char *out, size_t n, const char **next) {
     int tw = 0, th = 0;
     snprintf(out, n, "%s", s);
-    if (!f || (!TTF_SizeUTF8(f, out, &tw, &th) && tw <= w)) return s + strlen(s);
+    if (!f || (!text_size(f, out, &tw, &th) && tw <= w)) return s + strlen(s);
     if (next) {                                  /* whole words */
         size_t best = 0;
         for (size_t i = 1; s[i - 1] && i < n; i++)
             if (s[i] == ' ' || !s[i]) {
                 memcpy(out, s, i); out[i] = 0;
-                if (!TTF_SizeUTF8(f, out, &tw, &th) && tw <= w) best = i; else break;
+                if (!text_size(f, out, &tw, &th) && tw <= w) best = i; else break;
             }
-        if (!best) { for (best = 1; best < n - 1 && s[best]; best++) { memcpy(out, s, best + 1); out[best + 1] = 0; if (TTF_SizeUTF8(f, out, &tw, &th) || tw > w) break; } }
+        if (!best) { for (best = 1; best < n - 1 && s[best]; best++) { memcpy(out, s, best + 1); out[best + 1] = 0; if (text_size(f, out, &tw, &th) || tw > w) break; } }
         memcpy(out, s, best); out[best] = 0;
         const char *r = s + best;
         while (*r == ' ') r++;
@@ -2791,7 +2790,7 @@ static const char *fit_text(TTF_Font *f, const char *s, int w, char *out, size_t
     while (l > 0) {
         do l--; while (l > 0 && ((unsigned char)out[l] & 0xC0) == 0x80);
         snprintf(out + l, n - l, "\xE2\x80\xA6");
-        if (!TTF_SizeUTF8(f, out, &tw, &th) && tw <= w) break;
+        if (!text_size(f, out, &tw, &th) && tw <= w) break;
     }
     return s + strlen(s);
 }
@@ -2846,12 +2845,12 @@ static void draw_popup(void) {
     fit_text(font(f2), p->title, tw, title, sizeof title, NULL);
     line_in(title, f2, (SDL_Rect){tx, y + pad + row, tw, row}, 0, (SDL_Color){255, 255, 255, 255});
     {   /* the description: two lines, cut with an ellipsis */
-        TTF_Font *f = font_regular(f3) ? font_regular(f3) : font(f3);
+        TextFont *f = font_regular(f3) ? font_regular(f3) : font(f3);
         const char *rest = tr(p->text);
         for (int l = 0; l < 2 && f && *rest; l++) {
             char ln[300];
             rest = fit_text(f, rest, tw, ln, sizeof ln, l == 1 ? NULL : &rest);
-            SDL_Surface *sf = TTF_RenderUTF8_Blended(f, ln, (SDL_Color){185, 185, 190, 255});
+            SDL_Surface *sf = text_draw(f, ln, (SDL_Color){185, 185, 190, 255}, 0);
             if (!sf) break;
             SDL_Texture *tt = SDL_CreateTextureFromSurface(ren, sf);
             SDL_Rect d = {tx, y + pad + row * (2 + l) + (row - sf->h) / 2, sf->w < tw ? sf->w : tw, sf->h};
@@ -3836,10 +3835,8 @@ int main(int argc, char **argv) {
         fprintf(stderr, "RESPeCt: couldn't start SDL: %s\n", SDL_GetError());
         return 1;
     }
-    if (TTF_Init() == 0) {
-        find_font();
-        if (font_path[0]) rt_log("text: %s%s%s", font_path, font_path_regular[0] ? " and " : "", font_path_regular);
-    } else rt_log("text: SDL_ttf didn't start (%s)", TTF_GetError());
+    find_font();
+    if (font_path[0]) rt_log("text: %s%s%s", font_path, font_path_regular[0] ? " and " : "", font_path_regular);
     win = SDL_CreateWindow("RESPeCt - Resident Evil Survivor", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960,
                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     if (!win) { fprintf(stderr, "RESPeCt: no window: %s\n", SDL_GetError()); return 1; }

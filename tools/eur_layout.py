@@ -77,7 +77,7 @@ def align(A,B,K=8):
         ea,eb=e,f
     return a,b,segs
 u,o=Disc(sys.argv[1]),Disc(sys.argv[2])
-src=open(os.path.join(ROOT,'port/meta/meta.c')).read()
+METAC=src=open(os.path.join(ROOT,'port/meta/meta.c')).read()
 rng={}
 for m in re.finditer(r'static const uint32_t rng_(\w+)\[\] = \{([^}]*)\}',src):
     v=[int(x,16) for x in m[2].split(',') if x.strip()];rng[m[1]]=sorted(zip(v[::2],v[1::2]))
@@ -324,6 +324,12 @@ def module(n):
     p=0
     for q,d in fix: out+=u32(q-p,d);p=q
     for v in(val,cg,head,ob): out+=b''.join(u32(*x) for x in v)
+    # what tells a translation's changes from another program: the bytes the
+    # port knows the program by, and each 256 bytes of its code
+    vram,siglen=(int(x,0) for x in re.search(r'\{"%s", (0x\w+)u,(?: \w+,){3} (\d+),'%m,METAC).groups())
+    cs=b''.join(struct.pack('<I',a[q]) for q in range(len(a)) if code[q]);h32=lambda d:(lambda x:(x^x>>32)&0xffffffff)(fnv(d))
+    parts=[h32(cs[k:k+256]) for k in range(0,len(cs),256)]
+    out+=u32(vram-base,siglen,h32(A[vram-base:vram-base+siglen]),len(parts))+u32(*parts)
     print(n,'segs',len(s),'code runs',len(rg),'fix',len(fix),'val',len(val),'codegap',len(cg),'loose',lab,'head',len(head),'objs',len(ob),'zero objs',zero,'heads',[('%08X'%(base+4*x[0]),4*x[2]) for x in head],known.get('st',[])[:5])
     return out
 def inplace(n,limit):
@@ -335,4 +341,4 @@ def inplace(n,limit):
 if __name__=='__main__':
     body=u32(len(ORDER))+b''.join(module(n) for n in ORDER)
     body+=u32(2)+inplace('STAGPROG.BIN',0x21800)+inplace('ENEMPROG.BIN',len(_rd(u,'ENEMPROG.BIN')))
-    z=zlib.compress(body,9);open(os.path.join(ROOT,'port/res/sles02732.bin'),'wb').write(b'RPL1'+u32(len(body))+z);print('raw',len(body),'packed',len(z))
+    z=zlib.compress(body,9);open(os.path.join(ROOT,'port/res/sles02732.bin'),'wb').write(b'RPL2'+u32(len(body))+z);print('raw',len(body),'packed',len(z))

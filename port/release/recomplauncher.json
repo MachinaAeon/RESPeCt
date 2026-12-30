@@ -554,7 +554,7 @@
       }
     },
     "linux": {
-      "glibc": "2.38",
+      "glibc": "2.34",
       "graphics": {
         "opengl": "4.3"
       }

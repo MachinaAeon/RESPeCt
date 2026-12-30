@@ -117,12 +117,12 @@ $(DBUILD)/chdr.o: $(wildcard $(CHDR)/src/*.c) third_party/chdr_all.c
 $(DBUILD)/resurv_headless: $(DSRC_O) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_headless.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(DBUILD)/rla/%.o)
 	$(CC) -o $@ $^ -lz -lm -lpthread
 
-# Linux release with a window (SDL2 + SDL2_ttf): make linux -> build/dist/RESPeCt
+# Linux release with a window (SDL2): make linux -> build/dist/RESPeCt
 SDL_CFLAGS = $(shell sdl2-config --cflags)
-SDL_LIBS = $(shell sdl2-config --libs) -lSDL2_ttf
+SDL_LIBS = $(shell sdl2-config --libs)
 linux: $(DBUILD)/RESPeCt
 
-$(DBUILD)/src/main_sdl.o: src/main_sdl.c src/rt.h src/render.h src/texpack.h src/config.h include/recomp.h
+$(DBUILD)/src/main_sdl.o: src/main_sdl.c src/sdl_text.h src/rt.h src/render.h src/texpack.h src/config.h include/recomp.h
 	@mkdir -p $(dir $@)
 	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
 
@@ -143,7 +143,11 @@ $(DBUILD)/src/render_gl.o: src/render_gl.c src/render_gl.glsl src/render_gpu.h s
 	@mkdir -p $(dir $@)
 	$(CC) $(SRC_CFLAGS) $(SDL_CFLAGS) -DRT_DIST -c $< -o $@
 
-$(DBUILD)/RESPeCt: $(filter-out $(DBUILD)/src/render_gpu.o,$(DSRC_O)) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/src/render_gl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(DBUILD)/rla/%.o)
+$(DBUILD)/oldlibc.o: src/oldlibc.c
+	@mkdir -p $(dir $@)
+	$(CC) -O2 -fno-builtin -fno-lto -DRT_OLDLIBC -c $< -o $@
+
+$(DBUILD)/RESPeCt: $(DBUILD)/oldlibc.o $(filter-out $(DBUILD)/src/render_gpu.o,$(DSRC_O)) $(DDECOMP_O) $(DMETA_O) $(DBUILD)/src/main_sdl.o $(DBUILD)/src/render_gl.o $(DBUILD)/chdr.o $(RC_SRCS:$(RC)/src/%.c=$(DBUILD)/rc/%.o) $(RLA_SRCS:$(RLA)/%.c=$(DBUILD)/rla/%.o)
 	$(CC) -o $@ $^ $(SDL_LIBS) -lcurl -lz -lm -lpthread
 .PHONY: linux release-linux
 
