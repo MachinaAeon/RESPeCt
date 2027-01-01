@@ -1420,7 +1420,7 @@ static uint16_t pad_input(int playing, int *fire, double *look_dx, double *look_
     if (playing) {
         pad_stick(g->sThumbRX, g->sThumbRY, &rx, &ry, 1);
         double units = 4096.0 / 360.0 * dt;     /* game heading units per degree, this frame */
-        *look_dx = rx * g_cfg.pad_look_speed * units;
+        *look_dx = rx * g_cfg.pad_look_speed * units * (g_cfg.pad_invert_x ? -1 : 1);
         *look_dy = -ry * g_cfg.pad_look_speed_y * units * (g_cfg.pad_invert_y ? -1 : 1);
     }
     if (b || down) any_key_pressed = 1;
@@ -1795,6 +1795,7 @@ static void menu_build(void) {
     add_item(1, IT_INT, "Controller turn speed", &g_cfg.pad_look_speed, 50, 1000, 25, "Degrees per second with the right stick all the way over.");
     add_item(1, IT_INT, "Controller look speed", &g_cfg.pad_look_speed_y, 50, 1000, 25, "Up and down, degrees per second at full tilt.");
     add_item(1, IT_BOOL, "Controller invert look", &g_cfg.pad_invert_y, 0, 1, 1, "On: pushing the right stick up looks down.");
+    add_item(1, IT_BOOL, "Controller invert turning", &g_cfg.pad_invert_x, 0, 1, 1, "On: pushing the right stick left turns right.");
     add_item(1, IT_INT, "Controller vibration (%)", &g_cfg.pad_vibration, 0, 100, 10,
              "How strongly the controller vibrates when the game shakes it (firing, attacks, events), as a DualShock would. 0 turns it off.");
     add_item(1, IT_INT, "Controller dead zone", &g_cfg.pad_deadzone, 0, 50, 1, "How much stick movement around the centre is ignored, in %.");

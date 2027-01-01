@@ -80,7 +80,7 @@ typedef struct {
     int same_sound_limit;          /* copies of one sound effect at a time, 0 = any */
     int pad_enabled;               /* use a controller */
     int pad_look_speed, pad_look_speed_y;   /* degrees per second at full tilt */
-    int pad_invert_y;
+    int pad_invert_y, pad_invert_x;
     int pad_deadzone;              /* % of the stick's travel ignored */
     int pad_vibration;             /* % strength of the game's vibrations (0: off) */
     char texture_pack[512];        /* HD pack folder or archive; empty = look next to the exe */

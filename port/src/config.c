@@ -170,6 +170,8 @@ static const char *default_ini =
     "look_speed_y = 280\n"
     "; 1 = pushing the right stick up looks down.\n"
     "pad_invert_y = 0\n"
+    "; 1 = pushing the right stick left turns right, and the other way round.\n"
+    "pad_invert_x = 0\n"
     "; How much of the sticks' travel is ignored around the centre, in %.\n"
     "deadzone = 20\n"
     "; Vibration strength, %: the game's DualShock vibrations (firing, attacks,\n"
@@ -393,6 +395,7 @@ static void parse_line(const char *section, char *key, char *val) {
     else if (!strcmp(key, "look_speed")) g_cfg.pad_look_speed = i == 200 ? 400 : i;      /* 200/140: the first test build's */
     else if (!strcmp(key, "look_speed_y")) g_cfg.pad_look_speed_y = i == 140 ? 280 : i;
     else if (!strcmp(key, "pad_invert_y")) g_cfg.pad_invert_y = i;
+    else if (!strcmp(key, "pad_invert_x")) g_cfg.pad_invert_x = i;
     else if (!strcmp(key, "deadzone")) g_cfg.pad_deadzone = i < 0 ? 0 : i > 90 ? 90 : i;
     else if (!strcmp(key, "vibration")) g_cfg.pad_vibration = i < 0 ? 0 : i > 100 ? 100 : i;
     else if (!strcmp(key, "sensitivity_x")) g_cfg.sens_x = (float)d;
@@ -600,6 +603,7 @@ static int format_value(const char *section, const char *key, char *out, size_t 
     else if (!strcmp(key, "look_speed")) snprintf(out, n, "%d", g_cfg.pad_look_speed);
     else if (!strcmp(key, "look_speed_y")) snprintf(out, n, "%d", g_cfg.pad_look_speed_y);
     else if (!strcmp(key, "pad_invert_y")) snprintf(out, n, "%d", g_cfg.pad_invert_y);
+    else if (!strcmp(key, "pad_invert_x")) snprintf(out, n, "%d", g_cfg.pad_invert_x);
     else if (!strcmp(key, "deadzone")) snprintf(out, n, "%d", g_cfg.pad_deadzone);
     else if (!strcmp(key, "vibration")) snprintf(out, n, "%d", g_cfg.pad_vibration);
     else if (!strcmp(key, "sensitivity_x")) snprintf(out, n, "%.2f", g_cfg.sens_x);
