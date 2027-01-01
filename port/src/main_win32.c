@@ -708,6 +708,32 @@ static void paint(HDC dc) {
     draw_overlays(dc);
 }
 
+/* The same onto the window, made out of sight first and shown whole: painted
+ * straight on it, the game's own picture (its old menu and all) shows for a
+ * moment before what goes over it, and flickers through. */
+static void paint_window(HDC dc) {
+    static HDC mem;
+    static HBITMAP bmp;
+    static int bw, bh;
+    RECT r;
+    GetClientRect(hwnd, &r);
+    if (r.right <= 0 || r.bottom <= 0) return;
+    if (!mem) mem = CreateCompatibleDC(dc);
+    if (mem && (!bmp || bw != r.right || bh != r.bottom)) {
+        HBITMAP b = CreateCompatibleBitmap(dc, r.right, r.bottom);
+        if (b) {
+            SelectObject(mem, b);                /* (the old one let go) */
+            if (bmp) DeleteObject(bmp);
+            bmp = b;
+            bw = r.right;
+            bh = r.bottom;
+        }
+    }
+    if (!mem || !bmp || bw != r.right || bh != r.bottom) { paint(dc); return; }
+    paint(mem);
+    BitBlt(dc, 0, 0, bw, bh, mem, 0, 0, SRCCOPY);
+}
+
 /* The text over the picture: hints and messages. */
 static void open_achievements(void);   /* F3: the settings panel's Achievements page */
 
@@ -1044,7 +1070,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(h, &ps);
-        if (!gpu_show(menu_open)) paint(dc);
+        if (!gpu_show(menu_open)) paint_window(dc);
         EndPaint(h, &ps);
         return 0;
     }
@@ -3180,17 +3206,8 @@ static void shell_run(void) {
             ra_frame(1);
         }
         if (!gpu_show(0)) {
-            RECT cr;
-            GetClientRect(hwnd, &cr);
             HDC dc = GetDC(hwnd);
-            HDC mem = CreateCompatibleDC(dc);
-            HBITMAP bmp = CreateCompatibleBitmap(dc, cr.right > 0 ? cr.right : 1, cr.bottom > 0 ? cr.bottom : 1);
-            HGDIOBJ old = SelectObject(mem, bmp);
-            paint(mem);
-            BitBlt(dc, 0, 0, cr.right, cr.bottom, mem, 0, 0, SRCCOPY);
-            SelectObject(mem, old);
-            DeleteObject(bmp);
-            DeleteDC(mem);
+            paint_window(dc);
             ReleaseDC(hwnd, dc);
         }
         Sleep(16);
@@ -3617,7 +3634,7 @@ void plat_frame(void) {
         grab_frame();
         if (!gpu_show(0)) {
             HDC dc = GetDC(hwnd);
-            paint(dc);
+            paint_window(dc);
             ReleaseDC(hwnd, dc);
         }
     }
