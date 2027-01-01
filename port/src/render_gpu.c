@@ -931,6 +931,85 @@ int rgpu_present_on(void *hwnd) {
     return 1;
 }
 
+/* The title menu, the inventory, the settings and the messages over the
+ * picture. Some cards' drivers refuse Windows' drawing on the picture, or
+ * lose it: the menus were then simply not there, with the game's own hidden
+ * underneath. Refused, or seen missing, a few times running: -1, and the
+ * picture is shown the other way from then on. 0: not this once. 1: drawn.
+ * Seen missing: every half second the corner's pixel is changed by a shade
+ * nobody can see, and read back from the card some pictures later. */
+#define OVER_TRIES 3
+static ID3D11Texture2D *mark_tex;
+static int mark_wait;                            /* pictures until the mark is read (0: none out) */
+static uint32_t mark_want;
+static int over_refused, over_lost;
+
+static int mark_read(void) {                     /* 1 there, 0 missing, -1 not known yet */
+    D3D11_MAPPED_SUBRESOURCE m;
+    HRESULT hr = ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)mark_tex, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m);
+    if (FAILED(hr)) return -1;
+    uint32_t got = *(const uint32_t *)m.pData & 0xFFFFFF;
+    ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)mark_tex, 0);
+    return got == mark_want;
+}
+
+static int draw_over(void (*overlay)(void *hdc, void *arg), void *arg) {
+    static int since;
+    if (mark_wait > 0 && --mark_wait == 0) {
+        int r = mark_read();
+        if (r < 0) mark_wait = 1;                /* (the next picture, then) */
+        else if (r) over_lost = 0;
+        else if (++over_lost >= OVER_TRIES) {
+            rt_log("gpu: the menus drawn over the picture don't reach the screen on this card: shown through Windows instead");
+            return -1;
+        }
+    }
+    ID3D11Texture2D *bb = NULL;
+    IDXGISurface1 *s = NULL;
+    HDC hdc = NULL;
+    int ok = 0;
+    HRESULT hr = IDXGISwapChain_GetBuffer(chain, 0, &IID_ID3D11Texture2D, (void **)&bb);
+    if (SUCCEEDED(hr)) hr = ID3D11Texture2D_QueryInterface(bb, &IID_IDXGISurface1, (void **)&s);
+    if (SUCCEEDED(hr)) hr = IDXGISurface1_GetDC(s, FALSE, &hdc);
+    if (SUCCEEDED(hr) && hdc) {
+        int mark = 0;
+        overlay(hdc, arg);
+        if (++since >= 30 && !mark_wait) {
+            COLORREF c = GetPixel(hdc, 0, 0);
+            if (c != CLR_INVALID) {
+                c ^= RGB(1, 1, 1);
+                mark = SetPixelV(hdc, 0, 0, c) != 0;
+                mark_want = (uint32_t)GetRValue(c) << 16 | (uint32_t)GetGValue(c) << 8 | GetBValue(c);
+            }
+            since = 0;
+        }
+        hr = IDXGISurface1_ReleaseDC(s, NULL);
+        ok = SUCCEEDED(hr);
+        if (ok && mark) {
+            if (!mark_tex) {
+                D3D11_TEXTURE2D_DESC d = {0};
+                d.Width = d.Height = d.MipLevels = d.ArraySize = 1;
+                d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                d.SampleDesc.Count = 1;
+                d.Usage = D3D11_USAGE_STAGING;
+                d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                if (FAILED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &mark_tex))) mark_tex = NULL;
+            }
+            if (mark_tex) {
+                D3D11_BOX box = {0, 0, 0, 1, 1, 1};
+                ID3D11DeviceContext_CopySubresourceRegion(ctx, (ID3D11Resource *)mark_tex, 0, 0, 0, 0, (ID3D11Resource *)bb, 0, &box);
+                mark_wait = 4;
+            }
+        }
+    }
+    if (s) IDXGISurface1_Release(s);
+    if (bb) ID3D11Texture2D_Release(bb);
+    if (ok) { over_refused = 0; return 1; }
+    if (++over_refused < OVER_TRIES) return 0;
+    rt_log("gpu: the menus can't be drawn over the picture on this card (%08lX): shown through Windows instead", (unsigned long)hr);
+    return -1;
+}
+
 int rgpu_present(const uint32_t *cpu, int pw, int ph, int dx, int dy, int dw, int dh, int smooth,
                  void (*overlay)(void *hdc, void *arg), void *arg) {
     if (!chain) return 0;
@@ -981,18 +1060,9 @@ int rgpu_present(const uint32_t *cpu, int pw, int ph, int dx, int dy, int dw, in
     }
     ID3D11DeviceContext_OMSetRenderTargets(ctx, 0, NULL, NULL);
     if (overlay) {                               /* text over the picture, with GDI */
-        ID3D11Texture2D *bb = NULL;
-        IDXGISurface1 *s = NULL;
-        HDC hdc = NULL;
-        if (SUCCEEDED(IDXGISwapChain_GetBuffer(chain, 0, &IID_ID3D11Texture2D, (void **)&bb))) {
-            if (SUCCEEDED(ID3D11Texture2D_QueryInterface(bb, &IID_IDXGISurface1, (void **)&s)) &&
-                SUCCEEDED(IDXGISurface1_GetDC(s, FALSE, &hdc))) {
-                overlay(hdc, arg);
-                IDXGISurface1_ReleaseDC(s, NULL);
-            }
-            if (s) IDXGISurface1_Release(s);
-            ID3D11Texture2D_Release(bb);
-        }
+        int r = draw_over(overlay, arg);
+        if (r < 0) return 0;                     /* (it doesn't get there: GDI shows everything, menus and all) */
+        if (!r) return 1;                        /* (not this time: the last picture stays up rather than one without its menus) */
     }
     LARGE_INTEGER p0, p1, pf;
     QueryPerformanceCounter(&p0);
